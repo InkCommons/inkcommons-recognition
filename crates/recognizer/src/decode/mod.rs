@@ -1,0 +1,158 @@
+//! CTC decoding of a complete line. See docs/architecture.md for sidecar
+//! formats, search semantics and the interpretation of confidence.
+
+mod beam;
+mod language;
+mod path;
+
+pub use beam::BeamOptions;
+pub use language::{LanguageModel, Lexicon};
+use std::collections::BTreeMap;
+
+use crate::{Candidate, Ink, Model, Recognition, RESULT_VERSION};
+
+/// One class per Unicode scalar, plus a single CTC blank at any index.
+#[derive(Debug)]
+pub struct Alphabet {
+    classes: Vec<Option<char>>,
+    indices: BTreeMap<char, usize>,
+    blank: usize,
+}
+
+impl Alphabet {
+    /// Load UTF-8 lines in encoder order. Each line is a single scalar
+    /// (including a literal space) or the marker `<blank>`.
+    pub fn from_bytes(bytes: &[u8]) -> Result<Self, &'static str> {
+        let mut classes = Vec::new();
+        let mut indices = BTreeMap::new();
+        let mut blank = None;
+        for line in std::str::from_utf8(bytes)
+            .map_err(|_| "invalid alphabet UTF-8")?
+            .lines()
+        {
+            if line == "<blank>" {
+                if blank.replace(classes.len()).is_some() {
+                    return Err("duplicate blank");
+                }
+                classes.push(None);
+            } else {
+                let mut chars = line.chars();
+                let c = chars.next().ok_or("empty alphabet entry")?;
+                if chars.next().is_some() || c == '\r' {
+                    return Err("expected one scalar per class");
+                }
+                if indices.insert(c, classes.len()).is_some() {
+                    return Err("duplicate alphabet entry");
+                }
+                classes.push(Some(c));
+            }
+        }
+        Ok(Self {
+            classes,
+            indices,
+            blank: blank.ok_or("missing blank")?,
+        })
+    }
+
+    pub fn blank(&self) -> usize {
+        self.blank
+    }
+
+    /// Encoder columns, with `None` at the blank index.
+    pub fn classes(&self) -> &[Option<char>] {
+        &self.classes
+    }
+}
+
+/// The host supplies the chosen decoding language and model revision.
+pub struct Decoder<'a> {
+    pub alphabet: &'a Alphabet,
+    pub language: &'a str,
+    pub model: &'a Model,
+}
+
+impl Decoder<'_> {
+    /// Collapse the highest-scoring path. Ties favour the first column.
+    /// Pass row-major natural log probabilities, one row per index map entry.
+    pub fn greedy(
+        &self,
+        log_probs: &[f32],
+        index_map: &[[u32; 2]],
+        ink: &Ink,
+    ) -> Result<Recognition, &'static str> {
+        let rows = self.rows(log_probs, index_map, ink)?;
+        let path = rows
+            .map(|row| (1..row.len()).fold(0, |best, i| if row[i] > row[best] { i } else { best }));
+        let candidate = self.alphabet.collapse(path, index_map, 1.0);
+        let candidates = if candidate.text.is_empty() {
+            vec![]
+        } else {
+            vec![candidate]
+        };
+        self.snapshot(candidates, ink)
+    }
+
+    /// Search distinct prefixes, then rescore survivors with the full CTC
+    /// forward sum. Inputs have the same layout as for [Self::greedy].
+    pub fn beam_search(
+        &self,
+        log_probs: &[f32],
+        index_map: &[[u32; 2]],
+        ink: &Ink,
+        options: BeamOptions<'_>,
+    ) -> Result<Recognition, &'static str> {
+        options.validate()?;
+        if options.is_greedy() {
+            return self.greedy(log_probs, index_map, ink);
+        }
+        let rows = self.rows(log_probs, index_map, ink)?;
+        let candidates = self.alphabet.search(rows, index_map, options)?;
+        self.snapshot(candidates, ink)
+    }
+
+    fn rows<'a>(
+        &self,
+        log_probs: &'a [f32],
+        index_map: &[[u32; 2]],
+        ink: &Ink,
+    ) -> Result<std::slice::ChunksExact<'a, f32>, &'static str> {
+        let columns = self.alphabet.classes.len();
+        if index_map.len() > u32::MAX as usize
+            || index_map.len().checked_mul(columns) != Some(log_probs.len())
+        {
+            return Err("expected one full row of log probabilities per source index");
+        }
+        let rows = log_probs.chunks_exact(columns);
+        for row in rows.clone() {
+            if row.iter().any(|&v| v.is_nan() || v > 0.0) || !row.iter().any(|v| v.is_finite()) {
+                return Err("expected non-positive log probabilities and a possible class");
+            }
+        }
+        for &[stroke, point] in index_map {
+            if point == u32::MAX
+                || ink
+                    .strokes
+                    .get(stroke as usize)
+                    .is_none_or(|s| point as usize >= s.points.len())
+            {
+                return Err("source index out of bounds");
+            }
+        }
+        if index_map.windows(2).any(|w| w[0] > w[1]) {
+            return Err("expected source indices in writing order");
+        }
+        Ok(rows)
+    }
+
+    fn snapshot(&self, candidates: Vec<Candidate>, ink: &Ink) -> Result<Recognition, &'static str> {
+        let result = Recognition {
+            version: RESULT_VERSION,
+            partial: false,
+            model: self.model.clone(),
+            language: self.language.into(),
+            candidates,
+        };
+        result.validate_for(ink)?;
+        Ok(result)
+    }
+}
