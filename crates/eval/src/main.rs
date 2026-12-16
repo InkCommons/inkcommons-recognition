@@ -2,13 +2,14 @@
 //!
 //! ```text
 //! inkrec check-datasets data/datasets.toml
-//! inkrec score references.tsv hypotheses.tsv
+//! inkrec score references.tsv hypotheses.tsv [--per-sample]
 //! ```
 //!
-//! Score files are UTF-8, one sample per line: `id<TAB>text`. Every reference
-//! id must have a hypothesis. Missing hypotheses count as empty text.
+//! Score files are UTF-8, one sample per line: `id<TAB>text`.
+//! Missing hypotheses count as empty text.
 
-use inkcommons_eval::{manifest, metrics};
+use inkcommons_eval::manifest;
+use inkcommons_eval::metrics::{Tally, Variant};
 use std::collections::BTreeMap;
 use std::process::ExitCode;
 
@@ -16,9 +17,10 @@ fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let result = match args.iter().map(String::as_str).collect::<Vec<_>>()[..] {
         ["check-datasets", path] => check_datasets(path),
-        ["score", references, hypotheses] => score(references, hypotheses),
+        ["score", references, hypotheses] => score(references, hypotheses, false),
+        ["score", references, hypotheses, "--per-sample"] => score(references, hypotheses, true),
         _ => Err(
-            "usage: inkrec check-datasets <file> | inkrec score <references.tsv> <hypotheses.tsv>"
+            "usage: inkrec check-datasets <file> | inkrec score <references.tsv> <hypotheses.tsv> [--per-sample]"
                 .into(),
         ),
     };
@@ -55,6 +57,9 @@ fn table(path: &str) -> Result<BTreeMap<String, String>, String> {
         let (id, text) = line
             .split_once('\t')
             .ok_or_else(|| format!("{path}:{}: expected id<TAB>text", n + 1))?;
+        if id.is_empty() {
+            return Err(format!("{path}:{}: empty id", n + 1));
+        }
         if rows.insert(id.to_string(), text.to_string()).is_some() {
             return Err(format!("{path}:{}: duplicate id {id}", n + 1));
         }
@@ -62,22 +67,37 @@ fn table(path: &str) -> Result<BTreeMap<String, String>, String> {
     Ok(rows)
 }
 
-fn score(references: &str, hypotheses: &str) -> Result<(), String> {
+fn print_row(id: &str, variant: &str, samples: usize, missing: usize, cer: Tally, wer: Tally) {
+    println!(
+        "{id}\t{variant}\t{samples}\t{missing}\t{}\t{}\t{:.4}\t{}\t{}\t{:.4}",
+        cer.errors,
+        cer.reference,
+        cer.rate(),
+        wer.errors,
+        wer.reference,
+        wer.rate()
+    );
+}
+
+fn score(references: &str, hypotheses: &str, per_sample: bool) -> Result<(), String> {
     let references = table(references)?;
     let hypotheses = table(hypotheses)?;
-    let (mut cer, mut wer) = (metrics::Tally::default(), metrics::Tally::default());
-    let mut missing = 0;
-    for (id, reference) in &references {
-        let hypothesis = hypotheses.get(id).map(String::as_str).unwrap_or_else(|| {
-            missing += 1;
-            ""
-        });
-        cer.add(metrics::cer(reference, hypothesis));
-        wer.add(metrics::wer(reference, hypothesis));
+    println!("id\tvariant\tsamples\tmissing\tchar_errors\tchars\tcer\tword_errors\twords\twer");
+    for (name, variant) in [("strict", Variant::Strict), ("lenient", Variant::Lenient)] {
+        let (mut cer, mut wer) = (Tally::default(), Tally::default());
+        let mut missing = 0;
+        for (id, reference) in &references {
+            let hypothesis = hypotheses.get(id).map(String::as_str);
+            let absent = usize::from(hypothesis.is_none());
+            let (chars, words) = variant.score(reference, hypothesis.unwrap_or_default());
+            if per_sample {
+                print_row(id, name, 1, absent, chars, words);
+            }
+            missing += absent;
+            cer.add(chars);
+            wer.add(words);
+        }
+        print_row("", name, references.len(), missing, cer, wer);
     }
-    println!("samples\t{}", references.len());
-    println!("missing\t{missing}");
-    println!("cer\t{:.4}", cer.rate());
-    println!("wer\t{:.4}", wer.rate());
     Ok(())
 }
