@@ -84,6 +84,37 @@ pub struct Recognition {
     pub candidates: Vec<Candidate>,
 }
 
+impl Span {
+    /// Check a candidate or ground-truth alignment against its exact text and, if available, ink.
+    pub fn validate_all(spans: &[Self], text: &str, ink: Option<&Ink>) -> Result<(), &'static str> {
+        let len = text.chars().count();
+        for span in spans {
+            if span.chars.is_empty() || span.chars.end as usize > len {
+                return Err("invalid character range");
+            }
+            if span.kind == SpanKind::Character && span.chars.end - span.chars.start != 1 {
+                return Err("a character span must cover one Unicode scalar value");
+            }
+            if span.ink.is_empty() || span.ink.iter().any(|r| r.start >= r.end) {
+                return Err("expected one or more non-empty ink ranges");
+            }
+
+            if let Some(ink) = ink {
+                for range in &span.ink {
+                    let stroke = ink
+                        .strokes
+                        .get(range.stroke as usize)
+                        .ok_or("unknown stroke")?;
+                    if range.end as usize > stroke.points.len() {
+                        return Err("point range exceeds stroke length");
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
 impl Recognition {
     pub fn best(&self) -> Option<&Candidate> {
         self.candidates.first()
@@ -91,6 +122,10 @@ impl Recognition {
 
     /// Check the snapshot before encoding or after decoding, without the source ink.
     pub fn validate(&self) -> Result<(), &'static str> {
+        self.check(None)
+    }
+
+    fn check(&self, ink: Option<&Ink>) -> Result<(), &'static str> {
         if self.version != RESULT_VERSION {
             return Err("unsupported recognition result version");
         }
@@ -110,40 +145,14 @@ impl Recognition {
             if candidate.text.is_empty() {
                 return Err("empty candidate text");
             }
-            let len = candidate.text.chars().count();
-            for span in &candidate.spans {
-                if span.chars.is_empty() || span.chars.end as usize > len {
-                    return Err("invalid character range");
-                }
-                if span.kind == SpanKind::Character && span.chars.end - span.chars.start != 1 {
-                    return Err("a character span must cover one Unicode scalar value");
-                }
-                if span.ink.is_empty() || span.ink.iter().any(|r| r.start >= r.end) {
-                    return Err("expected one or more non-empty ink ranges");
-                }
-            }
+            Span::validate_all(&candidate.spans, &candidate.text, ink)?;
         }
         Ok(())
     }
 
     /// Also check every stroke and point index against the original input.
     pub fn validate_for(&self, ink: &Ink) -> Result<(), &'static str> {
-        self.validate()?;
-        for range in self
-            .candidates
-            .iter()
-            .flat_map(|c| &c.spans)
-            .flat_map(|s| &s.ink)
-        {
-            let stroke = ink
-                .strokes
-                .get(range.stroke as usize)
-                .ok_or("unknown stroke")?;
-            if range.end as usize > stroke.points.len() {
-                return Err("point range exceeds stroke length");
-            }
-        }
-        Ok(())
+        self.check(Some(ink))
     }
 }
 

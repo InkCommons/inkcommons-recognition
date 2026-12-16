@@ -13,4 +13,10 @@ name = "inkcommons_inkml"
 # Pure Rust only: this crate must build for wasm32-unknown-unknown.
 [dependencies]
 inkcommons-recognizer = { path = "../recognizer" }
-quick-xml = "0.42"
+roxmltree = "0.21"
+oxilangtag = { version = "0.1", optional = true }
+serde = { version = "1", features = ["derive"], optional = true }
+serde_json = { version = "1", features = ["float_roundtrip"], optional = true }
+
+[features]
+profile = ["inkcommons-recognizer/serde", "dep:oxilangtag", "dep:serde", "dep:serde_json"]

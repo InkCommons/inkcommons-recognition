@@ -1,0 +1,157 @@
+# InkML annotation profile v1
+
+One sample is one UTF-8 [W3C InkML](https://www.w3.org/TR/InkML/) document
+with at least one physical trace. The profile describes the whole sample.
+Keep the original XML. A recognition update changes only the profile annotation,
+leaving traces, groups, channel data, brushes and other annotations intact.
+[ADR 0006](../adr/0006-inkml-profile-v1.md) records the decision.
+
+## Example
+
+Two traces form an `i`. The first has no ID. The second is a delayed dot.
+Both the reference text and the top reading align to the same ink. The second
+reading has no alignment.
+
+```xml
+<ink xmlns="http://www.w3.org/2003/InkML">
+  <annotation type="truth">i</annotation>
+  <annotation type="source">synthetic example</annotation>
+  <annotation type="hand">example</annotation>
+  <annotation type="seed">7</annotation>
+  <annotation type="language">fr</annotation>
+  <annotation type="inkcommons-profile" encoding="application/json">
+    {
+      "version": 1,
+      "traceIds": [null, "dot"],
+      "truthSpans": [
+        {"kind":"character","chars":{"start":0,"end":1},
+         "ink":[{"stroke":0,"start":0,"end":2},{"stroke":1,"start":0,"end":1}]}
+      ],
+      "recognition": {
+        "version": 1, "partial": false, "language": "fr-FR",
+        "model": {"id":"example/cursive","version":"1.2.0"},
+        "candidates": [
+          {"text":"i","score":0.91,"spans":[
+            {"kind":"character","chars":{"start":0,"end":1},
+             "ink":[{"stroke":0,"start":0,"end":2},{"stroke":1,"start":0,"end":1}]}
+          ]},
+          {"text":"l","score":0.24,"spans":[]}
+        ]
+      }
+    }
+  </annotation>
+  <traceGroup xml:id="letter">
+    <trace>1 2, 1 4</trace>
+    <trace xml:id="dot">1 0</trace>
+  </traceGroup>
+</ink>
+```
+
+## Document annotations
+
+Use [InkML §6.3.1](https://www.w3.org/TR/InkML/#annotationElement)
+`annotation` elements directly under `ink`, in the InkML namespace
+`http://www.w3.org/2003/InkML`. Each type below occurs at most once.
+Order is immaterial. Nested annotations remain local to their group or view.
+Other types and foreign namespaces are outside the profile.
+
+| `type` | Content |
+| --- | --- |
+| `truth` | Optional exact reference transcription in reading order. An empty element means an empty transcription. Absence means unlabelled. Never infer truth from a candidate. |
+| `source` | Optional provenance, such as a generator or dataset identifier and revision. |
+| `hand` | Optional synthetic hand preset or consented pseudonymous writer key. Avoid personal identifiers. |
+| `seed` | Optional unsigned 64-bit generation seed in ASCII decimal, no sign, spaces or leading zeros except `0`. Preserve as text or BigInt in JavaScript. |
+| `language` | Optional well-formed BCP 47 sample language. Use `und` for explicitly undetermined. Decoding language belongs to the result and can differ. |
+| `inkcommons-profile` | Required once, with `encoding="application/json"` and the JSON object below as character data. |
+
+Use plain XML 1.0 character data for the first five values. Preserve whitespace
+and Unicode scalar sequences after XML decoding. Escape `&` and `<`, avoid
+literal `]]>`, and encode an intentional carriage return as `&#13;` to survive
+XML line-end normalisation. Encode JSON first, then escape it for XML.
+A file without the profile annotation remains ordinary InkML. A writer may
+explicitly upgrade existing compatible plain annotations.
+
+## Profile object
+
+The [JSON Schema](../../schema/inkml-profile.v1.json) requires each of these
+four keys exactly once. Reject extra keys and unsupported versions.
+
+| Key | Meaning |
+| --- | --- |
+| `version` | Integer `1`. Profile and result versions evolve independently. |
+| `traceIds` | `[]` for order alone, or the exact table described below. |
+| `truthSpans` | Array of v1 spans in `truth`. Use `[]` when alignment is unknown or truth is absent. |
+| `recognition` | `null` for no stored result, otherwise one complete [recognition result v1](recognition-result.md). An empty candidate array records a recogniser that returned no reading. |
+
+Apply all result rules, including model identity, partial status, BCP 47
+language, and candidates ordered by non-increasing finite scores in [0, 1].
+Keep array order for ties. Each candidate has its own exact text and spans.
+Both ground truth and candidates use zero-based, half-open unsigned 32-bit
+ranges. `chars` counts Unicode scalars in that particular text. A `character`
+covers one scalar, a `word` one or more. Gaps and overlap are allowed. Each
+span has at least one non-empty ink range. Check all ends against the text
+length or the referenced stroke's sample count.
+
+## Resolving ink
+
+1. Walk direct `trace` and `traceGroup` children of `ink` in document order,
+   descending into groups in place. Each physical `trace` contributes one
+   stroke, even a single dot. Count fragments independently. Group boundaries
+   never reset the ordinal. Ignore definitions, embedded annotation XML and
+   `traceView` references when counting. Never fetch external data.
+2. Resolve `ink[].stroke` by that ordinal. `start` and `end` select original
+   samples within the trace, before filtering or resampling. Use multiple
+   entries for disjoint segments, crossbars and delayed marks. Map selections
+   back to the full document before saving. Never drop a trace to fit a link.
+3. When `traceIds` is non-empty, require one entry per trace. Each entry must
+   equal its trace's raw `xml:id` string without a leading `#`, or be `null` if
+   absent. XML IDs must be unique in the document. An ID lookup must lead to
+   the same trace as the ordinal. Reject mismatches. Group IDs and unqualified
+   `id` attributes cannot identify a stroke. Never assign IDs to existing ink.
+4. An application may present a linked range on an identified trace as a
+   [W3C traceView](https://www.w3.org/TR/InkML/#traceViewElement) with
+   `traceDataRef="#dot"`, `from="1"`, `to="1"` for the dot above. Those indices
+   are one-based and inclusive, so use `from = start + 1` and `to = end`.
+   No views, regrouping or duplicate traces are needed for this profile.
+
+The editor [detects InkML](https://github.com/InkCommons/inkcommons-core/blob/e2e427b206c3d31318462b57dd0cb50ede5c1b3d/src/editor/core/format.ts)
+and [writes full or compact ink](https://github.com/InkCommons/inkcommons-core/blob/e2e427b206c3d31318462b57dd0cb50ede5c1b3d/src/editor/draw/inkml.ts)
+with one ID-less trace per non-empty freehand shape. Use `traceIds: []`.
+Brush and context IDs do not count. Drawing shape indices can differ from
+stroke ordinals. Keep the XML separately when importing into a drawing model
+that cannot carry annotations.
+
+## Updates and failures
+
+The host binds a request to an exact input revision. Apply a matching partial
+or final snapshot by replacing the entire `recognition` value. Ignore stale
+updates. A final ends its request. To discard a result, set it to `null`.
+
+On addition, deletion, reordering, splitting, merging, point changes or changes
+to channel interpretation, invalidate the old result and truth alignment.
+Before saving edited ink, clear them, rebuild the ID table and request a new
+reading. Retain truth and provenance only if still accurate. Restore alignments
+only from a verified mapping to the new samples. Editing or normalising truth
+also invalidates its spans. A metadata-only edit with unchanged input can keep
+the result. Bounds and IDs cannot detect all edits, particularly changes that
+preserve point counts. Revision tracking stays with the editor.
+
+On malformed, ambiguous or unsupported data, reject the profile and preserve
+the original XML, including unknown annotations. Do not repair or guess links.
+A profile change needs a new ADR, version, schema, examples and bindings.
+
+## Implementations
+
+Enable `inkcommons-inkml/profile`. Use [profile::read and profile::update](../../crates/inkml/src/profile.rs)
+on the original XML. The latter creates or updates the profile and checks
+source bounds. The caller handles revision invalidation. Generic `read` exposes
+the ink independently. Generic `write` generates new samples with rounded
+values and zero defaults for missing time and force, so never use it to save
+an imported document.
+
+The Rust reader supports explicit numeric samples with X/Y, optional T/F and
+extra numeric channels, nested groups, inline formats and earlier local
+format/context definitions used by the editor. It rejects difference and
+wildcard encodings and intermittent channels. Full InkML validation is outside
+its scope. See the [Julia types](../../ml/src/inkml.jl) and the
+[synthetic fixtures](../../eval/fixtures/) for training data without predictions.

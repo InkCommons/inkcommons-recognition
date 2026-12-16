@@ -9,6 +9,6 @@ rust-version.workspace = true
 publish = false
 
 [dependencies]
-inkcommons-inkml = { path = "../inkml" }
+inkcommons-inkml = { path = "../inkml", features = ["profile"] }
 inkcommons-recognizer = { path = "../recognizer" }
 inkcommons-cursive = { git = "https://github.com/InkCommons/inkcommons-cursive", rev = "14a4aaf0716b868e8aee2d333d69dcf18f66dc66", default-features = false }

@@ -78,8 +78,8 @@ timestamps or pressure. Shape indices can differ from trace indices.
 Always map preprocessed points back to the original input before reporting a
 range. For a selection, filtered import or reordered input, keep an explicit
 mapping back to the source traces and samples. If the mapping is lost, discard
-the affected alignment. Never rewrite traces to make a result fit. M0.5 defines
-how to persist the association in InkML.
+the affected alignment. Never rewrite traces to make a result fit. The
+[InkML profile](inkml-profile.md) defines how to persist the association.
 
 ## Validation and evolution
 

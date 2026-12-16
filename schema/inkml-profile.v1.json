@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/InkCommons/inkcommons-recognition/main/schema/inkml-profile.v1.json",
+  "title": "InkCommons InkML profile v1",
+  "description": "JSON text of the top-level inkcommons-profile annotation. See docs/spec/inkml-profile.md for the accompanying InkML annotations and source checks.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "traceIds", "truthSpans", "recognition"],
+  "properties": {
+    "version": { "const": 1 },
+    "traceIds": {
+      "description": "Empty or one entry per physical trace in document order. Null means no xml:id.",
+      "type": "array",
+      "items": { "type": ["string", "null"], "minLength": 1 }
+    },
+    "truthSpans": {
+      "description": "Ranges in the exact text of the truth annotation.",
+      "type": "array",
+      "items": { "$ref": "recognition-result.v1.json#/$defs/span" }
+    },
+    "recognition": {
+      "oneOf": [
+        { "type": "null" },
+        { "$ref": "recognition-result.v1.json" }
+      ]
+    }
+  }
+}
