@@ -60,6 +60,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "inkcommons-preprocess-ffi"
+version = "0.1.0"
+dependencies = [
+ "inkcommons-recognizer",
+]
+
+[[package]]
 name = "inkcommons-recognizer"
 version = "0.1.0"
 dependencies = [

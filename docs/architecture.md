@@ -6,7 +6,7 @@
           crates/inkml ▼  read / write InkML
                      Ink { strokes: [Stroke { points: [Point { x, y, t, pressure }] }] }
                        │
-  crates/recognizer    ▼  preprocess: resample, normalise size, slant, baseline, features
+  crates/recognizer    ▼  preprocess: correct, normalise, resample, extract features
                        │
                        ▼  encoder network (pure Rust runtime, weights from safetensors)
                        │
@@ -29,9 +29,40 @@ There is no Python in this repository.
 
 ## Keeping training and inference identical
 
-1. **Preprocessing lives only in Rust.** A small `cdylib` crate (task M2.1) exposes a C interface. Julia calls it with `ccall`, so the features a model is trained on are produced by the same code that runs in the browser.
+1. **Preprocessing lives only in Rust.** The `inkcommons-preprocess-ffi` crate exposes a C interface. Julia calls it with `ccall`, so the features a model is trained on are produced by the same code that runs in the browser.
 2. **Weights are exported as safetensors** from Julia (task M3.1) and loaded by the Rust runtime. Parity tests compare Rust and Julia outputs on fixed inputs within a tolerance.
 3. **Decoding lives in Rust** (task M2.3). Julia may use a simple greedy decoder for training-time metrics only.
+
+## Line preprocessing
+
+Rust callers use `inkcommons_recognizer::preprocess::preprocess(&ink, config)`.
+The result contains `rows` and a matching `index_map`. See [ADR 0007](adr/0007-line-features-v1.md)
+for geometry, defaults and alignment rules.
+
+Build the native library from the repository root before using Julia.
+
+```sh
+cargo build -p inkcommons-preprocess-ffi --release
+julia --project=ml -e 'using Pkg; Pkg.test()'
+```
+
+To override the platform default in `target/release`, set
+`INKCOMMONS_PREPROCESS_LIB` to the full library path before the first call.
+Standalone tests report a skip when the library is missing. CI and
+`scripts/check.sh` build it and require the tests to run.
+
+```julia
+using InkCommonsML
+xy = Float32[1 1 4; 1 3 2]  # one point per column
+line = preprocess(xy, [0, 2, 3]; config = FeatureConfig(step = 0.5))
+line.features[:, end]   # Float32[1.5, -0.5, 1] at the second stroke
+line.index_map[:, end]  # UInt32[1, 0] in the original ink
+```
+
+Offsets are zero-based point counts including the final count. Julia copies
+the 3 × frames features and 2 × frames indices before freeing Rust storage.
+The [C header](../crates/preprocess-ffi/preprocess.h) defines array layouts,
+ownership and error codes.
 
 ## Constraints on `crates/recognizer`
 

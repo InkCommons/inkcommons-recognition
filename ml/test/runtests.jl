@@ -33,3 +33,43 @@ end
     stroke = only(only(payload.truth_spans).ink).stroke
     @test profile.payload.trace_ids[stroke + 1] == "dot"
 end
+
+@testset "Rust preprocessing via ccall" begin
+    library = InkCommonsML.preprocess_library()
+    if !isfile(library) && get(ENV, "INKCOMMONS_REQUIRE_PREPROCESS", "0") != "1"
+        @info "Skipping ccall tests. Build with cargo build -p inkcommons-preprocess-ffi --release" library
+        @test_skip isfile(library)
+    else
+        xy = [1 1 4; 1 3 2]
+        config = FeatureConfig(step = 0.5)
+        line = preprocess(xy, [0, 0, 2, 2, 3]; config)
+        @test line.features == Float32[0 0   0    1.5
+                                      0 0.5 0.5 -0.5
+                                      1 0   0    1]
+        @test line.index_map == UInt32[1 1 1 3; 0 0 1 0]
+        @test xy == [1 1 4; 1 3 2]
+
+        flat = preprocess(Float32[1 10; 7 7], UInt32[0, 2])
+        @test size(flat.features) == (3, 21)
+        @test flat.features[:, 2:end] ≈ repeat(Float32[0.05, 0, 0], 1, 20)
+        @test flat.index_map[2, :] == [zeros(Int, 11); ones(Int, 10)]
+
+        corrected = preprocess([0 1 5; 0 2.25 3.25], [0, 3];
+            config = FeatureConfig(step = 1, baseline = 0.25, slant = 0.5))
+        @test corrected.features == Float32[0 0 1 1; 0 1 0 0; 1 0 0 0]
+        @test corrected.index_map == UInt32[0 0 0 0; 0 1 1 2]
+
+        empty = preprocess(zeros(2, 0), [0])
+        @test size(empty.features) == (3, 0)
+        @test size(empty.index_map) == (2, 0)
+        @test_throws DimensionMismatch preprocess(zeros(3, 1), [0, 1])
+        for offsets in (Int[], [1, 3], [0, 2], [0, 4], [0, 2, 1, 3])
+            @test_throws ArgumentError preprocess(xy, offsets)
+        end
+        for invalid in (FeatureConfig(version = 0), FeatureConfig(step = 0),
+                        FeatureConfig(step = 1f-20), FeatureConfig(slant = NaN))
+            @test_throws ArgumentError preprocess(xy, [0, 3]; config = invalid)
+        end
+        @test_throws ArgumentError preprocess([0 Inf; 0 1], [0, 2])
+    end
+end
