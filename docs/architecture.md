@@ -64,6 +64,102 @@ the 3 × frames features and 2 × frames indices before freeing Rust storage.
 The [C header](../crates/preprocess-ffi/preprocess.h) defines array layouts,
 ownership and error codes.
 
+## CTC decoding
+
+`inkcommons_recognizer::decode` turns a complete line into a final
+[v1 snapshot](spec/recognition-result.md). The host supplies the original
+ink, the M2.1 index map and a flat row-major `T × C` slice of `f32` natural
+log probabilities. Each encoder frame needs one source index in writing
+order. A subsampling encoder must supply a correspondingly reduced map.
+Rows may contain negative infinity for impossible classes. Each row needs
+at least one finite entry and no NaN or positive value. The encoder handles
+normalisation.
+
+```rust
+use inkcommons_recognizer::decode::{Alphabet, BeamOptions, Decoder};
+
+let alphabet = Alphabet::from_bytes(alphabet_bytes)?;
+let decoder = Decoder { alphabet: &alphabet, language: "fr", model: &model };
+let first = decoder.greedy(&log_probs, &line.index_map, &ink)?;
+let options = BeamOptions { width: 16, max_candidates: 5, ..Default::default() };
+let ranked = decoder.beam_search(&log_probs, &line.index_map, &ink, options)?;
+```
+
+### Files supplied with a model
+
+The host loads bytes locally. Both formats use UTF-8 with LF or CRLF line
+endings. A final newline is optional. Preserve spaces and scalar sequences.
+
+- **Alphabet** — One line per encoder column in order, either one unique
+  Unicode scalar or the marker `<blank>` exactly once. For example,
+  `"é\n<blank>\n \na\n"` places blank at index 1 and space at index 2.
+  Line breaks cannot be classes in this format.
+- **Optional character model** — `LanguageModel::from_bytes` reads a header
+  and zero or more entries. Each line contains two fields separated by one
+  literal tab. The header fields are `inkcommons-char-lm-v1` and the fallback
+  log probability. Each entry gives the conditional log probability of the
+  last scalar given the preceding scalars, followed by the n-gram itself.
+  Use finite non-positive natural logs and unique non-empty n-grams without
+  tabs or line breaks. For example, the bytes below give `é` a higher score
+  after `t` than after an unseen context.
+
+  ```text
+  inkcommons-char-lm-v1	-9
+  -3	é
+  -0.5	té
+  ```
+
+  At each new scalar, use the longest matching suffix of the text so far,
+  including spaces. Use the fallback when no suffix matches. There are no
+  implicit start or end symbols.
+- **Optional lexicon** — Pass an iterator of words to `Lexicon::new`, for
+  example `["été", "chat"]`. The trie matches exact case and punctuation.
+  With a lexicon, require complete words separated by single whitespace
+  scalars. To admit names or other unknown words, set `unknown_word_penalty`
+  to a finite non-negative cost. Charge it once when a word leaves the trie
+  or ends at an incomplete prefix.
+
+### Search, confidence and alignment
+
+Greedy decoding chooses the first maximum in each row, collapses adjacent
+repeats and removes blanks. Unconstrained width 1 with no language scoring
+uses greedy decoding. Other beams merge blank and non-blank path sums for
+each distinct prefix before pruning. The default width is 16. The decoder
+recomputes the full CTC forward sum for every surviving text, then ranks by
+the following score, breaking ties in Unicode scalar order.
+
+```text
+S = log P_CTC + lm_weight × sum(log P_LM) + word_bonus × words
+    − unknown_word_penalty × unknown_words
+```
+
+Missing terms contribute zero. A word starts at the first non-whitespace
+scalar of a run. Language scores apply only to new scalars. An empty winning
+text, no valid path or zero requested candidates gives an empty list.
+Otherwise retain up to `max_candidates` non-empty texts and apply softmax
+`exp(S − max S) / sum(exp(S − max S))` over that list. A singleton scores 1.
+This measures relative support within this snapshot. See
+[ADR 0008](adr/0008-ctc-decoding.md) for the calibration limits.
+
+Align each beam result with its highest-probability CTC path (Viterbi).
+Greedy keeps its chosen path. Map each non-blank run to one character span
+and cover the first through last mapped point on each contributing stroke.
+Repeated indices can produce overlapping spans. Blank frames have no span.
+The decoder checks every snapshot with `validate_for(&ink)`.
+
+### Cost
+
+For T frames, C classes, beam width B and maximum prefix length L, greedy
+takes O(TC) time and constant working space excluding output. Beam search
+tries O(TBC) transitions. Copying strings and merging them in an ordered
+map take O((L + 1) log(BC + 1)) worst-case time per transition, with
+O(BC(L + 1)) temporary space. Each trie edge costs a logarithmic lookup
+in its children. The LM visits at most the maximum n-gram length per
+extension. Final forward scoring and Viterbi alignment together take
+O(BT(L + 1)) time. Forward scoring uses a rolling row. Viterbi stores one
+byte per frame and state, T(2L + 1) bytes for the longest alignment, and
+processes one candidate at a time.
+
 ## Constraints on `crates/recognizer`
 
 - Builds for `wasm32-unknown-unknown`, checked in CI.
