@@ -21,6 +21,10 @@ pub struct Dataset {
     pub languages: Vec<String>,
     pub status: String,
     pub licence: String,
+    pub access: Option<String>,
+    pub writers: Option<String>,
+    pub samples: Option<String>,
+    pub uses: Option<Uses>,
     #[serde(default)]
     pub licence_url: Option<String>,
     #[serde(default)]
@@ -29,6 +33,24 @@ pub struct Dataset {
     pub reviewer: Option<String>,
     #[serde(default)]
     pub notes: String,
+}
+
+/// Scope of the cited terms, independent of the project's approval decision.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Uses {
+    pub training: Permission,
+    pub evaluation: Permission,
+    pub commercial: Permission,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Permission {
+    Allowed,
+    Conditional,
+    Prohibited,
+    Unknown,
 }
 
 /// Parse a manifest and return every rule violation found.
@@ -63,24 +85,37 @@ pub fn check(source: &str) -> Result<Manifest, Vec<String>> {
         if d.languages.is_empty() {
             problems.push(format!("{at}: list at least one language"));
         }
-        if d.status == "approved" {
+        if matches!(d.status.as_str(), "reviewing" | "approved") {
+            let stage = &d.status;
+            for (field, value) in [
+                ("access", &d.access),
+                ("writers", &d.writers),
+                ("samples", &d.samples),
+            ] {
+                if value.as_deref().is_none_or(|s| s.trim().is_empty()) {
+                    problems.push(format!("{at}: {stage} datasets need {field}"));
+                }
+            }
+            if d.uses.is_none() {
+                problems.push(format!("{at}: {stage} datasets need uses"));
+            }
             if d.licence_url
                 .as_deref()
                 .is_none_or(|u| !u.starts_with("https://"))
             {
-                problems.push(format!("{at}: approved datasets need an https licence_url"));
+                problems.push(format!("{at}: {stage} datasets need an https licence_url"));
             }
             if d.checked.as_deref().is_none_or(|c| !is_date(c)) {
                 problems.push(format!(
-                    "{at}: approved datasets need checked = \"YYYY-MM-DD\""
+                    "{at}: {stage} datasets need checked = \"YYYY-MM-DD\""
                 ));
             }
-            if d.reviewer.as_deref().is_none_or(str::is_empty) {
-                problems.push(format!("{at}: approved datasets need a reviewer"));
+            if matches!(d.licence.trim(), "" | "unknown") {
+                problems.push(format!("{at}: {stage} datasets need a known licence"));
             }
-            if d.licence == "unknown" {
-                problems.push(format!("{at}: approved datasets need a known licence"));
-            }
+        }
+        if d.status == "approved" && d.reviewer.as_deref().is_none_or(|s| s.trim().is_empty()) {
+            problems.push(format!("{at}: approved datasets need a reviewer"));
         }
     }
     if problems.is_empty() {

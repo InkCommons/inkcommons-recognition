@@ -1,115 +1,227 @@
 # Register of datasets considered for InkCommons Recognition.
+# Validate with cargo run -p inkcommons-eval -- check-datasets data/datasets.toml
 #
-# Rules (checked by `cargo run -p inkcommons-eval -- check-datasets data/datasets.toml`):
-# - status is one of: candidate, reviewing, approved, rejected.
-# - Only a maintainer sets status = "approved", after reading the licence.
-#   Approved entries need licence_url, checked (YYYY-MM-DD) and reviewer.
-# - Nothing may be downloaded or used before approval.
-# - mode is online (pen trajectories), offline (images) or both.
+# Only a maintainer may approve and supply a reviewer. Nothing may be downloaded
+# or used before approval, including for evaluation. See docs/data-policy.md.
+# A candidate with no published grant has no licence_url. Its checked date
+# records inspection of the source. Never infer permission from public access.
 #
-# The entries below are starting points from memory. Every field except id,
-# name and mode must be verified during task M0.3. Licences are "unknown"
-# until then, even when the dataset is believed to be free.
+# uses describes the cited release only. "allowed" includes normal licence duties
+# such as attribution. "conditional" limits purpose, users or inputs as detailed
+# in notes. "prohibited" applies under these terms. "unknown" means no verified
+# grant. Training permission alone says nothing about releasing weights.
+# Carry research and non-commercial limits into model cards. Treat all real ink
+# and writer metadata as personal data, even where names are fictitious.
+# Counts include units and refer to the indicated edition or subset. "both"
+# covers trajectories and images. "und" marks language-independent material
+# and "mul" a multilingual release with no verified language inventory.
 
 [[dataset]]
 id = "ironoff"
-name = "IRONOFF"
-url = "https://www.ls2n.fr/"
+name = "IRESTE On/Off (IRONOFF)"
+url = "https://doi.org/10.1109/ICDAR.1999.791823"
 mode = "both"
 languages = ["fr", "en"]
 status = "candidate"
 licence = "unknown"
-notes = "French and English words and characters, online and offline, from IRESTE Nantes. Find the current distribution page and terms."
+checked = "2026-12-17"
+access = "No current distribution route verified. Enquire with Nantes Université."
+writers = "About 700"
+samples = "28,657 French and 2,689 English words, plus isolated characters and digits"
+uses = { training = "unknown", evaluation = "unknown", commercial = "unknown" }
+notes = """
+The original publication describes public availability but gives no verified reuse grant.
+Obtain current terms from the rights holders. Counts from the Nantes thesis, section 6.2.2
+https://theses.hal.science/tel-00426903/document
+"""
 
 [[dataset]]
 id = "iam-ondb"
 name = "IAM On-Line Handwriting Database"
 url = "https://fki.tic.heia-fr.ch/databases/iam-on-line-handwriting-database"
-mode = "online"
+mode = "both"
 languages = ["en"]
-status = "candidate"
-licence = "unknown"
-notes = "English text lines written on a whiteboard. Believed to be for non-commercial research only."
+status = "reviewing"
+licence = "research-only"
+licence_url = "https://fki.tic.heia-fr.ch/databases/download-the-iam-on-line-handwriting-database"
+checked = "2026-12-17"
+access = "Free registration with IAM"
+writers = "221"
+samples = "13,049 labelled lines containing 86,272 word instances"
+uses = { training = "conditional", evaluation = "conditional", commercial = "prohibited" }
+notes = """
+Non-commercial research only. Cite IAM-OnDB in publications. Whiteboard trajectories
+in XML and derived TIFF lines. Protect writer IDs and demographics. DeepWriting reuses IAM.
+"""
 
 [[dataset]]
 id = "brush"
-name = "BRUSH"
-url = "https://github.com/brownvc/decoupled-style-descriptors"
+name = "BRUSH (Brown University Stylus Handwriting)"
+url = "https://dsd.cs.brown.edu/"
 mode = "online"
 languages = ["en"]
-status = "candidate"
-licence = "unknown"
-notes = "English online sentences, 2020. Confirm the official source and licence."
+status = "reviewing"
+licence = "custom"
+licence_url = "https://github.com/brownvc/decoupled-style-descriptors#terms-of-use"
+checked = "2026-12-17"
+access = "Direct Google Drive link in the authors' README"
+writers = "170"
+samples = "27,649 labelled sequences in the cleaned release"
+uses = { training = "conditional", evaluation = "conditional", commercial = "prohibited" }
+notes = """
+Non-commercial use only. Any model trained even partly on BRUSH, shared weights and
+derived data must stay non-commercial. Code can have its own licence. Cite the paper
+and repository. Contact James Tompkin about commercial rights.
+"""
 
 [[dataset]]
 id = "deepwriting"
-name = "Deepwriting"
+name = "DeepWriting"
 url = "https://ait.ethz.ch/deepwriting"
 mode = "online"
 languages = ["en"]
-status = "candidate"
-licence = "unknown"
-notes = "English online handwriting with character-level segmentation."
+status = "reviewing"
+licence = "custom"
+licence_url = "https://files.ait.ethz.ch/projects/deepwriting/license.pdf"
+checked = "2026-12-17"
+access = "Direct from ETH Zürich, which also requests IAM-OnDB registration"
+writers = "294 including IAM-OnDB contributors"
+samples = "85,181 words, 406,956 characters in the combined corpus"
+uses = { training = "conditional", evaluation = "conditional", commercial = "prohibited" }
+notes = """
+ETH adds a copying and redistribution ban to CC BY-NC-SA 4.0, with one archival copy
+permitted. Limit to non-commercial research under IAM terms, cite both and clarify
+working copies and weight release with ETH. Avoid IAM overlap across splits.
+https://files.ait.ethz.ch/projects/deepwriting/deepwriting_chi18.pdf
+"""
 
 [[dataset]]
 id = "unipen"
-name = "UNIPEN"
-url = "https://www.unipen.org/"
+name = "UNIPEN Train-R01/V07"
+url = "https://zenodo.org/records/1195803"
 mode = "online"
-languages = ["en", "fr", "de", "nl", "it"]
-status = "candidate"
-licence = "unknown"
-notes = "Historical multilingual online benchmark. Check availability."
+languages = ["mul"]
+status = "reviewing"
+licence = "custom"
+licence_url = "https://zenodo.org/records/1195803"
+checked = "2026-12-17"
+access = "Direct from the consortium's Zenodo record"
+writers = "Distinct count unspecified. Contributor codes identify sources, not writers."
+samples = "85,213 word segments in benchmark 7 and 14,544 text segments in 8, plus other overlapping categories"
+uses = { training = "conditional", evaluation = "conditional", commercial = "conditional" }
+notes = """
+Read the record's UNIPEN Database Conditions of Use alongside its CC BY 4.0 metadata.
+Sections II.a–d allow commercial recognizer training with the logo in product documentation,
+but prohibit commercial use of raw text or points. No commercial redistribution. Avoid
+identifying writers or donors. Cite release and subsets, explain splits and never manually
+segment benchmark 8 tests. Confirm terms for weight release and language coverage before
+use. PluColl documents Dutch/English word overlap. No full language inventory is given.
+"""
 
 [[dataset]]
 id = "mathwriting"
-name = "MathWriting"
+name = "MathWriting 2024"
 url = "https://github.com/google-research/google-research/tree/master/mathwriting"
 mode = "online"
 languages = ["und"]
-status = "candidate"
-licence = "unknown"
-notes = "Handwritten mathematical expressions in InkML, 2024. Useful for math detection (M5.2)."
+status = "reviewing"
+licence = "CC-BY-NC-SA-4.0"
+licence_url = "https://github.com/google-research/google-research/blob/master/mathwriting/archive_readme.md#licensing-information"
+checked = "2026-12-17"
+access = "Direct archive linked by Google Research"
+writers = "Count unspecified, writer IDs withheld"
+samples = "253,182 human and 396,014 synthetic expressions, plus 6,423 symbols"
+uses = { training = "conditional", evaluation = "conditional", commercial = "prohibited" }
+notes = """
+Non-commercial InkML for math detection (M5.2). Credit the source and share adaptations
+alike. Wikipedia-derived LaTeX has separate CC BY-SA 4.0 terms. The repository's
+Apache licence covers code.
+Writers can overlap across splits.
+https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode.en
+https://creativecommons.org/licenses/by-sa/4.0/legalcode.en
+"""
 
 [[dataset]]
 id = "crohme"
-name = "CROHME"
-url = "https://www.cs.rit.edu/~crohme2019/"
-mode = "online"
+name = "ICDAR 2023 CROHME (v1)"
+url = "https://zenodo.org/records/8428035"
+mode = "both"
 languages = ["und"]
-status = "candidate"
-licence = "unknown"
-notes = "Mathematical expressions in InkML from the CROHME competitions."
+status = "reviewing"
+licence = "CC-BY-NC-SA-3.0"
+licence_url = "https://creativecommons.org/licenses/by-nc-sa/3.0/legalcode.en"
+checked = "2026-12-17"
+access = "Direct from the competition organizers on Zenodo"
+writers = "Over 150 in the new collection, combined total unspecified"
+samples = "Online task has 157,132 training expressions including 145,108 artificial, 1,702 validation and 2,300 test"
+uses = { training = "conditional", evaluation = "conditional", commercial = "prohibited" }
+notes = """
+Non-commercial use with attribution and share-alike for adaptations. Covers this deposit
+with InkML and images. Check other editions separately. Counts from the competition report
+https://hal.science/hal-04264727v1/document
+"""
 
 [[dataset]]
 id = "rimes"
-name = "RIMES"
-url = "https://teklia.com/research/rimes-database/"
+name = "RIMES, complete (2024 release)"
+url = "https://zenodo.org/records/10812725"
 mode = "offline"
 languages = ["fr"]
-status = "candidate"
-licence = "unknown"
-notes = "French handwritten letters, images only. Language-model text or offline comparison only."
+status = "reviewing"
+licence = "CC-BY-NC-4.0"
+licence_url = "https://creativecommons.org/licenses/by-nc/4.0/legalcode.en"
+checked = "2026-12-17"
+access = "Direct from the public Zenodo deposit"
+writers = "Over 1,300 participants in the original collection"
+samples = "5,605 communications, 12,610 full-page images in this release"
+uses = { training = "conditional", evaluation = "conditional", commercial = "prohibited" }
+notes = """
+Attribute the source and indicate changes. Non-commercial language modelling or offline
+comparison only. Fictitious correspondence includes signatures and writer labels.
+Participant count from RIMES evaluation campaign for handwritten mail processing, section 2
+https://citeseerx.ist.psu.edu/document?doi=1a08e3055dd76c307f5f2993d54465dd407ad1ab&repid=rep1&type=pdf
+"""
 
 [[dataset]]
 id = "casia-olhwdb"
-name = "CASIA Online Handwriting Databases"
-url = "https://nlpr.ia.ac.cn/databases/handwriting/Home.html"
-mode = "both"
+name = "CASIA-OLHWDB 1.0–1.2 and 2.0–2.2"
+url = "https://nlpr.ia.ac.cn/databases/handwriting/Online_database.html"
+mode = "online"
 languages = ["zh"]
-status = "candidate"
-licence = "unknown"
-notes = "Chinese characters and text lines. For M6 only."
+status = "reviewing"
+licence = "research-only"
+licence_url = "https://nlpr.ia.ac.cn/databases/handwriting/Application_form.html"
+checked = "2026-12-17"
+access = "Direct for academic research, application form waived since 2020"
+writers = "1,020 across the collection"
+samples = "3,912,017 isolated characters and 52,220 text lines"
+uses = { training = "conditional", evaluation = "conditional", commercial = "prohibited" }
+notes = """
+Academic research within the applicant's group only. Acknowledge CASIA. Confirm group
+eligibility. Commercial use requires a separate paid licence from CASIA. The paired
+offline corpus is called HWDB. Collection overview and writer count
+https://nlpr.ia.ac.cn/databases/handwriting/Home.html
+"""
 
 [[dataset]]
 id = "online-khatt"
 name = "Online-KHATT"
-url = "https://khatt.ideas2serve.net/"
+url = "https://onlinekhatt.ideas2serve.net/"
 mode = "online"
 languages = ["ar"]
-status = "candidate"
-licence = "unknown"
-notes = "Arabic online text lines. For M6.2 only. Confirm the official source."
+status = "reviewing"
+licence = "research-only"
+licence_url = "https://onlinekhatt.ideas2serve.net/"
+checked = "2026-12-17"
+access = "Email an institutional request describing the research and accepting the terms"
+writers = "623"
+samples = "10,040 Arabic text lines"
+uses = { training = "conditional", evaluation = "conditional", commercial = "prohibited" }
+notes = """
+Non-commercial research only. No redistribution. Cite Mahmoud et al. (2018).
+The site supplies the full agreement with the data. Request it separately before
+approval. Offline KHATT has its own distribution.
+"""
 
 [[dataset]]
 id = "inkcommons-synthetic"
@@ -117,6 +229,137 @@ name = "InkCommons synthetic ink"
 url = "https://github.com/InkCommons/inkcommons-cursive"
 mode = "online"
 languages = ["fr", "en"]
-status = "candidate"
+status = "reviewing"
 licence = "MIT"
-notes = "Generated by InkCommons Cursive (M1.1, M1.2). Text sources need their own licences."
+licence_url = "https://github.com/InkCommons/inkcommons-cursive/blob/14a4aaf0716b868e8aee2d333d69dcf18f66dc66/LICENSE"
+checked = "2026-12-17"
+access = "Generate locally with InkCommons Cursive (M1.1 and M1.2)"
+writers = "No human writers, configurable synthetic hands"
+samples = "Determined by the generation manifest, no fixed release yet"
+uses = { training = "conditional", evaluation = "conditional", commercial = "conditional" }
+notes = """
+MIT covers the engine. Preserve its notices when distributing the software. Project
+policy specifies MIT for synthetic ink. Clear each prompt source and other inputs for
+the intended use, including commercial training, before licensing a generated corpus.
+"""
+
+# Additional online sources for French and English.
+
+[[dataset]]
+id = "ibm-ub-1"
+name = "IBM_UB_1 (v1)"
+url = "https://www.buffalo.edu/cubs/research/datasets.html"
+mode = "both"
+languages = ["en"]
+status = "candidate"
+licence = "unknown"
+checked = "2026-12-17"
+access = "Email cubsinfo@buffalo.edu for research enquiries"
+writers = "43 online, 41 offline"
+samples = "6,654 online pages and 5,934 offline pages"
+uses = { training = "unknown", evaluation = "unknown", commercial = "unknown" }
+notes = """
+Cursive InkML with word labels for queries and page labels for summaries. Use the
+current CUBS v1 counts. Check free-form text for personal information. Request written
+dataset terms from Buffalo. The announced open-source licence concerns a recognizer.
+"""
+
+[[dataset]]
+id = "ibm-ub-2"
+name = "IBM_UB_2"
+url = "https://www.buffalo.edu/cubs/research/datasets.html"
+mode = "both"
+languages = ["fr"]
+status = "candidate"
+licence = "unknown"
+checked = "2026-12-17"
+access = "Email cubsinfo@buffalo.edu for research enquiries"
+writers = "200"
+samples = "Booklets of copied lines, page and line counts unspecified"
+uses = { training = "unknown", evaluation = "unknown", commercial = "unknown" }
+notes = """
+Line-level labels for French sentences, symbols, digits and individual characters.
+Protect paired scans and trajectories together. Ask Buffalo for release size, permitted
+uses and publication rights. The research contact page gives no dataset licence.
+"""
+
+[[dataset]]
+id = "plucoll"
+name = "PluColl (UNIPEN/NICI/HP, 1994 collection)"
+url = "https://zenodo.org/records/7894283"
+mode = "both"
+languages = ["nl", "en"]
+status = "reviewing"
+licence = "CC-BY-4.0"
+licence_url = "https://creativecommons.org/licenses/by/4.0/legalcode.en"
+checked = "2026-12-17"
+access = "Direct from Lambert Schomaker's Zenodo deposit"
+writers = "46 in the final release"
+samples = "210 isolated words per writer, 9,660 total"
+uses = { training = "allowed", evaluation = "allowed", commercial = "allowed" }
+notes = """
+Attribute, link the licence and mark changes. Applies to this deposit. Check overlap
+with UNIPEN before splitting and remove name-like path components from reports.
+The collection report explains the shared Dutch and English word list
+https://zenodo.org/records/7894283/files/plucoll-1994-2023.pdf
+"""
+
+[[dataset]]
+id = "uji-penchars-2"
+name = "UJI Pen Characters (Version 2)"
+url = "https://archive.ics.uci.edu/dataset/177/uji%2Bpen%2Bcharacters%2Bversion%2B2"
+mode = "online"
+languages = ["und"]
+status = "reviewing"
+licence = "CC-BY-4.0"
+licence_url = "https://creativecommons.org/licenses/by/4.0/legalcode.en"
+checked = "2026-12-17"
+access = "Direct from UCI Machine Learning Repository"
+writers = "60"
+samples = "11,640 isolated characters"
+uses = { training = "allowed", evaluation = "allowed", commercial = "allowed" }
+notes = """
+Attribute, link the licence and mark changes. Includes both cases of the English
+alphabet, Spanish letters including é, digits and symbols. Use the disjoint writer
+groups and protect session IDs. Version 1 is a subset.
+"""
+
+[[dataset]]
+id = "character-trajectories"
+name = "Character Trajectories"
+url = "https://archive.ics.uci.edu/dataset/175/character%2Btrajectories"
+mode = "online"
+languages = ["und"]
+status = "reviewing"
+licence = "CC-BY-4.0"
+licence_url = "https://creativecommons.org/licenses/by/4.0/legalcode.en"
+checked = "2026-12-17"
+access = "Direct from UCI Machine Learning Repository"
+writers = "1"
+samples = "2,858 single-stroke characters"
+uses = { training = "allowed", evaluation = "allowed", commercial = "allowed" }
+notes = """
+Attribute, link the licence and mark changes. A subset of Latin letters for primitive
+recognition. Signals are differentiated and smoothed. One individual's pen dynamics
+cannot support a writer-independent evaluation.
+"""
+
+[[dataset]]
+id = "casia-ondo"
+name = "CASIA-onDo"
+url = "https://nlpr.ia.ac.cn/databases/CASIA-onDo/index.html"
+mode = "online"
+languages = ["zh", "en"]
+status = "reviewing"
+licence = "research-only"
+licence_url = "https://nlpr.ia.ac.cn/databases/CASIA-onDo/CASIA-onDo%20Dataset%20Application%20Form.pdf"
+checked = "2026-12-17"
+access = "Email the application signed by the research group leader to obtain a password"
+writers = "200 in the collection"
+samples = "2,012 documents with 5,046 text lines overall. Confirm academic subset size."
+uses = { training = "conditional", evaluation = "conditional", commercial = "prohibited" }
+notes = """
+InkML for layout and text segmentation (M5.2). Academic research in the named group
+only. Acknowledge CASIA-onDo, protect writer-specific files and never distribute
+samples. Commercial use requires a separate paid licence from CASIA.
+"""
