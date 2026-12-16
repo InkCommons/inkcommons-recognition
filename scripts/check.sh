@@ -36,6 +36,7 @@ cargo run --quiet --locked -p inkcommons-fixtures
 if ! git diff --quiet -- eval/fixtures || [ -n "$(git ls-files --others --exclude-standard eval/fixtures)" ]; then
   echo "eval/fixtures changed: commit the regenerated files" >&2
   git status --short eval/fixtures >&2
+  git diff --unified=0 -- eval/fixtures | head -40 >&2
   exit 1
 fi
 
