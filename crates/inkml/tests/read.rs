@@ -76,3 +76,12 @@ fn reads_the_fixtures() {
     }
     assert!(seen >= 3);
 }
+
+#[test]
+fn numeric_character_references_are_resolved() {
+    let doc = inkcommons_inkml::read(
+        r#"<ink xmlns="http://www.w3.org/2003/InkML"><annotation type="truth">&#233;t&#xE9;</annotation><trace>0 0, 1 1</trace></ink>"#,
+    )
+    .unwrap();
+    assert_eq!(doc.annotation("truth"), Some("été"));
+}

@@ -13,4 +13,4 @@ name = "inkcommons_inkml"
 # Pure Rust only: this crate must build for wasm32-unknown-unknown.
 [dependencies]
 inkcommons-recognizer = { path = "../recognizer" }
-quick-xml = "0.38"
+quick-xml = "0.42"

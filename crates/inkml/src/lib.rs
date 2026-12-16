@@ -80,24 +80,24 @@ pub fn read(source: &str) -> Result<Document, Error> {
                 depth += 1;
                 let name = e.local_name();
                 match name.as_ref() {
-                    b"traceFormat" if depth == 2 => {
+                    "traceFormat" if depth == 2 => {
                         in_format = true;
                         explicit_format = true;
                         channels.clear();
                     }
-                    b"trace" => text_target = Some(Target::Trace),
-                    b"annotation" if depth == 2 => {
-                        let kind = attribute(&e, b"type")?.unwrap_or_default();
+                    "trace" => text_target = Some(Target::Trace),
+                    "annotation" if depth == 2 => {
+                        let kind = attribute(&e, "type")?.unwrap_or_default();
                         text_target = Some(Target::Annotation(kind));
                     }
-                    b"traceGroup" | b"traceView" => {}
+                    "traceGroup" | "traceView" => {}
                     _ => {}
                 }
                 buffer.clear();
             }
             Event::Empty(e) => {
-                if in_format && e.local_name().as_ref() == b"channel" {
-                    channels.push(match attribute(&e, b"name")?.as_deref() {
+                if in_format && e.local_name().as_ref() == "channel" {
+                    channels.push(match attribute(&e, "name")?.as_deref() {
                         Some("X") => Channel::X,
                         Some("Y") => Channel::Y,
                         Some("T") => Channel::T,
@@ -108,13 +108,16 @@ pub fn read(source: &str) -> Result<Document, Error> {
             }
             Event::Text(t) => {
                 if text_target.is_some() {
-                    buffer.push_str(&t.decode().map_err(|e| Error::Xml(e.to_string()))?);
+                    buffer.push_str(&t.xml10_content());
                 }
             }
             Event::GeneralRef(r) => {
                 if text_target.is_some() {
-                    let entity = String::from_utf8_lossy(&r);
-                    buffer.push_str(match entity.as_ref() {
+                    if let Some(c) = r.resolve_char_ref().map_err(xml)? {
+                        buffer.push(c);
+                        continue;
+                    }
+                    buffer.push_str(match &*r {
                         "amp" => "&",
                         "lt" => "<",
                         "gt" => ">",
@@ -126,15 +129,15 @@ pub fn read(source: &str) -> Result<Document, Error> {
             }
             Event::End(e) => {
                 match e.local_name().as_ref() {
-                    b"traceFormat" => in_format = false,
-                    b"trace" => {
+                    "traceFormat" => in_format = false,
+                    "trace" => {
                         if !explicit_format {
                             channels = vec![Channel::X, Channel::Y];
                         }
                         doc.ink.strokes.push(parse_trace(&buffer, &channels)?);
                         text_target = None;
                     }
-                    b"annotation" => {
+                    "annotation" => {
                         if let Some(Target::Annotation(kind)) = text_target.take() {
                             doc.annotations.push((kind, buffer.trim().to_string()));
                         }
@@ -158,12 +161,12 @@ enum Target {
     Annotation(String),
 }
 
-fn attribute(e: &quick_xml::events::BytesStart, key: &[u8]) -> Result<Option<String>, Error> {
+fn attribute(e: &quick_xml::events::BytesStart, key: &str) -> Result<Option<String>, Error> {
     for a in e.attributes() {
         let a = a.map_err(|e| Error::Xml(e.to_string()))?;
         if a.key.local_name().as_ref() == key {
             return Ok(Some(
-                a.unescape_value()
+                a.normalized_value(quick_xml::XmlVersion::Implicit1_0)
                     .map_err(|e| Error::Xml(e.to_string()))?
                     .into_owned(),
             ));
