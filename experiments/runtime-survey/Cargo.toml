@@ -1,0 +1,34 @@
+[workspace]
+resolver = "2"
+
+[package]
+name = "runtime-survey"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[features]
+bilstm = []
+burn = ["dep:burn-flex", "dep:burn-backend", "dep:gemm"]
+candle = ["dep:candle-core"]
+tract = ["dep:tract-core"]
+
+[dependencies]
+safetensors = { version = "=0.8.0", default-features = false, features = ["alloc"] }
+burn-flex = { version = "=0.22.1", optional = true, default-features = false, features = ["simd"] }
+burn-backend = { version = "=0.22.1", optional = true, default-features = false }
+# Enable CPU feature detection in Flex matmul without enabling Rayon.
+gemm = { version = "=0.19.0", optional = true, default-features = false, features = ["std"] }
+candle-core = { version = "=0.11.1", optional = true, default-features = false }
+
+# Avoid tract-linalg's C kernels on AArch64 Linux.
+[target.'cfg(any(all(target_arch = "x86_64", target_os = "linux"), target_arch = "wasm32"))'.dependencies]
+tract-core = { version = "=0.23.11", optional = true, default-features = false }
+
+[profile.release]
+strip = "symbols"
+panic = "abort"
