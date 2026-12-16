@@ -23,3 +23,13 @@ end
     chars = only(only(result.candidates).spans).chars
     @test collect(candidate.text)[(chars.start + 1):chars.stop] == ['𝓐']
 end
+
+@testset "InkML annotation profile v1" begin
+    span = InkCommonsML.Span(InkCommonsML.character, (start = 0, stop = 1), [InkCommonsML.InkRange(1, 0, 1)])
+    payload = InkCommonsML.InkMLPayload(InkCommonsML.INKML_PROFILE_VERSION, [nothing, "dot"], [span], nothing)
+    profile = InkCommonsML.InkMLProfile("i", "synthetic", nothing, typemax(UInt64), "fr", payload)
+    @test profile.payload.version == 1
+    @test isnothing(profile.payload.recognition)
+    stroke = only(only(payload.truth_spans).ink).stroke
+    @test profile.payload.trace_ids[stroke + 1] == "dot"
+end

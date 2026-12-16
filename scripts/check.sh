@@ -9,15 +9,15 @@ step "Rust format"
 cargo fmt --all -- --check
 
 step "Clippy"
-cargo clippy --workspace --all-targets --features inkcommons-recognizer/serde --locked -- -D warnings
+cargo clippy --workspace --all-targets --features inkcommons-inkml/profile --locked -- -D warnings
 
 step "Rust tests"
 cargo test --workspace --locked
-cargo test --locked -p inkcommons-recognizer --features serde
+cargo test --locked -p inkcommons-recognizer -p inkcommons-inkml --features inkcommons-inkml/profile
 
 step "WebAssembly build"
 cargo build --locked --target wasm32-unknown-unknown -p inkcommons-recognizer -p inkcommons-inkml
-cargo build --locked --target wasm32-unknown-unknown -p inkcommons-recognizer --features serde
+cargo build --locked --target wasm32-unknown-unknown -p inkcommons-recognizer -p inkcommons-inkml --features inkcommons-inkml/profile
 
 step "Dataset manifest"
 cargo run --quiet --locked -p inkcommons-eval -- check-datasets data/datasets.toml
