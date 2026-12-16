@@ -1,0 +1,12 @@
+# Research notes
+
+One Markdown file per survey. Every claim has a source and an access date. Prefer primary sources (papers, official docs, licences).
+
+| Note | Task |
+| --- | --- |
+| `online-hwr-survey.md`: architectures, engines, browser APIs | M0.2 |
+| `rust-runtime-survey.md`: pure Rust inference runtimes for WebAssembly | M0.7 |
+
+## Research questions
+
+See RQ1–RQ5 in [ROADMAP.md](../../ROADMAP.md).

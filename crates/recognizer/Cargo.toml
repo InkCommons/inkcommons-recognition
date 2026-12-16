@@ -1,0 +1,15 @@
+[package]
+name = "inkcommons-recognizer"
+description = "Online handwriting recognition for InkCommons: ink types, preprocessing and recogniser interface"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[lib]
+name = "inkcommons_recognizer"
+
+# Keep this crate free of C or C++ dependencies, threads, file system and
+# network access so that it builds for wasm32-unknown-unknown.
+[dependencies]

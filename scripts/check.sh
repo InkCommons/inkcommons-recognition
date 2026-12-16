@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+# Runs the same checks as CI. Usage: ./scripts/check.sh [--no-julia]
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+step() { printf '\n== %s\n' "$*"; }
+
+step "Rust format"
+cargo fmt --all -- --check
+
+step "Clippy"
+cargo clippy --workspace --all-targets --locked -- -D warnings
+
+step "Rust tests"
+cargo test --workspace --locked
+
+step "WebAssembly build"
+cargo build --locked --target wasm32-unknown-unknown -p inkcommons-recognizer -p inkcommons-inkml
+
+step "Dataset manifest"
+cargo run --quiet --locked -p inkcommons-eval -- check-datasets data/datasets.toml
+
+step "Fixtures up to date"
+cargo run --quiet --locked -p inkcommons-fixtures
+if ! git diff --quiet -- eval/fixtures || [ -n "$(git ls-files --others --exclude-standard eval/fixtures)" ]; then
+  echo "eval/fixtures changed: commit the regenerated files" >&2
+  git status --short eval/fixtures >&2
+  exit 1
+fi
+
+step "No Python"
+if git ls-files --cached --others --exclude-standard | grep -E '\.(py|pyi|ipynb)$|(^|/)(pyproject\.toml|requirements[^/]*\.txt|setup\.cfg)$'; then
+  echo "Python files are not allowed in this repository (see AGENTS.md rule 7)" >&2
+  exit 1
+fi
+
+if [ "${1:-}" != "--no-julia" ]; then
+  step "Julia tests"
+  julia --project=ml -e 'using Pkg; Pkg.test()'
+fi
+
+printf '\nAll checks passed.\n'

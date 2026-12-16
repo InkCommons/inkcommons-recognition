@@ -1,0 +1,16 @@
+[package]
+name = "inkcommons-inkml"
+description = "Read and write the InkML subset used by InkCommons Recognition"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[lib]
+name = "inkcommons_inkml"
+
+# Pure Rust only: this crate must build for wasm32-unknown-unknown.
+[dependencies]
+inkcommons-recognizer = { path = "../recognizer" }
+quick-xml = "0.38"

@@ -1,0 +1,15 @@
+using InkCommonsML
+using Test
+
+@testset "CTC greedy decoding" begin
+    alphabet = ['_', 'é', 't']
+    # Frames: é é _ t t _ é  →  "été"
+    best = [2, 2, 1, 3, 3, 1, 2]
+    scores = zeros(3, length(best))
+    for (frame, class) in enumerate(best)
+        scores[class, frame] = 1.0
+    end
+    @test ctc_greedy_decode(scores, alphabet) == "été"
+    @test ctc_greedy_decode(zeros(3, 0), alphabet) == ""
+    @test_throws DimensionMismatch ctc_greedy_decode(zeros(2, 1), alphabet)
+end

@@ -1,0 +1,21 @@
+[package]
+name = "inkcommons-eval"
+description = "Evaluation metrics, dataset manifest checks and the inkrec command line tool"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish = false
+
+[lib]
+name = "inkcommons_eval"
+
+[[bin]]
+name = "inkrec"
+path = "src/main.rs"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+toml = "0.9"
+unicode-normalization = "0.1"

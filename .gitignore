@@ -1,0 +1,9 @@
+/target/
+/data/raw/
+/data/generated/
+/models/
+*.safetensors
+*.onnx
+*.bin
+Manifest.toml
+.DS_Store

@@ -1,0 +1,10 @@
+name = "InkCommonsML"
+uuid = "6b2267b2-a5e4-46c3-a3d1-009718a037bc"
+authors = ["InkCommons contributors"]
+version = "0.1.0"
+
+[compat]
+julia = "1.10"
+
+[workspace]
+projects = ["test"]

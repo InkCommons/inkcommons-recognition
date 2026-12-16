@@ -1,0 +1,10 @@
+[workspace]
+resolver = "2"
+members = ["crates/recognizer", "crates/inkml", "crates/eval", "crates/fixtures"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+repository = "https://github.com/InkCommons/inkcommons-recognition"
+rust-version = "1.85"

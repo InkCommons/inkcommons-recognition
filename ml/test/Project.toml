@@ -1,0 +1,6 @@
+[deps]
+InkCommonsML = "6b2267b2-a5e4-46c3-a3d1-009718a037bc"
+Test = "8dfed614-e22c-5e08-85e1-65c5234f0b40"
+
+[sources]
+InkCommonsML = {path = ".."}
