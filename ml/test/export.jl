@@ -1,0 +1,62 @@
+import JSON, SHA
+using Random: Xoshiro
+
+const metadata = (id = "test/synthetic", version = "1", languages = ["fr", "en"],
+                  training_commit = "untrained")
+const alphabet = ["é", "<blank>", " ", "a", "𝓐"]
+
+@testset "Model export" begin
+    mktempdir() do dir
+        path = joinpath(dir, "test.safetensors")
+        model = CtcModel(5; layers = 2, hidden = 4)
+        save_model(path, model, alphabet; metadata)
+        @test read(joinpath(dir, "test.alphabet.txt"), String) == "é\n<blank>\n \na\n𝓐\n"
+        open(path) do io
+            n = ltoh(read(io, UInt64))
+            @test n % 8 == 0
+            header = JSON.parse(String(read(io, n)))
+            @test header["__metadata__"]["hidden"] == "4"
+            @test header["1.backward.Wh"]["shape"] == [16, 4]
+            @test header["head.weight"]["shape"] == [5, 8]
+        end
+        for bad in (alphabet[2:end], ["a", "a", "é", " ", "<blank>"],
+                    ["a", "b", "c", "d", "e"], ["a", "b", "\n", "d", "<blank>"])
+            @test_throws ArgumentError save_model(path, model, bad; metadata)
+        end
+        @test_throws ArgumentError save_model(path, model, alphabet; metadata, config = FeatureConfig(step = 0))
+        model.head.weight[1] = NaN32
+        @test_throws ArgumentError save_model(path, model, alphabet; metadata)
+    end
+end
+
+# Generated only in the joint checks. The manifest contains the entire synthetic
+# input and reference arrays, so Rust can also check preprocessing and alignment.
+function parity_fixture(dir)
+    seed = 7
+    model = CtcModel(length(alphabet); seed)
+    rng = Xoshiro(seed + 1)
+    # Exercise all bias blocks, which Flux otherwise initialises to zero.
+    for p in Flux.trainables(model)
+        ndims(p) == 1 && (p .= 0.0625f0 .* (rand(rng, Float32, length(p)) .- 0.5f0))
+    end
+    config = FeatureConfig(step = 0.08, baseline = 0.125, slant = -0.25)
+    xy = Float32[0 1 2 3 4 5 7; 0 2 1 3 2 0 2]
+    offsets = [0, 3, 3, 7]
+    line = preprocess(xy, offsets; config)
+    mkpath(dir)
+    path = joinpath(dir, "model.safetensors")
+    save_model(path, model, alphabet; metadata, config)
+    manifest = (seed = seed, bias_seed = seed + 1, julia = string(VERSION),
+                flux = string(pkgversion(Flux)), model_sha256 = bytes2hex(SHA.sha256(read(path))),
+                xy = collect(eachcol(xy)), offsets = offsets, features = collect(eachcol(line.features)),
+                logits = vec(logits(model, line.features)), log_probs = vec(model(line.features)))
+    write(joinpath(dir, "parity.json"), JSON.json(manifest))
+    @test sum(filesize(joinpath(dir, f)) for f in ("parity.json", "model.safetensors",
+                                                  "model.alphabet.txt")) < 1_000_000
+end
+
+if haskey(ENV, "INKCOMMONS_PARITY_DIR")
+    @testset "Flux reference" begin
+        parity_fixture(ENV["INKCOMMONS_PARITY_DIR"])
+    end
+end

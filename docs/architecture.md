@@ -64,6 +64,39 @@ the 3 × frames features and 2 × frames indices before freeing Rust storage.
 The [C header](../crates/preprocess-ffi/preprocess.h) defines array layouts,
 ownership and error codes.
 
+## BiLSTM-CTC model
+
+The [v1 model format](spec/model-format.md) pairs safetensors weights with
+the ordered alphabet. For a seeded CPU example in Julia, with the line above
+and an existing ignored `models/` directory, use
+
+```julia
+alphabet = ["é", "t", "<blank>"]
+model = CtcModel(length(alphabet); seed = 7)
+loss = ctc_loss(model, line.features, [1, 2, 1])
+metadata = (id = "test/example", version = "1", languages = ["fr"],
+            training_commit = "untrained")
+save_model("models/example.safetensors", model, alphabet;
+           metadata, config = FeatureConfig(step = 0.5))
+```
+
+In Rust, the host passes the two files as byte slices. The loader checks
+the alphabet digest and model layout before packing the weights.
+
+```rust
+use inkcommons_recognizer::{CtcRecognizer, Options, Recognizer};
+
+let recognizer = CtcRecognizer::from_bytes(weights, alphabet_bytes)?;
+let result = recognizer.recognize(&ink, &Options::default())?;
+```
+
+The recognizer uses the first requested tag matching a supported language
+case-insensitively. It applies the stored feature configuration and runs
+the full line through both directions of each layer. It uses width 16 with
+no lexicon, language model or bonus, and honours `Options.max_candidates`.
+For custom search, pass the output of `recognizer.log_probs(&line.rows)`
+and `recognizer.alphabet()` to the decoder below.
+
 ## CTC decoding
 
 `inkcommons_recognizer::decode` turns a complete line into a final

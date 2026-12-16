@@ -62,6 +62,22 @@ impl std::fmt::Display for FeatureError {
 
 impl std::error::Error for FeatureError {}
 
+impl FeatureConfig {
+    pub(crate) fn validate(self) -> Result<(), FeatureError> {
+        if self.version != FEATURES_VERSION {
+            return Err(FeatureError::UnsupportedVersion);
+        }
+        if !self.step.is_finite()
+            || self.step <= 0.0
+            || !self.baseline.is_finite()
+            || !self.slant.is_finite()
+        {
+            return Err(FeatureError::InvalidConfig);
+        }
+        Ok(())
+    }
+}
+
 /// Process a complete line without modifying its traces. Empty strokes emit no
 /// rows but retain their ordinals. Only the first displacement is zeroed, so a
 /// new stroke encodes the pen lift without interpolating across it.
@@ -69,16 +85,7 @@ impl std::error::Error for FeatureError {}
 /// Interpolated samples map to the nearer segment endpoint (earlier on ties).
 /// Reject lines above one million rows or outside the range of source indices.
 pub fn preprocess(ink: &Ink, config: FeatureConfig) -> Result<Features, FeatureError> {
-    if config.version != FEATURES_VERSION {
-        return Err(FeatureError::UnsupportedVersion);
-    }
-    if !config.step.is_finite()
-        || config.step <= 0.0
-        || !config.baseline.is_finite()
-        || !config.slant.is_finite()
-    {
-        return Err(FeatureError::InvalidConfig);
-    }
+    config.validate()?;
     if ink.strokes.len() > u32::MAX as usize
         || ink
             .strokes
