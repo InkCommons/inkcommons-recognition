@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/recognizer", "crates/inkml", "crates/eval", "crates/fixtures"]
+members = ["crates/recognizer", "crates/inkml", "crates/eval", "crates/fixtures", "crates/preprocess-ffi"]
 
 [workspace.package]
 version = "0.1.0"

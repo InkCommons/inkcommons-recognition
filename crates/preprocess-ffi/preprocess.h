@@ -1,0 +1,45 @@
+#ifndef INKCOMMONS_PREPROCESS_H
+#define INKCOMMONS_PREPROCESS_H
+
+#include <stddef.h>
+#include <stdint.h>
+
+typedef struct {
+    uint32_t version; /* 1 */
+    float step;       /* positive, default 0.05 */
+    float baseline;   /* dy/dx, default 0 */
+    float slant;      /* dx/dy after baseline correction, default 0 */
+} InkFeatureConfig;
+
+typedef struct {
+    const float (*rows)[3];         /* dx, dy, stroke_start */
+    const uint32_t (*index_map)[2]; /* zero-based original stroke, point */
+    size_t len;                     /* number of rows in each array */
+    void *owner;
+} InkFeatures;
+
+enum {
+    INK_OK = 0,
+    INK_INVALID_INPUT = 1, /* pointers, counts or offsets */
+    INK_UNSUPPORTED_VERSION = 2,
+    INK_INVALID_CONFIG = 3, /* non-finite parameters or non-positive step */
+    INK_NON_FINITE_POINT = 4,
+    INK_TOO_LARGE = 5, /* source indices, numeric overflow or > 1,000,000 rows */
+    INK_PANIC = 6
+};
+
+/* Borrow point_count consecutive (x,y) pairs and stroke_count + 1 offsets.
+ * Offsets count points, start at 0, never decrease and end at point_count.
+ * Equal offsets represent an empty stroke. For no strokes pass offsets = {0}.
+ * Only xy may be NULL, and only for zero points. Keep arrays alive, aligned
+ * and unchanged throughout the call. Supply separate writable storage for out.
+ * On error or empty success, a valid out is cleared. Otherwise Rust owns both
+ * read-only arrays until inkcommons_preprocess_free(out.owner). */
+int32_t inkcommons_preprocess(const float (*xy)[2], size_t point_count,
+                              const uint32_t *offsets, size_t offset_count,
+                              InkFeatureConfig config, InkFeatures *out);
+
+/* Pass NULL or an unmodified owner exactly once after the last array access. */
+void inkcommons_preprocess_free(void *owner);
+
+#endif

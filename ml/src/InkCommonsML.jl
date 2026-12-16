@@ -4,17 +4,20 @@
 Training and research code for InkCommons Recognition, in Julia.
 
 Everything that runs on the user's device lives in the Rust crates. This
-package trains models and analyses results. It must not reimplement
-preprocessing: call the Rust implementation through its C interface once it
-exists (task M2.1). Trained weights are exported as safetensors so that the
+package trains models and analyses results. It calls Rust through its C
+interface for preprocessing. Trained weights are exported as safetensors so that the
 Rust runtime can load them (task M3.1).
 """
 module InkCommonsML
 
+using Libdl
+
+export FeatureConfig, FEATURES_VERSION, preprocess
 export ctc_greedy_decode
 
 include("result.jl")
 include("inkml.jl")
+include("preprocess.jl")
 
 """
     ctc_greedy_decode(scores, alphabet; blank = 1)

@@ -37,8 +37,11 @@ if git ls-files --cached --others --exclude-standard | grep -E '\.(py|pyi|ipynb)
 fi
 
 if [ "${1:-}" != "--no-julia" ]; then
+  step "Rust preprocessing library for Julia"
+  cargo build --locked -p inkcommons-preprocess-ffi --release --target-dir target
+
   step "Julia tests"
-  julia --project=ml -e 'using Pkg; Pkg.test()'
+  INKCOMMONS_REQUIRE_PREPROCESS=1 julia --project=ml -e 'using Pkg; Pkg.test()'
 fi
 
 printf '\nAll checks passed.\n'
