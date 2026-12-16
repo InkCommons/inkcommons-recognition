@@ -40,9 +40,9 @@ Make the project workable for several contributors.
 | M0.2 | Literature and tools survey: online HWR architectures, open and commercial engines, browser APIs, with sources and dates | here `docs/research/` | | done |
 | M0.3 | Dataset licence audit: fill every entry of `data/datasets.toml` with verified licence, access, size, languages and allowed uses | here `data/` | | review |
 | M0.4 | Recognition result contract v1: JSON schema, Rust types, Julia types, examples | here `docs/spec/`, `schema/` | | review |
-| M0.5 | InkML annotation profile v1: how results, candidates and character-to-stroke spans are stored in InkML | here `docs/spec/` | M0.4 | in progress |
+| M0.5 | InkML annotation profile v1: how results, candidates and character-to-stroke spans are stored in InkML | here `docs/spec/` | M0.4 | review |
 | M0.6 | Evaluation protocol: metrics, text normalisation for French and English, splits, report format | here `docs/evaluation.md` | | review |
-| M0.7 | Inference runtime survey: pure Rust options that build for WebAssembly (tract, candle, burn, hand-written), with size and speed measurements on a toy CTC model | here `docs/research/` | | in progress |
+| M0.7 | Inference runtime survey: pure Rust options that build for WebAssembly (tract, candle, burn, hand-written), with size and speed measurements on a toy CTC model | here `docs/research/` | | review |
 
 **Exit criteria:** the surveys and licence audit are reviewed, contracts v1 are accepted in an ADR, a pure Rust runtime is chosen, and evaluation can score a hypothesis file against references.
 
@@ -50,7 +50,7 @@ Make the project workable for several contributors.
 
 | ID | Task | Where | Depends on | Status |
 | --- | --- | --- | --- | --- |
-| M1.1 | Export labelled synthetic ink as InkML: text, per-character stroke spans, hand, seed, writer settings | `inkcommons-cursive` | M0.5 | todo |
+| M1.1 | Export labelled synthetic ink as InkML: text, per-character stroke spans, hand, seed, writer settings | `inkcommons-cursive` | M0.5 | in progress |
 | M1.2 | Synthetic corpus generator: text sources with licences, hand and parameter sampling, augmentation, sharding. Rust, reusing the engine directly | here `crates/` | M1.1 | todo |
 | M1.3 | Loaders for approved real corpora into one internal format, with deterministic splits. Rust, through `crates/inkml` | here `crates/` | M0.3 | todo |
 | M1.4 | Dataset cards and publication of approved synthetic sets on the Hugging Face Hub | here `docs/`, Hub | M1.2 | todo |
@@ -62,9 +62,9 @@ Make the project workable for several contributors.
 
 | ID | Task | Where | Depends on | Status |
 | --- | --- | --- | --- | --- |
-| M2.1 | Preprocessing in Rust: resampling, normalisation of size, slant and baseline, features. Julia training calls the same code through a C interface (`ccall`), so training and inference cannot drift | here `crates/`, `ml/` | M0.4 | todo |
+| M2.1 | Preprocessing in Rust: resampling, normalisation of size, slant and baseline, features. Julia training calls the same code through a C interface (`ccall`), so training and inference cannot drift | here `crates/`, `ml/` | M0.4 | done |
 | M2.2 | Baseline online recogniser: recurrent or transformer encoder with CTC, character vocabulary for French and English, trained in Julia (Lux.jl or Flux.jl) | here `ml/` | M1.2, M2.1 | todo |
-| M2.3 | Decoding in Rust: greedy and beam search, lexicon, small n-gram language model, confidence scores | here `crates/` | M2.2 | todo |
+| M2.3 | Decoding in Rust: greedy and beam search, lexicon, small n-gram language model, confidence scores | here `crates/` | M2.2 | in progress |
 | M2.4 | Experiments on synthetic-only, real-only and mixed training. Report CER and WER per corpus | here `eval/` | M1.3, M2.2 | todo |
 | M2.5 | Model card and first released checkpoint | here `docs/models/` | M2.4 | todo |
 

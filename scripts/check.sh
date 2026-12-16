@@ -41,7 +41,7 @@ if [ "${1:-}" != "--no-julia" ]; then
   cargo build --locked -p inkcommons-preprocess-ffi --release --target-dir target
 
   step "Julia tests"
-  INKCOMMONS_REQUIRE_PREPROCESS=1 julia --project=ml -e 'using Pkg; Pkg.test()'
+  INKCOMMONS_REQUIRE_PREPROCESS=1 julia --project=ml -e 'using Pkg; Pkg.resolve(); Pkg.test()'
 fi
 
 printf '\nAll checks passed.\n'
