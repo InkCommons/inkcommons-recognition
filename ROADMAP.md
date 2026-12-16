@@ -28,7 +28,7 @@ Dependencies point one way: this repository depends on `inkcommons-cursive` for 
 
 ## Milestones
 
-Status: `todo`, `in progress`, `review`, `done`, `blocked`.
+Status: `todo`, `in progress`, `review` (merged, waiting for a maintainer decision such as accepting an ADR or approving datasets), `done`, `blocked`.
 
 ### M0 · Foundations
 
@@ -37,12 +37,12 @@ Make the project workable for several contributors.
 | ID | Task | Where | Depends on | Status |
 | --- | --- | --- | --- | --- |
 | M0.1 | Repository harness: roadmap, agent guide, CI, skeleton crates, Julia package, templates | here | | done |
-| M0.2 | Literature and tools survey: online HWR architectures, open and commercial engines, browser APIs, with sources and dates | here `docs/research/` | | todo |
-| M0.3 | Dataset licence audit: fill every entry of `data/datasets.toml` with verified licence, access, size, languages and allowed uses | here `data/` | | todo |
-| M0.4 | Recognition result contract v1: JSON schema, Rust types, Julia types, examples | here `docs/spec/`, `schema/` | | todo |
-| M0.5 | InkML annotation profile v1: how results, candidates and character-to-stroke spans are stored in InkML | here `docs/spec/` | M0.4 | todo |
-| M0.6 | Evaluation protocol: metrics, text normalisation for French and English, splits, report format | here `docs/evaluation.md` | | todo |
-| M0.7 | Inference runtime survey: pure Rust options that build for WebAssembly (tract, candle, burn, hand-written), with size and speed measurements on a toy CTC model | here `docs/research/` | | todo |
+| M0.2 | Literature and tools survey: online HWR architectures, open and commercial engines, browser APIs, with sources and dates | here `docs/research/` | | done |
+| M0.3 | Dataset licence audit: fill every entry of `data/datasets.toml` with verified licence, access, size, languages and allowed uses | here `data/` | | review |
+| M0.4 | Recognition result contract v1: JSON schema, Rust types, Julia types, examples | here `docs/spec/`, `schema/` | | review |
+| M0.5 | InkML annotation profile v1: how results, candidates and character-to-stroke spans are stored in InkML | here `docs/spec/` | M0.4 | in progress |
+| M0.6 | Evaluation protocol: metrics, text normalisation for French and English, splits, report format | here `docs/evaluation.md` | | review |
+| M0.7 | Inference runtime survey: pure Rust options that build for WebAssembly (tract, candle, burn, hand-written), with size and speed measurements on a toy CTC model | here `docs/research/` | | in progress |
 
 **Exit criteria:** the surveys and licence audit are reviewed, contracts v1 are accepted in an ADR, a pure Rust runtime is chosen, and evaluation can score a hypothesis file against references.
 
