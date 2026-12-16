@@ -1,0 +1,49 @@
+{
+  "version": 1,
+  "partial": false,
+  "language": "fr-FR",
+  "model": { "id": "example/cursive", "version": "1.2.0" },
+  "candidates": [
+    {
+      "text": "été",
+      "score": 0.91,
+      "spans": [
+        {
+          "kind": "word",
+          "chars": { "start": 0, "end": 3 },
+          "ink": [
+            { "stroke": 0, "start": 0, "end": 12 },
+            { "stroke": 1, "start": 0, "end": 2 },
+            { "stroke": 2, "start": 0, "end": 2 },
+            { "stroke": 3, "start": 0, "end": 2 }
+          ]
+        },
+        {
+          "kind": "character",
+          "chars": { "start": 0, "end": 1 },
+          "ink": [
+            { "stroke": 0, "start": 0, "end": 4 },
+            { "stroke": 1, "start": 0, "end": 2 }
+          ]
+        },
+        {
+          "kind": "character",
+          "chars": { "start": 1, "end": 2 },
+          "ink": [
+            { "stroke": 0, "start": 4, "end": 8 },
+            { "stroke": 2, "start": 0, "end": 2 }
+          ]
+        },
+        {
+          "kind": "character",
+          "chars": { "start": 2, "end": 3 },
+          "ink": [
+            { "stroke": 0, "start": 8, "end": 12 },
+            { "stroke": 3, "start": 0, "end": 2 }
+          ]
+        }
+      ]
+    },
+    { "text": "été.", "score": 0.23, "spans": [] }
+  ]
+}

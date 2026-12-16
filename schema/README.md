@@ -1,3 +1,5 @@
 # Schemas
 
-JSON schemas of the shared contracts. The recognition result schema v1 is task M0.4. The Rust types in `crates/recognizer/src/result.rs` are the current draft (`RESULT_VERSION = 0`).
+[Recognition result v1](recognition-result.v1.json) uses JSON Schema draft
+2020-12. See the [examples](examples/) and the [specification](../docs/spec/recognition-result.md)
+for semantic checks and source ink bounds.

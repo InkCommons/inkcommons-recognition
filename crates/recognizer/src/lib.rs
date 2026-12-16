@@ -13,4 +13,4 @@ mod result;
 
 pub use ink::{Ink, Point, Stroke};
 pub use recognizer::{Error, Options, Recognizer};
-pub use result::{Candidate, InkRange, Recognition, Span, RESULT_VERSION};
+pub use result::{Candidate, InkRange, Model, Recognition, Span, SpanKind, RESULT_VERSION};

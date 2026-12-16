@@ -1,4 +1,6 @@
-use inkcommons_recognizer::{Candidate, Error, Ink, Options, Recognition, Recognizer};
+use inkcommons_recognizer::{
+    Candidate, Error, Ink, Model, Options, Recognition, Recognizer, RESULT_VERSION,
+};
 
 /// A stand-in recogniser that shows how backends plug in.
 struct Constant(Vec<String>);
@@ -18,13 +20,18 @@ impl Recognizer for Constant {
             .find(|l| self.0.contains(l))
             .ok_or(Error::UnsupportedLanguage)?;
         Ok(Recognition {
+            version: RESULT_VERSION,
+            partial: false,
             candidates: vec![Candidate {
                 text: "bonjour".into(),
                 score: 1.0,
                 spans: vec![],
             }],
             language: language.clone(),
-            model: "constant".into(),
+            model: Model {
+                id: "constant".into(),
+                version: "1".into(),
+            },
         })
     }
 }
@@ -46,6 +53,7 @@ fn language_negotiation_uses_the_first_supported_tag() {
         points: vec![inkcommons_recognizer::Point::new(0.0, 0.0)],
     });
     let result = r.recognize(&ink, &Options::default()).unwrap();
+    result.validate_for(&ink).unwrap();
     assert_eq!(result.language, "en");
     assert_eq!(result.best().unwrap().text, "bonjour");
 }

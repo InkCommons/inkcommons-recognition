@@ -1,0 +1,80 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/InkCommons/inkcommons-recognition/main/schema/recognition-result.v1.json",
+  "title": "InkCommons recognition result v1",
+  "description": "One snapshot for the original input ink. See docs/spec/recognition-result.md for ordering, range and source checks.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "partial", "language", "model", "candidates"],
+  "properties": {
+    "version": { "const": 1 },
+    "partial": { "type": "boolean", "description": "True while the entire snapshot can be replaced." },
+    "language": {
+      "type": "string",
+      "description": "Well-formed BCP 47 tag. This pattern only screens subtag shapes.",
+      "pattern": "^(?:[a-zA-Z]{2,8}|[ixIX]-[a-zA-Z0-9]{1,8})(?:-[a-zA-Z0-9]{1,8})*$"
+    },
+    "model": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "version"],
+      "properties": {
+        "id": { "type": "string", "pattern": "\\S" },
+        "version": { "type": "string", "pattern": "\\S" }
+      }
+    },
+    "candidates": {
+      "type": "array",
+      "description": "Ranked by non-increasing confidence. Empty if there is no reading.",
+      "items": { "$ref": "#/$defs/candidate" }
+    }
+  },
+  "$defs": {
+    "candidate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["text", "score", "spans"],
+      "properties": {
+        "text": { "type": "string", "minLength": 1 },
+        "score": { "type": "number", "minimum": 0, "maximum": 1 },
+        "spans": { "type": "array", "items": { "$ref": "#/$defs/span" } }
+      }
+    },
+    "span": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "chars", "ink"],
+      "properties": {
+        "kind": { "enum": ["word", "character"] },
+        "chars": {
+          "type": "object",
+          "description": "Half-open Unicode scalar range. A character covers exactly one scalar.",
+          "additionalProperties": false,
+          "required": ["start", "end"],
+          "properties": {
+            "start": { "$ref": "#/$defs/index" },
+            "end": { "$ref": "#/$defs/end" }
+          }
+        },
+        "ink": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/inkRange" }
+        }
+      }
+    },
+    "inkRange": {
+      "type": "object",
+      "description": "Half-open point range in a single original stroke.",
+      "additionalProperties": false,
+      "required": ["stroke", "start", "end"],
+      "properties": {
+        "stroke": { "$ref": "#/$defs/index" },
+        "start": { "$ref": "#/$defs/index" },
+        "end": { "$ref": "#/$defs/end" }
+      }
+    },
+    "index": { "type": "integer", "minimum": 0, "maximum": 4294967295 },
+    "end": { "type": "integer", "minimum": 1, "maximum": 4294967295 }
+  }
+}

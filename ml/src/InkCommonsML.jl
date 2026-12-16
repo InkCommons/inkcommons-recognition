@@ -13,6 +13,8 @@ module InkCommonsML
 
 export ctc_greedy_decode
 
+include("result.jl")
+
 """
     ctc_greedy_decode(scores, alphabet; blank = 1)
 
