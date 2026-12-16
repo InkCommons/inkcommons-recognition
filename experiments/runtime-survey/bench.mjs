@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { hrtime } from 'node:process';
 import { pathToFileURL } from 'node:url';
 import assert from 'node:assert/strict';
@@ -19,6 +19,11 @@ const offset = api.reserve_weights(weights.length);
 new Uint8Array(api.memory.buffer, offset, weights.length).set(weights);
 
 const logits = api.verify();
+if (warmup === "dump") {
+    const ptr = api.dump();
+    writeFileSync(count, new Uint8Array(api.memory.buffer, ptr, api.logit_count() * 4));
+    process.exit(0);
+}
 const tokens = api.run();
 for (let i = 0; i < Number(warmup); i++) assert.equal(api.run(), tokens);
 const samples = [];

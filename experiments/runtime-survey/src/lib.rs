@@ -1,27 +1,20 @@
 //! Single-line CPU inference benchmark. Each binary links one backend.
 use safetensors::{Dtype, SafeTensors};
 
-#[cfg(feature = "burn")]
-#[path = "burn.rs"]
-mod backend;
-#[cfg(feature = "candle")]
-#[path = "candle.rs"]
-mod backend;
-#[cfg(feature = "tract")]
-#[path = "tract.rs"]
-mod backend;
-#[cfg(not(any(feature = "burn", feature = "candle", feature = "tract")))]
-#[path = "hand.rs"]
-mod backend;
+#[cfg(feature = "bilstm")]
+#[path = "bilstm/mod.rs"]
+mod network;
+#[cfg(not(feature = "bilstm"))]
+#[path = "conv.rs"]
+mod network;
+#[cfg(not(target_arch = "wasm32"))]
+pub use network::weights;
+use network::CLASSES;
 
 const POINTS: usize = 500;
-const FEATURES: usize = 4;
-const WIDTH: usize = 5 * FEATURES;
-const HIDDEN: usize = 64;
-const CLASSES: usize = 64;
-type Forward = Box<dyn Fn(Vec<f32>) -> Vec<f32>>;
+pub const LOGITS: usize = POINTS * CLASSES;
 
-// Xorshift32 with dyadic samples so all dot products are exact in f32.
+// Xorshift32 with dyadic samples for reproducible f32 input and weights.
 fn samples(mut seed: u32) -> impl Iterator<Item = f32> {
     std::iter::from_fn(move || {
         seed ^= seed << 13;
@@ -31,36 +24,8 @@ fn samples(mut seed: u32) -> impl Iterator<Item = f32> {
     })
 }
 
-#[cfg(not(target_arch = "wasm32"))]
-pub fn weights() -> Vec<u8> {
-    use safetensors::tensor::TensorView;
-    let mut rng = samples(7);
-    let mut bytes = |n| {
-        rng.by_ref()
-            .take(n)
-            .flat_map(f32::to_le_bytes)
-            .collect::<Vec<_>>()
-    };
-    let kernel = bytes(WIDTH * HIDDEN);
-    let head = bytes(HIDDEN * CLASSES);
-    safetensors::serialize(
-        [
-            (
-                "kernel",
-                TensorView::new(Dtype::F32, vec![WIDTH, HIDDEN], &kernel).unwrap(),
-            ),
-            (
-                "head",
-                TensorView::new(Dtype::F32, vec![HIDDEN, CLASSES], &head).unwrap(),
-            ),
-        ],
-        None,
-    )
-    .unwrap()
-}
-
 // Greedy CTC: collapse adjacent repeats before removing blank (class 0).
-fn decode(logits: &[f32]) -> Vec<u8> {
+pub fn decode(logits: &[f32]) -> Vec<u8> {
     let mut last = 0;
     let mut tokens = Vec::new();
     for frame in logits.as_chunks::<CLASSES>().0 {
@@ -78,48 +43,29 @@ fn decode(logits: &[f32]) -> Vec<u8> {
     tokens
 }
 
-pub struct Line {
-    padded: Vec<f32>,
-    forward: Forward,
+fn read(tensors: &SafeTensors, name: &str, shape: &[usize]) -> Vec<f32> {
+    let t = tensors.tensor(name).unwrap();
+    assert_eq!(t.dtype(), Dtype::F32);
+    assert_eq!(t.shape(), shape);
+    t.data()
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .copied()
+        .map(f32::from_le_bytes)
+        .collect()
 }
+
+pub struct Line(Box<dyn Fn() -> Vec<f32>>);
 
 impl Line {
     pub fn load(bytes: &[u8]) -> Self {
-        let tensors = SafeTensors::deserialize(bytes).unwrap();
-        let read = |name, shape: [usize; 2]| {
-            let t = tensors.tensor(name).unwrap();
-            assert_eq!(t.dtype(), Dtype::F32);
-            assert_eq!(t.shape(), shape);
-            t.data()
-                .as_chunks::<4>()
-                .0
-                .iter()
-                .copied()
-                .map(f32::from_le_bytes)
-                .collect()
-        };
-        let forward = backend::model(
-            read("kernel", [WIDTH, HIDDEN]),
-            read("head", [HIDDEN, CLASSES]),
-        );
-        let mut padded = vec![0.; (POINTS + 4) * FEATURES];
-        for (x, value) in padded[2 * FEATURES..(POINTS + 2) * FEATURES]
-            .iter_mut()
-            .zip(samples(11))
-        {
-            *x = value;
-        }
-        Self { padded, forward }
+        network::load(&SafeTensors::deserialize(bytes).unwrap())
     }
 
-    fn logits(&self) -> Vec<f32> {
-        // Lower a stride-one temporal convolution to a matrix of overlapping patches.
-        let mut patches = Vec::with_capacity(POINTS * WIDTH);
-        for window in self.padded.windows(WIDTH).step_by(FEATURES) {
-            patches.extend_from_slice(window);
-        }
-        let logits = (self.forward)(patches);
-        assert_eq!(logits.len(), POINTS * CLASSES);
+    pub fn logits(&self) -> Vec<f32> {
+        let logits = (self.0)();
+        assert_eq!(logits.len(), LOGITS);
         logits
     }
 
@@ -145,6 +91,7 @@ mod wasm {
 
     thread_local! {
         static WEIGHTS: RefCell<Vec<u8>> = const { RefCell::new(Vec::new()) };
+        static DUMP: OnceCell<Vec<f32>> = const { OnceCell::new() };
         static LINE: OnceCell<Line> = const { OnceCell::new() };
     }
 
@@ -160,6 +107,20 @@ mod wasm {
     #[no_mangle]
     pub extern "C" fn verify() -> u32 {
         LINE.with(|cell| cell.get_or_init(|| Line::load(&WEIGHTS.take())).verify())
+    }
+
+    // Only the separate parity process retains a copy of the output.
+    #[no_mangle]
+    pub extern "C" fn logit_count() -> usize {
+        super::LOGITS
+    }
+
+    #[no_mangle]
+    pub extern "C" fn dump() -> *const f32 {
+        DUMP.with(|data| {
+            data.get_or_init(|| LINE.with(|cell| cell.get().unwrap().logits()))
+                .as_ptr()
+        })
     }
 
     #[no_mangle]
@@ -190,7 +151,16 @@ mod tests {
         let bytes = weights();
         assert_eq!(bytes, weights());
         let line = Line::load(&bytes);
-        assert_eq!(line.verify(), 0x6b231a1a);
-        assert_eq!(line.run(), 0xf962781b);
+        #[cfg(not(feature = "bilstm"))]
+        {
+            assert_eq!(line.verify(), 0x6b231a1a);
+            assert_eq!(line.run(), 0xf962781b);
+        }
+        #[cfg(feature = "bilstm")]
+        {
+            let first = line.run();
+            assert_eq!(first, 0x51135ff0);
+            assert_eq!(line.run(), first, "states must reset for each line");
+        }
     }
 }

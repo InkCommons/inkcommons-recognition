@@ -12,6 +12,7 @@ publish = false
 crate-type = ["cdylib", "rlib"]
 
 [features]
+bilstm = []
 burn = ["dep:burn-flex", "dep:burn-backend", "dep:gemm"]
 candle = ["dep:candle-core"]
 tract = ["dep:tract-core"]

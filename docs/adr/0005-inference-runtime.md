@@ -1,4 +1,4 @@
-# 0005 · Small Rust inference runtime for the first CTC model
+# 0005 · Hand-written Rust inference for the BiLSTM baseline
 
 - Status: proposed
 - Date: 2026-12-17
@@ -9,37 +9,50 @@
 [ADR 0002](0002-online-recognition-rust-wasm.md) puts inference in Rust on
 native and `wasm32-unknown-unknown`. The host supplies safetensors bytes.
 The default recognizer must work locally without C/C++ dependencies, worker
-threads, file access or network access. M2.2 will determine the encoder.
+threads, file access or network access.
+
+[M0.2](../research/online-hwr-survey.md#proposed-baseline-and-comparisons)
+proposes three stacked bidirectional LSTMs with 64 units per direction.
+A 500-point line needs 3,000 recurrent steps. The convolution control gives
+no evidence about the cost of those steps.
 
 ## Decision
 
-Start with a hand-written forward pass for a small, fixed baseline. Implement
-only the operations used by the exported model behind `Recognizer`. Keep
-loading, preprocessing and CTC decoding independent of the tensor kernels.
-Use the Rust safetensors reader, check names, dtypes, dimensions and allocation
-bounds, and return errors for invalid inputs. Keep the benchmark's synthetic
-weights, host code and panic-based assertions out of the recognizer.
+Use a hand-written Rust forward pass behind `Recognizer` for the first
+BiLSTM baseline. Keep the loader, preprocessing and CTC decoder independent
+of the matrix kernels. Preserve Flux's input, forget, candidate, output gate
+order and single bias per direction. Validate tensor names, dtypes,
+dimensions and allocation bounds before packing. Return errors for invalid
+inputs. The experiment's synthetic generator and panic-based assertions
+belong only in the benchmark.
 
-The [M0.7 measurements](../research/rust-runtime-survey.md#results) favour
-this choice for download size and Wasm memory. Burn Flex reduced warm
-latency from 0.435 to 0.311 ms per 500 points in Node, while the Wasm
-module grew from 167,100 to 546,999 bytes. Burn Flex is the first
-alternative to evaluate if the encoder needs many new kernels. Its Rayon
-feature is optional. Candle's CPU path depends on Rayon and needs an audit
-for implicit thread and system access. tract brings a graph optimizer, a
-larger module and a build that can include C on other native targets.
+## Evidence and alternatives
+
+The hand-written BiLSTM had the smallest module (175,241 bytes) and the
+lowest peak Wasm linear memory (4,160 KiB). Its 26.883 ms Node median
+was close to tract's 27.319 ms, with overlapping trial ranges. tract
+required 7,408,800 bytes of Wasm. Burn Flex improved native latency from
+21.059 to 17.266 ms, but its Node median was 33.778 ms and its module
+was 715,015 bytes. For a shared browser and native engine, the smaller
+download and lower memory use justify the native trade-off.
+
+The [survey](../research/rust-runtime-survey.md#results) found agreement
+across all four implementations on native and Wasm, including all 199 greedy
+CTC tokens. Burn Flex remains an option if M2.2 changes the architecture
+enough to warrant a tensor library. Candle's CPU dependency on Rayon needs
+a thread and system access audit. tract's fused LSTM works without ONNX
+but its native build can include C on AArch64 Linux.
 
 ## Consequences
 
-We own kernel correctness, scratch-space use and optimization. The toy
-convolution measures neither long-range sequence modelling nor recognition
-quality. Before adopting the runtime for the released checkpoint, repeat the
-comparison with the actual M2.2 shapes, including recurrent state or attention
-where applicable. M3.1 must check Julia and Rust logits within a documented
-tolerance and compare decoded sequences on fixed inputs. M3.3 must measure
-cold start, warm latency and peak memory in browsers on a laptop and phone.
+We own kernel correctness, gate packing, state reset and memory reuse.
+M3.1 must test an actual safetensors export against the trained Julia model
+with a documented tolerance. The seeded benchmark leaves recognition
+accuracy and the effects of Flux's fast activations open.
 
-Revisit this proposal if the real model misses those device budgets or
-maintaining its operators becomes disproportionate. Any replacement must
-pass the same parity tests and build without threads or external I/O on
-both targets. This proposal changes no shared contract.
+M3.3 must measure cold start, warm latency and peak memory in browsers on
+a laptop and phone. Remeasure with the released checkpoint and decoder.
+Bidirectional recurrence requires future context, so assess prefix
+recomputation separately for M3.4. Revisit this choice if device budgets
+are missed or the operator set changes. Any replacement must preserve
+parity and meet the same portability constraints. No shared contract changes.
