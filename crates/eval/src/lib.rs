@@ -2,3 +2,4 @@
 
 pub mod manifest;
 pub mod metrics;
+pub mod texts;

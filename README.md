@@ -18,8 +18,10 @@ Status: foundations (milestone M0). See [ROADMAP.md](ROADMAP.md).
 | `crates/inkml` | InkML reader and writer |
 | `crates/eval` | `inkrec` command: CER/WER scoring, dataset manifest checks |
 | `crates/fixtures` | Synthetic fixtures from the InkCommons Cursive engine |
+| `crates/synth` | `inksynth` generator and [synthetic dataset card](docs/datasets/inkcommons-synthetic.md) |
 | `ml/` | Julia package `InkCommonsML` |
 | `data/datasets.toml` | Dataset candidates and licence review |
+| `data/texts.toml` | Licensed French and English prompts for synthesis |
 | `eval/` | Fixtures and evaluation reports |
 | `docs/` | Architecture, specifications, research, ADRs, templates |
 
