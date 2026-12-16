@@ -10,6 +10,14 @@ rust-version.workspace = true
 [lib]
 name = "inkcommons_recognizer"
 
+[features]
+serde = ["dep:serde"]
+
 # Keep this crate free of C or C++ dependencies, threads, file system and
 # network access so that it builds for wasm32-unknown-unknown.
 [dependencies]
+oxilangtag = "0.1"
+serde = { version = "1", features = ["derive"], optional = true }
+
+[dev-dependencies]
+serde_json = "1"

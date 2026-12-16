@@ -13,3 +13,13 @@ using Test
     @test ctc_greedy_decode(zeros(3, 0), alphabet) == ""
     @test_throws DimensionMismatch ctc_greedy_decode(zeros(2, 1), alphabet)
 end
+
+@testset "Recognition result v1" begin
+    span = InkCommonsML.Span(InkCommonsML.character, (start = 3, stop = 4), [InkCommonsML.InkRange(1, 0, 5)])
+    candidate = InkCommonsML.Candidate("hi 𝓐", 0.75, [span])
+    model = InkCommonsML.Model("example/cursive", "1.2.0")
+    result = InkCommonsML.Recognition(InkCommonsML.RESULT_VERSION, true, "en", model, [candidate])
+    @test result.version == 1
+    chars = only(only(result.candidates).spans).chars
+    @test collect(candidate.text)[(chars.start + 1):chars.stop] == ['𝓐']
+end

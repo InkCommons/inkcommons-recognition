@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "partial": true,
+  "language": "en",
+  "model": { "id": "example/cursive", "version": "1.2.0" },
+  "candidates": [
+    {
+      "text": "hi 𝓐",
+      "score": 0.75,
+      "spans": [
+        {
+          "kind": "word",
+          "chars": { "start": 0, "end": 2 },
+          "ink": [{ "stroke": 0, "start": 0, "end": 9 }]
+        },
+        {
+          "kind": "character",
+          "chars": { "start": 3, "end": 4 },
+          "ink": [{ "stroke": 1, "start": 0, "end": 5 }]
+        }
+      ]
+    }
+  ]
+}

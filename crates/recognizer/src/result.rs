@@ -1,44 +1,180 @@
-/// Version of the recognition result contract. See `docs/spec/`.
-pub const RESULT_VERSION: u32 = 0;
+use crate::Ink;
+use std::ops::Range;
 
-/// A contiguous part of one stroke, from `start` to `end` point indices inclusive.
+/// Version of the recognition result contract in docs/spec/recognition-result.md.
+pub const RESULT_VERSION: u32 = 1;
+
+/// Points in `[start, end)` of one original stroke. All indices are zero-based.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(deny_unknown_fields)
+)]
 pub struct InkRange {
-    pub stroke: usize,
-    pub start: usize,
-    pub end: usize,
+    pub stroke: u32,
+    pub start: u32,
+    pub end: u32,
 }
 
-/// Links characters of a candidate text to the ink that produced them.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(rename_all = "lowercase")
+)]
+pub enum SpanKind {
+    Word,
+    /// Exactly one Unicode scalar value.
+    Character,
+}
+
+/// Links part of a candidate to one or more ranges of the input ink.
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(deny_unknown_fields)
+)]
 pub struct Span {
-    /// Character range in the candidate text, in Unicode scalar values, end exclusive.
-    pub chars: std::ops::Range<usize>,
+    pub kind: SpanKind,
+    /// Zero-based, half-open range of Unicode scalar values in the exact text.
+    pub chars: Range<u32>,
     pub ink: Vec<InkRange>,
 }
 
 /// One possible reading of the ink.
 #[derive(Clone, Debug, PartialEq)]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(deny_unknown_fields)
+)]
 pub struct Candidate {
     pub text: String,
-    /// Confidence from 0 to 1. Comparable between candidates of one result only.
-    pub score: f32,
-    /// Optional alignment between characters and ink.
+    /// Confidence from 0 to 1. Comparable within this result only.
+    pub score: f64,
+    /// Empty when no alignment is available.
     pub spans: Vec<Span>,
 }
 
-/// Recognition of one ink sample. Candidates are sorted by decreasing score.
+/// Model or backend identity, independent of the contract version.
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(deny_unknown_fields)
+)]
+pub struct Model {
+    pub id: String,
+    pub version: String,
+}
+
+/// A complete snapshot for one input. An empty candidate list means no reading.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Recognition {
-    pub candidates: Vec<Candidate>,
-    /// BCP 47 language tag used for decoding, for example `fr` or `en`.
+    /// Must equal [`RESULT_VERSION`].
+    pub version: u32,
+    /// A later snapshot may replace this one in full.
+    pub partial: bool,
+    /// BCP 47 decoding language, or `und` if undetermined.
     pub language: String,
-    /// Identifier of the model or backend that produced the result.
-    pub model: String,
+    pub model: Model,
+    /// Highest confidence first. Array order breaks ties.
+    pub candidates: Vec<Candidate>,
 }
 
 impl Recognition {
     pub fn best(&self) -> Option<&Candidate> {
         self.candidates.first()
+    }
+
+    /// Check the snapshot before encoding or after decoding, without the source ink.
+    pub fn validate(&self) -> Result<(), &'static str> {
+        if self.version != RESULT_VERSION {
+            return Err("unsupported recognition result version");
+        }
+        if oxilangtag::LanguageTag::parse(self.language.as_str()).is_err() {
+            return Err("expected a well-formed BCP 47 language tag");
+        }
+        if self.model.id.trim().is_empty() || self.model.version.trim().is_empty() {
+            return Err("missing model id or version");
+        }
+
+        let mut previous = 1.0;
+        for candidate in &self.candidates {
+            if !(0.0..=previous).contains(&candidate.score) {
+                return Err("scores must be in [0, 1] and in non-increasing order");
+            }
+            previous = candidate.score;
+            if candidate.text.is_empty() {
+                return Err("empty candidate text");
+            }
+            let len = candidate.text.chars().count();
+            for span in &candidate.spans {
+                if span.chars.is_empty() || span.chars.end as usize > len {
+                    return Err("invalid character range");
+                }
+                if span.kind == SpanKind::Character && span.chars.end - span.chars.start != 1 {
+                    return Err("a character span must cover one Unicode scalar value");
+                }
+                if span.ink.is_empty() || span.ink.iter().any(|r| r.start >= r.end) {
+                    return Err("expected one or more non-empty ink ranges");
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// Also check every stroke and point index against the original input.
+    pub fn validate_for(&self, ink: &Ink) -> Result<(), &'static str> {
+        self.validate()?;
+        for range in self
+            .candidates
+            .iter()
+            .flat_map(|c| &c.spans)
+            .flat_map(|s| &s.ink)
+        {
+            let stroke = ink
+                .strokes
+                .get(range.stroke as usize)
+                .ok_or("unknown stroke")?;
+            if range.end as usize > stroke.points.len() {
+                return Err("point range exceeds stroke length");
+            }
+        }
+        Ok(())
+    }
+}
+
+#[cfg(feature = "serde")]
+mod wire {
+    use super::{Candidate, Model, Recognition};
+    use serde::{Deserialize, Deserializer, Serialize, Serializer};
+
+    // Derive the field mapping once, with validation on both sides of the wire.
+    #[derive(Serialize, Deserialize)]
+    #[serde(remote = "Recognition", deny_unknown_fields)]
+    struct Snapshot {
+        version: u32,
+        partial: bool,
+        language: String,
+        model: Model,
+        candidates: Vec<Candidate>,
+    }
+
+    impl Serialize for Recognition {
+        fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+            self.validate().map_err(serde::ser::Error::custom)?;
+            Snapshot::serialize(self, serializer)
+        }
+    }
+
+    impl<'de> Deserialize<'de> for Recognition {
+        fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+            let result = Snapshot::deserialize(deserializer)?;
+            result.validate().map_err(serde::de::Error::custom)?;
+            Ok(result)
+        }
     }
 }
