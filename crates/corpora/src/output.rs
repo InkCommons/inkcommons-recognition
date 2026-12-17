@@ -76,7 +76,7 @@ fn encode(sample: &Sample, hand: &str, language: &str, source: String) -> Result
     })?)
 }
 
-fn partition(hand: &str) -> &'static str {
+pub fn partition(hand: &str) -> &'static str {
     let digest = Sha256::digest(format!("{SEED}:{hand}"));
     match u64::from_be_bytes(digest[..8].try_into().unwrap()) % 10 {
         8 => "valid",
@@ -136,14 +136,18 @@ impl<'a> Corpus<'a> {
         })
     }
 
+    pub fn writer_key(&self, writer: &str) -> String {
+        match self.links.get(writer) {
+            Some(key) => hash(format!("linked\0{key}")),
+            None => hash(format!("dataset\0{}\0{writer}", self.id)),
+        }
+    }
+
     pub fn emit(&mut self, sample: Sample) -> Result<()> {
         if matches!(sample.writer, "" | "?") || sample.writer.contains(char::is_whitespace) {
             return Err("missing or ambiguous writer id".into());
         }
-        let hand = match self.links.get(sample.writer) {
-            Some(key) => hash(format!("linked\0{key}")),
-            None => hash(format!("dataset\0{}\0{}", self.id, sample.writer)),
-        };
+        let hand = self.writer_key(sample.writer);
         let split = match &self.official {
             Some(map) => map
                 .get(sample.form.unwrap_or(sample.writer))

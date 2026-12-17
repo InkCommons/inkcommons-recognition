@@ -67,7 +67,6 @@ function train(opts)
     manifest["texts_sha256"] == digest(texts) || error("wrong prompt source")
     groups, hashes = indexes(corpus, manifest)
     chars = repertoire(texts)
-    classes = Dict(c => i for (i, c) in enumerate(chars))
     alphabet = [string.(chars); "<blank>"]
     config = FeatureConfig(; step)
     training_commit = readchomp(`git -C $ROOT rev-parse HEAD`)
@@ -77,13 +76,34 @@ function train(opts)
                 features_version = config.version, baseline = config.baseline, slant = config.slant,
                 layers = 3, hidden = 64, blank_bias = 4f0, learning_rate = 0.003f0, clip_norm = 5f0,
                 optimizer = "Adam", decoder = "greedy", blas_threads = BLAS.get_num_threads())
+    model = CtcModel(length(alphabet); settings.layers, settings.hidden, seed)
+    # Start with similarly scaled displacements and stroke flags. Scale the
+    # input weights themselves so the exported model needs no extra transform.
+    for direction in (model.encoder[1].forward, model.encoder[1].backward)
+        direction.cell.Wi[:, 1:2] ./= step
+    end
+    model.head.bias[end] = settings.blank_bias
+    best_model, valid = fit!(model, settings, groups, chars, config, "inkcommons/synthetic-ctc")
+    # Test ink and labels are opened only after the checkpoint is frozen.
+    classes = Dict(c => i for (i, c) in enumerate(chars))
+    test = load_samples(groups["test"], config, classes)
+    predictions(best_model, test, chars, joinpath(out, "test.tsv"))
+    probes = [probe(best_model, samples[findfirst(e -> e.language == lang, groups[split])])
+              for (split, samples) in (("valid", valid), ("test", test)) for lang in LANGUAGES]
+    write(joinpath(out, "probes.json"), JSON.json(probes))
+end
+
+function fit!(model, settings, groups, chars, config, model_id; y_up = false)
+    (; out, seed, batch_size, epochs, patience, training_commit) = settings
+    classes = Dict(c => i for (i, c) in enumerate(chars))
+    alphabet = [string.(chars); "<blank>"]
     mkpath(dirname(abspath(out)))
     mkdir(out)
     history = NamedTuple[]
     record(best) = write(joinpath(out, "run.json"), JSON.json((; settings, history, best)))
     record(nothing)
-    training = sort!(load_samples(groups["train"], config, classes); by = frames)
-    valid = load_samples(groups["valid"], config, classes)
+    training = sort!(load_samples(groups["train"], config, classes; y_up); by = frames)
+    valid = load_samples(groups["valid"], config, classes; y_up)
     refs, hyps = joinpath(out, "refs.tsv"), joinpath(out, "hyps.tsv")
     open(refs, "w") do io
         for s in valid
@@ -93,13 +113,6 @@ function train(opts)
     println("$(length(training)) training samples, $(sum(frames, training)) frames, ",
             "$(length(valid)) validation samples, $(length(alphabet)) classes")
     flush(stdout)
-    model = CtcModel(length(alphabet); settings.layers, settings.hidden, seed)
-    # Start with similarly scaled displacements and stroke flags. Scale the
-    # input weights themselves so the exported model needs no extra transform.
-    for direction in (model.encoder[1].forward, model.encoder[1].backward)
-        direction.cell.Wi[:, 1:2] ./= step
-    end
-    model.head.bias[end] = settings.blank_bias
     rule = Flux.OptimiserChain(Flux.ClipNorm(settings.clip_norm), Flux.Adam(settings.learning_rate))
     opt = Flux.setup(rule, model)
     rng = Xoshiro(seed)
@@ -116,7 +129,7 @@ function train(opts)
             best_model = deepcopy(model)
             params = reduce(vcat, vec.(Flux.trainables(model)))
             version = bytes2hex(SHA.sha256(reinterpret(UInt8, params)))[1:12] * "-$epoch"
-            metadata = (; id = "inkcommons/synthetic-ctc", version, languages = LANGUAGES,
+            metadata = (; id = model_id, version, languages = LANGUAGES,
                         training_commit)
             save_model(weights, model, alphabet; metadata, config)
             cp(hyps, joinpath(out, "valid.tsv"); force = true)
@@ -128,12 +141,7 @@ function train(opts)
         flush(stdout)
         epoch - best_epoch >= patience && break
     end
-    # Test ink and labels are opened only after the checkpoint is frozen.
-    test = load_samples(groups["test"], config, classes)
-    predictions(best_model, test, chars, joinpath(out, "test.tsv"))
-    probes = [probe(best_model, samples[findfirst(e -> e.language == lang, groups[split])])
-              for (split, samples) in (("valid", valid), ("test", test)) for lang in LANGUAGES]
-    write(joinpath(out, "probes.json"), JSON.json(probes))
+    return best_model, valid
 end
 
 if abspath(PROGRAM_FILE) == @__FILE__

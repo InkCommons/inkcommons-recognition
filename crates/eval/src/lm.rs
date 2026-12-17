@@ -120,13 +120,13 @@ pub fn resource(
     dir: &str,
     lang: &str,
     order: Option<u8>,
-    manifest: &Value,
+    texts_sha256: &Value,
 ) -> Result<(String, String)> {
     let dir = Path::new(dir);
     let run: Value = serde_json::from_slice(&fs::read(dir.join("run.json"))?)?;
     if run["split"] != "train"
         || !run["texts_sha256"].is_string()
-        || run["texts_sha256"] != manifest["texts_sha256"]
+        || run["texts_sha256"] != *texts_sha256
     {
         return Err("expected training resources from the corpus text register".into());
     }
@@ -180,8 +180,8 @@ mod tests {
         let dir = root.join("first");
         run(&register, &dir).unwrap();
         assert!(run(&register, &dir).is_err());
-        let manifest = json!({"texts_sha256": sha256(input.as_bytes())});
-        let read = |order| resource(dir.to_str().unwrap(), "fr", order, &manifest);
+        let texts = json!(sha256(input.as_bytes()));
+        let read = |order| resource(dir.to_str().unwrap(), "fr", order, &texts);
         let (words, _) = read(None).unwrap();
         Lexicon::new(words.lines()).unwrap();
         assert_eq!(words, format!("a\nb\n{}\n", "éa".repeat(16)));
@@ -227,7 +227,7 @@ mod tests {
             let name = format!("{lang}.lex");
             assert!(fs::read(dir.join(&name)).unwrap() == fs::read(other.join(name)).unwrap());
         }
-        assert!(resource(other.to_str().unwrap(), "en", None, &manifest).is_err());
+        assert!(resource(other.to_str().unwrap(), "en", None, &texts).is_err());
         fs::write(dir.join("fr-3.lm"), "changed").unwrap();
         assert!(read(Some(3)).is_err());
         fs::remove_dir_all(root).unwrap();
