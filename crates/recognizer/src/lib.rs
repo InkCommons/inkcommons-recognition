@@ -1,6 +1,7 @@
 //! Online handwriting recognition for InkCommons.
 //!
-//! The crate works on pen trajectories, never on images. It builds for native
+//! The recogniser works on pen trajectories. The standalone [v2] result
+//! contract also supports image alignments. The crate builds for native
 //! targets and for `wasm32-unknown-unknown`. See `ROADMAP.md` for the plan.
 //!
 //! The ink passed to a [`Recognizer`] is read only. Results refer to strokes and
@@ -14,6 +15,7 @@ pub mod page;
 pub mod preprocess;
 mod recognizer;
 mod result;
+pub mod v2;
 
 pub use ctc::{
     CtcRecognizer, IncrementalRecognizer, RebuildOptions, RebuildProgress, RebuildReport,

@@ -19,6 +19,7 @@ export ctc_greedy_decode
 export CtcModel, logits, ctc_loss, save_model
 
 include("result.jl")
+include("result_v2.jl")
 include("inkml.jl")
 include("preprocess.jl")
 include("model.jl")
