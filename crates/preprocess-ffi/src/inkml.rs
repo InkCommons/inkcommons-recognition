@@ -101,3 +101,56 @@ pub unsafe extern "C" fn inkcommons_sample_free(owner: *mut c_void) {
         unsafe { drop(Box::from_raw(owner.cast::<Sample>())) };
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::ptr::{null, null_mut};
+
+    #[test]
+    fn read_all_strokes_and_clear_on_error() {
+        let xml = include_str!("../../../eval/fixtures/connected-ete.inkml");
+        let (doc, _) = profile::read(xml).unwrap();
+        let unlabelled = profile::update(xml, |p| {
+            p.truth = None;
+            p.truth_spans.clear();
+        })
+        .unwrap();
+        let mut out = Output::default();
+        // SAFETY: all non-null inputs remain valid and output is read only until free.
+        unsafe {
+            assert_eq!(inkcommons_read_inkml(null(), 0, null_mut()), INVALID_INPUT);
+            assert_eq!(inkcommons_read_inkml(null(), 1, &mut out), INVALID_INPUT);
+            assert_eq!(inkcommons_read_inkml(xml.as_ptr(), xml.len(), &mut out), OK);
+            let xy = std::slice::from_raw_parts(out.xy, out.point_count);
+            let offsets = std::slice::from_raw_parts(out.offsets, out.offset_count);
+            assert_eq!(offsets.len(), doc.ink.strokes.len() + 1);
+            assert_eq!(xy.len(), doc.ink.point_count());
+            for (s, pair) in doc.ink.strokes.iter().zip(offsets.windows(2)) {
+                let points = &xy[pair[0] as usize..pair[1] as usize];
+                assert!(points
+                    .iter()
+                    .copied()
+                    .eq(s.points.iter().map(|p| [p.x, p.y])));
+            }
+            assert_eq!(
+                std::slice::from_raw_parts(out.truth.bytes, out.truth.len),
+                "été".as_bytes()
+            );
+            inkcommons_sample_free(out.owner);
+            for (bytes, code) in [
+                (unlabelled.as_bytes(), MISSING_TRUTH),
+                (&[0xff][..], INVALID_PROFILE),
+                (b"<ink/>", INVALID_PROFILE),
+            ] {
+                assert_eq!(
+                    inkcommons_read_inkml(bytes.as_ptr(), bytes.len(), &mut out),
+                    code
+                );
+                assert!(out.xy.is_null() && out.offsets.is_null() && out.truth.bytes.is_null());
+                assert!(out.owner.is_null());
+                inkcommons_sample_free(out.owner);
+            }
+        }
+    }
+}

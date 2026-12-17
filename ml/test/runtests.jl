@@ -76,3 +76,4 @@ end
 
 include("model.jl")
 include("export.jl")
+include("training.jl")

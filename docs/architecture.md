@@ -94,8 +94,34 @@ The recognizer uses the first requested tag matching a supported language
 case-insensitively. It applies the stored feature configuration and runs
 the full line through both directions of each layer. It uses width 16 with
 no lexicon, language model or bonus, and honours `Options.max_candidates`.
+Use `recognizer.recognize_greedy(&ink, &options)` for the width-one baseline.
 For custom search, pass the output of `recognizer.log_probs(&line.rows)`
 and `recognizer.alphabet()` to the decoder below.
+
+### Synthetic training
+
+The [M2.2 report](../eval/reports/m2.2-synthetic-baseline.md) records the
+local experiment, its data restrictions and exact commands. Build both
+`inkcommons-preprocess-ffi` and `inkcommons-eval` in release mode. Run
+`julia --project=ml ml/scripts/train.jl --help` for the training options.
+Use a new directory under `models/` for each run.
+
+Julia checks the inksynth v1 indexes against the manifest, including base
+hand and writer separation. `read_inkml(xml)` passes each UTF-8 document to
+Rust's profile reader and copies X/Y, stroke offsets, truth, hand and
+language before releasing its owner. `preprocess` uses that geometry and
+the feature settings later exported with the model. The ordered alphabet
+combines the survey repertoire with the training prompts from the matching
+text source. A missing label or infeasible CTC target fails the run.
+
+Flux trains on length buckets. Each direction reads only real frames before
+any padding, and each CTC loss stops at the sample's actual length. Julia
+uses greedy decoding for validation and calls `inkrec score` for strict CER.
+The best checkpoint is the first with the lowest micro-averaged validation
+CER. Test profiles are read only after selection. The output includes
+`run.json`, the checkpoint and alphabet, Julia's `valid.tsv` and `test.tsv`,
+and four small numerical references in `probes.json`. The working files
+`refs.tsv` and `hyps.tsv` cover the last validation epoch.
 
 ## CTC decoding
 
