@@ -1,10 +1,11 @@
-// Private M5.1a probe. Use synthetic fixtures only. No page requests.
+// M5.1c. Synthetic fixtures only. No page requests.
 const { chromium } = require('playwright');
 const { readFileSync, writeFileSync } = require('node:fs');
 const { createHash } = require('node:crypto');
-const [wasm, bundle, xml, out] = process.argv.slice(2);
-if (!out) throw Error('writer.cjs WASM PREVIEW FIXTURE OUTPUT.json');
-const files = [wasm, bundle+'/model.safetensors', bundle+'/model.alphabet.txt', xml];
+const [pkg, bundle, xml, out] = process.argv.slice(2);
+if (!out) throw Error('writer.cjs PACKAGE PREVIEW FIXTURE OUTPUT.json');
+const files = [pkg+'/recognizer.mjs', pkg+'/recognizer.wasm',
+    bundle+'/model.safetensors', bundle+'/model.alphabet.txt', xml];
 const inputs = files.map(file => readFileSync(file));
 const hashes = inputs.map(bytes => createHash('sha256').update(bytes).digest('hex'));
 
@@ -16,46 +17,41 @@ const hashes = inputs.map(bytes => createHash('sha256').update(bytes).digest('he
         const profiles = [];
         for (const rate of [1, 4]) {
             await cdp.send('Emulation.setCPUThrottlingRate', { rate });
-            const run = await page.evaluate(async data => {
-                const [wasm, weights, alphabet, xml] = data.map(s =>
+            const run = await page.evaluate(async ([js, ...data]) => {
+                const { createRecognizer } = await import('data:text/javascript;base64,' + js);
+                const [wasm, weights, alphabet, bytes] = data.map(s =>
                     Uint8Array.from(atob(s), c => c.charCodeAt(0)));
-                const { instance } = await WebAssembly.instantiate(wasm, {});
-                const e = instance.exports;
-                const bytes = () => e.memory.buffer.byteLength;
-                function put(...arrays) {
-                    const ptr = e.reserve(arrays.reduce((n,a) => n+a.length, 0));
-                    if (!ptr) throw Error('allocation failed');
-                    let pos = ptr;
-                    for (const a of arrays) {
-                        new Uint8Array(e.memory.buffer).set(a, pos);
-                        pos += a.length;
-                    }
-                }
-                function read(status) {
-                    const value = new TextDecoder().decode(new Uint8Array(
-                        e.memory.buffer, e.output_ptr(), e.output_len()));
-                    if (status) throw Error(value);
-                    return JSON.parse(value);
-                }
-                put(weights, alphabet);
-                read(e.writer_init(weights.length));
-                const loaded = bytes();
+                const xml = new TextDecoder().decode(bytes);
+                const doc = new DOMParser().parseFromString(xml, 'application/xml');
+                const text = doc.querySelector('annotation[type="truth"]').textContent;
+                const reader = await createRecognizer(wasm, { weights, alphabet });
+                const seed = 1729;
+                const writer = await reader.createAdapter({ seed });
+                const loaded = reader.memoryBytes;
                 const times = [], loss = [], capacity = [];
                 let frames;
                 for (let i=0; i<60; i++) {
                     const start = performance.now();
-                    put(xml);
-                    const [n, value] = read(e.writer_step());
+                    await writer.addConfirmed(xml, text);
+                    const step = await writer.update();
                     const elapsed = performance.now()-start;
-                    frames = n;
+                    frames = step.frames;
                     if (i>=10) times.push(elapsed);
-                    capacity.push(bytes());
-                    loss.push(value);
+                    capacity.push(reader.memoryBytes);
+                    loss.push(step.loss);
                 }
                 if (!(loss.at(-1) < loss[0])) throw Error('loss did not fall');
+                const read = async r => JSON.stringify(await r.recognizeInkML(xml));
+                const adapted = await read(writer);
+                const saved = await writer.exportBytes();
+                await writer.reset();
+                if (await read(writer) !== await read(reader)) throw Error('reset mismatch');
+                await writer.importBytes(saved);
+                if (await read(writer) !== adapted) throw Error('import mismatch');
+                writer.dispose();
                 const sorted = times.toSorted((a,b) => a-b);
-                return { loaded, frames, capacity, loss, warmup: 10, times,
-                    median: (sorted[24]+sorted[25])/2, p95: sorted[47] };
+                return { seed, loaded, frames, capacity, loss, warmup: 10, times,
+                    adapterBytes: saved.length, median: (sorted[24]+sorted[25])/2, p95: sorted[47] };
             }, inputs.map(bytes => bytes.toString('base64')));
             profiles.push({ rate, ...run });
         }

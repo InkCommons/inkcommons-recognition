@@ -1,6 +1,7 @@
 use inkcommons_recognizer::decode::BeamOptions;
 use inkcommons_recognizer::{
     CtcRecognizer, Error, IncrementalRecognizer, Ink, Options, Point, Recognizer, Stroke,
+    WriterAdapter,
 };
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
@@ -346,4 +347,126 @@ fn dense_recognition_respects_request_errors_and_candidate_limit() {
         model.recognize_dense(&ink, &options),
         Err(Error::UnsupportedLanguage)
     );
+}
+
+fn writer_fixture() -> (CtcRecognizer, Ink) {
+    // Remove the span fixture's extreme bias so scores respond to training.
+    let mut bytes = weights(|_| {});
+    let bias = bytes.len() - 12;
+    bytes[bias..].fill(0);
+    let model = CtcRecognizer::from_bytes(&bytes, ALPHABET).unwrap();
+    let ink = Ink {
+        strokes: vec![Stroke {
+            points: vec![Point::new(0., 0.), Point::new(0., 1.)],
+        }],
+    };
+    (model, ink)
+}
+
+#[test]
+fn writer_updates_are_isolated_reversible_and_reproducible() {
+    let (base, ink) = writer_fixture();
+    let original = ink.clone();
+    let read = |r: &CtcRecognizer| r.recognize(&ink, &Options::default()).unwrap();
+    let before = read(&base);
+    let mut writer = WriterAdapter::new(&base, 7).unwrap();
+    let empty = writer.export_bytes();
+    let train = |w: &mut WriterAdapter, text| {
+        w.add_confirmed(&ink, text).unwrap();
+        w.update().unwrap()
+    };
+    let first = train(&mut writer, "aa");
+    assert_eq!(first.frames, 3);
+    let after_one = read(writer.reader());
+    assert_ne!(after_one.candidates, before.candidates);
+    assert_ne!(after_one.model, before.model);
+    let second = train(&mut writer, "é");
+    let saved = writer.export_bytes();
+    assert!(writer.undo());
+    assert_eq!(read(writer.reader()), after_one);
+    assert!(!writer.undo());
+    assert_eq!(train(&mut writer, "é"), second);
+    assert_eq!(writer.export_bytes(), saved);
+    assert_eq!(read(&base), before);
+    assert_eq!(ink, original);
+
+    let mut other = WriterAdapter::new(&base, 7).unwrap();
+    other.add_confirmed(&ink, "é").unwrap();
+    other.import_bytes(&saved).unwrap();
+    assert!(other.update().is_err());
+    assert!(!other.undo());
+    assert_eq!(read(other.reader()), read(writer.reader()));
+    assert_eq!(train(&mut other, "a").step, 1);
+    writer.add_confirmed(&ink, "é").unwrap();
+    writer.reset();
+    assert!(writer.update().is_err());
+    assert!(!writer.undo());
+    assert_eq!(read(writer.reader()), before);
+    assert_eq!(writer.export_bytes(), empty);
+    assert_eq!(train(&mut writer, "aa"), first);
+    assert_eq!(read(writer.reader()), after_one);
+}
+
+#[test]
+fn writer_import_checks_model_integrity_and_parameters_atomically() {
+    let (model, ink) = writer_fixture();
+    let mut w = WriterAdapter::new(&model, 7).unwrap();
+    w.add_confirmed(&ink, "é").unwrap();
+    w.update().unwrap();
+    let good = w.export_bytes();
+    let different = CtcRecognizer::from_bytes(&weights(|_| {}), ALPHABET).unwrap();
+    let wrong = WriterAdapter::new(&different, 7).unwrap().export_bytes();
+    assert!(w.import_bytes(&wrong).is_err());
+    assert!(w.import_bytes(&good[..good.len() - 1]).is_err());
+    let mut bad = good.clone();
+    bad[48] ^= 1;
+    assert!(w.import_bytes(&bad).is_err());
+    for x in [f32::NAN, f32::INFINITY, f32::MAX] {
+        bad[48..52].copy_from_slice(&x.to_le_bytes());
+        let (payload, checksum) = bad.split_at_mut(good.len() - 32);
+        checksum.copy_from_slice(&Sha256::digest(payload));
+        assert!(w.import_bytes(&bad).is_err());
+    }
+    assert_eq!(w.export_bytes(), good);
+    assert!(w.undo());
+}
+
+#[test]
+fn writer_rejects_bad_samples_and_limits_work() {
+    let (base, ink) = writer_fixture();
+    let mut w = WriterAdapter::new(&base, 7).unwrap();
+    for text in ["", "?", "aaa", &"é".repeat(65)] {
+        assert!(w.add_confirmed(&ink, text).is_err());
+    }
+    let mut bad = ink.clone();
+    for x in [f32::NAN, 100000.] {
+        bad.strokes[0].points[0].x = x;
+        assert!(w.add_confirmed(&bad, "é").is_err());
+    }
+    bad.strokes[0].points = vec![Point::new(0., 0.); 8193];
+    assert!(w.add_confirmed(&bad, "é").is_err());
+    assert!(w.add_confirmed(&Ink::default(), "é").is_err());
+    assert!(w.update().is_err());
+
+    let run = |seed| {
+        let mut writer = WriterAdapter::new(&base, seed).unwrap();
+        for i in 0..28 {
+            writer
+                .add_confirmed(&ink, if i % 2 == 0 { "é" } else { "a" })
+                .unwrap();
+        }
+        assert!(writer.add_confirmed(&ink, "a").is_err());
+        let steps: Vec<_> = (0..28).map(|_| writer.update().unwrap()).collect();
+        (steps, writer.export_bytes())
+    };
+    assert_eq!(run(7), run(7));
+    assert_ne!(run(7).0, run(8).0);
+    for i in 1..=100 {
+        w.add_confirmed(&ink, "é").unwrap();
+        assert_eq!(w.update().unwrap().step, i);
+    }
+    assert!(w.add_confirmed(&ink, "é").is_err());
+    assert!(w.update().is_err());
+    w.reset();
+    w.add_confirmed(&ink, "é").unwrap();
 }

@@ -85,6 +85,14 @@ impl FeatureConfig {
 /// Interpolated samples map to the nearer segment endpoint (earlier on ties).
 /// Reject lines above one million rows or outside the range of source indices.
 pub fn preprocess(ink: &Ink, config: FeatureConfig) -> Result<Features, FeatureError> {
+    preprocess_bounded(ink, config, MAX_ROWS)
+}
+
+pub(crate) fn preprocess_bounded(
+    ink: &Ink,
+    config: FeatureConfig,
+    limit: usize,
+) -> Result<Features, FeatureError> {
     config.validate()?;
     if ink.strokes.len() > u32::MAX as usize
         || ink
@@ -111,7 +119,7 @@ pub fn preprocess(ink: &Ink, config: FeatureConfig) -> Result<Features, FeatureE
         sample_stroke(&s.points, config.step, |p, point| {
             let last = previous.unwrap_or(p);
             let (dx, dy) = (p.x - last.x, p.y - last.y);
-            if out.rows.len() == MAX_ROWS || !dx.is_finite() || !dy.is_finite() {
+            if out.rows.len() == limit || !dx.is_finite() || !dy.is_finite() {
                 return Err(FeatureError::TooLarge);
             }
             out.rows.push([dx, dy, if start { 1.0 } else { 0.0 }]);

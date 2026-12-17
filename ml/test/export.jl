@@ -1,5 +1,5 @@
 import JSON, SHA
-using Random: Xoshiro
+using Random: Xoshiro, shuffle
 
 const metadata = (id = "test/synthetic", version = "1", languages = ["fr", "en"],
                   training_commit = "untrained")
@@ -29,6 +29,27 @@ const alphabet = ["é", "<blank>", " ", "a", "𝓐"]
     end
 end
 
+# Like writer.jl's fast_head arm, with a non-final blank and no real ink.
+function writer_reference(model, xy, offsets, config, seed)
+    rng = Xoshiro(seed)
+    head = deepcopy(model.head)
+    rate = 0.003f0
+    opt = Flux.setup(Flux.Adam(rate), head)
+    # Flux expects the blank in the last row.
+    order = [1, 3, 4, 5, 2]
+    steps = map(shuffle(rng, ["é a", "aa", "𝓐 éé", "a𝓐", "a a", "éé a"])) do text
+        points = xy .+ 0.25f0 .* rand(rng, Float32, size(xy))
+        x = model.encoder(preprocess(points, offsets; config).features)
+        y = [findfirst(==(string(c)), alphabet[order])::Int for c in text]
+        loss, grad = Flux.withgradient(head) do h
+            Flux.Losses.ctc_loss(h(x)[order, :], y) / length(y)
+        end
+        Flux.update!(opt, head, only(grad))
+        (; text, xy = collect(eachcol(points)), loss, logits = vec(head(x)))
+    end
+    return (; seed, rate, steps)
+end
+
 # Generated only in the joint checks. The manifest contains the entire synthetic
 # input and reference arrays, so Rust can also check preprocessing and alignment.
 function parity_fixture(dir)
@@ -49,7 +70,8 @@ function parity_fixture(dir)
     manifest = (seed = seed, bias_seed = seed + 1, julia = string(VERSION),
                 flux = string(pkgversion(Flux)), model_sha256 = bytes2hex(SHA.sha256(read(path))),
                 xy = collect(eachcol(xy)), offsets = offsets, features = collect(eachcol(line.features)),
-                logits = vec(logits(model, line.features)), log_probs = vec(model(line.features)))
+                logits = vec(logits(model, line.features)), log_probs = vec(model(line.features)),
+                writers = [writer_reference(model, xy, offsets, config, s) for s in (1729, 27)])
     write(joinpath(dir, "parity.json"), JSON.json(manifest))
     @test sum(filesize(joinpath(dir, f)) for f in ("parity.json", "model.safetensors",
                                                   "model.alphabet.txt")) < 1_000_000

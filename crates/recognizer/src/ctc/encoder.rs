@@ -5,8 +5,9 @@ pub(super) struct Direction {
     pub bias: Vec<f32>,
 }
 
+#[derive(Clone)]
 pub(super) struct Encoder {
-    pub layers: Vec<[Direction; 2]>,
+    pub layers: std::sync::Arc<[[Direction; 2]]>,
     pub hidden: usize,
     pub weight: Vec<f32>,
     pub bias: Vec<f32>,

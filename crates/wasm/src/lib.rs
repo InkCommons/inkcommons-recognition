@@ -71,6 +71,15 @@ enum Input {
     Inkml(String),
 }
 
+impl Input {
+    fn ink(self) -> Result<Ink, String> {
+        match self {
+            Self::Flat(flat) => Ok(flat.ink()?),
+            Self::Inkml(xml) => Ok(inkcommons_inkml::read(&xml).map_err(|e| e.to_string())?.ink),
+        }
+    }
+}
+
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct Request {
@@ -140,13 +149,10 @@ impl Engine {
         Ok((settings.ink, options, beam))
     }
 
-    fn recognize(&self) -> Result<Vec<u8>, String> {
+    fn recognize(&self, reader: &CtcRecognizer) -> Result<Vec<u8>, String> {
         let (input, options, beam) = self.request()?;
-        let ink = match input.ok_or("missing ink")? {
-            Input::Flat(flat) => flat.ink()?,
-            Input::Inkml(xml) => inkcommons_inkml::read(&xml).map_err(|e| e.to_string())?.ink,
-        };
-        snapshot(self.model.recognize_with_beam(&ink, &options, beam))
+        let ink = input.ok_or("missing ink")?.ink()?;
+        snapshot(reader.recognize_with_beam(&ink, &options, beam))
     }
 }
 
@@ -159,18 +165,29 @@ struct Session {
     beam: BeamOptions<'static>,
 }
 
-#[derive(Default)]
-struct Sessions {
+struct Sessions<T> {
     last_id: u32,
-    open: Vec<(u32, Session)>,
+    open: Vec<(u32, T)>,
 }
 
-impl Sessions {
-    fn insert(&mut self, session: Session) -> Result<u32, String> {
-        // Never let an old handle address a new line, even after overflow.
+impl<T> Sessions<T> {
+    const fn new() -> Self {
+        Self {
+            last_id: 0,
+            open: Vec::new(),
+        }
+    }
+
+    fn next_id(&mut self) -> Result<u32, String> {
+        // Never let an old handle address a new session, even after overflow.
         self.last_id = self.last_id.checked_add(1).ok_or("session IDs exhausted")?;
-        self.open.push((self.last_id, session));
         Ok(self.last_id)
+    }
+
+    fn insert(&mut self, session: T) -> Result<u32, String> {
+        let id = self.next_id()?;
+        self.open.push((id, session));
+        Ok(id)
     }
 
     fn index(&self, id: u32) -> Result<usize, String> {
@@ -180,7 +197,7 @@ impl Sessions {
             .ok_or_else(|| "unknown or disposed session".into())
     }
 
-    fn take(&mut self, id: u32) -> Result<Session, String> {
+    fn take(&mut self, id: u32) -> Result<T, String> {
         let index = self.index(id)?;
         let (_, session) = self.open.swap_remove(index);
         if self.open.is_empty() {
@@ -194,7 +211,7 @@ impl Sessions {
 // capacities cross back into Rust. Consuming the input releases model bytes.
 thread_local! {
     static BUFFER: RefCell<Vec<u8>> = const { RefCell::new(Vec::new()) };
-    static SESSIONS: RefCell<Sessions> = RefCell::default();
+    static SESSIONS: RefCell<Sessions<Session>> = const { RefCell::new(Sessions::new()) };
 }
 
 fn engine() -> Result<&'static Engine, String> {
@@ -242,7 +259,7 @@ pub extern "C" fn load(weights: usize, alphabet: usize, lexicon: usize) -> u32 {
 
 #[no_mangle]
 pub extern "C" fn recognize() -> u32 {
-    reply(engine().and_then(Engine::recognize))
+    reply(engine().and_then(|e| e.recognize(&e.model)))
 }
 
 #[no_mangle]
@@ -341,35 +358,4 @@ pub extern "C" fn analyze_page() -> u32 {
     }))
 }
 
-#[cfg(feature = "writer-probe")]
-mod writer {
-    use super::*;
-    use inkcommons_recognizer::WriterProbe;
-
-    thread_local! {
-        static PROBE: RefCell<Option<WriterProbe>> = const { RefCell::new(None) };
-    }
-
-    #[no_mangle]
-    pub extern "C" fn writer_init(size: usize) -> u32 {
-        reply((|| {
-            let bytes = BUFFER.take();
-            let (weights, alphabet) = bytes.split_at_checked(size).ok_or("bad size")?;
-            let model = CtcRecognizer::from_bytes(weights, alphabet).map_err(|e| e.to_string())?;
-            PROBE.set(Some(WriterProbe::new(model)?));
-            Ok(b"null".to_vec())
-        })())
-    }
-
-    #[no_mangle]
-    pub extern "C" fn writer_step() -> u32 {
-        reply(PROBE.with_borrow_mut(|probe| {
-            let bytes = BUFFER.take();
-            let xml = std::str::from_utf8(&bytes).map_err(|_| "invalid UTF-8")?;
-            let doc = inkcommons_inkml::read(xml).map_err(|e| e.to_string())?;
-            let truth = doc.annotation("truth").ok_or("missing truth")?;
-            let result = probe.as_mut().ok_or("no probe")?.step(&doc.ink, truth)?;
-            serde_json::to_vec(&result).map_err(|e| e.to_string())
-        }))
-    }
-}
+mod writer;

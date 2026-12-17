@@ -35,6 +35,29 @@ There is no Python in this repository.
 2. **Weights are exported as safetensors** from Julia (task M3.1) and loaded by the Rust runtime. Parity tests compare Rust and Julia outputs on fixed inputs within a tolerance.
 3. **Decoding lives in Rust** (task M2.3). Julia may use a simple greedy decoder for training-time metrics only.
 
+## Local writer adaptation
+
+After separate opt-in, create one [writer adapter](adr/0017-writer-sessions.md)
+per writer. Keep the base available for comparison on fresh samples.
+
+```rust
+use inkcommons_recognizer::{Options, Recognizer, WriterAdapter};
+
+let mut writer = WriterAdapter::new(&base, 1729)?;
+writer.add_confirmed(&ink, "été")?;
+let step = writer.update()?;
+let result = writer.reader().recognize(&query, &Options::default())?;
+let saved = writer.export_bytes(); // sensitive, only on explicit request
+writer.undo();
+writer.import_bytes(&saved)?;
+writer.reset();
+```
+
+Each update consumes one confirmed sample. The immutable recurrent layers
+are shared. Only the linear projection and its bias receive gradients.
+See the [session API, limits and provisional byte format](../crates/wasm/README.md#writer-adaptation)
+and [Chromium measurements](../eval/reports/m5.1c-writer.md).
+
 ## Page analysis
 
 For a single horizontal column, call `page::analyze_page(&ink, page_options)`

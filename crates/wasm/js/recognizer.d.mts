@@ -55,11 +55,25 @@ export interface RecognitionSession {
     dispose(): void;
 }
 
-export interface Recognizer {
-    createSession(options?: SessionOptions): Promise<RecognitionSession>;
+export interface BatchReader {
     recognize(ink: RecognitionInk, options?: Options): Promise<RecognitionResult>;
     recognizeFlat(ink: FlatInk, options?: Options): Promise<RecognitionResult>;
     recognizeInkML(xml: string, options?: Options): Promise<RecognitionResult>;
+}
+
+export interface WriterAdapter extends BatchReader {
+    addConfirmed(ink: RecognitionInk | FlatInk | string, text: string): Promise<void>;
+    update(): Promise<{ step: number; index: number; frames: number; loss: number }>;
+    undo(): Promise<boolean>;
+    reset(): Promise<void>;
+    exportBytes(): Promise<Uint8Array>;
+    importBytes(bytes: Uint8Array): Promise<void>;
+    dispose(): void;
+}
+
+export interface Recognizer extends BatchReader {
+    createSession(options?: SessionOptions): Promise<RecognitionSession>;
+    createAdapter(options?: { seed?: number }): Promise<WriterAdapter>;
     readonly memoryBytes: number;
 }
 

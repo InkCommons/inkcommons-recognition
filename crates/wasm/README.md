@@ -68,6 +68,79 @@ const fromXml = await reader.recognizeInkML(
   and cannot be interrupted mid-call. Use a worker to keep editors responsive
   and discard stale results by input revision.
 
+## Writer adaptation
+
+Use the [research preview](../../docs/models/m2.5-research-preview.md)
+in a dedicated worker. Ask for explicit, revocable consent before
+training. Keep the original ink, confirmed text, derived features,
+adapter bytes and personalised revision private. This package runs
+locally in memory and never saves them. Compare on fresh prompts
+because adaptation can also make recognition worse.
+
+```js
+const writer = await reader.createAdapter({ seed: 1729 });
+try {
+    await writer.addConfirmed(strokes, 'été');
+    const { step, index, frames, loss } = await writer.update();
+    const personal = await writer.recognize(query, options);
+    const base = await reader.recognize(query, options);
+    const bytes = await writer.exportBytes(); // only on explicit request
+    await writer.undo();
+    await writer.importBytes(bytes);
+    await writer.reset();
+} finally {
+    writer.dispose();
+}
+```
+
+- `addConfirmed(ink, text)` accepts nested strokes, flat ink or an InkML
+  string and requires an explicit transcription. XML truth is ignored.
+  It queues features and labels after checking the alphabet and CTC
+  feasibility, including the extra frames needed for repeated letters.
+- Each `update()` consumes one sample and returns the one-based Adam step,
+  zero-based index in the pending list before removal, frame count and
+  pre-update CTC loss per target scalar. Queue one at a time for ordered
+  training. With several pending, the seed (u32, default 1729) and step
+  determine a reproducible draw without replacement. Failed updates
+  leave the reader, queue and rollback state unchanged.
+- `recognize`, `recognizeFlat` and `recognizeInkML` accept the same
+  options and sidecars as the base. Changed heads append
+  `+writer.<payload SHA-256>` to the base model version. Keep this
+  linkable identifier out of telemetry. Incremental sessions use the base.
+- `undo()` rolls back one update including Adam state and returns false
+  if unavailable. The consumed sample stays discarded. Remaining pending
+  samples stay queued. `reset()` clears the queue, history, moments and
+  step, restoring exact base results. Neither operation deletes copies
+  already exported. `dispose()` closes the adapter and is safe to repeat.
+  Reject stale worker messages by generation before calling the wrapper.
+
+Training accepts at most 3 layers, 64 hidden units per direction and
+126 classes. Limits per sample are 512 KiB of UTF-8 request JSON, 256
+strokes, 8,192 points, 512 frames and 1–64 Unicode scalars. Each instance
+supports four open adapters, each with up to 28 pending samples and 100
+steps per run, including reserved steps for pending samples.
+
+### Provisional adapter bytes
+
+**Unstable until the M5.1d ADR.** `exportBytes()` returns a copied
+`Uint8Array`. The preview uses 65,096 bytes. All numbers are little-endian.
+
+| Offset | Contents |
+| ---: | --- |
+| 0 | Eight ASCII bytes `ICHEAD01` |
+| 8 | SHA-256 of exact base safetensors, including the verified alphabet hash, feature settings and revision |
+| 40 | Two u32 values giving projection input width and class count |
+| 48 | Full float32 head in input-major order, classes contiguous, then biases in class order |
+| End − 32 | SHA-256 of all preceding bytes |
+
+Full values preserve exact predictions across export and import. The
+file omits samples, user IDs, seed, history and optimiser state.
+`importBytes(bytes)` validates header, exact length, checksum and finite
+parameters within 4 of their base values. This same bound applies during
+training. Invalid files leave the session unchanged. Success clears
+history, pending samples and Adam state and retains the session seed.
+Only accept trusted files. A checksum cannot authenticate their source.
+
 ## Incremental recognition
 
 Create one session per open line. Keep the original ink in the editor.
@@ -155,3 +228,18 @@ instance. Unknown and closed handles return an error.
 | `session_preview(id)` | None | Partial v1 JSON |
 | `session_finish(id)` | None | Final v1 JSON |
 | `session_dispose(id)` | None | Empty |
+
+Writer handles occupy a separate namespace. Reset and import return
+fresh IDs and invalidate the old ones. Calls with stale IDs fail.
+
+| Export | Input | Success output |
+| --- | --- | --- |
+| `writer_create(seed)` | None | JSON handle |
+| `writer_add(id)` | JSON `{ink, text}` with batch ink encoding | Empty |
+| `writer_update(id)` | None | JSON `{step, index, frames, loss}` |
+| `writer_recognize(id)` | Batch recognition JSON | Final v1 JSON |
+| `writer_undo(id)` | None | JSON boolean |
+| `writer_export(id)` | None | Binary adapter |
+| `writer_import(id)` | Binary adapter | JSON handle |
+| `writer_reset(id)` | None | JSON handle |
+| `writer_dispose(id)` | None | Empty |

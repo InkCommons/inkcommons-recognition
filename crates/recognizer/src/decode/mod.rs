@@ -14,7 +14,7 @@ use std::collections::BTreeMap;
 use crate::{Candidate, Ink, Model, Recognition, RESULT_VERSION};
 
 /// One class per Unicode scalar, plus a single CTC blank at any index.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct Alphabet {
     classes: Vec<Option<char>>,
     indices: BTreeMap<char, usize>,

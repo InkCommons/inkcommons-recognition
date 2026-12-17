@@ -146,6 +146,7 @@ pub(super) fn load(weights: &[u8], alphabet: &[u8]) -> Result<CtcRecognizer, &'s
         bias: bias.pack(),
     };
     Ok(CtcRecognizer {
+        base_hash: Sha256::digest(weights).into(),
         encoder,
         alphabet,
         config,

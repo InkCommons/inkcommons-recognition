@@ -3,6 +3,7 @@ use inkcommons_recognizer::decode::{BeamOptions, Decoder};
 use inkcommons_recognizer::preprocess::preprocess;
 use inkcommons_recognizer::{
     CtcRecognizer, IncrementalRecognizer, Ink, Model, Options, Point, Recognizer, Stroke,
+    WriterAdapter,
 };
 use serde_json::{from_value, Value};
 use sha2::{Digest, Sha256};
@@ -36,19 +37,22 @@ fn flux_export() {
     );
     let model = CtcRecognizer::from_bytes(&bytes, &read("model.alphabet.txt")).unwrap();
     assert_eq!(model.alphabet().blank(), 1);
-    let xy: Vec<[f32; 2]> = from_value(fixture["xy"].clone()).unwrap();
     let offsets: Vec<usize> = from_value(fixture["offsets"].clone()).unwrap();
-    let ink = Ink {
-        strokes: offsets
-            .windows(2)
-            .map(|w| Stroke {
-                points: xy[w[0]..w[1]]
-                    .iter()
-                    .map(|&[x, y]| Point::new(x, y))
-                    .collect(),
-            })
-            .collect(),
+    let make_ink = |sample: &Value| {
+        let xy: Vec<[f32; 2]> = from_value(sample["xy"].clone()).unwrap();
+        Ink {
+            strokes: offsets
+                .windows(2)
+                .map(|w| Stroke {
+                    points: xy[w[0]..w[1]]
+                        .iter()
+                        .map(|&[x, y]| Point::new(x, y))
+                        .collect(),
+                })
+                .collect(),
+        }
     };
+    let ink = make_ink(&fixture);
     let line = preprocess(&ink, model.feature_config()).unwrap();
     let features: Vec<[f32; 3]> = from_value(fixture["features"].clone()).unwrap();
     assert_eq!(line.rows, features);
@@ -63,6 +67,30 @@ fn flux_export() {
         &model.log_probs(&features).unwrap(),
         &fixture["log_probs"],
     );
+
+    for reference in fixture["writers"].as_array().unwrap() {
+        let mut writer =
+            WriterAdapter::new(&model, from_value(reference["seed"].clone()).unwrap()).unwrap();
+        let steps = reference["steps"].as_array().unwrap();
+        assert!(steps.len() >= 5);
+        for (i, sample) in steps.iter().enumerate() {
+            let word = make_ink(sample);
+            writer
+                .add_confirmed(&word, sample["text"].as_str().unwrap())
+                .unwrap();
+            let result = writer.update().unwrap();
+            assert_eq!(result.step, i + 1);
+            let delta = (result.loss - sample["loss"].as_f64().unwrap()).abs();
+            println!("writer step {}: loss error {delta:e}", result.step);
+            assert!(delta < 1e-4);
+            let line = preprocess(&word, model.feature_config()).unwrap();
+            compare(
+                "updated logits",
+                &writer.reader().logits(&line.rows).unwrap(),
+                &sample["logits"],
+            );
+        }
+    }
 
     let decoder = Decoder {
         alphabet: model.alphabet(),
