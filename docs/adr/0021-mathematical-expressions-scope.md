@@ -98,11 +98,22 @@ separate WebAssembly export or package, so the size of the
 
 ### 3. Data and licences
 
-Train first on synthetic maths ink (M8.5). Formula layout, symbol placement,
-per-symbol stroke spans, exact label graphs and augmentations belong in
-`crates/synth`. Handwritten symbol glyphs belong to the
-`inkcommons-cursive` engine, which is changed through an issue in that
-repository only.
+Train first on synthetic maths ink, and build it before any model. The
+corpora are not approved, so every early M8 model depends on it. It also
+gives exact ground truth: which strokes form each symbol and how symbols
+relate.
+
+Handwritten formulas belong to the `inkcommons-cursive` engine (M8.5a):
+symbol paths with several stroke orders, and the 2D layout of a formula
+from the LaTeX subset of M8.3, returning per-symbol stroke indices and
+relations. Writing a formula by hand has value of its own, for display
+and teaching stroke order in the editors, so it does not live in a
+training tool. The engine still never depends on a model. This repository
+requests that work through an issue and does not change the engine.
+
+`crates/synth` (M8.5b) samples formulas, calls the engine, applies
+augmentations (size, slant, spacing, baseline drift, stroke order), shards
+the output, and writes label graphs and manifests.
 
 `crohme` and `mathwriting` are not downloaded or used, even for evaluation,
 until a maintainer sets `status = "approved"`. A model trained or tuned on
@@ -164,18 +175,20 @@ recogniser.
 ### 6. Proposed milestone
 
 The coordinator may copy this table into `ROADMAP.md` under a new heading
-"M8 · Mathematics", with status `todo`.
+"M8 · Mathematics", with status `todo`. Generation comes first: M8.3 and
+M8.5a do not wait for the shared contract of M8.2.
 
 | ID | Task | Where | Depends on |
 | --- | --- | --- | --- |
 | M8.0 | Scope ADR: initial symbols and structures, architecture direction, data rules, milestone | here `docs/adr/` | |
 | M8.1 | Survey of online mathematical expression recognition: structural and encoder-decoder approaches, published sizes and accuracies on CROHME 2014, 2016, 2019 and 2023 and on MathWriting, Rust and WebAssembly feasibility, open engines and their licences, output formats (LaTeX, Presentation and Content MathML, OpenMath Content Dictionaries, MathJSON) | here `docs/research/` | M8.0 |
 | M8.2 | Maths result contract: symbols with stroke spans, relations, label graph, LaTeX, Presentation MathML, scored hypotheses, place of an optional semantic export. ADR, JSON schema, Rust and Julia types, examples, InkML profile extension, shared with `inkcommons-core` | here `docs/spec/`, `schema/`, `crates/`, `ml/` | M8.0 |
-| M8.3 | Symbol and relation vocabulary, canonical LaTeX normalisation (one spelling per formula) | here `docs/spec/`, `crates/` | M8.2 |
+| M8.3 | Symbol and relation vocabulary, LaTeX subset accepted as input and its canonical form (one spelling per formula), ground truth label graph format compatible with CROHME `.lg` files. Internal formats only, no shared contract | here `docs/spec/`, `crates/` | M8.0 |
 | M8.4 | Metrics in Rust: expression rate exact and within one or two errors, segmentation, symbol and relation scores on label graphs, checked by hand against the lgeval definitions | here `crates/eval`, `docs/` | M8.2, M8.3 |
-| M8.5 | Synthetic maths ink: 2D layout from LaTeX, handwritten symbol placement, per-symbol stroke spans, exact label graphs, augmentation. Symbol glyphs requested by issue in `inkcommons-cursive` | here `crates/synth`, `inkcommons-cursive` | M8.3 |
+| M8.5a | Handwritten formulas in the engine: paths for every M8.3 symbol with several stroke orders, 2D layout from the M8.3 LaTeX subset (exponents, indices, fractions, limits, radicands), per-symbol stroke indices and relations, seeded variation | `inkcommons-cursive` | M8.3 |
+| M8.5b | Synthetic maths corpus: formula sampling with licences, engine calls, augmentation (size, slant, spacing, baseline drift, stroke order), sharding, InkML with label graphs and manifests | here `crates/synth` | M8.5a |
 | M8.6 | CROHME and MathWriting loaders with deterministic splits and label graphs | here `crates/corpora` | M8.3, approval of both datasets |
-| M8.7 | Isolated symbol classifier trained on synthetic ink | here `ml/` | M8.5 |
+| M8.7 | Isolated symbol classifier trained on synthetic ink | here `ml/` | M8.5b |
 | M8.8 | Stroke model for segmentation, symbol and relation classes, safetensors export, Rust parity tests | here `ml/`, `crates/` | M8.7 |
 | M8.9 | Global parsing in Rust from candidate graph to label graph, LaTeX and MathML, n best | here `crates/` | M8.8 |
 | M8.10 | WebAssembly build, size and latency budget per formula, connection to M5.2 maths regions | here `crates/` | M8.9 |
@@ -209,9 +222,12 @@ the M8 initial scope: matrices, systems, arrays and diagrams."
   synthetic. RQ7 and RQ8 stay open and M8.6 and M8.11 stay blocked.
 - The non-commercial terms of the real corpora can reach a released model.
   Model cards must state it, and the default model stays synthetic-only.
-- The engine repository needs maths symbol glyphs. M8.5 depends on that
-  work being accepted there, or on a fallback set of symbols drawn in
-  `crates/synth` and documented as such.
+- The critical path runs through the engine: M8.0, M8.3, M8.5a, M8.5b,
+  then M8.7. M8.1 and M8.2 run in parallel. No symbol paths are drawn in
+  this repository as a workaround. The engine's existing digits, operators
+  and Greek letters are a starting point. It has no 2D layout today.
+- Handwritten formulas from the engine can reach editors and the website
+  independently of recognition, for display and stroke order teaching.
 - M8.2 changes a contract shared with `inkcommons-core`. It cannot run in
   parallel with another contract task and waits for its ADR before code.
 - Editors receive layout they can always render and correct. Meaning is an
