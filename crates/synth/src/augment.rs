@@ -1,4 +1,4 @@
-use crate::config::Augmentation;
+use crate::config::{Augmentation, Tablet};
 use fastrand::Rng;
 use inkcommons_cursive::PenPoint;
 
@@ -58,6 +58,50 @@ pub fn augment(
         p.y = scale * (sin * x + cos * y) + noise();
     }
     out
+}
+
+/// Sample engine decisions once per writer, independently of the prompt RNG.
+pub fn style(t: &Tablet, seed: u64) -> (inkcommons_cursive::FrenchStyle, f64) {
+    let mut rng = Rng::with_seed(!seed);
+    let style = inkcommons_cursive::FrenchStyle {
+        lift_before_rounds: rng.f64() < t.lift_before_rounds,
+        defer_marks: rng.f64() >= t.immediate_marks,
+        ..Default::default()
+    };
+    (style, draw(t.width, &mut rng))
+}
+
+fn draw([lo, hi]: [f64; 2], rng: &mut Rng) -> f64 {
+    lo + rng.f64() * (hi - lo)
+}
+
+/// A smooth displacement field keeps crossing strokes together. Apply in
+/// engine units before resampling, with a different phase on each axis.
+pub fn deform(points: &mut [PenPoint], width: f64, t: &Tablet, rng: &mut Rng) -> f64 {
+    let amplitude = draw(t.elastic, rng);
+    let phase_x = rng.f64() * std::f64::consts::TAU;
+    let phase_y = rng.f64() * std::f64::consts::TAU;
+    for p in points {
+        let (x, y) = (p.x, p.y);
+        p.x = width * x + amplitude * (phase_x + 3.0 * x + 2.0 * y).sin();
+        p.y = y + amplitude * (phase_y + 4.0 * x - y).sin();
+    }
+    amplitude
+}
+
+pub fn clock(points: &mut [PenPoint], hz: f64, t: &Tablet, rng: &mut Rng) {
+    let tick = 1000.0 / hz;
+    let mut time = 0.0;
+    for (i, p) in points.iter_mut().enumerate() {
+        if i > 0 {
+            time += if p.pen_down == 0 {
+                (draw(t.hover_ms, rng) / tick).round().max(1.0) * tick
+            } else {
+                tick
+            };
+        }
+        p.time_ms = time;
+    }
 }
 
 #[cfg(test)]

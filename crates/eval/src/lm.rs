@@ -91,13 +91,37 @@ fn build(pool: &Prompts, lang: &str, out: &Path) -> Result<Value> {
     }))
 }
 
-pub fn run(register: &Path, out: &Path) -> Result<()> {
+// Match the isolated lowercase training task. Drop lines entirely so that
+// punctuation or casing cannot hide an excluded spelling inside a prompt.
+fn isolated(pool: &mut Prompts, excluded: &BTreeSet<&str>) {
+    pool.lines.clear();
+    pool.words
+        .retain(|w| w.bytes().all(|b| b.is_ascii_lowercase()) && !excluded.contains(w.as_str()));
+}
+
+pub fn run(register: &Path, out: &Path, nluk: Option<&Path>) -> Result<()> {
     let input = fs::read_to_string(register)?;
-    let lists = texts::check_in(
+    let mut lists = texts::check_in(
         &input,
         register.parent().ok_or("missing register directory")?,
     )
     .map_err(|e| e.join("\n"))?;
+    let mut filter = None;
+    if let Some(path) = nluk {
+        let list = fs::read_to_string(path)?;
+        let hash = sha256(list.as_bytes());
+        if hash != "dd3c4cf00b9ae2b690b246238faf87e34eeb34a8906f3bdfd2475f923c7c38a1" {
+            return Err("expected complete NLUK Appendix A".into());
+        }
+        let excluded = list.lines().collect();
+        for source in &mut lists.source {
+            isolated(&mut source.train, &excluded);
+            if source.train.words.is_empty() {
+                return Err("empty filtered training pool".into());
+            }
+        }
+        filter = Some(json!({"words": "^[a-z]+$", "excluded": path, "sha256": hash}));
+    }
     fs::create_dir_all(out.parent().ok_or("missing output directory")?)?;
     fs::create_dir(out)?;
     let mut languages = BTreeMap::new();
@@ -105,12 +129,15 @@ pub fn run(register: &Path, out: &Path) -> Result<()> {
         let info = build(&source.train, &source.language, out)?;
         languages.insert(source.language, info);
     }
-    let run = json!({
+    let mut run = json!({
         "inkrec": env!("CARGO_PKG_VERSION"), "texts": register,
         "texts_sha256": sha256(input.as_bytes()), "split": "train",
         "format": "inkcommons-char-lm-v1", "smoothing": "interpolated Witten-Bell",
         "unknown_count": 1, "min_history_count": MIN_HISTORY, "languages": languages
     });
+    if let Some(f) = filter {
+        run["filter"] = f;
+    }
     fs::write(out.join("run.json"), serde_json::to_vec_pretty(&run)?)?;
     Ok(())
 }
@@ -149,6 +176,19 @@ mod tests {
     use inkcommons_recognizer::decode::{LanguageModel, Lexicon};
 
     #[test]
+    fn isolated_pool_excludes_every_occurrence_and_nonword_prompts() {
+        let mut pool = Prompts {
+            words: ["allowed", "deny", "Deny", "deny!", "été", "deny"]
+                .map(String::from)
+                .to_vec(),
+            lines: vec!["a deny".into()],
+        };
+        isolated(&mut pool, &BTreeSet::from(["deny"]));
+        assert_eq!(pool.words, ["allowed"]);
+        assert!(pool.lines.is_empty());
+    }
+
+    #[test]
     fn counts_unicode_scalars_and_literal_spaces_within_each_prompt() {
         let pool = Prompts {
             words: vec!["été".into()],
@@ -178,8 +218,9 @@ mod tests {
         let input = toml::to_string(&lists).unwrap();
         fs::write(&register, &input).unwrap();
         let dir = root.join("first");
-        run(&register, &dir).unwrap();
-        assert!(run(&register, &dir).is_err());
+        assert!(run(&register, &dir, Some(&register)).is_err());
+        run(&register, &dir, None).unwrap();
+        assert!(run(&register, &dir, None).is_err());
         let texts = json!(sha256(input.as_bytes()));
         let read = |order| resource(dir.to_str().unwrap(), "fr", order, &texts);
         let (words, _) = read(None).unwrap();
@@ -216,7 +257,7 @@ mod tests {
         }
         let other = root.join("second");
         fs::write(&register, toml::to_string(&lists).unwrap()).unwrap();
-        run(&register, &other).unwrap();
+        run(&register, &other, None).unwrap();
         for lang in ["fr", "en"] {
             for order in 3..=6 {
                 let name = format!("{lang}-{order}.lm");

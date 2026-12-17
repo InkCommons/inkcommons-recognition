@@ -127,3 +127,75 @@ fn seeded_shards_are_identical_and_disjoint_by_base_hand() {
         .iter()
         .any(|(path, xml)| path.ends_with(".inkml") && !corpus.values().any(|v| v == xml)));
 }
+
+#[test]
+fn tablet_replays_writer_settings_spans_and_ticks() {
+    let dir = Path::new("../../data/generated").join(format!("tablet-{}", std::process::id()));
+    fs::create_dir_all(&dir).unwrap();
+    let config = dir.join("config.toml");
+    // Force both languages to share one writer per hand.
+    let recipe = include_str!("../../../data/synth/tablet.toml");
+    fs::write(
+        &config,
+        recipe.replace("writers_per_hand = 32", "writers_per_hand = 1"),
+    )
+    .unwrap();
+    for run_id in ["a", "b"] {
+        assert!(run(&dir.join(run_id), &config, "42"));
+    }
+    let corpus = files(&dir.join("a"));
+    assert!(corpus == files(&dir.join("b")));
+    let manifest: Value = serde_json::from_str(&corpus["manifest.json"]).unwrap();
+    assert_eq!(manifest["config"]["tablet"]["immediate_marks"], 0.6);
+    let mut writers = BTreeMap::new();
+    let mut lifts = 0;
+    for (_, xml) in corpus.iter().filter(|(path, _)| path.ends_with(".inkml")) {
+        let (doc, ann) = profile::read(xml).unwrap();
+        let meta: Value = serde_json::from_str(&ann.source.unwrap()).unwrap();
+        assert_eq!(meta["unit"], "word");
+        let mut style = meta["tablet"].clone();
+        assert!(style
+            .as_object_mut()
+            .unwrap()
+            .remove("elastic")
+            .unwrap()
+            .is_number());
+        let writer = meta["writer"].as_str().unwrap().to_owned();
+        assert_eq!(writers.entry(writer).or_insert(style.clone()), &style);
+        let covered: usize = ann
+            .truth_spans
+            .iter()
+            .flat_map(|span| &span.ink)
+            .map(|r| (r.end - r.start) as usize)
+            .sum();
+        assert_eq!(covered, doc.ink.point_count());
+        let mut last = None;
+        for stroke in &doc.ink.strokes {
+            for (i, p) in stroke.points.iter().enumerate() {
+                let t = p.t.unwrap();
+                assert_eq!(t % 10., 0.);
+                match last {
+                    None => assert_eq!(t, 0.),
+                    Some(prev) if i == 0 => {
+                        lifts += 1;
+                        assert!((90.0..=230.0).contains(&(t - prev)));
+                    }
+                    Some(prev) => assert_eq!(t - prev, 10.),
+                }
+                last = Some(t);
+            }
+        }
+    }
+    assert_eq!(writers.len(), 10);
+    assert!(lifts > 0);
+    for invalid in [
+        recipe.replace("immediate_marks = 0.6", "immediate_marks = 1.1"),
+        recipe.replace("[0.02, 0.10]", "[0.20, 0.10]"),
+        recipe.replace("[0.0, 0.0]", "[0.0, 0.1]"),
+    ] {
+        fs::write(&config, invalid).unwrap();
+        assert!(!run(&dir.join("invalid"), &config, "42"));
+        assert!(!dir.join("invalid").exists());
+    }
+    fs::remove_dir_all(dir).unwrap();
+}

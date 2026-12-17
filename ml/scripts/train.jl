@@ -94,16 +94,21 @@ function train(opts)
 end
 
 function fit!(model, settings, groups, chars, config, model_id; y_up = false)
-    (; out, seed, batch_size, epochs, patience, training_commit) = settings
     classes = Dict(c => i for (i, c) in enumerate(chars))
+    training = load_samples(groups["train"], config, classes; y_up)
+    valid = load_samples(groups["valid"], config, classes; y_up)
+    fit_samples!(model, settings, training, valid, chars, config, model_id)
+end
+
+function fit_samples!(model, settings, training, valid, chars, config, model_id)
+    (; out, seed, batch_size, epochs, patience, training_commit) = settings
+    training = sort(training; by = frames)
     alphabet = [string.(chars); "<blank>"]
     mkpath(dirname(abspath(out)))
     mkdir(out)
     history = NamedTuple[]
     record(best) = write(joinpath(out, "run.json"), JSON.json((; settings, history, best)))
     record(nothing)
-    training = sort!(load_samples(groups["train"], config, classes; y_up); by = frames)
-    valid = load_samples(groups["valid"], config, classes; y_up)
     refs, hyps = joinpath(out, "refs.tsv"), joinpath(out, "hyps.tsv")
     open(refs, "w") do io
         for s in valid
