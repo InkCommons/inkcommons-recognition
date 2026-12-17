@@ -7,7 +7,8 @@ One Markdown file per survey. Every claim has a source and an access date. Prefe
 | `online-hwr-survey.md`: architectures, engines, browser APIs | M0.2 |
 | `rust-runtime-survey.md`: pure Rust inference runtimes for WebAssembly | M0.7 |
 | [Page analysis for online ink](page-analysis-survey.md) | M5.2 |
+| [Offline handwriting recognition for French and English](offline-hwr-survey.md) | M7.1 |
 
 ## Research questions
 
-See RQ1–RQ5 in [ROADMAP.md](../../ROADMAP.md).
+See RQ1–RQ6 in [ROADMAP.md](../../ROADMAP.md).
