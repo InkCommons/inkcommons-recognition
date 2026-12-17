@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { compare } from './parity.mjs';
-import { testAdapters } from './writer.mjs';
+import { testAdapters, testRebuild } from './writer.mjs';
+import { testCollection } from './collection-test.mjs';
 import { testSessions, testHandles, testMemory, testDebounce } from './incremental.mjs';
 
 const dir = process.argv[2];
@@ -14,6 +15,7 @@ assert.deepEqual(WebAssembly.Module.imports(module), []);
 const { xml, weights, alphabet, beam, greedy, lm, tuned, custom } = JSON.parse(readFileSync(0));
 const files = { weights: Uint8Array.from(weights), alphabet: Buffer.from(alphabet) };
 const reader = await createRecognizer(wasm, files);
+await testCollection(await import(pathToFileURL(dir + '/collection.mjs')), reader);
 const flat = {
     x: new Float32Array([0, 0, 1, 1]), y: [0, 1, 1, 0],
     offsets: new Uint32Array([0, 3, 4]), t: [0, 1, 2, 4], pressure: [0.2, null, 0.7, 0.5],
@@ -102,6 +104,7 @@ testDebounce(debouncePreview);
 testHandles(module, files);
 await testSessions(reader, constrained);
 await testAdapters(reader, constrained, { strokes, flat, xml, weights }, persistence);
+await testRebuild(reader, { strokes, flat, xml });
 assert.deepEqual({ flat, strokes }, original);
 await testMemory(reader);
 

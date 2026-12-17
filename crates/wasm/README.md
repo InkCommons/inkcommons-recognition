@@ -169,6 +169,77 @@ strokes, 8,192 points, 512 frames and 1–64 Unicode scalars. Each instance
 supports four open adapters, each with up to 28 pending samples and 100
 steps per run, including reserved steps for pending samples.
 
+### Rebuilding from a collection
+
+[ADR 0019](../../docs/adr/0019-writer-sample-collections.md) covers
+separate consent for sample retention, editing and deletion. The host
+owns the collection. Run the following in a worker after consent and
+review of the references. The optional `collection.mjs` module runs in
+browsers and Node without dependencies or a DOM.
+
+```js
+import { readCaptureZip, writeCaptureZip } from './target/wasm/collection.mjs';
+
+const collection = await readCaptureZip(file);
+const controller = new AbortController(); // call controller.abort() to cancel
+const result = await reader.rebuildAdapter(collection.samples, {
+    seed: 1729, epochs: 1, learningRate: 0.003,
+    signal: controller.signal,
+    onProgress({ completed, total }) { showProgress(completed / total); },
+    returnAdapter: true, // request the evaluated ICWA bytes for local comparison
+});
+showComparison(result.base, result.rebuilt);
+if (keepCandidate) await writer.importBytes(result.adapter);
+
+// Only on explicit local export, with a reviewed selection.
+const samples = collection.samples.filter(s => !s.excluded);
+const zip = writeCaptureZip({ ...collection, samples });
+```
+
+- `readCaptureZip(Blob | Uint8Array)` returns `{ list, language, device,
+  samples }`. Each sample has original InkML in `ink`, confirmed `text`,
+  `language`, `prompt` and `pointerTypes`. To relabel, change `text` on
+  a copy. To merge, review duplicates and conflicts as in ADR 0019.
+  Group exports by list and device. `writeCaptureZip` returns a Blob,
+  updates truth on a copy and preserves the trace text. For fresh pad
+  input pass `{ text, prompt, strokes }` with each stroke containing
+  `pointerType` and `points` with numeric `x, y, t, pressure`.
+  No storage, download or upload is initiated.
+- Only the capture page's store-only ZIP32 layout and exact InkML
+  template are supported, up to 64 MiB. The reader checks both ZIP
+  headers, CRCs, filenames, UTF-8, references, profile and metadata.
+  Keep the original file on any error. A valid capture may still contain
+  characters or sample sizes unsupported by the model.
+- `rebuildAdapter` takes up to 256 samples of the form `{ ink, text,
+  excluded? }`. Ink uses the same three representations and limits as
+  `addConfirmed`. Excluded entries never train or score. Resolve any
+  repeated normalised geometry before training. Every invocation starts
+  from the immutable base. Use one job at a time per instance.
+- Defaults are shown above except `returnAdapter`, which defaults to
+  false. Seed is u32, epochs are 1–5, and the positive float32 learning
+  rate is at most 0.01. `holdout` is an integer count up to 64 and
+  defaults to one fifth of active samples rounded up. Leave at least one
+  training sample. Pass zero explicitly to train on all, including for
+  a single sample. Both scores are then null.
+- The report includes `training` (sample count), `updates`, `holdout`
+  (zero-based input indices), `base` and `rebuilt`. Each score includes
+  `exactMatches`, `exactMatchRate` (literal), `edits`, `characters` and
+  `cer` (strict, summed counts). Rates are ratios. Both use greedy
+  decoding without sidecars. No held-out sample enters any update.
+  Only `returnAdapter: true` adds `adapter` as a Uint8Array. Nothing
+  is automatically imported or saved.
+- The wrapper validates and snapshots the inputs synchronously. Each
+  subsequent step calls `onProgress({ completed, total, index, evaluating })`
+  after one update or paired reading, using original input indices.
+  It periodically yields so cancellation messages can run. An abort
+  or thrown callback disposes the job without returning partial results.
+  Use an AbortSignal timeout for a host deadline. Cancellation cannot
+  interrupt a synchronous Wasm call. Discard stale reports after edits.
+- In Rust create `WriterRebuild::new(&base, count, RebuildOptions::default())`,
+  call `add_confirmed` for each active entry in order, then `step` until
+  `completed == total`. Read `report()` and optionally `export_bytes()`.
+  Drop the job to cancel. See the [timing report](../../eval/reports/m5.1f-rebuild.md).
+
 ### Adapter files and optional IndexedDB storage
 
 [ADR 0018](../../docs/adr/0018-writer-adapter-v1.md) defines v1.
@@ -343,3 +414,14 @@ fresh IDs and invalidate the old ones. Calls with stale IDs fail.
 | `writer_import(id)` | Binary adapter | JSON handle |
 | `writer_reset(id)` | None | JSON handle |
 | `writer_dispose(id)` | None | Empty |
+
+Rebuild handles use a separate namespace with one open job per instance.
+
+| Export | Input | Success output |
+| --- | --- | --- |
+| `rebuild_create(count)` | JSON seed, epochs, learningRate and optional holdout | JSON handle |
+| `rebuild_add(id)` | Same as writer_add | Empty |
+| `rebuild_step(id)` | None | JSON completed, total, index, evaluating |
+| `rebuild_report(id)` | None | JSON report without adapter |
+| `rebuild_export(id)` | None | Binary adapter after completion |
+| `rebuild_dispose(id)` | None | Empty |

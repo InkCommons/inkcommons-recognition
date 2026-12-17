@@ -9,12 +9,16 @@
 mod ctc;
 pub mod decode;
 mod ink;
+pub mod metrics;
 pub mod page;
 pub mod preprocess;
 mod recognizer;
 mod result;
 
-pub use ctc::{CtcRecognizer, IncrementalRecognizer, WriterAdapter, WriterStep};
+pub use ctc::{
+    CtcRecognizer, IncrementalRecognizer, RebuildOptions, RebuildProgress, RebuildReport,
+    WriterAdapter, WriterRebuild, WriterScore, WriterStep,
+};
 pub use ink::{Ink, Point, Stroke};
 pub use recognizer::{Error, Options, Recognizer};
 pub use result::{Candidate, InkRange, Model, Recognition, Span, SpanKind, RESULT_VERSION};

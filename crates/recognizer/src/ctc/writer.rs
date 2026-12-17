@@ -121,6 +121,16 @@ fn head_gradient(hidden: &[f32], scores: &[f32], width: usize, classes: usize) -
     grad
 }
 
+mod rebuild;
+pub use rebuild::{RebuildOptions, RebuildProgress, RebuildReport, WriterRebuild, WriterScore};
+
+fn draw(seed: u32, step: usize, count: usize) -> usize {
+    let mut hash = Sha256::new();
+    hash.update(seed.to_le_bytes());
+    hash.update((step as u32).to_le_bytes());
+    u32::from_le_bytes(*hash.finalize().first_chunk().unwrap()) as usize % count
+}
+
 const MAX_STEPS: usize = 100;
 const MAX_PENDING: usize = 28;
 const MAGIC: &[u8; 4] = b"ICWA";
@@ -159,7 +169,7 @@ impl State {
         }
     }
 
-    fn train(&mut self, sample: &Sample) -> Result<f64, &'static str> {
+    fn train(&mut self, sample: &Sample, rate: f32) -> Result<f64, &'static str> {
         let enc = &mut self.reader.encoder;
         let (mut scores, hidden) = enc.forward(&sample.rows)?;
         let classes = enc.bias.len();
@@ -177,7 +187,7 @@ impl State {
         for ((p, [m, v]), g) in params.zip(&mut self.moments).zip(grad) {
             *m = 0.9 * *m + 0.1 * g;
             *v = 0.999 * *v + 0.001 * g * g;
-            *p -= 0.003 * (*m / b1) / ((*v / b2).sqrt() + 1e-8);
+            *p -= rate * (*m / b1) / ((*v / b2).sqrt() + 1e-8);
             if !m.is_finite() || !v.is_finite() {
                 return Err("non-finite writer update");
             }
@@ -230,6 +240,11 @@ impl<'a> WriterAdapter<'a> {
         {
             return Err("writer sample or step limit reached");
         }
+        self.pending.push(self.prepare(ink, text)?);
+        Ok(())
+    }
+
+    fn prepare(&self, ink: &Ink, text: &str) -> Result<Sample, &'static str> {
         if text.is_empty() || text.len() > 256 || text.chars().count() > 64 {
             return Err("expected 1 to 64 target scalars");
         }
@@ -254,8 +269,7 @@ impl<'a> WriterAdapter<'a> {
         if target.len() + repeats > rows.len() {
             return Err("impossible CTC target");
         }
-        self.pending.push(Sample { rows, target });
-        Ok(())
+        Ok(Sample { rows, target })
     }
 
     /// Consume one sample without replacement. Queue one at a time for
@@ -265,14 +279,10 @@ impl<'a> WriterAdapter<'a> {
             return Err("no confirmed samples");
         }
         // Counter-based selection makes rollback and reset deterministic.
-        let mut hash = Sha256::new();
-        hash.update(self.seed.to_le_bytes());
-        hash.update((self.current.step as u32).to_le_bytes());
-        let draw = u32::from_le_bytes(*hash.finalize().first_chunk().unwrap());
-        let index = draw as usize % self.pending.len();
+        let index = draw(self.seed, self.current.step, self.pending.len());
         let sample = &self.pending[index];
         let mut next = self.current.clone();
-        let loss = next.train(sample)?;
+        let loss = next.train(sample, 0.003)?;
         let result = WriterStep {
             step: next.step,
             index,
