@@ -9,15 +9,20 @@ step "Rust format"
 cargo fmt --all -- --check
 
 step "Clippy"
-cargo clippy --workspace --all-targets --features inkcommons-inkml/profile --locked -- -D warnings
+cargo clippy --workspace --all-targets --locked \
+  --features inkcommons-inkml/profile,inkcommons-gesture/serde -- -D warnings
 
 step "Rust tests"
 cargo test --workspace --locked
-cargo test --locked -p inkcommons-recognizer -p inkcommons-inkml --features inkcommons-inkml/profile
+cargo test --locked -p inkcommons-recognizer -p inkcommons-inkml -p inkcommons-gesture \
+  --features inkcommons-inkml/profile,inkcommons-gesture/serde
 
 step "WebAssembly build"
-cargo build --locked --target wasm32-unknown-unknown -p inkcommons-recognizer -p inkcommons-inkml
-cargo build --locked --target wasm32-unknown-unknown -p inkcommons-recognizer -p inkcommons-inkml --features inkcommons-inkml/profile
+cargo build --locked --target wasm32-unknown-unknown \
+  -p inkcommons-recognizer -p inkcommons-inkml -p inkcommons-gesture
+cargo build --locked --target wasm32-unknown-unknown \
+  -p inkcommons-recognizer -p inkcommons-inkml -p inkcommons-gesture \
+  --features inkcommons-inkml/profile,inkcommons-gesture/serde
 
 step "WebAssembly package and native parity in Node"
 ./scripts/build-wasm.sh target/wasm

@@ -1,0 +1,194 @@
+//! Compare one aligned line with a seeded Cursive layout, entirely locally.
+//! The caller owns the original ink, revision and interpretation of findings.
+//! See docs/spec/gesture-report.md for measurement and abstention rules.
+mod alignment;
+mod geometry;
+mod report;
+
+use alignment::{layout, Alignment};
+use geometry::{match_strokes, Paths, X_HEIGHT};
+pub use inkcommons_cursive::FrenchHand;
+use inkcommons_recognizer::{Candidate, Ink, Span};
+pub use report::*;
+
+/// Use the original page for candidates returned by page recognition.
+/// The caller selects the candidate and checks the snapshot revision.
+pub fn compare_candidate(
+    ink: &Ink,
+    candidate: &Candidate,
+    hand: FrenchHand,
+    seed: u64,
+) -> Result<Report, &'static str> {
+    compare(ink, &candidate.text, &candidate.spans, hand, seed)
+}
+
+/// Compare exact text and v1 character spans, including ground truth.
+/// Word spans are validated but never substituted for character ranges.
+pub fn compare(
+    ink: &Ink,
+    text: &str,
+    spans: &[Span],
+    hand: FrenchHand,
+    seed: u64,
+) -> Result<Report, &'static str> {
+    let (model, reference) = layout(text, hand, seed)?;
+    let source = Alignment::new(ink, text, spans)?;
+    let mut letters = Vec::new();
+    let mut anchors = Vec::new();
+    let mut fallback = Vec::new();
+    let mut shears = Vec::new();
+    for (index, ((character, merged), target)) in
+        text.chars().zip(source.ranges).zip(reference).enumerate()
+    {
+        let written = Paths::from_ranges(ink, &merged)?;
+        let expected = Paths::from_ranges(&model, &target)?;
+        let a = written.body();
+        let b = expected.body();
+        let status = if target.is_empty() {
+            Status::NoModelInk
+        } else if merged.is_empty() {
+            Status::Unaligned
+        } else if merged.windows(2).any(|w| w[0].stroke == w[1].stroke) {
+            Status::Fragmented
+        } else if a.height == 0. && a.width == 0. {
+            Status::InsufficientInk
+        } else if merged.iter().any(|r| !source.complete.contains(&r.stroke)) {
+            Status::PartialTrace
+        } else {
+            Status::Compared
+        };
+        let mut row = Character {
+            index: index as u32,
+            character,
+            status,
+            source: merged,
+            model: target,
+            height_ratio: None,
+            slant_delta: None,
+            shape_distance: None,
+            matches: vec![],
+            findings: vec![],
+        };
+        if status == Status::Compared {
+            let comparable = row.source.len() == row.model.len();
+            if !comparable && expected.height() > 0. && written.height() > 0. {
+                fallback.push(written.height() / expected.height());
+            } else if b.height >= 0.5 * X_HEIGHT && a.height > 0. {
+                let ratio = a.height / b.height;
+                fallback.push(ratio);
+                if comparable {
+                    if "aceimnorsuvwxàâäéèêëîïôöùûüæœ".contains(character) {
+                        anchors.push(ratio);
+                    }
+                    if a.width <= 4. * a.height {
+                        let delta = a.slant - b.slant;
+                        shears.push(delta);
+                        row.slant_delta = Some(delta);
+                    }
+                }
+            } else if b.width > 0. && a.width > 0. {
+                fallback.push(a.width / b.width);
+            }
+        }
+        letters.push((row, written, expected));
+    }
+    let scale = median(anchors).or_else(|| median(fallback));
+    let slant_delta = median(shears);
+    let mut characters = Vec::new();
+    for (mut row, written, expected) in letters {
+        if row.status == Status::Compared {
+            if let Some(scale) = scale {
+                row.assess(written, expected, scale, slant_delta.unwrap_or(0.));
+            } else {
+                row.status = Status::InsufficientInk;
+            }
+        }
+        characters.push(row);
+    }
+    Ok(Report {
+        version: REPORT_VERSION,
+        text: text.into(),
+        hand: hand.name(),
+        seed: seed.to_string(),
+        scale,
+        slant_delta,
+        characters,
+    })
+}
+
+fn median(mut values: Vec<f64>) -> Option<f64> {
+    values.sort_unstable_by(f64::total_cmp);
+    let n = values.len();
+    (n > 0).then(|| (values[(n - 1) / 2] + values[n / 2]) / 2.)
+}
+
+impl Character {
+    fn flag(&mut self, kind: Kind, major: bool, stroke: Option<u32>) {
+        self.findings.push(Finding {
+            kind,
+            severity: if major {
+                Severity::Major
+            } else {
+                Severity::Minor
+            },
+            stroke,
+        });
+    }
+
+    fn assess(&mut self, written: Paths, expected: Paths, scale: f64, shear: f64) {
+        let count = self.source.len();
+        if count != self.model.len() {
+            self.flag(Kind::StrokeCount, true, None);
+            if let Some(i) = geometry::changed_lift(&written, &expected, scale, shear) {
+                if count > self.model.len() {
+                    self.flag(Kind::ExtraLift, true, Some(self.source[i + 1].stroke));
+                } else {
+                    self.flag(Kind::MissingLift, true, Some(self.source[i].stroke));
+                }
+            }
+            return;
+        }
+
+        let height = expected.body().height;
+        if height >= 0.5 * X_HEIGHT {
+            let ratio = written.body().height / (height * scale);
+            self.height_ratio = Some(ratio);
+            let error = (ratio - 1.).abs();
+            if error > 0.20 {
+                self.flag(Kind::Proportions, error > 0.4, None);
+            }
+        }
+        if let Some(delta) = self.slant_delta {
+            if delta.abs() > 0.2 {
+                self.flag(Kind::Slant, delta.abs() > 0.4, None);
+            }
+        }
+        // Keep the assignment bounded even if future hands add strokes.
+        if count > 8 {
+            return;
+        }
+        let matches = match_strokes(
+            (&written, &self.source),
+            (&expected, &self.model),
+            scale,
+            shear,
+        );
+        if matches
+            .windows(2)
+            .any(|w| w[0].model_stroke > w[1].model_stroke)
+        {
+            self.flag(Kind::StrokeOrder, true, None);
+        }
+        for m in &matches {
+            if m.reversed {
+                self.flag(Kind::StrokeDirection, true, Some(m.source_stroke));
+            }
+        }
+        let distance = matches.iter().map(|m| m.distance).sum::<f64>() / count as f64;
+        self.shape_distance = Some(distance);
+        if distance > 0.18 {
+            self.flag(Kind::Shape, distance > 0.35, None);
+        }
+        self.matches = matches;
+    }
+}

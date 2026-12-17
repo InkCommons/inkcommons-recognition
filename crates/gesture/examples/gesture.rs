@@ -1,0 +1,53 @@
+//! Read a local InkML line without writing to it.
+use inkcommons_gesture::{compare, compare_candidate, FrenchHand};
+use inkcommons_inkml::{profile, read};
+use inkcommons_recognizer::{CtcRecognizer, Options, Recognizer};
+use std::{env, fs, path::Path};
+
+const USAGE: &str = "usage: gesture FILE.inkml HAND (truth | best | recognize MODEL_DIR)";
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let args: Vec<_> = env::args().skip(1).collect();
+    let [path, name, selection, rest @ ..] = args.as_slice() else {
+        return Err(USAGE.into());
+    };
+    let hand = FrenchHand::from_name(name).ok_or("unknown hand preset")?;
+    let xml = fs::read_to_string(path)?;
+    let report = match (selection.as_str(), rest) {
+        ("truth", []) => {
+            let (doc, profile) = profile::read(&xml)?;
+            compare(
+                &doc.ink,
+                profile.truth.as_deref().ok_or("missing truth")?,
+                &profile.truth_spans,
+                hand,
+                profile.seed.unwrap_or(7),
+            )?
+        }
+        ("best", []) => {
+            let (doc, profile) = profile::read(&xml)?;
+            let reading = profile.recognition.ok_or("missing recognition")?;
+            if reading.partial {
+                return Err("expected a final reading".into());
+            }
+            compare_candidate(
+                &doc.ink,
+                reading.best().ok_or("no candidate")?,
+                hand,
+                profile.seed.unwrap_or(7),
+            )?
+        }
+        ("recognize", [dir]) => {
+            let ink = read(&xml)?.ink;
+            let model = CtcRecognizer::from_bytes(
+                &fs::read(Path::new(dir).join("model.safetensors"))?,
+                &fs::read(Path::new(dir).join("model.alphabet.txt"))?,
+            )?;
+            let reading = model.recognize(&ink, &Options::default())?;
+            compare_candidate(&ink, reading.best().ok_or("no candidate")?, hand, 7)?
+        }
+        _ => return Err(USAGE.into()),
+    };
+    println!("{}", serde_json::to_string_pretty(&report)?);
+    Ok(())
+}
