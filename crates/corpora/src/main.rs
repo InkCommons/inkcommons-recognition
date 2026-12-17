@@ -15,7 +15,7 @@ use std::path::Path;
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 const USAGE: &str =
     "inkcorpus convert --format unipen|iam-ondb --input DIR --dataset ID --out NEW_DIR
-    [--official-splits] [--language TAG] [--y-axis up|down] [--test-fixtures]";
+    [--official-splits] [--language TAG] [--y-axis up|down] [--test-fixtures] [--plucoll-nluk]";
 
 fn hash(bytes: impl AsRef<[u8]>) -> String {
     format!("{:x}", Sha256::digest(bytes))
@@ -51,6 +51,7 @@ fn main() -> Result<()> {
     }
     let (mut format, mut input, mut dataset, mut out) = (None, None, None, None);
     let (mut language, mut axis) = (None, None);
+    let mut nluk = false;
     let (mut fixtures, mut official) = (false, false);
     while let Some(flag) = args.next() {
         let mut value = || args.next().ok_or(USAGE);
@@ -62,6 +63,7 @@ fn main() -> Result<()> {
             "--language" => language = Some(value()?),
             "--y-axis" => axis = Some(value()?),
             "--test-fixtures" => fixtures = true,
+            "--plucoll-nluk" => nluk = true,
             "--official-splits" => official = true,
             _ => return Err(USAGE.into()),
         }
@@ -79,10 +81,13 @@ fn main() -> Result<()> {
     if !matches!(axis, "up" | "down") {
         return Err(USAGE.into());
     }
+    if nluk && (id != "plucoll" || axis != "up" || official || language.is_some()) {
+        return Err(USAGE.into());
+    }
     let language = language.as_deref().unwrap_or(default_language);
     // Resolve the current register in the build checkout, independent of cwd.
     let package = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let (source, mut inputs) = if fixtures {
+    let (mut source, mut inputs) = if fixtures {
         if id != format!("fixture-{format}")
             || input.canonicalize()? != package.join("tests/data").join(format).canonicalize()?
         {
@@ -102,6 +107,7 @@ fn main() -> Result<()> {
 
     let mut corpus = Corpus::new(out, id, format, language, axis, official, &mut inputs)?;
     let result = match format {
+        "unipen" if nluk => unipen::plucoll::convert(&mut inputs, &mut corpus, &mut source),
         "unipen" => unipen::convert(&mut inputs, &mut corpus),
         _ => iam::convert(&mut inputs, &mut corpus),
     }

@@ -94,6 +94,13 @@ produces an explicitly empty field. Use the combined output for comparison
 with Julia and the individual tables for reporting. See the
 [M2.2 report](../eval/reports/m2.2-synthetic-baseline.md).
 
+For [PluColl NLUK v1](../eval/reports/m2.4-plucoll.md), the same command
+negates Y in memory and runs the English decoder on both bilingual views.
+The Dutch test repetition measures out-of-domain behaviour. Only English
+is present in adaptation and validation. Language resources must match the
+synthetic training register embedded at build time. Keep the paired tables
+private and score each view separately.
+
 ### Comparing decoders
 
 Build both languages from the same checked register used for synthesis.

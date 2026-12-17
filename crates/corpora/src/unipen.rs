@@ -1,4 +1,5 @@
 //! UNIPEN 1.0 labelled components. See docs/datasets/loaders.md.
+pub mod plucoll;
 use crate::{Corpus, Inputs, Point, Result, Sample};
 use serde_json::json;
 use std::path::Path;
@@ -230,6 +231,7 @@ fn directives(text: &str) -> Result<Vec<(&str, String)>> {
 
 #[derive(Default)]
 struct File {
+    nluk: bool,
     header: Header,
     set: Set,
 }
@@ -271,6 +273,9 @@ impl File {
                 }
                 ".VERSION" if data != "1.0" => return Err("unsupported UNIPEN version".into()),
                 ".START_SET" => {
+                    if self.nluk && !self.set.components.is_empty() {
+                        return Err("unexpected second PluColl set".into());
+                    }
                     self.set.emit(corpus)?;
                     self.set = Set::default();
                 }
@@ -290,6 +295,7 @@ impl File {
                 }
                 ".DT" => self.set.elapsed += number(&data)?,
                 ".PEN_DOWN" | ".PEN_UP" => self.set.pen(h, key == ".PEN_DOWN", &data)?,
+                ".SEGMENT" if self.nluk && data.starts_with("CHAR ") => (),
                 ".SEGMENT" => self.set.segment(&data)?,
                 _ => (), // Documentation, hierarchy and unrelated extensions.
             }

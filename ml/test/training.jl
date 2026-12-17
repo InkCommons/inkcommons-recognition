@@ -1,7 +1,15 @@
 module TrainingTests
 
 using Test
-include("../scripts/train.jl")
+include("../scripts/plucoll.jl")
+include("../scripts/plucoll_scores.jl")
+
+@testset "NLUK character errors" begin
+    @test edits("abc", "  a  c ") == [1, 0, 0]
+    @test edits("abc", "ac") == [0, 1, 0]
+    @test edits("abc", "ab c") == [0, 0, 1]
+    @test edits("abc", "") == [0, 3, 0]
+end
 
 module Decoding
 include("../scripts/decoding.jl")
@@ -97,6 +105,9 @@ function smoke(dir)
                 training_commit = "test")
     weights = joinpath(dir, "model.safetensors")
     save_model(weights, model, ["é", "a", "<blank>"]; metadata, config)
+    restored = CtcModel(3; layers = 1, hidden = 8, seed = 42)
+    restore!(restored, weights)
+    @test Flux.trainables(restored) == Flux.trainables(model)
     valid = load_samples(groups["valid"], config, classes)
     path = joinpath(dir, "valid.tsv")
     predictions(model, valid, chars, path)
@@ -127,6 +138,35 @@ function smoke(dir)
                 @test result("valid")["flags"] == result("test")["flags"]
                 @test result("valid")["resource_sha256"] == result("test")["resource_sha256"]
             end
+        end
+        @testset "NLUK uses English decoding and flips Y only in memory" begin
+            manifest = fixture(dir)
+            manifest["converter"] = "inkcorpus"
+            manifest["sources"] = [Dict("id" => "plucoll", "protocol" => Dict("id" => "nluk-v1"))]
+            manifest["config"] = Dict("y_axis" => "up")
+            for split in ("train", "valid", "test")
+                delete!(manifest["counts"], "$split/fr")
+            end
+            manifest["counts"]["test/nl"] = 1
+            manifest["samples"] = 4
+            write(joinpath(dir, "manifest.json"), JSON.json(manifest))
+            nl = joinpath(dir, "test", "nl")
+            mkpath(joinpath(nl, "00000"))
+            write(joinpath(nl, "index.jsonl"), replace(read(joinpath(dir, "test", "fr",
+                  "index.jsonl"), String), "test/fr" => "test/nl"))
+            path = joinpath(nl, "00000", "5.inkml")
+            original = replace(read(groups["test"][1].path, String), ">fr<" => ">nl<")
+            write(path, original)
+            real_groups, _ = indexes(dir, manifest; nluk = true)
+            test = load_samples(real_groups["test"], config, classes; y_up = true)
+            flipped = preprocess([0 1 0; 0 -1 -1], [0, 2, 3]; config)
+            @test test[2].features == flipped.features
+            predictions(restored, test, chars, path * ".tsv")
+            batch = joinpath(dir, "nluk")
+            run(`$INKREC batch $weights $dir test $batch`)
+            @test read(joinpath(batch, "hyps.tsv")) == read(path * ".tsv")
+            @test read(path, String) == original
+            @test JSON.parsefile(joinpath(batch, "run.json"))["decoder_languages"]["nl"] == "en"
         end
     end
 end

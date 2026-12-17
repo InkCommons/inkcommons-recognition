@@ -1,4 +1,4 @@
-//! Evaluate one frozen inksynth split, in index order (fr, en).
+//! Evaluate one frozen inksynth or PluColl NLUK split in index order.
 use crate::{lm, sha256, CliResult as Result};
 use inkcommons_inkml::profile;
 use inkcommons_recognizer::decode::{BeamOptions, LanguageModel, Lexicon};
@@ -36,8 +36,32 @@ pub fn run(weights: &Path, corpus: &Path, split: &str, out: &Path, flags: &[&str
     let data = fs::read(corpus.join("manifest.json"))?;
     let manifest: Value = serde_json::from_slice(&data)?;
     if manifest["version"] != 1 {
-        return Err("expected an inksynth v1 manifest".into());
+        return Err("expected a v1 manifest".into());
     }
+    let nluk = manifest["converter"] == "inkcorpus";
+    let languages: &[&str] = if nluk {
+        let source = &manifest["sources"][0];
+        if source["id"] != "plucoll"
+            || source["protocol"]["id"] != "nluk-v1"
+            || manifest["config"]["y_axis"] != "up"
+        {
+            return Err("expected PluColl NLUK v1 with upward Y".into());
+        }
+        if split == "test" {
+            &["en", "nl"]
+        } else {
+            &["en"]
+        }
+    } else {
+        &["fr", "en"]
+    };
+    // PluColl supplies no LM text. Bind external resources to the checked-in
+    // synthetic training register, keeping the existing sidecar hash checks.
+    let texts = if nluk {
+        json!(sha256(include_bytes!("../../../data/texts.toml")))
+    } else {
+        manifest["texts_sha256"].clone()
+    };
 
     let (width, extras) = match flags {
         [] => (1, &[][..]),
@@ -56,7 +80,11 @@ pub fn run(weights: &Path, corpus: &Path, split: &str, out: &Path, flags: &[&str
     let mut ids = HashSet::new();
     let mut tables = BTreeMap::<String, Tables>::new();
     let mut hashes = BTreeMap::new();
-    for lang in ["fr", "en"] {
+    let mut decoder_languages = BTreeMap::new();
+    for &lang in languages {
+        // The Dutch view tests the same English system out of domain.
+        let decoder_lang = if nluk { "en" } else { lang };
+        decoder_languages.insert(lang, decoder_lang);
         let mut beam = BeamOptions {
             width,
             ..Default::default()
@@ -66,7 +94,7 @@ pub fn run(weights: &Path, corpus: &Path, split: &str, out: &Path, flags: &[&str
         match extras {
             [] => (),
             ["--lm", dir, order, weight, bonus] => {
-                let (text, hash) = lm::resource(dir, lang, Some(order.parse()?), &manifest)?;
+                let (text, hash) = lm::resource(dir, decoder_lang, Some(order.parse()?), &texts)?;
                 resources.insert(lang, hash);
                 lm = LanguageModel::from_bytes(text.as_bytes())?;
                 beam.lm = Some(&lm);
@@ -74,7 +102,7 @@ pub fn run(weights: &Path, corpus: &Path, split: &str, out: &Path, flags: &[&str
                 beam.word_bonus = bonus.parse()?;
             }
             ["--lexicon", dir, cost] => {
-                let (text, hash) = lm::resource(dir, lang, None, &manifest)?;
+                let (text, hash) = lm::resource(dir, decoder_lang, None, &texts)?;
                 resources.insert(lang, hash);
                 lexicon = Lexicon::new(text.lines())?;
                 beam.lexicon = Some(&lexicon);
@@ -83,7 +111,7 @@ pub fn run(weights: &Path, corpus: &Path, split: &str, out: &Path, flags: &[&str
             _ => return Err("expected --lm DIR ORDER WEIGHT BONUS or --lexicon DIR COST".into()),
         }
         let options = Options {
-            languages: vec![lang.into()],
+            languages: vec![decoder_lang.into()],
             max_candidates: 1,
         };
         let group = format!("{split}/{lang}");
@@ -105,7 +133,7 @@ pub fn run(weights: &Path, corpus: &Path, split: &str, out: &Path, flags: &[&str
                 return Err(format!("invalid index entry for sample {}", row.id).into());
             }
             let xml = fs::read_to_string(corpus.join(path))?;
-            let (doc, annotations) = profile::read(&xml)?;
+            let (mut doc, annotations) = profile::read(&xml)?;
             if annotations.hand.as_ref() != Some(&row.hand)
                 || annotations.language.as_deref() != Some(lang)
             {
@@ -114,6 +142,13 @@ pub fn run(weights: &Path, corpus: &Path, split: &str, out: &Path, flags: &[&str
             let truth = annotations.truth.ok_or("missing truth annotation")?;
             if truth.contains(['\n', '\r']) {
                 return Err("line break in reference".into());
+            }
+            if nluk {
+                for stroke in &mut doc.ink.strokes {
+                    for point in &mut stroke.points {
+                        point.y = -point.y;
+                    }
+                }
             }
             let start = Instant::now();
             let result = model.recognize_with_beam(&doc.ink, &options, beam)?;
@@ -140,7 +175,8 @@ pub fn run(weights: &Path, corpus: &Path, split: &str, out: &Path, flags: &[&str
         "flags": flags, "max_candidates": 1, "resource_sha256": resources, "split": split,
         "samples": ids.len(), "corpus": corpus, "manifest_sha256": sha256(&data),
         "index_sha256": hashes, "weights": weights, "model_sha256": sha256(&bytes),
-        "alphabet_sha256": sha256(&alphabet)
+        "alphabet_sha256": sha256(&alphabet), "flip_y": nluk,
+        "decoder_languages": decoder_languages, "texts_sha256": texts
     });
     fs::write(out.join("run.json"), serde_json::to_vec_pretty(&run)?)?;
     Ok(())

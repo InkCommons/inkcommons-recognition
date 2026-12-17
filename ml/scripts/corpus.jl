@@ -25,7 +25,7 @@ struct Entry
 end
 
 # Inspect index metadata across all splits before reading any training labels.
-function indexes(corpus, manifest)
+function indexes(corpus, manifest; nluk = false)
     manifest["version"] == 1 || error("expected an inksynth v1 manifest")
     groups = Dict{String,Vector{Entry}}()
     ids = Set{Int}()
@@ -33,7 +33,7 @@ function indexes(corpus, manifest)
     hashes = Dict{String,String}()
     for split in ("train", "valid", "test")
         entries = groups[split] = Entry[]
-        for language in LANGUAGES
+        for language in (nluk ? (split == "test" ? ["en", "nl"] : ["en"]) : LANGUAGES)
             group = "$split/$language"
             path = joinpath(corpus, group, "index.jsonl")
             hashes[group] = digest(path)
@@ -47,7 +47,7 @@ function indexes(corpus, manifest)
                 get!(writers, writer, split) == split || error("writer overlap for $writer")
                 row["reference_version"] == 1 || error("unknown reference version")
                 rel = row["path"]
-                startswith(rel, "$group/") && occursin(r"^\w+/(fr|en)/\d+/\d+\.inkml$", rel) ||
+                startswith(rel, "$group/") && occursin(r"^\w+/(fr|en|nl)/\d+/\d+\.inkml$", rel) ||
                     error("invalid index path $rel")
                 push!(entries, Entry(id, joinpath(corpus, rel), language, hand))
             end
@@ -66,7 +66,7 @@ struct Sample
     labels::Vector{Int}
 end
 
-function load_samples(entries, config, classes)
+function load_samples(entries, config, classes; y_up = false)
     samples = Vector{Sample}(undef, length(entries))
     Threads.@threads for i in eachindex(entries)
         e = entries[i]
@@ -74,6 +74,7 @@ function load_samples(entries, config, classes)
             doc = read_inkml(read(e.path, String))
             doc.hand == e.hand && doc.language == e.language || error("profile/index mismatch")
             isempty(doc.truth) && error("empty prompt")
+            y_up && (doc.xy[2, :] .*= -1)
             features = preprocess(doc.xy, doc.offsets; config).features
             labels = [classes[c] for c in doc.truth]
             repeats = count(j -> labels[j] == labels[j-1], 2:length(labels))

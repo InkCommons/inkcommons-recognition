@@ -24,7 +24,7 @@ or a registered dataset ID cannot use the exception.
 
 ## Approval and local storage
 
-**No real dataset is approved as of 2026-12-17.** Follow the
+PluColl was approved on 2026-12-17. Follow the
 [data policy](../data-policy.md) before obtaining any files. The normal
 command, for use only after maintainer approval, is
 
@@ -81,6 +81,24 @@ component and point ranges in the glossary.
   `--language` supplies a BCP 47 fallback (default `und`). A local
   `.LANGUAGE` extension can specify a verified tag for subsequent ink.
   No language is inferred from a label or contributor.
+
+### PluColl NLUK-210
+
+For the [frozen M2.4 experiment](../../eval/reports/m2.4-plucoll.md), extract
+the `.dat` files from the approved word archive into a private directory,
+preserving the top-level archive directory. Pass its **parent** as `--input`
+and add `--plucoll-nluk` to `convert --dataset plucoll --format unipen`.
+This opt-in protocol pins the numbered-session fingerprint and the ordered
+Appendix A prompt digest. It checks writer IDs, capture settings and word
+boundaries, skips the overlapping CHAR hierarchy and excludes incomplete
+sessions and the original within-writer test repetitions. Leave the input
+tree unchanged. A new inventory or linked identity mapping requires a new
+benchmark version.
+
+The same word list serves both languages. Here `en` and `nl` denote
+evaluation views of separate recordings. Neither identifies a writer's
+language. The standard writer split is crossed with a fixed prompt split
+so adaptation cannot see the validation or test spellings.
 
 ## IAM-OnDB
 
@@ -144,9 +162,9 @@ version 1. Shards hold up to 250 samples. The v1 `manifest.json` records
 the converter version, source, settings, counts, writer assignments and
 a SHA-256 digest of the sorted JSON map of consumed relative file paths
 to content hashes. Freeze the manifest and indexes together with their
-inputs. The current synthetic batch scorer expects both French and English
-and only word or line units.
+inputs. The batch scorer accepts French and English synthetic word or line
+groups, and the PluColl NLUK v1 word groups.
 
-The formats were tested only on synthetic data. After approval, verify writer
+For each new approved corpus, verify writer
 coverage and overlaps, coordinate conventions, time units, label encodings,
 form-to-line numbering and official splits before freezing any benchmark.
