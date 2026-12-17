@@ -1,6 +1,7 @@
 //! Generate local, labelled synthetic InkML without reading any handwriting.
 mod augment;
 mod config;
+mod prompts;
 
 use config::Config;
 use fastrand::Rng;
@@ -17,10 +18,15 @@ use std::path::{Path, PathBuf};
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 const DEFAULT: &str = include_str!("../../../data/synth/default.toml");
 const TEXTS: &str = include_str!("../../../data/texts.toml");
-const USAGE: &str = "inksynth --out data/generated/<name> [--config FILE] [--texts FILE | --tiny] [--seed N] [--limit N]";
+const RECIPE: &str = include_str!("../../../data/synth/recipe.toml");
+const USAGE: &str = "inksynth --out data/generated/<name> [--config FILE] [--texts FILE | --tiny] [--seed N] [--limit N]
+inksynth build-texts --raw DIR --recipe FILE --out FILE [--config FILE]";
 
 fn main() -> Result<()> {
-    let mut args = std::env::args().skip(1);
+    let mut args = std::env::args().skip(1).peekable();
+    if args.peek().map(String::as_str) == Some("build-texts") {
+        return prompts::build(args.skip(1));
+    }
     let (mut out, mut seed, mut limit) = (None, None, None);
     let (mut config, mut texts, mut tiny) = (DEFAULT.to_owned(), None, false);
     while let Some(flag) = args.next() {
@@ -43,7 +49,11 @@ fn main() -> Result<()> {
     let count = generate(
         &out,
         &config,
-        texts.as_deref().unwrap_or(TEXTS),
+        if tiny {
+            RECIPE
+        } else {
+            texts.as_deref().unwrap_or(TEXTS)
+        },
         tiny,
         seed,
         limit,
@@ -156,6 +166,7 @@ fn generate(
         "version": 1, "generator": env!("CARGO_PKG_VERSION"), "engine_commit": engine,
         "config_sha256": sha256(config), "texts_sha256": sha256(texts), "tiny": tiny,
         "config": cfg, "samples": count, "counts": counts, "hands": split_hands,
+        "books": if tiny { &[][..] } else { lists.book.as_slice() },
         "split_algorithm": "fastrand shuffle FrenchHand::ALL with split_seed, 8/1/1 train/valid/test",
         "sources": lists.source.iter().map(|s| json!({"id": s.id, "language": s.language,
             "url": s.url, "licence": s.licence, "licence_url": s.licence_url, "checked": s.checked})).collect::<Vec<_>>(),

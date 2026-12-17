@@ -13,8 +13,17 @@ pub struct Config {
     pub split_seed: u64,
     pub writers_per_hand: usize,
     pub word_probability: f64,
+    pub prompts: Option<PromptConfig>,
     pub writer: Writer<Bounds>,
     pub augmentation: Augmentation<Bounds>,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct PromptConfig {
+    pub words: usize,
+    pub lines: usize,
+    pub seed: u64,
 }
 
 #[derive(Deserialize, Serialize)]

@@ -1,15 +1,34 @@
 //! Licence evidence and split-specific prompts for local synthesis.
 use crate::metrics::normalize;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Texts {
     pub source: Vec<Source>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub book: Vec<Book>,
 }
 
-#[derive(Debug, Deserialize)]
+/// The byte hash binds the reviewed edition to the inclusive body line range.
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Book {
+    pub title: String,
+    pub language: String,
+    pub url: String,
+    pub licence: String,
+    pub licence_url: String,
+    pub checked: String,
+    pub training: bool,
+    pub redistribute_derived: bool,
+    pub sha256: String,
+    pub encoding: String,
+    pub body: [usize; 2],
+}
+
+#[derive(Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Source {
     pub id: String,
@@ -25,7 +44,7 @@ pub struct Source {
     pub test: Prompts,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Prompts {
     pub words: Vec<String>,
@@ -39,6 +58,20 @@ impl Source {
             ("valid", &self.valid),
             ("test", &self.test),
         ]
+    }
+}
+
+fn evidence(id: &str, url: &str, licence_url: &str, checked: &str, problems: &mut Vec<String>) {
+    if [url, licence_url].iter().any(|url| {
+        url.strip_prefix("https://").is_none_or(|rest| {
+            rest.is_empty() || rest.starts_with('/') || rest.contains(char::is_whitespace)
+        })
+    }) {
+        problems.push(format!("{id}: expected HTTPS source and licence URLs"));
+    }
+    if !matches!(checked.parse::<toml::value::Datetime>(), Ok(date) if date.date.is_some() && date.time.is_none())
+    {
+        problems.push(format!("{id}: expected a checked date (YYYY-MM-DD)"));
     }
 }
 
@@ -63,17 +96,7 @@ pub fn check(input: &str) -> Result<Texts, Vec<String>> {
         if !matches!(s.language.as_str(), "en" | "fr") || !languages.insert(&s.language) {
             problems.push(format!("{id}: expected one source per language (fr, en)"));
         }
-        if [&s.url, &s.licence_url].iter().any(|url| {
-            url.strip_prefix("https://").is_none_or(|rest| {
-                rest.is_empty() || rest.starts_with('/') || rest.contains(char::is_whitespace)
-            })
-        }) {
-            problems.push(format!("{id}: expected HTTPS source and licence URLs"));
-        }
-        if !matches!(s.checked.parse::<toml::value::Datetime>(), Ok(date) if date.date.is_some() && date.time.is_none())
-        {
-            problems.push(format!("{id}: expected a checked date (YYYY-MM-DD)"));
-        }
+        evidence(id, &s.url, &s.licence_url, &s.checked, &mut problems);
         if !matches!(s.licence.as_str(), "MIT" | "CC0-1.0")
             || !s.training
             || !s.redistribute_derived
@@ -108,6 +131,38 @@ pub fn check(input: &str) -> Result<Texts, Vec<String>> {
     if languages.len() != 2 {
         problems.push("expected French and English prompts".into());
     }
+    let mut files = HashSet::new();
+    for book in &texts.book {
+        let id = &book.title;
+        evidence(
+            id,
+            &book.url,
+            &book.licence_url,
+            &book.checked,
+            &mut problems,
+        );
+        if book.licence != "Public domain (USA)" || !book.training || !book.redistribute_derived {
+            problems.push(format!(
+                "{id}: need public-domain text with training and redistribution permitted"
+            ));
+        }
+        let name = book.url.rsplit('/').next().unwrap();
+        if id.trim().is_empty()
+            || !languages.contains(&book.language)
+            || !name.ends_with(".txt")
+            || !name
+                .bytes()
+                .all(|c| c.is_ascii_alphanumeric() || b"-_.".contains(&c))
+            || !files.insert(name)
+            || book.sha256.len() != 64
+            || !book.sha256.bytes().all(|c| c.is_ascii_hexdigit())
+            || !matches!(book.encoding.as_str(), "UTF-8" | "ISO-8859-1")
+            || book.body[0] == 0
+            || book.body[0] > book.body[1]
+        {
+            problems.push(format!("{id}: invalid book input or duplicate filename"));
+        }
+    }
     if problems.is_empty() {
         Ok(texts)
     } else {
@@ -118,7 +173,7 @@ pub fn check(input: &str) -> Result<Texts, Vec<String>> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    const LISTS: &str = include_str!("../../../data/texts.toml");
+    const LISTS: &str = include_str!("../../../data/synth/recipe.toml");
 
     #[test]
     fn checks_grants_evidence_languages_and_held_out_prompts() {
@@ -138,6 +193,12 @@ mod tests {
             ("rivière", "été"),
             ("forestier", "two words"),
             ("A bird flew past.", "short"),
+            ("Public domain (USA)", "CC-BY-SA-4.0"),
+            ("https://www.gutenberg.org", "http://www.gutenberg.org"),
+            ("17489-8.txt", "17493-8.txt"),
+            ("154, 14035", "0, 14035"),
+            ("ISO-8859-1", "unknown"),
+            ("sha256 = \"", "sha256 = \"x"),
         ] {
             assert!(check(&LISTS.replace(from, to)).is_err(), "{from}");
         }

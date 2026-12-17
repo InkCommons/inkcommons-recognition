@@ -29,17 +29,85 @@ human participants are involved. Consent does not apply.
 - [InkCommons Cursive](https://github.com/InkCommons/inkcommons-cursive/tree/9bc97a189994a275aac14e375d14781eeaebfa84)
   supplies the letter forms, trajectories and InkML exporter under
   [MIT](https://github.com/InkCommons/inkcommons-cursive/blob/9bc97a189994a275aac14e375d14781eeaebfa84/LICENSE).
-- The [original prompts](../../data/texts.toml) are part of this project under
-  [MIT](../../LICENSE). Each language has 128 words and 48 short lines in
-  Latin script, including punctuation, digits and accented French letters.
-  The lists are curated examples with no third-party text corpus.
-- Both licences were checked on 2026-12-17. The default inputs allow training
-  and redistribution of derived samples, including commercial use, with the
-  MIT notices retained. [Project policy](../data-policy.md) specifies MIT for
-  synthetic ink. Keep the output `LICENSE` with copies. For other inputs,
-  verify the source terms, record the grant, date and URLs, and supply any
-  additional notices. The validator checks declarations. A reviewer must
-  verify ownership and permission.
+- The [original prompts and recipe](../../data/synth/recipe.toml) are part of
+  this project under [MIT](../../LICENSE). They supply the tiny lists and
+  ensure coverage of rare letters, digits and punctuation.
+- French prose comes from Victor Hugo's *Les Misérables*, volumes
+  [I](https://www.gutenberg.org/ebooks/17489),
+  [II](https://www.gutenberg.org/ebooks/17493),
+  [III](https://www.gutenberg.org/ebooks/17494),
+  [IV](https://www.gutenberg.org/ebooks/17518) and
+  [V](https://www.gutenberg.org/ebooks/17519).
+- English prose comes from Charles Dickens's
+  [David Copperfield](https://www.gutenberg.org/ebooks/766) and
+  [Bleak House](https://www.gutenberg.org/ebooks/1023), George Eliot's
+  [Middlemarch](https://www.gutenberg.org/ebooks/145) and William Makepeace
+  Thackeray's [Vanity Fair](https://www.gutenberg.org/ebooks/599).
+
+Checked on 2026-12-17. Each linked catalogue entry lists the work as public
+domain in the USA. The authors died between 1863 and 1885, beyond the usual
+[EU term for literary works](https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=CELEX:32006L0116)
+of life plus 70 years. Check local rights before downloading or distributing.
+The [reuse terms, sections 1.C–1.E](https://www.gutenberg.org/policy/license.html)
+and [permissions guide](https://www.gutenberg.org/policy/permission.html)
+allow commercial derivatives of unrestricted text with branding removed.
+Use only the original prose. The selected ranges exclude ebook wrappers,
+credits and modern editorial notes. Keep the catalogue links as provenance.
+Do not redistribute the downloads or imply endorsement.
+
+These inputs permit training and redistribution of derived samples where
+the works are public domain. [Project policy](../data-policy.md) specifies
+MIT for synthetic ink. Retain the output `LICENSE`. A reviewer must check
+permissions for new sources before use. The validator checks declarations.
+
+## Rebuild the prompt lists
+
+The [portable register](../../data/texts.toml) is checked in and sufficient
+for offline generation. It contains 20,000 distinct words and 2,000 short
+lines per language. Its header records the builder version, input hashes
+and list parameters. Each book entry records the edition URL, rights evidence,
+SHA-256, encoding and inclusive, one-based range of lines. The raw files
+and generated handwriting stay out of git.
+
+To reproduce the register, fetch the nine individual files from the
+[Waterloo mirror](https://mirror.csclub.uwaterloo.ca/gutenberg/) into
+`data/raw/`. Only this optional step contacts a server. It sends no ink.
+Use the locked Rust dependencies and a new output file.
+
+```sh
+mkdir -p data/raw data/generated
+awk -F'"' '$1 == "url = " && index($2, "https://mirror.csclub.uwaterloo.ca/") == 1 {print $2}' data/synth/recipe.toml |
+  while read -r url; do
+    curl -fsSL "$url" -o "data/raw/${url##*/}" || exit 1
+  done
+cargo run --locked -p inkcommons-synth -- build-texts \
+  --raw data/raw --recipe data/synth/recipe.toml \
+  --config data/synth/default.toml --out data/generated/texts.toml
+cargo run --locked -p inkcommons-eval -- check-texts data/generated/texts.toml
+cmp data/generated/texts.toml data/texts.toml
+```
+
+The builder rejects changed input bytes before extraction. If a mirror
+updates a file, review that edition's rights, hash and boundaries together.
+Edit the recipe and rebuild into a fresh path. Preserve the register used
+for each experiment, since changes to the prompt pools can change splits.
+
+The builder joins wrapped paragraphs, normalises Unicode and apostrophes,
+and restores common French œ spellings in the Latin-1 text. It counts words
+of up to 24 characters including internal hyphens and apostrophes, folding case
+except for English I and its contractions. It ranks by descending frequency
+and breaks ties with a seeded shuffle. It shuffles distinct sentence
+candidates of 3–9 words and 8–42 characters separately. Both shuffles use
+fastrand with the list seed in `[prompts]`. Curated prompts stay first.
+The builder skips duplicates across languages and splits after normalisation
+and lowercasing, processing French first. In each block of ten additions
+the ninth goes to validation and the tenth to test until their quotas fill.
+The remaining prompts go to training.
+
+The training pools cover all held-out characters. Counting case, space and
+punctuation, French has 108 distinct characters and English has 73. Both
+include A–Z, a–z, digits 0–9, apostrophes and hyphens. French also includes
+`àâäçéèêëîïôöùûüÿæœ` and their capitals. A sampled run can omit rare forms.
 
 ## Generation and splits
 
@@ -52,15 +120,16 @@ augmentation of a base hand stays in the same split.
 
 | Split | Base hands | Writers | Samples per language | Distinct prompts per language |
 | --- | --- | ---: | ---: | ---: |
-| train | everyday, ronde, manuscript, ecole, anglaise-1900, traditionnelle, eduscol-2013-a, eduscol-2013-b | 64 | 4,000 | 96 words, 32 lines |
-| valid | anglaise | 8 | 500 | 16 words, 8 lines |
-| test | connected | 8 | 500 | 16 words, 8 lines |
+| train | everyday, ronde, manuscript, ecole, anglaise-1900, traditionnelle, eduscol-2013-a, eduscol-2013-b | 64 | 4,000 | 16,000 words, 1,600 lines |
+| valid | anglaise | 8 | 500 | 2,000 words, 200 lines |
+| test | connected | 8 | 500 | 2,000 words, 200 lines |
 
 Each shuffled block of 20 visits every hand in both languages once.
 Within a hand the generator chooses among eight parameter seeds, draws a
 word with probability 0.6 or a line otherwise, and samples the corresponding
-pool with replacement. Strictly normalised prompts are disjoint across
-splits. Words can recur within lines. Freeze the manifest and test indexes
+pool uniformly with replacement. Frequency affects list selection only.
+Strictly normalised prompts are disjoint across splits. Words can recur
+within lines. Freeze the manifest and test indexes
 for each version, check hand overlap before training and keep test
 transcripts out of training and tuning. See [evaluation](../evaluation.md).
 
@@ -68,7 +137,9 @@ transcripts out of training and tuning. See [evaluation](../evaluation.md).
 
 - `manifest.json` records the generator version, engine revision, SHA-256
   hashes of the input files, effective settings, sources, hand partition
-  and actual counts. Keep the matching source revision and Cargo.lock.
+  and actual counts. The `books` array lists the input editions for the
+  prompt pools and is empty for `--tiny`. Keep the matching source revision
+  and Cargo.lock.
   Byte reproducibility is tested with the same build and inputs. Floating
   point results may vary across platforms. The output directory must be new.
   Discard an interrupted run if its manifest is missing or incomplete.
@@ -89,7 +160,10 @@ transcripts out of training and tuning. See [evaluation](../evaluation.md).
 
 ## Limitations
 
-This small vocabulary repeats frequently. Both languages use the same
-French hand presets. Timing, pressure and noise are simulated. A single
+The lists reflect nineteenth-century fiction. They include proper names,
+historical spelling, dialect, potentially offensive language and some
+sentence fragments. They do not estimate modern everyday usage. Both
+languages use the same French hand presets. Timing, pressure and noise
+are simulated. A single
 held-out hand per evaluation split cannot represent human writer diversity.
 Report results separately by language and unit.

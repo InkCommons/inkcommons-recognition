@@ -10,6 +10,14 @@ word_probability = 0.6
 # Keep this seed fixed across runs, including runs with different writer seeds.
 split_seed = 1729
 
+# inksynth build-texts adds enough book prompts to reach these totals per
+# language, including the curated prompts. Keep the list seed fixed across
+# corpus runs. Generation samples the resulting lists uniformly.
+[prompts]
+words = 20000
+lines = 2000
+seed = 1729
+
 # Independent uniform [low, high) draws, equal bounds give a constant.
 # Draw once per synthetic writer, relative to the engine hand preset.
 [writer]
