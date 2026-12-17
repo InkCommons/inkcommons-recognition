@@ -312,3 +312,38 @@ fn page_finals_equal_full_line_batch_after_a_late_french_accent() {
         result.validate_for(&ink).unwrap();
     }
 }
+
+#[test]
+fn dense_recognition_respects_request_errors_and_candidate_limit() {
+    let model = CtcRecognizer::from_bytes(&weights(|_| {}), ALPHABET).unwrap();
+    let ink = Ink {
+        strokes: vec![Stroke {
+            points: vec![Point::new(0., 0.)],
+        }],
+    };
+    assert_eq!(
+        model.force_align(&Ink::default(), "a"),
+        Err(Error::EmptyInk)
+    );
+    assert!(matches!(
+        model.force_align(&ink, "x"),
+        Err(Error::Backend(_))
+    ));
+    assert!(matches!(
+        model.force_align(&ink, "aa"),
+        Err(Error::Backend(_))
+    ));
+    let mut options = Options {
+        max_candidates: 0,
+        ..Default::default()
+    };
+    assert_eq!(
+        model.recognize_dense(&ink, &options).unwrap(),
+        model.recognize(&ink, &options).unwrap()
+    );
+    options.languages.clear();
+    assert_eq!(
+        model.recognize_dense(&ink, &options),
+        Err(Error::UnsupportedLanguage)
+    );
+}

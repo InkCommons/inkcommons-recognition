@@ -24,7 +24,11 @@ impl Alphabet {
     ) -> Result<f64, &'static str> {
         let mut states = vec![self.blank];
         for c in text.chars() {
-            states.extend([self.indices[&c], self.blank]);
+            let class = *self
+                .indices
+                .get(&c)
+                .ok_or("character absent from CTC alphabet")?;
+            states.extend([class, self.blank]);
         }
         let n = states.len();
         let frames = rows.len();
@@ -71,6 +75,9 @@ impl Alphabet {
             s -= 1;
         }
         let score = scores[s];
+        if !score.is_finite() {
+            return Err("no possible CTC alignment");
+        }
         for t in (0..frames).rev() {
             path[t] = states[s];
             s -= usize::from(back[t * n + s]);

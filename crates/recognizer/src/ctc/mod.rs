@@ -3,7 +3,7 @@ mod encoder;
 mod incremental;
 mod load;
 
-use crate::decode::{Alphabet, BeamOptions, Decoder};
+use crate::decode::{Alphabet, BeamOptions, Decoder, ForcedAlignment};
 use crate::preprocess::{preprocess, FeatureConfig};
 use crate::{Error, Ink, Model, Options, Recognition, Recognizer};
 use encoder::Encoder;
@@ -61,11 +61,37 @@ impl Recognizer for CtcRecognizer {
     }
 
     fn recognize(&self, ink: &Ink, options: &Options) -> Result<Recognition, Error> {
-        self.encode(ink, options)?.ranked(ink)
+        self.recognize_with_beam(ink, options, BeamOptions::default())
     }
 }
 
 impl CtcRecognizer {
+    /// Align exact text (e.g. a correction) without beam search. No language
+    /// model or candidate score is needed. See [Alphabet::force_align].
+    pub fn force_align(&self, ink: &Ink, text: &str) -> Result<ForcedAlignment, Error> {
+        if ink.point_count() == 0 {
+            return Err(Error::EmptyInk);
+        }
+        let line = preprocess(ink, self.config).map_err(|e| Error::Backend(e.to_string()))?;
+        self.alphabet
+            .force_align(&self.log_probs(&line.rows)?, &line.index_map, ink, text)
+            .map_err(backend)
+    }
+
+    /// Like [Recognizer::recognize], with dense spans for the best reading
+    /// only. Reuses the winning Viterbi path. Mapping T frames, L scalars
+    /// and M strokes without letter emissions costs O(T + M L) extra time.
+    pub fn recognize_dense(&self, ink: &Ink, options: &Options) -> Result<Recognition, Error> {
+        let line = self.encode(ink, options)?;
+        let beam = BeamOptions {
+            max_candidates: options.max_candidates,
+            ..Default::default()
+        };
+        line.decoder()
+            .ranked(&line.log_probs, &line.index_map, ink, beam, true)
+            .map_err(backend)
+    }
+
     /// Evaluate the best frame path with no language scoring or beam pruning.
     pub fn recognize_greedy(&self, ink: &Ink, options: &Options) -> Result<Recognition, Error> {
         self.encode(ink, options)?.greedy(ink)
@@ -111,8 +137,12 @@ struct EncodedLine<'a> {
 }
 
 impl EncodedLine<'_> {
-    fn ranked(&self, ink: &Ink) -> Result<Recognition, Error> {
-        self.decode(ink, BeamOptions::default())
+    fn decoder(&self) -> Decoder<'_> {
+        Decoder {
+            alphabet: &self.recognizer.alphabet,
+            model: &self.recognizer.model,
+            language: &self.language,
+        }
     }
 
     fn greedy(&self, ink: &Ink) -> Result<Recognition, Error> {
@@ -127,12 +157,8 @@ impl EncodedLine<'_> {
 
     fn decode(&self, ink: &Ink, mut beam: BeamOptions<'_>) -> Result<Recognition, Error> {
         beam.max_candidates = self.max_candidates;
-        Decoder {
-            alphabet: &self.recognizer.alphabet,
-            model: &self.recognizer.model,
-            language: &self.language,
-        }
-        .beam_search(&self.log_probs, &self.index_map, ink, beam)
-        .map_err(backend)
+        self.decoder()
+            .beam_search(&self.log_probs, &self.index_map, ink, beam)
+            .map_err(backend)
     }
 }

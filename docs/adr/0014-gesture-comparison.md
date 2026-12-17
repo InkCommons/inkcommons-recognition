@@ -31,11 +31,13 @@ a reversed bar can still have a low shape distance.
 
 ## Consequences
 
-The [v1 gesture report](../spec/gesture-report.md) is a disposable local
+The [gesture report](../spec/gesture-report.md) is a disposable local
 result bound to the same input revision as the reading. No new fields
 enter the recognition result or InkML profile. The default recogniser
 and its browser package gain no synthesis dependency. The host can
 regenerate the reference from the hand, seed, text and versioned pin.
+The [forced alignment follow-up](0016-ctc-forced-alignment.md) extends
+the original v1 statuses in v2 for comparisons based on text alone.
 
 The [fixture study](../../eval/reports/m5.3-gesture-loop.md) shows why
 dense alignment matters. Sparse readings need a separate alignment step

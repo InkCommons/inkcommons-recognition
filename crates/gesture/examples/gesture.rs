@@ -1,10 +1,17 @@
 //! Read a local InkML line without writing to it.
-use inkcommons_gesture::{compare, compare_candidate, FrenchHand};
+use inkcommons_gesture::{compare, compare_candidate, compare_text, FrenchHand};
 use inkcommons_inkml::{profile, read};
 use inkcommons_recognizer::{CtcRecognizer, Options, Recognizer};
 use std::{env, fs, path::Path};
 
-const USAGE: &str = "usage: gesture FILE.inkml HAND (truth | best | recognize MODEL_DIR)";
+const USAGE: &str = "usage: gesture FILE.inkml HAND (truth | best | recognize MODEL_DIR | dense MODEL_DIR | align MODEL_DIR TEXT)";
+
+fn load(dir: &str) -> Result<CtcRecognizer, Box<dyn std::error::Error>> {
+    Ok(CtcRecognizer::from_bytes(
+        &fs::read(Path::new(dir).join("model.safetensors"))?,
+        &fs::read(Path::new(dir).join("model.alphabet.txt"))?,
+    )?)
+}
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<_> = env::args().skip(1).collect();
@@ -37,14 +44,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 profile.seed.unwrap_or(7),
             )?
         }
-        ("recognize", [dir]) => {
+        ("align", [dir, text]) => compare_text(&read(&xml)?.ink, text, &load(dir)?, hand, 7)?,
+        ("recognize" | "dense", [dir]) => {
             let ink = read(&xml)?.ink;
-            let model = CtcRecognizer::from_bytes(
-                &fs::read(Path::new(dir).join("model.safetensors"))?,
-                &fs::read(Path::new(dir).join("model.alphabet.txt"))?,
-            )?;
+            let model = load(dir)?;
             let reading = model.recognize(&ink, &Options::default())?;
-            compare_candidate(&ink, reading.best().ok_or("no candidate")?, hand, 7)?
+            let best = reading.best().ok_or("no candidate")?;
+            if selection == "dense" {
+                compare_text(&ink, &best.text, &model, hand, 7)?
+            } else {
+                compare_candidate(&ink, best, hand, 7)?
+            }
         }
         _ => return Err(USAGE.into()),
     };

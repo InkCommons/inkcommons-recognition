@@ -1,6 +1,9 @@
+mod support;
+
 use inkcommons_cursive::{export_inkml, layout_french_hand, FrenchStyle, PenPoint};
 use inkcommons_gesture::{
-    compare, compare_candidate, FrenchHand, Kind, Report, Severity, Status, REPORT_VERSION,
+    compare, compare_candidate, compare_text, FrenchHand, Kind, Report, Severity, Status,
+    REPORT_VERSION,
 };
 use inkcommons_inkml::profile;
 use inkcommons_recognizer::{Candidate, Ink, Point, SpanKind, Stroke};
@@ -29,7 +32,39 @@ fn sample(text: &str, hand: FrenchHand, edit: impl FnOnce(&mut Vec<PenPoint>)) -
 
 fn edited(text: &str, edit: impl FnOnce(&mut Vec<PenPoint>)) -> Report {
     let (ink, c) = sample(text, Ecole, edit);
-    compare_candidate(&ink, &c, Ecole, SEED).unwrap()
+    let trusted = compare_candidate(&ink, &c, Ecole, SEED).unwrap();
+    // Isolated letters have a unique ink owner even for an untrained
+    // encoder. Exercise the same direction, order, lift and dot edits.
+    if text.chars().count() == 1 {
+        let model = support::random_model("i\nt\nl\n<blank>");
+        assert_eq!(
+            compare_text(&ink, text, &model, Ecole, SEED).unwrap(),
+            trusted
+        );
+    }
+    trusted
+}
+
+#[test]
+fn distant_bar_needs_independent_attachment_even_for_one_letter() {
+    let (ink, _) = sample("t", Ecole, |p| {
+        let i = p.iter().rposition(|q| q.pen_down == 0).unwrap();
+        for q in &mut p[i..] {
+            q.y += 2.;
+        }
+    });
+    let model = support::random_model("t\n<blank>");
+    let report = compare_text(&ink, "t", &model, Ecole, SEED).unwrap();
+    let row = &report.characters[0];
+    assert_eq!(row.status, Status::UnconfirmedMark);
+    assert_eq!(row.source.len(), 2);
+    assert_eq!(report.scale, None);
+    assert!(row.findings.is_empty() && row.matches.is_empty());
+    #[cfg(feature = "serde")]
+    assert_eq!(
+        serde_json::to_value(row).unwrap()["status"],
+        "unconfirmedMark"
+    );
 }
 
 fn kinds(report: &Report) -> Vec<(u32, Kind)> {
@@ -227,7 +262,7 @@ fn json_keeps_full_seed_ranges_and_findings() {
     });
     let report = compare_candidate(&ink, &c, Ecole, u64::MAX).unwrap();
     let v = serde_json::to_value(report).unwrap();
-    assert_eq!(v["version"], 1);
+    assert_eq!(v["version"], 2);
     assert_eq!(v["seed"], u64::MAX.to_string());
     let row = &v["characters"][0];
     assert_eq!(row["source"][0]["end"], ink.strokes[0].points.len());
@@ -306,4 +341,91 @@ fn school_hands_tolerate_a_different_seed_and_sampling_density() {
         );
         assert!(kinds(&r).is_empty(), "{hand:?} {:?}", kinds(&r));
     }
+}
+
+#[test]
+#[ignore = "requires local M2.2 expanded checkpoint"]
+fn trained_text_comparison_across_hands_and_seeds() {
+    let model = support::trained_model();
+    for seed in [SEED, 42] {
+        let mut total = 0;
+        let mut compared = 0;
+        for hand in FrenchHand::ALL {
+            for text in [
+                "été",
+                "bonjour",
+                "Hello world",
+                "lune et vélo",
+                "lit",
+                "elle",
+                "fille",
+                "un mot",
+                "chat",
+                "maison",
+            ] {
+                let (ink, _) = sample(text, hand, |_| {});
+                let r = compare_text(&ink, text, &model, hand, seed).unwrap();
+                total += r
+                    .characters
+                    .iter()
+                    .filter(|c| c.status != Status::NoModelInk)
+                    .count();
+                compared += r
+                    .characters
+                    .iter()
+                    .filter(|c| c.status == Status::Compared)
+                    .count();
+                assert!(
+                    kinds(&r).is_empty(),
+                    "{hand:?} {text} {seed} {:?}",
+                    kinds(&r)
+                );
+            }
+        }
+        assert!(compared > 0);
+        println!("reference seed {seed}, compared {compared}/{total}, zero findings");
+    }
+}
+
+#[test]
+#[ignore = "requires local M2.2 expanded checkpoint"]
+fn trained_text_comparison_retains_stable_perturbations() {
+    let model = support::trained_model();
+    let test = |text, edit: fn(&mut Vec<PenPoint>)| {
+        let (ink, candidate) = sample(text, Ecole, edit);
+        let trusted = compare_candidate(&ink, &candidate, Ecole, SEED).unwrap();
+        let estimated = compare_text(&ink, text, &model, Ecole, SEED).unwrap();
+        println!(
+            "{text} trusted {:?}, estimated {:?}, {:?}",
+            kinds(&trusted),
+            kinds(&estimated),
+            estimated
+                .characters
+                .iter()
+                .map(|c| c.status)
+                .collect::<Vec<_>>()
+        );
+        (kinds(&trusted), kinds(&estimated))
+    };
+    let (trusted, estimated) = test("al", |p| {
+        for q in p.iter_mut().filter(|q| q.letter == 1) {
+            q.y *= 0.5;
+        }
+    });
+    assert!(trusted.contains(&(1, Kind::Proportions)));
+    assert_eq!(trusted, estimated);
+    let (trusted, estimated) = test("lit", |p| {
+        for q in p {
+            q.x -= 0.3 * q.y;
+        }
+    });
+    assert!(trusted.contains(&(0, Kind::Slant)));
+    assert!(estimated.iter().all(|finding| trusted.contains(finding)));
+    let (trusted, estimated) = test("lee", |p| {
+        for q in p.iter_mut().filter(|q| q.letter == 0 && q.y < -0.5) {
+            q.x += 0.5;
+        }
+    });
+    assert!(trusted.contains(&(0, Kind::Shape)));
+    assert!(estimated.iter().all(|finding| trusted.contains(finding)));
 }

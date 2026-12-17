@@ -1,10 +1,12 @@
 //! CTC decoding of a complete line. See docs/architecture.md for sidecar
 //! formats, search semantics and the interpretation of confidence.
 
+mod align;
 mod beam;
 mod language;
 mod path;
 
+pub use align::ForcedAlignment;
 pub use beam::BeamOptions;
 pub use language::{LanguageModel, Lexicon};
 use std::collections::BTreeMap;
@@ -80,7 +82,7 @@ impl Decoder<'_> {
         index_map: &[[u32; 2]],
         ink: &Ink,
     ) -> Result<Recognition, &'static str> {
-        let rows = self.rows(log_probs, index_map, ink)?;
+        let rows = self.alphabet.rows(log_probs, index_map, ink)?;
         let path = rows
             .map(|row| (1..row.len()).fold(0, |best, i| if row[i] > row[best] { i } else { best }));
         let candidate = self.alphabet.collapse(path, index_map, 1.0);
@@ -105,18 +107,45 @@ impl Decoder<'_> {
         if options.is_greedy() {
             return self.greedy(log_probs, index_map, ink);
         }
-        let rows = self.rows(log_probs, index_map, ink)?;
-        let candidates = self.alphabet.search(rows, index_map, options)?;
+        self.ranked(log_probs, index_map, ink, options, false)
+    }
+
+    pub(crate) fn ranked(
+        &self,
+        log_probs: &[f32],
+        index_map: &[[u32; 2]],
+        ink: &Ink,
+        options: BeamOptions<'_>,
+        dense_best: bool,
+    ) -> Result<Recognition, &'static str> {
+        let rows = self.alphabet.rows(log_probs, index_map, ink)?;
+        let candidates =
+            self.alphabet
+                .search(rows, index_map, options, dense_best.then_some(ink))?;
         self.snapshot(candidates, ink)
     }
 
+    fn snapshot(&self, candidates: Vec<Candidate>, ink: &Ink) -> Result<Recognition, &'static str> {
+        let result = Recognition {
+            version: RESULT_VERSION,
+            partial: false,
+            model: self.model.clone(),
+            language: self.language.into(),
+            candidates,
+        };
+        result.validate_for(ink)?;
+        Ok(result)
+    }
+}
+
+impl Alphabet {
     fn rows<'a>(
         &self,
         log_probs: &'a [f32],
         index_map: &[[u32; 2]],
         ink: &Ink,
     ) -> Result<std::slice::ChunksExact<'a, f32>, &'static str> {
-        let columns = self.alphabet.classes.len();
+        let columns = self.classes.len();
         if index_map.len() > u32::MAX as usize
             || index_map.len().checked_mul(columns) != Some(log_probs.len())
         {
@@ -142,17 +171,5 @@ impl Decoder<'_> {
             return Err("expected source indices in writing order");
         }
         Ok(rows)
-    }
-
-    fn snapshot(&self, candidates: Vec<Candidate>, ink: &Ink) -> Result<Recognition, &'static str> {
-        let result = Recognition {
-            version: RESULT_VERSION,
-            partial: false,
-            model: self.model.clone(),
-            language: self.language.into(),
-            candidates,
-        };
-        result.validate_for(ink)?;
-        Ok(result)
     }
 }
