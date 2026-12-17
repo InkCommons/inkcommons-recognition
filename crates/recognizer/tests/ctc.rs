@@ -1,4 +1,6 @@
-use inkcommons_recognizer::{CtcRecognizer, Error, Ink, Options, Point, Recognizer, Stroke};
+use inkcommons_recognizer::{
+    CtcRecognizer, Error, IncrementalRecognizer, Ink, Options, Point, Recognizer, Stroke,
+};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 
@@ -126,4 +128,107 @@ fn rejects_bad_model_or_mismatched_alphabet() {
     bad(&weights(|h| {
         h["head.bias"]["data_offsets"] = json!([0, 12])
     }));
+}
+
+#[test]
+fn incremental_fixtures_replace_previews_and_finish_like_batch() {
+    let model = CtcRecognizer::from_bytes(&weights(|_| {}), ALPHABET).unwrap();
+    for source in [
+        include_str!("../../../eval/fixtures/connected-ete.inkml"),
+        include_str!("../../../eval/fixtures/ecole-bonjour.inkml"),
+        include_str!("../../../eval/fixtures/everyday-hello-world.inkml"),
+    ] {
+        let doc = inkcommons_inkml::read(source).unwrap();
+        let options = Options {
+            languages: vec![doc.annotation("language").unwrap().into()],
+            max_candidates: 3,
+        };
+        let mut session = IncrementalRecognizer::new(&model, &options);
+        let mut prefix = Ink::default();
+        for stroke in &doc.ink.strokes {
+            prefix.strokes.push(stroke.clone());
+            session.add_stroke(stroke.clone());
+            assert_eq!(session.ink(), &prefix);
+            let preview = session.partial().unwrap();
+            preview.validate_for(&prefix).unwrap();
+            let mut expected = model.recognize_greedy(&prefix, &options).unwrap();
+            expected.partial = true;
+            assert_eq!(preview, expected);
+            assert_eq!(session.partial().unwrap(), preview);
+        }
+        let result = session.finish().unwrap();
+        assert!(!result.partial);
+        assert_eq!(result.candidates.len(), 3);
+        assert_eq!(result, model.recognize(&doc.ink, &options).unwrap());
+    }
+}
+
+#[test]
+fn edits_invalidate_frame_scores_and_source_ordinals() {
+    let model = CtcRecognizer::from_bytes(&weights(|_| {}), ALPHABET).unwrap();
+    let options = Options::default();
+    let mut session = IncrementalRecognizer::new(&model, &options);
+    assert_eq!(session.undo(), None);
+    session.add_stroke(Stroke::default());
+    assert_eq!(session.partial(), Err(Error::EmptyInk));
+    let dot = Stroke {
+        points: vec![Point::new(0., 0.)],
+    };
+    let stem = Stroke {
+        points: vec![Point::new(1., 1.), Point::new(1., 2.)],
+    };
+    session.add_stroke(dot.clone());
+    session.add_stroke(stem.clone());
+    let original = session.partial().unwrap();
+    assert_eq!(session.remove_stroke(usize::MAX), None);
+    assert_eq!(session.partial().unwrap(), original);
+    assert_eq!(session.remove_stroke(1), Some(dot.clone()));
+    let edited = session.partial().unwrap();
+    assert_ne!(edited, original);
+    edited.validate_for(session.ink()).unwrap();
+    let ranges = &edited.best().unwrap().spans[0].ink;
+    assert_eq!(ranges.len(), 1);
+    assert_eq!(ranges[0].stroke, 1);
+    assert_eq!(ranges[0].end, 2);
+
+    assert_eq!(session.undo(), Some(stem.clone()));
+    assert_eq!(session.partial(), Err(Error::EmptyInk));
+    session.add_stroke(dot);
+    session.add_stroke(stem);
+    assert_eq!(session.partial().unwrap(), original);
+    // Finish immediately after an edit, before the next debounced preview.
+    session.remove_stroke(0);
+    let expected = model.recognize(session.ink(), &options).unwrap();
+    assert_eq!(session.finish().unwrap(), expected);
+}
+
+#[test]
+fn incremental_errors_and_candidate_limit_follow_batch() {
+    let model = CtcRecognizer::from_bytes(&weights(|_| {}), ALPHABET).unwrap();
+    let mut options = Options {
+        max_candidates: 0,
+        ..Default::default()
+    };
+    assert_eq!(
+        IncrementalRecognizer::new(&model, &options).finish(),
+        Err(Error::EmptyInk)
+    );
+    let mut session = IncrementalRecognizer::new(&model, &options);
+    let dot = Stroke {
+        points: vec![Point::new(1., 1.)],
+    };
+    session.add_stroke(dot.clone());
+    assert!(session.partial().unwrap().candidates.is_empty());
+    session.add_stroke(Stroke {
+        points: vec![Point::new(f32::NAN, 1.)],
+    });
+    assert!(matches!(session.partial(), Err(Error::Backend(_))));
+    session.undo();
+    assert!(session.finish().unwrap().candidates.is_empty());
+
+    options.languages = vec!["es".into()];
+    let mut session = IncrementalRecognizer::new(&model, &options);
+    session.add_stroke(dot);
+    assert_eq!(session.partial(), Err(Error::UnsupportedLanguage));
+    assert_eq!(session.finish(), Err(Error::UnsupportedLanguage));
 }

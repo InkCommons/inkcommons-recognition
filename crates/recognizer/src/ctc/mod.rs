@@ -1,11 +1,13 @@
 //! One complete line, with no recurrent state shared across requests.
 mod encoder;
+mod incremental;
 mod load;
 
 use crate::decode::{Alphabet, BeamOptions, Decoder};
 use crate::preprocess::{preprocess, FeatureConfig};
 use crate::{Error, Ink, Model, Options, Recognition, Recognizer};
 use encoder::Encoder;
+pub use incremental::IncrementalRecognizer;
 
 /// An owned BiLSTM-CTC model. See docs/spec/model-format.md for the two files.
 pub struct CtcRecognizer {
@@ -59,29 +61,17 @@ impl Recognizer for CtcRecognizer {
     }
 
     fn recognize(&self, ink: &Ink, options: &Options) -> Result<Recognition, Error> {
-        self.decode(ink, options, BeamOptions::default())
+        self.encode(ink, options)?.ranked(ink)
     }
 }
 
 impl CtcRecognizer {
     /// Evaluate the best frame path with no language scoring or beam pruning.
     pub fn recognize_greedy(&self, ink: &Ink, options: &Options) -> Result<Recognition, Error> {
-        self.decode(
-            ink,
-            options,
-            BeamOptions {
-                width: 1,
-                ..Default::default()
-            },
-        )
+        self.encode(ink, options)?.greedy(ink)
     }
 
-    fn decode(
-        &self,
-        ink: &Ink,
-        options: &Options,
-        mut beam: BeamOptions<'_>,
-    ) -> Result<Recognition, Error> {
+    fn encode<'a>(&'a self, ink: &Ink, options: &'a Options) -> Result<EncodedLine<'a>, Error> {
         if ink.point_count() == 0 {
             return Err(Error::EmptyInk);
         }
@@ -96,9 +86,41 @@ impl CtcRecognizer {
             model: &self.model,
             language,
         };
-        beam.max_candidates = options.max_candidates;
-        decoder
-            .beam_search(&self.log_probs(&line.rows)?, &line.index_map, ink, beam)
+        Ok(EncodedLine {
+            decoder,
+            log_probs: self.log_probs(&line.rows)?,
+            index_map: line.index_map,
+            max_candidates: options.max_candidates,
+        })
+    }
+}
+
+struct EncodedLine<'a> {
+    decoder: Decoder<'a>,
+    log_probs: Vec<f32>,
+    index_map: Vec<[u32; 2]>,
+    max_candidates: usize,
+}
+
+impl EncodedLine<'_> {
+    fn ranked(&self, ink: &Ink) -> Result<Recognition, Error> {
+        self.decode(ink, BeamOptions::default())
+    }
+
+    fn greedy(&self, ink: &Ink) -> Result<Recognition, Error> {
+        self.decode(
+            ink,
+            BeamOptions {
+                width: 1,
+                ..Default::default()
+            },
+        )
+    }
+
+    fn decode(&self, ink: &Ink, mut beam: BeamOptions<'_>) -> Result<Recognition, Error> {
+        beam.max_candidates = self.max_candidates;
+        self.decoder
+            .beam_search(&self.log_probs, &self.index_map, ink, beam)
             .map_err(backend)
     }
 }

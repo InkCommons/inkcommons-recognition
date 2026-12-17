@@ -98,6 +98,50 @@ Use `recognizer.recognize_greedy(&ink, &options)` for the width-one baseline.
 For custom search, pass the output of `recognizer.log_probs(&line.rows)`
 and `recognizer.alphabet()` to the decoder below.
 
+### Incremental recognition
+
+Use one `IncrementalRecognizer` per open line, with the same model and
+options throughout. The editor keeps the source traces. See
+[ADR 0011](adr/0011-incremental-recognition.md) for the recomputation and
+caching policy.
+
+```rust
+use inkcommons_recognizer::{IncrementalRecognizer, Options};
+
+let options = Options::default();
+let mut session = IncrementalRecognizer::new(&recognizer, &options);
+for stroke in &ink.strokes {
+    session.add_stroke(stroke.clone());
+    if session.ink().point_count() > 0 {
+        let preview = session.partial()?;
+        // Replace the previous reading for this revision.
+        assert!(preview.partial);
+    }
+}
+let result = session.finish()?;
+```
+
+`partial()` uses the full current line and greedy decoding, with at most
+one candidate. `finish()` consumes the session and returns the exact
+`Recognizer::recognize` result for the remaining ink, even if the last edit
+had no preview. Both calls validate the input. Clear the display on
+`Error::EmptyInk`. A failed preview leaves the strokes available for edits.
+
+`remove_stroke(i)` removes the current zero-based stroke. `undo()` pops
+the last stroke. Each returns the removed stroke or `None` if absent.
+Update the editor's trace mapping when ordinals shift. Every snapshot
+references the current `session.ink()`, including empty strokes. Track
+request and revision IDs on the host, discard stale replies and start a
+new request for edits after finalisation.
+
+As a starting policy, queue each stroke at pen-up and request a preview
+after 75 ms of quiet. During continuous writing, service pending edits at
+least every 250 ms when idle. Allow one inference at a time and coalesce
+pending previews while retaining all edits. On line commit, skip any
+queued preview and schedule the final beam away from the drawing thread.
+Tune these intervals on the target device using the
+[timing procedure](../eval/reports/m3.4-incremental.md).
+
 ### Synthetic training
 
 The [M2.2 report](../eval/reports/m2.2-synthetic-baseline.md) records the
