@@ -3,7 +3,8 @@
 //! ```text
 //! inkrec check-datasets data/datasets.toml
 //! inkrec check-texts data/texts.toml [--training-chars]
-//! inkrec batch model.safetensors corpus valid out
+//! inkrec build-lm data/texts.toml out
+//! inkrec batch model.safetensors corpus valid out [--beam WIDTH [--lm DIR ORDER WEIGHT BONUS | --lexicon DIR COST]]
 //! inkrec score references.tsv hypotheses.tsv [--per-sample]
 //! ```
 //!
@@ -11,11 +12,19 @@
 //! Missing hypotheses count as empty text.
 
 mod batch;
+mod lm;
 
 use inkcommons_eval::manifest;
 use inkcommons_eval::metrics::{Tally, Variant};
+use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 use std::process::ExitCode;
+
+type CliResult<T> = std::result::Result<T, Box<dyn std::error::Error>>;
+
+fn sha256(bytes: &[u8]) -> String {
+    format!("{:x}", Sha256::digest(bytes))
+}
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -23,14 +32,22 @@ fn main() -> ExitCode {
         ["check-datasets", path] => check_datasets(path),
         ["check-texts", path] => check_texts(path, false),
         ["check-texts", path, "--training-chars"] => check_texts(path, true),
-        ["batch", model, corpus, split, out] => batch::run(model.as_ref(), corpus.as_ref(), split, out.as_ref())
-            .map_err(|e| format!("batch: {e}")),
+        ["build-lm", register, out] => {
+            lm::run(register.as_ref(), out.as_ref()).map_err(|e| format!("build-lm: {e}"))
+        }
+        ["batch", model, corpus, split, out, ref flags @ ..] => {
+            batch::run(model.as_ref(), corpus.as_ref(), split, out.as_ref(), flags)
+                .map_err(|e| format!("batch: {e}"))
+        }
         ["score", references, hypotheses] => score(references, hypotheses, false),
         ["score", references, hypotheses, "--per-sample"] => score(references, hypotheses, true),
-        _ => Err(
-            "usage: inkrec check-datasets <file> | inkrec check-texts <file> [--training-chars] | inkrec batch <model.safetensors> <corpus> <split> <out> | inkrec score <references.tsv> <hypotheses.tsv> [--per-sample]"
-                .into(),
-        ),
+        _ => Err("usage: inkrec check-datasets <file>\n\
+             inkrec check-texts <file> [--training-chars]\n\
+             inkrec build-lm <texts.toml> <out>\n\
+             inkrec batch <model.safetensors> <corpus> <split> <out> \
+             [--beam WIDTH [--lm DIR ORDER WEIGHT BONUS | --lexicon DIR COST]]\n\
+             inkrec score <references.tsv> <hypotheses.tsv> [--per-sample]"
+            .into()),
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,

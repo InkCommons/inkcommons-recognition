@@ -1,15 +1,15 @@
-//! Greedy evaluation of one frozen inksynth split, in index order (fr, en).
+//! Evaluate one frozen inksynth split, in index order (fr, en).
+use crate::{lm, sha256, CliResult as Result};
 use inkcommons_inkml::profile;
+use inkcommons_recognizer::decode::{BeamOptions, LanguageModel, Lexicon};
 use inkcommons_recognizer::{CtcRecognizer, Options};
 use serde::Deserialize;
 use serde_json::{json, Value};
-use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, HashSet};
 use std::fmt::Write;
 use std::fs;
 use std::path::{Component, Path};
-
-type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
+use std::time::Instant;
 
 #[derive(Deserialize)]
 struct Row {
@@ -26,11 +26,7 @@ struct Tables {
     hyps: String,
 }
 
-fn sha256(bytes: &[u8]) -> String {
-    format!("{:x}", Sha256::digest(bytes))
-}
-
-pub fn run(weights: &Path, corpus: &Path, split: &str, out: &Path) -> Result<()> {
+pub fn run(weights: &Path, corpus: &Path, split: &str, out: &Path, flags: &[&str]) -> Result<()> {
     if !matches!(split, "train" | "valid" | "test") {
         return Err("expected train, valid or test".into());
     }
@@ -43,10 +39,49 @@ pub fn run(weights: &Path, corpus: &Path, split: &str, out: &Path) -> Result<()>
         return Err("expected an inksynth v1 manifest".into());
     }
 
+    let (width, extras) = match flags {
+        [] => (1, &[][..]),
+        ["--beam", width, rest @ ..] => (width.parse()?, rest),
+        _ => return Err("expected --beam WIDTH".into()),
+    };
+    if !flags.is_empty() && width < 2 {
+        return Err("expected beam width >= 2".into());
+    }
+    if let Some(parent) = out.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    fs::create_dir(out)?;
+    let mut timings = String::from("id\tlanguage\tunit\tns\n");
+    let mut resources = BTreeMap::new();
     let mut ids = HashSet::new();
     let mut tables = BTreeMap::<String, Tables>::new();
     let mut hashes = BTreeMap::new();
     for lang in ["fr", "en"] {
+        let mut beam = BeamOptions {
+            width,
+            ..Default::default()
+        };
+        let lm;
+        let lexicon;
+        match extras {
+            [] => (),
+            ["--lm", dir, order, weight, bonus] => {
+                let (text, hash) = lm::resource(dir, lang, Some(order.parse()?), &manifest)?;
+                resources.insert(lang, hash);
+                lm = LanguageModel::from_bytes(text.as_bytes())?;
+                beam.lm = Some(&lm);
+                beam.lm_weight = weight.parse()?;
+                beam.word_bonus = bonus.parse()?;
+            }
+            ["--lexicon", dir, cost] => {
+                let (text, hash) = lm::resource(dir, lang, None, &manifest)?;
+                resources.insert(lang, hash);
+                lexicon = Lexicon::new(text.lines())?;
+                beam.lexicon = Some(&lexicon);
+                beam.unknown_word_penalty = Some(cost.parse()?);
+            }
+            _ => return Err("expected --lm DIR ORDER WEIGHT BONUS or --lexicon DIR COST".into()),
+        }
         let options = Options {
             languages: vec![lang.into()],
             max_candidates: 1,
@@ -80,7 +115,10 @@ pub fn run(weights: &Path, corpus: &Path, split: &str, out: &Path) -> Result<()>
             if truth.contains(['\n', '\r']) {
                 return Err("line break in reference".into());
             }
-            let result = model.recognize_greedy(&doc.ink, &options)?;
+            let start = Instant::now();
+            let result = model.recognize_with_beam(&doc.ink, &options, beam)?;
+            let elapsed = start.elapsed().as_nanos();
+            writeln!(timings, "{}\t{lang}\t{}\t{elapsed}", row.id, row.unit)?;
             let hyp = result.best().map_or("", |c| c.text.as_str());
             for key in [String::new(), lang.into(), format!("{lang}/{}", row.unit)] {
                 let t = tables.entry(key).or_default();
@@ -90,10 +128,7 @@ pub fn run(weights: &Path, corpus: &Path, split: &str, out: &Path) -> Result<()>
         }
     }
 
-    if let Some(parent) = out.parent() {
-        fs::create_dir_all(parent)?;
-    }
-    fs::create_dir(out)?;
+    fs::write(out.join("timings.tsv"), timings)?;
     for (group, t) in tables {
         let dir = out.join(group);
         fs::create_dir_all(&dir)?;
@@ -101,7 +136,8 @@ pub fn run(weights: &Path, corpus: &Path, split: &str, out: &Path) -> Result<()>
         fs::write(dir.join("hyps.tsv"), t.hyps)?;
     }
     let run = json!({
-        "inkrec": env!("CARGO_PKG_VERSION"), "decoder": "greedy", "split": split,
+        "inkrec": env!("CARGO_PKG_VERSION"), "decoder": if width == 1 { "greedy" } else { "beam" },
+        "flags": flags, "max_candidates": 1, "resource_sha256": resources, "split": split,
         "samples": ids.len(), "corpus": corpus, "manifest_sha256": sha256(&data),
         "index_sha256": hashes, "weights": weights, "model_sha256": sha256(&bytes),
         "alphabet_sha256": sha256(&alphabet)

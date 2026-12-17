@@ -3,6 +3,12 @@ module TrainingTests
 using Test
 include("../scripts/train.jl")
 
+module Decoding
+include("../scripts/decoding.jl")
+end
+
+const RECIPE = joinpath(ROOT, "data", "synth", "recipe.toml")
+
 @testset "Training arguments and alphabet" begin
     args = ["--corpus", "x", "--out", "y"]
     @test options(args).batch_size == 32
@@ -51,7 +57,7 @@ function fixture(dir)
         write(joinpath(dir, path), xml)
     end
     manifest = joinpath(dir, "manifest.json")
-    write(manifest, JSON.json((; version = 1, counts, hands, samples = id)))
+    write(manifest, JSON.json((; version = 1, counts, hands, samples = id, texts_sha256 = digest(RECIPE))))
     return JSON.parsefile(manifest)
 end
 
@@ -103,11 +109,30 @@ function smoke(dir)
         @test read(joinpath(out, "en", "word", "refs.tsv"), String) == "4\taa\n"
         @test validation_cer(INKREC, refs, hyps) == 2/3
         @test JSON.parsefile(joinpath(out, "run.json"))["model_sha256"] == digest(weights)
+
+        @testset "Validation selection and frozen decoding" begin
+            lm = joinpath(dir, "lm")
+            run(`$INKREC build-lm $RECIPE $lm`)
+            experiment = joinpath(dir, "comparison")
+            args = (weights, dir, lm, experiment)
+            Decoding.main("valid", args...)
+            @test !isdir(joinpath(experiment, "test"))
+            selection = JSON.parsefile(joinpath(experiment, "selection.json"))
+            @test length(selection["edits"]) == 29
+            @test length(selection["selected"]) == 4
+            Decoding.main("test", args...)
+            @test sort(selection["selected"]) == readdir(joinpath(experiment, "test"))
+            for name in selection["selected"]
+                result(split) = JSON.parsefile(joinpath(experiment, split, name, "run.json"))
+                @test result("valid")["flags"] == result("test")["flags"]
+                @test result("valid")["resource_sha256"] == result("test")["resource_sha256"]
+            end
+        end
     end
 end
 
 if isfile(InkCommonsML.preprocess_library())
-    @testset "Two minibatches and Rust greedy evaluation" begin
+    @testset "Two minibatches and Rust decoding" begin
         mktempdir(smoke)
     end
 end
