@@ -242,3 +242,27 @@ fn incremental_errors_and_candidate_limit_follow_batch() {
     assert_eq!(session.partial(), Err(Error::UnsupportedLanguage));
     assert_eq!(session.finish(), Err(Error::UnsupportedLanguage));
 }
+
+#[test]
+fn incremental_custom_search_keeps_the_original_request_settings() {
+    let model = CtcRecognizer::from_bytes(&weights(|_| {}), ALPHABET).unwrap();
+    let mut options = Options {
+        languages: vec!["EN".into()],
+        max_candidates: 2,
+    };
+    let beam = BeamOptions {
+        max_candidates: 0,
+        width: 4,
+        ..Default::default()
+    };
+    let mut session = IncrementalRecognizer::new(&model, &options);
+    session.add_stroke(Stroke {
+        points: vec![Point::new(0., 0.), Point::new(1., 1.)],
+    });
+    let expected = model
+        .recognize_with_beam(session.ink(), &options, beam)
+        .unwrap();
+    options.languages.clear();
+    assert_eq!(session.partial().unwrap().language, "EN");
+    assert_eq!(session.finish_with_beam(beam).unwrap(), expected);
+}

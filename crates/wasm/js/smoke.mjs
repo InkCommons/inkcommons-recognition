@@ -2,9 +2,10 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { compare } from './parity.mjs';
+import { testSessions, testHandles, testMemory, testDebounce } from './incremental.mjs';
 
 const dir = process.argv[2];
-const { createRecognizer } = await import(pathToFileURL(dir + '/recognizer.mjs'));
+const { createRecognizer, debouncePreview } = await import(pathToFileURL(dir + '/recognizer.mjs'));
 const wasm = readFileSync(dir + '/recognizer.wasm');
 const module = new WebAssembly.Module(wasm);
 assert.deepEqual(WebAssembly.Module.imports(module), []);
@@ -56,6 +57,12 @@ const constrained = await createRecognizer(module, { ...files, lexicon, lm });
 const words = (await constrained.recognize(strokes)).candidates.map(c => c.text);
 assert.deepEqual(words, ['é', 'a']);
 await assert.rejects(constrained.recognize(strokes, { greedy: true }), /greedy/);
+
+testDebounce(debouncePreview);
+testHandles(module, files);
+await testSessions(reader, constrained);
+await testMemory(reader);
+
 // Force growth and verify the host neither reuses a detached view nor reads truth.
 const before = reader.memoryBytes;
 const annotation = '<annotation type="truth">' + 'x'.repeat(before) + '</annotation>';
