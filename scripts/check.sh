@@ -24,6 +24,8 @@ cargo build --locked --target wasm32-unknown-unknown \
   -p inkcommons-recognizer -p inkcommons-inkml -p inkcommons-gesture \
   --features inkcommons-inkml/profile,inkcommons-gesture/serde
 
+cargo build --locked --target wasm32-unknown-unknown -p inkcommons-wasm --example offline
+
 step "WebAssembly package and native parity in Node"
 ./scripts/build-wasm.sh target/wasm
 cargo run --quiet --locked -p inkcommons-wasm --example smoke | node crates/wasm/js/smoke.mjs target/wasm
@@ -39,6 +41,11 @@ trap 'rm -rf -- "$synth_dir"' EXIT
 cargo run --quiet --locked -p inkcommons-synth -- --config data/synth/default.toml \
   --texts data/texts.toml --out "$synth_dir/corpus" --limit 20
 test -s "$synth_dir/corpus/manifest.json"
+cargo run --quiet --locked -p inkcommons-synth -- images --seed 42 --limit 20 --out "$synth_dir/images"
+cargo run --quiet --locked -p inkcommons-eval -- image-features "$synth_dir/images" "$synth_dir/features"
+test -s "$synth_dir/features/train.bin"
+test -s "$synth_dir/features/valid.bin"
+test ! -e "$synth_dir/features/test.bin"
 cargo run --quiet --locked -p inkcommons-eval -- build-lm data/texts.toml "$synth_dir/lm"
 
 step "Fixtures up to date"

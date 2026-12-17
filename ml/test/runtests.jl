@@ -78,6 +78,7 @@ end
 
 include("model.jl")
 include("export.jl")
+include("offline.jl")
 include("training.jl")
 
 module GapTests

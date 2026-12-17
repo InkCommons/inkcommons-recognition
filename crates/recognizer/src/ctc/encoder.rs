@@ -13,7 +13,7 @@ pub(super) struct Encoder {
     pub bias: Vec<f32>,
 }
 
-fn add_product(y: &mut [f32], x: &[f32], weights: &[f32]) {
+pub(crate) fn add_product(y: &mut [f32], x: &[f32], weights: &[f32]) {
     for (&value, row) in x.iter().zip(weights.chunks_exact(y.len())) {
         for (dst, w) in y.iter_mut().zip(row) {
             *dst += value * w;

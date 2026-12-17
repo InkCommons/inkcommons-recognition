@@ -35,6 +35,28 @@ There is no Python in this repository.
 2. **Weights are exported as safetensors** from Julia (task M3.1) and loaded by the Rust runtime. Parity tests compare Rust and Julia outputs on fixed inputs within a tolerance.
 3. **Decoding lives in Rust** (task M2.3). Julia may use a simple greedy decoder for training-time metrics only.
 
+## Offline image lines
+
+For a selected upright line, the host supplies RGB8 pixels and a versioned
+[`ImageSource`](spec/recognition-result-v2.md). The [image encoder](adr/0021-strip-ctc-format.md)
+shares CTC search, alphabet, lexicon and character language model with the
+online reader. It returns a separate v2 snapshot with image highlights.
+
+```rust
+use inkcommons_recognizer::{decode::BeamOptions, offline::OfflineRecognizer};
+
+let reader = OfflineRecognizer::from_bytes(weights, alphabet)?;
+let greedy = BeamOptions { width: 1, ..Default::default() };
+let result = reader.recognize(rgb, &source, "fr", greedy)?;
+result.validate_for(None, Some(&source))?;
+```
+
+For training, `inkrec image-features` runs the same Rust preprocessing
+on the [M7.3 line split](datasets/inkcommons-synthetic-images.md).
+Julia reads cached strips and exports the convolutional network. See
+the [M7.4 report](../eval/reports/m7.4-offline-baseline.md) for reproduction,
+test scores and the standalone WebAssembly probe.
+
 ## Local writer adaptation
 
 After separate opt-in, create one [writer adapter](adr/0017-writer-sessions.md)

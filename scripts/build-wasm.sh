@@ -25,7 +25,7 @@ cp crates/wasm/js/{recognizer,persistence,collection}.{mjs,d.mts} "$out/"
     cargo -V
     echo "target=$target release lto=true strip=symbols RUSTFLAGS=${RUSTFLAGS:-} wasm-opt=$opt"
     sha256sum Cargo.{toml,lock} crates/{wasm,inkml,recognizer}/Cargo.toml crates/{wasm,inkml,recognizer}/src/*.rs \
-        crates/recognizer/src/{ctc,ctc/writer,decode,page}/*.rs scripts/build-wasm.sh "$raw"
+        crates/recognizer/src/{ctc,ctc/writer,decode,offline,page}/*.rs scripts/build-wasm.sh "$raw"
     echo "raw_bytes=$(wc -c < "$raw")"
     cd "$out"
     sha256sum recognizer.wasm {recognizer,persistence,collection}.{mjs,d.mts}

@@ -80,7 +80,8 @@ checked on 2026-12-17. Preserve the output LICENSE and source notices.
 The paper and degradations are procedural. No human samples, downloaded
 backgrounds or remote services are used. Review rights before any release
 of an image edition. The PNG codec [png 0.18.1](https://crates.io/crates/png/0.18.1)
-offers MIT or Apache-2.0. It is confined to the synthetic generator.
+offers MIT or Apache-2.0. The generator and evaluation CLI use it.
+The [offline line runtime](../adr/0021-strip-ctc-format.md) accepts RGB bytes.
 
 The planar camera omits page curl and occlusion. Lines are independently
 sampled and need not form a coherent passage. French hand presets serve

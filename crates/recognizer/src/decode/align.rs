@@ -13,6 +13,19 @@ pub struct ForcedAlignment {
 }
 
 impl Alphabet {
+    // Nonblank runs are shared by dense ink alignment and image highlights.
+    pub(crate) fn runs<'a>(
+        &'a self,
+        path: &'a [usize],
+    ) -> impl Iterator<Item = (char, Range<usize>)> + 'a {
+        let mut start = 0;
+        path.chunk_by(|a, b| a == b).filter_map(move |run| {
+            let frames = start..start + run.len();
+            start = frames.end;
+            self.classes[run[0]].map(|c| (c, frames))
+        })
+    }
+
     /// Align exact, non-empty text to row-major natural log probabilities.
     /// Use the same map and ink as for [super::Decoder::greedy]. Unknown
     /// scalars, impossible paths and tracebacks above 64 MiB are errors.
@@ -51,15 +64,7 @@ impl Alphabet {
         ink: &Ink,
         text: &str,
     ) -> Result<ForcedAlignment, &'static str> {
-        let mut frames = Vec::new();
-        let mut start = 0;
-        for run in path.chunk_by(|a, b| a == b) {
-            let end = start + run.len();
-            if run[0] != self.blank {
-                frames.push(start..end);
-            }
-            start = end;
-        }
+        let frames: Vec<_> = self.runs(path).map(|(_, frames)| frames).collect();
         let spans = dense_spans(ink, index_map, text, &frames)?;
         Span::validate_all(&spans, text, Some(ink))?;
         Ok(ForcedAlignment { frames, spans })

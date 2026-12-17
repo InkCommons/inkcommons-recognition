@@ -24,3 +24,8 @@ inkcommons-inkml = { path = "../inkml", features = ["profile"] }
 [features]
 # Private M5.2 parity and timing probe, excluded from the line package.
 page-probe = []
+
+# Private M7.4 probe, built separately to measure the image runtime alone.
+[[example]]
+name = "offline"
+crate-type = ["cdylib"]

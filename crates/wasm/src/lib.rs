@@ -256,10 +256,10 @@ impl<T> Sessions<T> {
     }
 }
 
-// The host only writes into a Rust-owned buffer. No host pointers or
-// capacities cross back into Rust. Consuming the input releases model bytes.
+mod buffer;
+use buffer::{reply, BUFFER};
+
 thread_local! {
-    static BUFFER: RefCell<Vec<u8>> = const { RefCell::new(Vec::new()) };
     static SESSIONS: RefCell<Sessions<Session>> = const { RefCell::new(Sessions::new()) };
 }
 
@@ -273,27 +273,6 @@ fn read_request<T: serde::de::DeserializeOwned>() -> Result<T, String> {
 
 fn snapshot(result: Result<Recognition, Error>) -> Result<Vec<u8>, String> {
     serde_json::to_vec(&result.map_err(|e| e.to_string())?).map_err(|e| e.to_string())
-}
-
-#[no_mangle]
-pub extern "C" fn reserve(len: usize) -> *mut u8 {
-    BUFFER.with_borrow_mut(|b| {
-        b.clear();
-        if b.try_reserve_exact(len).is_err() {
-            return std::ptr::null_mut();
-        }
-        b.resize(len, 0);
-        b.as_mut_ptr()
-    })
-}
-
-fn reply(result: Result<Vec<u8>, String>) -> u32 {
-    let (status, bytes) = match result {
-        Ok(bytes) => (0, bytes),
-        Err(message) => (1, message.into_bytes()),
-    };
-    BUFFER.set(bytes);
-    status
 }
 
 #[no_mangle]
@@ -374,16 +353,6 @@ pub extern "C" fn session_dispose(id: u32) -> u32 {
         sessions.take(id)?;
         Ok(Vec::new())
     }))
-}
-
-#[no_mangle]
-pub extern "C" fn output_ptr() -> *const u8 {
-    BUFFER.with_borrow(|b| b.as_ptr())
-}
-
-#[no_mangle]
-pub extern "C" fn output_len() -> usize {
-    BUFFER.with_borrow(|b| b.len())
 }
 
 // Exercise the Rust analyser from the browser without changing the shipped
