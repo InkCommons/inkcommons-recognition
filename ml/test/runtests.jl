@@ -24,6 +24,8 @@ end
     @test collect(candidate.text)[(chars.start + 1):chars.stop] == ['𝓐']
 end
 
+include("result_v2.jl")
+
 @testset "InkML annotation profile v1" begin
     span = InkCommonsML.Span(InkCommonsML.character, (start = 0, stop = 1), [InkCommonsML.InkRange(1, 0, 1)])
     payload = InkCommonsML.InkMLPayload(InkCommonsML.INKML_PROFILE_VERSION, [nothing, "dot"], [span], nothing)

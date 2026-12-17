@@ -102,3 +102,120 @@ fn rejects_non_finite_scores_and_allows_abstention() {
     assert!(result.best().is_none());
     assert!(serde_json::to_string(&result).is_ok());
 }
+
+mod v2 {
+    use super::{json, source, Value, FINAL, PARTIAL};
+    use inkcommons_recognizer::v2::{ImageSource, Recognition};
+
+    const INK: &str = include_str!("../../../schema/examples/recognition-result.v2.ink.json");
+    const IMAGE: &str = include_str!("../../../schema/examples/recognition-result.v2.image.json");
+    const MIXED: &str = include_str!("../../../schema/examples/recognition-result.v2.mixed.json");
+
+    #[test]
+    fn promotes_only_valid_v1_and_writes_v2() {
+        let promoted: Recognition = serde_json::from_str(PARTIAL).unwrap();
+        assert_eq!(promoted, serde_json::from_str(INK).unwrap());
+        let final_result: Recognition = serde_json::from_str(FINAL).unwrap();
+        final_result
+            .validate_for(Some(&source(&[12, 2, 2, 2])), None)
+            .unwrap();
+        assert_eq!(final_result.candidates[0].spans[1].ink[1].stroke, 1);
+        assert!(serde_json::from_str::<Recognition>(
+            &FINAL.replace("\"version\": 1", "\"version\": 2")
+        )
+        .is_err());
+        assert!(serde_json::from_str::<Recognition>(
+            &INK.replace("\"version\": 2", "\"version\": 1")
+        )
+        .is_err());
+        assert!(serde_json::from_str::<inkcommons_recognizer::Recognition>(INK).is_err());
+    }
+
+    #[test]
+    fn examples_round_trip_and_check_actual_sources() {
+        for example in [INK, IMAGE, MIXED] {
+            let result: Recognition = serde_json::from_str(example).unwrap();
+            assert_eq!(
+                serde_json::to_value(result).unwrap(),
+                serde_json::from_str::<Value>(example).unwrap()
+            );
+        }
+        let mixed: Recognition = serde_json::from_str(MIXED).unwrap();
+        let image = mixed.image.as_ref();
+        mixed
+            .validate_for(Some(&source(&[4, 1, 8])), image)
+            .unwrap();
+        assert!(mixed.validate_for(None, image).is_err());
+        assert!(mixed
+            .validate_for(Some(&source(&[4, 1, 7])), image)
+            .is_err());
+        let page: Recognition = serde_json::from_str(IMAGE).unwrap();
+        let mut actual = ImageSource {
+            id: "page-3".into(),
+            revision: "r7".into(),
+            width: 40,
+            height: 96,
+            orientation: 90,
+        };
+        page.validate_for(None, Some(&actual)).unwrap();
+        actual.revision = "r8".into();
+        assert!(page.validate_for(None, Some(&actual)).is_err());
+        assert!(page.validate_for(None, None).is_err());
+    }
+
+    #[test]
+    fn rejects_invalid_snapshots_and_polygons() {
+        let original: Value = serde_json::from_str(IMAGE).unwrap();
+        for (path, value) in [
+            ("/version", json!(3)),
+            ("/image", Value::Null),
+            ("/image/id", json!(" ")),
+            ("/image/width", json!(0)),
+            ("/image/orientation", json!(45)),
+            ("/candidates/1/score", json!(0.99)),
+            ("/candidates/0/spans/0/chars/end", json!(2)),
+            ("/candidates/0/spans/0/regions", json!([])),
+            (
+                "/candidates/0/spans/0/regions/0/polygon",
+                json!([[0, 0], [1, 1], [2, 2]]),
+            ),
+            (
+                "/candidates/0/spans/0/regions/0/polygon",
+                json!([[0, 0], [2, 2], [0, 2], [2, 0]]),
+            ),
+            ("/candidates/0/spans/0/regions/0/polygon/0", json!([41, 0])),
+            ("/candidates/0/spans/0/regions/0/polygon/0", json!([-1, 0])),
+            ("/candidates/0/spans/0/regions/0/polygon/0", json!([0.5, 0])),
+        ] {
+            let mut bad = original.clone();
+            *bad.pointer_mut(path).unwrap() = value;
+            assert!(
+                serde_json::from_value::<Recognition>(bad).is_err(),
+                "{path}"
+            );
+        }
+        let mut bad = original;
+        bad.as_object_mut().unwrap().remove("image");
+        bad["candidates"] = json!([]);
+        assert!(serde_json::from_value::<Recognition>(bad).is_err());
+    }
+
+    #[test]
+    fn checks_geometry_and_version_on_write_without_overflow() {
+        let mut result: Recognition = serde_json::from_str(IMAGE).unwrap();
+        let max = u32::MAX;
+        let image = result.image.as_mut().unwrap();
+        image.width = max;
+        image.height = max;
+        result.candidates[0].spans[0].regions[0].polygon =
+            vec![[0, 0], [0, max], [max, max], [max, 0]];
+        serde_json::to_string(&result).unwrap();
+        result.candidates[0].spans[0].regions[0].polygon.pop();
+        result.candidates[0].spans[0].regions[0].polygon.pop();
+        assert!(serde_json::to_string(&result).is_err());
+        result.candidates.clear();
+        serde_json::to_string(&result).unwrap();
+        result.version = 1;
+        assert!(serde_json::to_string(&result).is_err());
+    }
+}
