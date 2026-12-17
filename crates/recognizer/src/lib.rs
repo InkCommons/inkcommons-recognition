@@ -6,12 +6,14 @@
 //! The ink passed to a [`Recognizer`] is read only. Results refer to strokes and
 //! points by index so callers can store them next to the original InkML.
 
+mod ctc;
 pub mod decode;
 mod ink;
 pub mod preprocess;
 mod recognizer;
 mod result;
 
+pub use ctc::CtcRecognizer;
 pub use ink::{Ink, Point, Stroke};
 pub use recognizer::{Error, Options, Recognizer};
 pub use result::{Candidate, InkRange, Model, Recognition, Span, SpanKind, RESULT_VERSION};

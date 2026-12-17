@@ -73,3 +73,6 @@ end
         @test_throws ArgumentError preprocess([0 Inf; 0 1], [0, 2])
     end
 end
+
+include("model.jl")
+include("export.jl")

@@ -11,13 +11,18 @@ Rust runtime can load them (task M3.1).
 module InkCommonsML
 
 using Libdl
+import Flux, JSON, SHA
+using Random: Xoshiro
 
 export FeatureConfig, FEATURES_VERSION, preprocess
 export ctc_greedy_decode
+export CtcModel, logits, ctc_loss, save_model
 
 include("result.jl")
 include("inkml.jl")
 include("preprocess.jl")
+include("model.jl")
+include("export.jl")
 
 """
     ctc_greedy_decode(scores, alphabet; blank = 1)
