@@ -61,7 +61,10 @@ export interface BatchReader {
     recognizeInkML(xml: string, options?: Options): Promise<RecognitionResult>;
 }
 
+export const MAX_ADAPTER_BYTES: number;
+
 export interface WriterAdapter extends BatchReader {
+    readonly baseHash: string;
     addConfirmed(ink: RecognitionInk | FlatInk | string, text: string): Promise<void>;
     update(): Promise<{ step: number; index: number; frames: number; loss: number }>;
     undo(): Promise<boolean>;

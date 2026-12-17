@@ -14,7 +14,9 @@ pub use incremental::IncrementalRecognizer;
 /// An owned BiLSTM-CTC model. See docs/spec/model-format.md for the two files.
 #[derive(Clone)]
 pub struct CtcRecognizer {
-    base_hash: [u8; 32],
+    // Only an unmodified reader can serve as the base of a writer adapter.
+    base_hash: Option<[u8; 32]>,
+    alphabet_hash: [u8; 32],
     encoder: Encoder,
     alphabet: Alphabet,
     config: FeatureConfig,

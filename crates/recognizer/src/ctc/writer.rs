@@ -123,8 +123,9 @@ fn head_gradient(hidden: &[f32], scores: &[f32], width: usize, classes: usize) -
 
 const MAX_STEPS: usize = 100;
 const MAX_PENDING: usize = 28;
-const MAGIC: &[u8; 8] = b"ICHEAD01";
-const HEADER: usize = MAGIC.len() + 32 + 4 + 4;
+const MAGIC: &[u8; 4] = b"ICWA";
+const VERSION: u32 = 1;
+const HEADER: usize = 84;
 
 struct Sample {
     rows: Vec<[f32; 3]>,
@@ -189,6 +190,7 @@ impl State {
 /// samples belong here. Keep original ink separately. See crates/wasm/README.md.
 pub struct WriterAdapter<'a> {
     base: &'a CtcRecognizer,
+    base_hash: [u8; 32],
     seed: u32,
     current: State,
     previous: Option<State>,
@@ -204,6 +206,7 @@ impl<'a> WriterAdapter<'a> {
         }
         Ok(Self {
             base,
+            base_hash: base.base_hash.ok_or("expected an unmodified base model")?,
             seed,
             current: State::new(base),
             previous: None,
@@ -214,6 +217,11 @@ impl<'a> WriterAdapter<'a> {
     /// The personalised model supports all the usual recognition methods.
     pub fn reader(&self) -> &CtcRecognizer {
         &self.current.reader
+    }
+
+    /// SHA-256 of the exact base safetensors file, for local storage keys.
+    pub fn base_hash(&self) -> &[u8; 32] {
+        &self.base_hash
     }
 
     /// Validate and queue features and exact Unicode labels without training.
@@ -295,15 +303,29 @@ impl<'a> WriterAdapter<'a> {
         self.pending.clear();
     }
 
-    // The exact safetensors digest covers the verified alphabet hash, feature
-    // configuration, revision and tensor shapes as well as all parameters.
+    // ADR 0018. Derive every size from the validated base, never from input.
+    fn file_size(&self) -> usize {
+        let enc = &self.base.encoder;
+        HEADER + 4 * (enc.weight.len() + enc.bias.len()) + 32
+    }
+
+    fn header(&self) -> [u8; HEADER] {
+        let enc = &self.base.encoder;
+        let mut bytes = [0; HEADER];
+        bytes[..4].copy_from_slice(MAGIC);
+        bytes[4..8].copy_from_slice(&VERSION.to_le_bytes());
+        bytes[8..40].copy_from_slice(&self.base_hash);
+        bytes[40..72].copy_from_slice(&self.base.alphabet_hash);
+        bytes[72..76].copy_from_slice(&self.base.config.version.to_le_bytes());
+        bytes[76..80].copy_from_slice(&(2 * enc.hidden as u32).to_le_bytes());
+        bytes[80..].copy_from_slice(&(enc.bias.len() as u32).to_le_bytes());
+        bytes
+    }
+
     fn payload(&self, reader: &CtcRecognizer) -> Vec<u8> {
         let enc = &reader.encoder;
-        let mut bytes = Vec::with_capacity(HEADER + 32 + 4 * (enc.weight.len() + enc.bias.len()));
-        bytes.extend(MAGIC);
-        bytes.extend(self.base.base_hash);
-        bytes.extend((2 * enc.hidden as u32).to_le_bytes());
-        bytes.extend((enc.bias.len() as u32).to_le_bytes());
+        let mut bytes = Vec::with_capacity(self.file_size());
+        bytes.extend(self.header());
         for v in enc.weight.iter().chain(&enc.bias) {
             bytes.extend(v.to_le_bytes());
         }
@@ -325,6 +347,7 @@ impl<'a> WriterAdapter<'a> {
             }
             changed |= value.to_bits() != original.to_bits();
         }
+        reader.base_hash = (!changed).then_some(self.base_hash);
         reader.model.version = if changed {
             let digest = Sha256::digest(self.payload(reader));
             format!("{}+writer.{digest:x}", self.base.model.version)
@@ -334,7 +357,7 @@ impl<'a> WriterAdapter<'a> {
         Ok(())
     }
 
-    /// Unstable until M5.1d. Contains sensitive head weights, no samples or Adam state.
+    /// Export a private v1 snapshot (ADR 0018) without samples or Adam state.
     pub fn export_bytes(&self) -> Vec<u8> {
         let mut bytes = self.payload(self.reader());
         let checksum = Sha256::digest(&bytes);
@@ -345,11 +368,17 @@ impl<'a> WriterAdapter<'a> {
     /// Validate before replacing the reader. A successful import starts fresh
     /// optimiser and sample state. A checksum does not authenticate the file.
     pub fn import_bytes(&mut self, bytes: &[u8]) -> Result<(), &'static str> {
-        let base = self.payload(self.base);
-        if bytes.len() != base.len() + 32 || bytes[..HEADER] != base[..HEADER] {
+        if bytes.len() != self.file_size() {
+            return Err("invalid writer adapter length");
+        }
+        let header = self.header();
+        if bytes[..8] != header[..8] {
+            return Err("unsupported writer adapter format or version");
+        }
+        if bytes[8..HEADER] != header[8..] {
             return Err("incompatible writer adapter");
         }
-        let (payload, checksum) = bytes.split_at(base.len());
+        let (payload, checksum) = bytes.split_at(bytes.len() - 32);
         if Sha256::digest(payload)[..] != *checksum {
             return Err("invalid writer checksum");
         }

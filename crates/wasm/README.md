@@ -74,7 +74,7 @@ Use the [research preview](../../docs/models/m2.5-research-preview.md)
 in a dedicated worker. Ask for explicit, revocable consent before
 training. Keep the original ink, confirmed text, derived features,
 adapter bytes and personalised revision private. This package runs
-locally in memory and never saves them. Compare on fresh prompts
+locally in memory by default. Compare on fresh prompts
 because adaptation can also make recognition worse.
 
 ```js
@@ -120,26 +120,75 @@ strokes, 8,192 points, 512 frames and 1–64 Unicode scalars. Each instance
 supports four open adapters, each with up to 28 pending samples and 100
 steps per run, including reserved steps for pending samples.
 
-### Provisional adapter bytes
+### Adapter files and optional IndexedDB storage
 
-**Unstable until the M5.1d ADR.** `exportBytes()` returns a copied
-`Uint8Array`. The preview uses 65,096 bytes. All numbers are little-endian.
+[ADR 0018](../../docs/adr/0018-writer-adapter-v1.md) defines v1.
+`exportBytes()` copies the head into a `Uint8Array` (65,132 bytes at
+preview dimensions). `importBytes(bytes)` checks version, exact length,
+base and alphabet hashes, feature version, dimensions, checksum and
+parameter bounds before changing anything. It rejects provisional files.
+Import restores predictions, clears the queue, undo and Adam state
+and retains the local seed. Only import trusted files. The checksum
+detects damage but cannot establish authorship.
 
-| Offset | Contents |
-| ---: | --- |
-| 0 | Eight ASCII bytes `ICHEAD01` |
-| 8 | SHA-256 of exact base safetensors, including the verified alphabet hash, feature settings and revision |
-| 40 | Two u32 values giving projection input width and class count |
-| 48 | Full float32 head in input-major order, classes contiguous, then biases in class order |
-| End − 32 | SHA-256 of all preceding bytes |
+Deploy the optional `persistence.mjs` beside `recognizer.mjs`. The build
+includes TypeScript declarations for both. Ask separately before saving
+and exporting. These bytes derive from personal handwriting. Keep them
+on-device unless the writer exports them. Same-origin scripts and users
+of the same browser profile can access saved adapters. Keep them off
+shared origins and out of logs, telemetry and sync.
 
-Full values preserve exact predictions across export and import. The
-file omits samples, user IDs, seed, history and optimiser state.
-`importBytes(bytes)` validates header, exact length, checksum and finite
-parameters within 4 of their base values. This same bound applies during
-training. Invalid files leave the session unchanged. Success clears
-history, pending samples and Adam state and retains the session seed.
-Only accept trusted files. A checksum cannot authenticate their source.
+```js
+import { openAdapterStore, exportAdapterFile, importAdapterFile }
+    from './target/wasm/persistence.mjs';
+
+const store = await openAdapterStore();
+const writer = await reader.createAdapter();
+try {
+    // Use an opaque local profile key of 1–128 UTF-16 code units.
+    let version = await store.load(profile, writer);
+    await writer.addConfirmed(strokes, 'été');
+    await writer.update();
+    version = await store.save(profile, writer, version);
+    // Keep version for the next save. List returns metadata only.
+    const entries = await store.list();
+} finally {
+    writer.dispose();
+    store.close();
+}
+```
+
+- Storage uses the pair of profile and `writer.baseHash` (lowercase
+  safetensors SHA-256). A fresh reader on an upgraded base starts
+  unadapted. `load` returns the current storage version or null without
+  changing the writer if absent. For rollback, load with
+  `{ previous: true }` as the third argument. This returns null if there
+  is no backup. Save explicitly to make a restored head current.
+- Pass null to `save` only for creation. Each save atomically replaces
+  the current head and keeps one previous head. Saves and deletes
+  reject stale versions with `VersionError`. Reload and ask before
+  retrying. On `QuotaExceededError` or unavailable storage, explain
+  that the change was not saved and offer in-memory use. The browser
+  may evict the entire database.
+- `await exportAdapterFile(writer)` returns a local `File` named
+  `writer.icwa`. `await importAdapterFile(writer, file)` accepts a
+  `File` or `Blob` and only changes memory. Neither helper initiates
+  a download, upload or database write.
+- On revocation cancel pending work, dispose live writers across tabs
+  and workers, and use the base. For **each** matching profile entry
+  from `await store.list()`, call `await store.delete(entry)` to remove
+  both snapshots, including those for older models. Recheck the list
+  after conflicts. Reset alone only clears memory. Original documents
+  and previously exported files remain intact.
+
+Run the optional offline browser test with Playwright and its Chromium
+installed outside the repository. Use the same synthetic smoke fixture
+as the Node checks.
+
+```sh
+cargo run --quiet --locked -p inkcommons-wasm --example smoke |
+  NODE_PATH=/tmp/pw/node_modules node crates/wasm/js/persistence.cjs target/wasm
+```
 
 ## Incremental recognition
 
@@ -239,6 +288,7 @@ fresh IDs and invalidate the old ones. Calls with stale IDs fail.
 | `writer_update(id)` | None | JSON `{step, index, frames, loss}` |
 | `writer_recognize(id)` | Batch recognition JSON | Final v1 JSON |
 | `writer_undo(id)` | None | JSON boolean |
+| `writer_base_hash(id)` | None | 32 raw SHA-256 bytes |
 | `writer_export(id)` | None | Binary adapter |
 | `writer_import(id)` | Binary adapter | JSON handle |
 | `writer_reset(id)` | None | JSON handle |

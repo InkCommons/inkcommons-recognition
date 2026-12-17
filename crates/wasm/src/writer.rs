@@ -61,6 +61,11 @@ pub extern "C" fn writer_undo(id: u32) -> u32 {
 }
 
 #[no_mangle]
+pub extern "C" fn writer_base_hash(id: u32) -> u32 {
+    with_writer(id, |writer| Ok(writer.base_hash().to_vec()))
+}
+
+#[no_mangle]
 pub extern "C" fn writer_export(id: u32) -> u32 {
     with_writer(id, |writer| Ok(writer.export_bytes()))
 }

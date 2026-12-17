@@ -88,7 +88,8 @@ pub(super) fn load(weights: &[u8], alphabet: &[u8]) -> Result<CtcRecognizer, &'s
     {
         return Err("invalid model language");
     }
-    if field("alphabet_sha256")? != format!("{:x}", Sha256::digest(alphabet)) {
+    let alphabet_hash = Sha256::digest(alphabet);
+    if field("alphabet_sha256")? != format!("{alphabet_hash:x}") {
         return Err("alphabet checksum mismatch");
     }
     let alphabet = Alphabet::from_bytes(alphabet)?;
@@ -146,7 +147,8 @@ pub(super) fn load(weights: &[u8], alphabet: &[u8]) -> Result<CtcRecognizer, &'s
         bias: bias.pack(),
     };
     Ok(CtcRecognizer {
-        base_hash: Sha256::digest(weights).into(),
+        base_hash: Some(Sha256::digest(weights).into()),
+        alphabet_hash: alphabet_hash.into(),
         encoder,
         alphabet,
         config,

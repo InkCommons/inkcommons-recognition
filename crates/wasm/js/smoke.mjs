@@ -7,6 +7,7 @@ import { testSessions, testHandles, testMemory, testDebounce } from './increment
 
 const dir = process.argv[2];
 const { createRecognizer, debouncePreview } = await import(pathToFileURL(dir + '/recognizer.mjs'));
+const persistence = await import(pathToFileURL(dir + '/persistence.mjs'));
 const wasm = readFileSync(dir + '/recognizer.wasm');
 const module = new WebAssembly.Module(wasm);
 assert.deepEqual(WebAssembly.Module.imports(module), []);
@@ -62,7 +63,7 @@ await assert.rejects(constrained.recognize(strokes, { greedy: true }), /greedy/)
 testDebounce(debouncePreview);
 testHandles(module, files);
 await testSessions(reader, constrained);
-await testAdapters(reader, constrained, { strokes, flat, xml });
+await testAdapters(reader, constrained, { strokes, flat, xml, weights }, persistence);
 assert.deepEqual({ flat, strokes }, original);
 await testMemory(reader);
 
