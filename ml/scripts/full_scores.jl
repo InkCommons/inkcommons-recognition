@@ -48,7 +48,6 @@ function freeze(out, configs, inputs)
 end
 
 function evaluate(mode, models, real, tablet, original, out, jobs)
-    1 <= jobs <= 8 || error("expected 1 to 8 workers")
     lm = joinpath(models, "lm")
     configs = full_grid(lm)
     digest(path) = bytes2hex(open(SHA.sha256, path))
@@ -75,6 +74,13 @@ function evaluate(mode, models, real, tablet, original, out, jobs)
     else
         error("expected valid or test")
     end
+    full_batches(mode, tasks, weight, configs, corpora, out, jobs)
+    mode == "valid" && freeze(out, configs, inputs)
+end
+
+function full_batches(mode, tasks, weight, configs, corpora, out, jobs)
+    1 <= jobs <= 8 || error("expected 1 to 8 workers")
+    digest(path) = bytes2hex(open(SHA.sha256, path))
     mkpath(out)
     mkdir(joinpath(out, mode))
     # Real and synthetic batches differ substantially in duration. Take the
@@ -104,7 +110,6 @@ function evaluate(mode, models, real, tablet, original, out, jobs)
             end
         end
     end
-    mode == "valid" && freeze(out, configs, inputs)
 end
 
 if abspath(PROGRAM_FILE) == @__FILE__
