@@ -82,7 +82,7 @@ impl CtcRecognizer {
         self.encode(ink, options)?.decode(ink, beam)
     }
 
-    fn encode<'a>(&'a self, ink: &Ink, options: &'a Options) -> Result<EncodedLine<'a>, Error> {
+    fn encode(&self, ink: &Ink, options: &Options) -> Result<EncodedLine<'_>, Error> {
         if ink.point_count() == 0 {
             return Err(Error::EmptyInk);
         }
@@ -92,13 +92,9 @@ impl CtcRecognizer {
             .find(|tag| self.languages.iter().any(|s| s.eq_ignore_ascii_case(tag)))
             .ok_or(Error::UnsupportedLanguage)?;
         let line = preprocess(ink, self.config).map_err(|e| Error::Backend(e.to_string()))?;
-        let decoder = Decoder {
-            alphabet: &self.alphabet,
-            model: &self.model,
-            language,
-        };
         Ok(EncodedLine {
-            decoder,
+            recognizer: self,
+            language: language.clone(),
             log_probs: self.log_probs(&line.rows)?,
             index_map: line.index_map,
             max_candidates: options.max_candidates,
@@ -107,7 +103,8 @@ impl CtcRecognizer {
 }
 
 struct EncodedLine<'a> {
-    decoder: Decoder<'a>,
+    recognizer: &'a CtcRecognizer,
+    language: String,
     log_probs: Vec<f32>,
     index_map: Vec<[u32; 2]>,
     max_candidates: usize,
@@ -130,8 +127,12 @@ impl EncodedLine<'_> {
 
     fn decode(&self, ink: &Ink, mut beam: BeamOptions<'_>) -> Result<Recognition, Error> {
         beam.max_candidates = self.max_candidates;
-        self.decoder
-            .beam_search(&self.log_probs, &self.index_map, ink, beam)
-            .map_err(backend)
+        Decoder {
+            alphabet: &self.recognizer.alphabet,
+            model: &self.recognizer.model,
+            language: &self.language,
+        }
+        .beam_search(&self.log_probs, &self.index_map, ink, beam)
+        .map_err(backend)
     }
 }

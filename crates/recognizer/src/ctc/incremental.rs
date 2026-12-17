@@ -1,5 +1,5 @@
-use super::{CtcRecognizer, EncodedLine};
-use crate::{Error, Ink, Options, Recognition, Recognizer, Stroke};
+use super::{BeamOptions, CtcRecognizer, EncodedLine};
+use crate::{Error, Ink, Options, Recognition, Stroke};
 
 /// One editable line. Keep the source traces in the editor and pass copies
 /// of completed strokes here. Each preview replaces the previous snapshot.
@@ -24,16 +24,16 @@ use crate::{Error, Ink, Options, Recognition, Recognizer, Stroke};
 /// ```
 pub struct IncrementalRecognizer<'a> {
     model: &'a CtcRecognizer,
-    options: &'a Options,
+    options: Options,
     ink: Ink,
     encoded: Option<EncodedLine<'a>>,
 }
 
 impl<'a> IncrementalRecognizer<'a> {
-    pub fn new(model: &'a CtcRecognizer, options: &'a Options) -> Self {
+    pub fn new(model: &'a CtcRecognizer, options: &Options) -> Self {
         Self {
             model,
-            options,
+            options: options.clone(),
             ink: Ink::default(),
             encoded: None,
         }
@@ -74,7 +74,7 @@ impl<'a> IncrementalRecognizer<'a> {
             Some(line) => line,
             None => self
                 .encoded
-                .insert(self.model.encode(&self.ink, self.options)?),
+                .insert(self.model.encode(&self.ink, &self.options)?),
         };
         let mut result = line.greedy(&self.ink)?;
         result.partial = true;
@@ -85,9 +85,17 @@ impl<'a> IncrementalRecognizer<'a> {
     /// scores and spans. A preview is optional. Like [Self::partial], returns
     /// [Error::EmptyInk] when the line has no points.
     pub fn finish(self) -> Result<Recognition, Error> {
+        self.finish_with_beam(BeamOptions::default())
+    }
+
+    /// Like [CtcRecognizer::recognize_with_beam], reusing the latest preview's
+    /// frame scores when available. The session's candidate limit wins.
+    pub fn finish_with_beam(self, beam: BeamOptions<'_>) -> Result<Recognition, Error> {
         match self.encoded {
-            Some(line) => line.ranked(&self.ink),
-            None => self.model.recognize(&self.ink, self.options),
+            Some(line) => line.decode(&self.ink, beam),
+            None => self
+                .model
+                .recognize_with_beam(&self.ink, &self.options, beam),
         }
     }
 }

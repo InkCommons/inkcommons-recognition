@@ -19,7 +19,7 @@ function receive(api, status) {
     const bytes = new Uint8Array(api.memory.buffer, api.output_ptr() >>> 0, api.output_len());
     const text = decoder.decode(bytes);
     if (status) throw new Error(text);
-    return text;
+    if (text) return JSON.parse(text);
 }
 
 function numbers(values, optional = false) {
@@ -32,6 +32,13 @@ function numbers(values, optional = false) {
         if (!Number.isFinite(v)) throw new TypeError('expected finite samples');
         return v;
     });
+}
+
+function channels({ x, y, t, pressure }) {
+    return {
+        x: numbers(x), y: numbers(y),
+        t: numbers(t, true), pressure: numbers(pressure, true),
+    };
 }
 
 function flatten(strokes) {
@@ -61,24 +68,44 @@ export async function createRecognizer(wasm, { weights, alphabet, lexicon, lm })
     send(api, parts);
     receive(api, api.load(weights.length, alphabet.length, lexicon?.length ?? 0));
 
+    function call(method, id, input) {
+        if (input) send(api, [encoder.encode(JSON.stringify(input))]);
+        return receive(api, method(id));
+    }
+
     async function request(ink, { languages, maxCandidates, greedy, signal } = {}) {
         signal?.throwIfAborted();
-        const bytes = encoder.encode(JSON.stringify({ ink, languages, maxCandidates, greedy }));
-        send(api, [bytes]);
-        const result = JSON.parse(receive(api, api.recognize()));
+        const result = call(api.recognize, 0, { ink, languages, maxCandidates, greedy });
         signal?.throwIfAborted();
         return result;
     }
 
-    async function recognizeFlat({ x, y, t, pressure, offsets }, options) {
-        const flat = {
-            x: numbers(x), y: numbers(y), offsets: numbers(offsets),
-            t: numbers(t, true), pressure: numbers(pressure, true),
-        };
+    async function recognizeFlat(ink, options) {
+        const flat = { ...channels(ink), offsets: numbers(ink.offsets) };
         return request({ flat }, options);
     }
 
     return {
+        async createSession({ languages, maxCandidates, greedy } = {}) {
+            let id = call(api.session_create, 0, { languages, maxCandidates, greedy });
+            return {
+                async addStroke(stroke) {
+                    const flat = channels(stroke);
+                    flat.offsets = [0, flat.x.length];
+                    call(api.session_add, id, flat);
+                },
+                async undo() { return call(api.session_undo, id); },
+                async preview() { return call(api.session_preview, id); },
+                async finish() {
+                    try { return call(api.session_finish, id); }
+                    finally { id = 0; }
+                },
+                dispose() {
+                    if (id) call(api.session_dispose, id);
+                    id = 0;
+                },
+            };
+        },
         async recognize(strokes, options) {
             options?.signal?.throwIfAborted();
             return recognizeFlat(flatten(strokes), options);
@@ -87,4 +114,24 @@ export async function createRecognizer(wasm, { weights, alphabet, lexicon, lm })
         recognizeInkML(xml, options) { return request({ inkml: xml }, options); },
         get memoryBytes() { return api.memory.buffer.byteLength; },
     };
+}
+
+/** Schedule a preview after quiet or at the deadline, whichever comes first. */
+export function debouncePreview(callback, delay = 75, maxWait = 250) {
+    let quiet, deadline;
+    function cancel() {
+        clearTimeout(quiet);
+        clearTimeout(deadline);
+        deadline = undefined;
+    }
+    function run() {
+        cancel();
+        callback();
+    }
+    function schedule() {
+        clearTimeout(quiet);
+        quiet = setTimeout(run, delay);
+        deadline ??= setTimeout(run, maxWait);
+    }
+    return { schedule, cancel };
 }
