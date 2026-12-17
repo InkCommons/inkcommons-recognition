@@ -1,4 +1,4 @@
-#!/usr/bin/env julia
+#!/usr/bin/env -S julia --project=ml
 # Run from the repository root with julia --project=ml ml/scripts/train.jl --help
 using LinearAlgebra: BLAS
 include("corpus.jl")
@@ -61,8 +61,7 @@ end
 function train(opts)
     BLAS.set_num_threads(1)
     (; corpus, out, texts, seed, epochs, patience, batch_size, step) = opts
-    inkrec = joinpath(ROOT, "target", "release", Sys.iswindows() ? "inkrec.exe" : "inkrec")
-    isfile(inkrec) || error(USAGE)
+    isfile(INKREC) || error(USAGE)
     manifest_path = joinpath(corpus, "manifest.json")
     manifest = JSON.parsefile(manifest_path)
     manifest["texts_sha256"] == digest(texts) || error("wrong prompt source")
@@ -74,8 +73,9 @@ function train(opts)
     training_commit = readchomp(`git -C $ROOT rev-parse HEAD`)
     settings = (; opts..., training_commit, julia = string(VERSION), flux = string(pkgversion(Flux)),
                 manifest_sha256 = digest(manifest_path), index_sha256 = hashes,
+                texts_sha256 = manifest["texts_sha256"], classes = length(alphabet),
                 features_version = config.version, baseline = config.baseline, slant = config.slant,
-                layers = 3, hidden = 64, learning_rate = 0.003f0, clip_norm = 5f0,
+                layers = 3, hidden = 64, blank_bias = 4f0, learning_rate = 0.003f0, clip_norm = 5f0,
                 optimizer = "Adam", decoder = "greedy", blas_threads = BLAS.get_num_threads())
     mkpath(dirname(abspath(out)))
     mkdir(out)
@@ -99,7 +99,7 @@ function train(opts)
     for direction in (model.encoder[1].forward, model.encoder[1].backward)
         direction.cell.Wi[:, 1:2] ./= step
     end
-    model.head.bias[end] = 4f0
+    model.head.bias[end] = settings.blank_bias
     rule = Flux.OptimiserChain(Flux.ClipNorm(settings.clip_norm), Flux.Adam(settings.learning_rate))
     opt = Flux.setup(rule, model)
     rng = Xoshiro(seed)
@@ -110,7 +110,7 @@ function train(opts)
         start = time()
         loss = train_epoch!(model, opt, training, batch_size, rng)
         predictions(model, valid, chars, hyps)
-        cer = validation_cer(inkrec, refs, hyps)
+        cer = validation_cer(INKREC, refs, hyps)
         if cer < best_cer
             best_cer, best_epoch = cer, epoch
             best_model = deepcopy(model)

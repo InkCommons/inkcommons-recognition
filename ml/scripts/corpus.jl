@@ -1,7 +1,8 @@
 using InkCommonsML
-import JSON, SHA, TOML
+import JSON, SHA
 
 const ROOT = normpath(joinpath(@__DIR__, "..", ".."))
+const INKREC = joinpath(ROOT, "target", "release", Sys.iswindows() ? "inkrec.exe" : "inkrec")
 const LANGUAGES = ["fr", "en"]
 
 digest(path) = bytes2hex(open(SHA.sha256, path))
@@ -11,11 +12,8 @@ function repertoire(texts)
     chars = Set(" ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789" *
                 "àâæçéèêëîïôœùûüÿÀÂÆÇÉÈÊËÎÏÔŒÙÛÜŸ" *
                 ".,;:!?-–—…’‘ʼ'\"«»“”()&€+/%")
-    for source in TOML.parsefile(texts)["source"], pool in ("words", "lines")
-        for prompt in source["train"][pool]
-            union!(chars, prompt)
-        end
-    end
+    # Rust verifies the prompt files and resolves both inline and file lists.
+    union!(chars, readchomp(`$INKREC check-texts $texts --training-chars`))
     return sort!(collect(chars))
 end
 
