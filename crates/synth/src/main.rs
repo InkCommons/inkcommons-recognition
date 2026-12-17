@@ -34,7 +34,7 @@ fn main() -> Result<()> {
         match flag.as_str() {
             "--out" => out = Some(PathBuf::from(value()?)),
             "--config" => config = fs::read_to_string(value()?)?,
-            "--texts" if !tiny => texts = Some(fs::read_to_string(value()?)?),
+            "--texts" if !tiny => texts = Some(PathBuf::from(value()?)),
             "--tiny" if texts.is_none() => tiny = true,
             "--seed" => seed = Some(value()?.parse()?),
             "--limit" => limit = Some(value()?.parse()?),
@@ -46,20 +46,20 @@ fn main() -> Result<()> {
         }
     }
     let out = out.ok_or(USAGE)?;
-    let count = generate(
-        &out,
-        &config,
-        if tiny {
-            RECIPE
-        } else {
-            texts.as_deref().unwrap_or(TEXTS)
-        },
-        tiny,
-        seed,
-        limit,
-    )?;
+    let count = generate(&out, &config, texts.as_deref(), tiny, seed, limit)?;
     println!("{count} samples in {}", out.display());
     Ok(())
+}
+
+fn embedded_list(path: &str) -> std::io::Result<String> {
+    let content = match path {
+        "texts/fr-words.txt" => include_str!("../../../data/texts/fr-words.txt"),
+        "texts/fr-lines.txt" => include_str!("../../../data/texts/fr-lines.txt"),
+        "texts/en-words.txt" => include_str!("../../../data/texts/en-words.txt"),
+        "texts/en-lines.txt" => include_str!("../../../data/texts/en-lines.txt"),
+        _ => return Err(std::io::ErrorKind::NotFound.into()),
+    };
+    Ok(content.to_owned())
 }
 
 fn sha256(input: &str) -> String {
@@ -93,7 +93,7 @@ struct Bucket {
 fn generate(
     out: &Path,
     config: &str,
-    texts: &str,
+    register: Option<&Path>,
     tiny: bool,
     seed: Option<u64>,
     limit: Option<usize>,
@@ -107,7 +107,19 @@ fn generate(
     if count == 0 {
         return Err("limit must be positive".into());
     }
-    let lists = texts::check(texts).map_err(|e| e.join("\n"))?;
+    let input;
+    let (texts, lists) = if let Some(path) = register {
+        input = fs::read_to_string(path)?;
+        (
+            input.as_str(),
+            texts::check_in(&input, path.parent().ok_or(USAGE)?),
+        )
+    } else if tiny {
+        (RECIPE, texts::check(RECIPE))
+    } else {
+        (TEXTS, texts::check_with(TEXTS, embedded_list))
+    };
+    let lists = lists.map_err(|e| e.join("\n"))?;
     let workspace: toml::Table = toml::from_str(include_str!("../../../Cargo.toml"))?;
     let engine = workspace["workspace"]["dependencies"]["inkcommons-cursive"]["rev"]
         .as_str()

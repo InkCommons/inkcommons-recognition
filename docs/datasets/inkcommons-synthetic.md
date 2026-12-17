@@ -62,17 +62,25 @@ permissions for new sources before use. The validator checks declarations.
 
 ## Rebuild the prompt lists
 
-The [portable register](../../data/texts.toml) is checked in and sufficient
-for offline generation. It contains 20,000 distinct words and 2,000 short
-lines per language. Its header records the builder version, input hashes
-and list parameters. Each book entry records the edition URL, rights evidence,
-SHA-256, encoding and inclusive, one-based range of lines. The raw files
-and generated handwriting stay out of git.
+The [register](../../data/texts.toml) and [four prompt lists](../../data/texts/)
+are checked in for offline generation. Each language has 20,000 distinct
+words and 2,000 short lines. Each file contains one NFC UTF-8 prompt per
+line with a final LF. Entries are in train, validation and test order.
+The register records each file's relative path, SHA-256 and three split
+counts. Both `inkrec check-texts` and `inksynth --texts` resolve paths
+relative to the register and verify the bytes, format and split counts.
+Keep the register and its adjacent `texts/` directory together.
+
+The register header records the builder version, recipe and configuration
+hashes and list parameters. Each book entry records the edition URL, rights
+evidence, SHA-256, encoding and inclusive, one-based range of lines. The raw
+files and generated handwriting stay out of git.
 
 To reproduce the register, fetch the nine individual files from the
 [Waterloo mirror](https://mirror.csclub.uwaterloo.ca/gutenberg/) into
 `data/raw/`. Only this optional step contacts a server. It sends no ink.
-Use the locked Rust dependencies and a new output file.
+Use the locked Rust dependencies and a fresh output directory. The builder
+writes and checks the four lists before writing the register.
 
 ```sh
 mkdir -p data/raw data/generated
@@ -82,14 +90,15 @@ awk -F'"' '$1 == "url = " && index($2, "https://mirror.csclub.uwaterloo.ca/") ==
   done
 cargo run --locked -p inkcommons-synth -- build-texts \
   --raw data/raw --recipe data/synth/recipe.toml \
-  --config data/synth/default.toml --out data/generated/texts.toml
-cargo run --locked -p inkcommons-eval -- check-texts data/generated/texts.toml
-cmp data/generated/texts.toml data/texts.toml
+  --config data/synth/default.toml --out data/generated/rebuild/texts.toml
+cargo run --locked -p inkcommons-eval -- check-texts data/generated/rebuild/texts.toml
+cmp data/generated/rebuild/texts.toml data/texts.toml
+diff -r data/generated/rebuild/texts data/texts
 ```
 
 The builder rejects changed input bytes before extraction. If a mirror
 updates a file, review that edition's rights, hash and boundaries together.
-Edit the recipe and rebuild into a fresh path. Preserve the register used
+Edit the recipe and rebuild into a fresh path. Preserve the register and lists used
 for each experiment, since changes to the prompt pools can change splits.
 
 The builder joins wrapped paragraphs, normalises Unicode and apostrophes,

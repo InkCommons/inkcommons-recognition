@@ -3,7 +3,7 @@ use crate::{config::PromptConfig, sha256, Config, Result, DEFAULT, USAGE};
 use fastrand::Rng;
 use inkcommons_eval::{
     metrics::normalize,
-    texts::{self, Book, Source, Texts},
+    texts::{self, Book, Files, List, Source, Texts},
 };
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet, HashSet};
@@ -31,8 +31,30 @@ pub fn build(mut args: impl Iterator<Item = String>) -> Result<()> {
     let params = cfg.prompts.ok_or("missing [prompts] in config")?;
     let mut lists = texts::check(&recipe).map_err(|e| e.join("\n"))?;
     expand(&mut lists, &raw, &params)?;
-    // The register doubles as its own manifest. Keep provenance with the
-    // prompts even when copying it to a machine without the raw books.
+    // Reserve a new list directory. Publish the register only after verifying
+    // the four files on disk, so a failed run cannot replace an existing set.
+    let parent = out.parent().ok_or(USAGE)?;
+    if out.try_exists()? {
+        return Err(format!("{} already exists", out.display()).into());
+    }
+    fs::create_dir_all(parent)?;
+    fs::create_dir(parent.join("texts"))?;
+    for source in &mut lists.source {
+        let write = |unit: &str, pools| -> Result<List> {
+            let (list, content) =
+                List::encode(format!("texts/{}-{unit}.txt", source.language), pools);
+            fs::File::create_new(parent.join(&list.path))?.write_all(content.as_bytes())?;
+            Ok(list)
+        };
+        let mut pools = [&mut source.train, &mut source.valid, &mut source.test];
+        source.files = Some(Files {
+            words: write(
+                "words",
+                pools.each_mut().map(|p| std::mem::take(&mut p.words)),
+            )?,
+            lines: write("lines", pools.map(|p| std::mem::take(&mut p.lines)))?,
+        });
+    }
     let output = format!(
         "# Built by inksynth {} build-texts. Edit data/synth/recipe.toml and rebuild.\n\
          # recipe_sha256 = {}\n# config_sha256 = {}\n# prompts = {}\n\
@@ -40,7 +62,7 @@ pub fn build(mut args: impl Iterator<Item = String>) -> Result<()> {
         env!("CARGO_PKG_VERSION"), sha256(&recipe), sha256(&config),
         serde_json::to_string(&params)?, toml::to_string_pretty(&lists)?
     );
-    texts::check(&output).map_err(|e| e.join("\n"))?;
+    texts::check_in(&output, parent).map_err(|e| e.join("\n"))?;
     fs::File::create_new(&out)?.write_all(output.as_bytes())?;
     println!("{} bytes in {}", output.len(), out.display());
     Ok(())
@@ -289,7 +311,7 @@ mod tests {
                     "--config",
                     config.to_str().unwrap(),
                     "--out",
-                    dir.join(out).to_str().unwrap(),
+                    dir.join(out).join("texts.toml").to_str().unwrap(),
                 ]
                 .into_iter()
                 .map(str::to_owned),
@@ -297,13 +319,28 @@ mod tests {
         };
         run("a").unwrap();
         run("b").unwrap();
-        let output = fs::read_to_string(dir.join("a")).unwrap();
-        assert_eq!(output, fs::read_to_string(dir.join("b")).unwrap());
-        let built = texts::check(&output).unwrap();
+        let output = fs::read_to_string(dir.join("a/texts.toml")).unwrap();
+        assert_eq!(
+            output,
+            fs::read_to_string(dir.join("b/texts.toml")).unwrap()
+        );
+        let built = texts::check_in(&output, &dir.join("a")).unwrap();
+        texts::check_in(&output, &dir.join("b")).unwrap();
         assert_eq!(built.source[0].train.words[1], "clé");
         assert_eq!(built.source[1].train.words[1], "key");
         assert_eq!(built.source[1].train.lines[1], "The key is here.");
-        assert!(!output.contains("header") && !output.contains("footer"));
+        assert!(!output.contains("clé") && !output.contains("The key"));
+        let path = dir.join("a/texts/fr-words.txt");
+        let content = fs::read_to_string(&path).unwrap();
+        assert!(
+            content.ends_with('\n') && !content.contains("header") && !content.contains("footer")
+        );
+        fs::write(&path, content.replace("clé", "clef")).unwrap();
+        let errors = texts::check_in(&output, &dir.join("a")).unwrap_err();
+        assert!(errors[0].contains("SHA-256 mismatch"));
+        fs::remove_file(path).unwrap();
+        let errors = texts::check_in(&output, &dir.join("a")).unwrap_err();
+        assert!(errors[0].contains("fr-words.txt"));
         fs::write(dir.join("766-0.txt"), "changed").unwrap();
         assert!(run("c").unwrap_err().to_string().contains("SHA-256"));
         assert!(!dir.join("c").exists());
@@ -312,10 +349,11 @@ mod tests {
 
     #[test]
     fn shipped_prompts_cover_the_alphabet_and_render_in_every_hand() {
-        assert!(TEXTS.len() + RECIPE.len() < 1_000_000);
+        assert!(TEXTS.len() < 10_000);
+        let mut bytes = TEXTS.len() + RECIPE.len();
         assert!(TEXTS.contains(&sha256(RECIPE)));
         assert!(TEXTS.contains(&sha256(DEFAULT)));
-        let lists = texts::check(TEXTS).unwrap();
+        let lists = texts::check_with(TEXTS, crate::embedded_list).unwrap();
         let recipe = texts::check(RECIPE).unwrap();
         assert_eq!(lists.book.len(), 9);
         let mut chars = BTreeSet::new();
@@ -344,8 +382,15 @@ mod tests {
                     assert!(train.contains(&c), "{} unseen {c}", s.language);
                     chars.insert(c);
                 }
+                bytes += pool
+                    .words
+                    .iter()
+                    .chain(&pool.lines)
+                    .map(|p| p.len() + 1)
+                    .sum::<usize>();
             }
         }
+        assert!(bytes < 1_000_000);
         let text: String = chars.into_iter().filter(|c| *c != ' ').collect();
         for hand in FrenchHand::ALL {
             let points =

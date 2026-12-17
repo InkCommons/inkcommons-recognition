@@ -122,6 +122,7 @@ name = "inkcommons-eval"
 version = "0.1.0"
 dependencies = [
  "serde",
+ "sha2",
  "toml",
  "unicode-normalization",
  "unicode-properties",
