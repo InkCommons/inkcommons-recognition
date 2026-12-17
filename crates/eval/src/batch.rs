@@ -1,8 +1,8 @@
 //! Evaluate one frozen inksynth or PluColl NLUK split in index order.
-use crate::{lm, sha256, CliResult as Result};
+use crate::{images, lm, sha256, CliResult as Result};
 use inkcommons_inkml::profile;
 use inkcommons_recognizer::decode::{BeamOptions, LanguageModel, Lexicon};
-use inkcommons_recognizer::{CtcRecognizer, Options};
+use inkcommons_recognizer::{offline::OfflineRecognizer, v2::ImageSource, CtcRecognizer, Options};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, HashSet};
@@ -26,19 +26,31 @@ struct Tables {
     hyps: String,
 }
 
+enum Reader {
+    Ink(CtcRecognizer),
+    Images(OfflineRecognizer, images::Corpus),
+}
+
 pub fn run(weights: &Path, corpus: &Path, split: &str, out: &Path, flags: &[&str]) -> Result<()> {
     if !matches!(split, "train" | "valid" | "test") {
         return Err("expected train, valid or test".into());
     }
     let bytes = fs::read(weights)?;
     let alphabet = fs::read(weights.with_extension("alphabet.txt"))?;
-    let model = CtcRecognizer::from_bytes(&bytes, &alphabet)?;
     let data = fs::read(corpus.join("manifest.json"))?;
     let manifest: Value = serde_json::from_slice(&data)?;
     if manifest["version"] != 1 {
         return Err("expected a v1 manifest".into());
     }
     let nluk = manifest["converter"] == "inkcorpus";
+    let reader = if manifest.get("images").is_some() {
+        Reader::Images(
+            OfflineRecognizer::from_bytes(&bytes, &alphabet)?,
+            images::inspect(corpus, &manifest)?,
+        )
+    } else {
+        Reader::Ink(CtcRecognizer::from_bytes(&bytes, &alphabet)?)
+    };
     let languages: &[&str] = if nluk {
         let source = &manifest["sources"][0];
         if source["id"] != "plucoll"
@@ -128,6 +140,39 @@ pub fn run(weights: &Path, corpus: &Path, split: &str, out: &Path, flags: &[&str
         if manifest["counts"][&group] != index.lines().count() || index.is_empty() {
             return Err(format!("incomplete index for {group}").into());
         }
+        let mut record =
+            |id: u64, unit: &str, truth: &str, hyp: &str, elapsed: u128| -> Result<()> {
+                writeln!(timings, "{id}\t{lang}\t{unit}\t{elapsed}")?;
+                for key in [String::new(), lang.into(), format!("{lang}/{unit}")] {
+                    let t = tables.entry(key).or_default();
+                    writeln!(t.refs, "{id}\t{truth}")?;
+                    writeln!(t.hyps, "{id}\t{hyp}")?;
+                }
+                Ok(())
+            };
+        let model = match &reader {
+            Reader::Ink(model) => model,
+            Reader::Images(model, images) => {
+                beam.max_candidates = options.max_candidates;
+                for line in &images.groups[&group] {
+                    ids.insert(line.id);
+                    let rgb = line.rgb(corpus)?;
+                    let image = ImageSource {
+                        id: line.path.clone(),
+                        revision: line.rgb_sha256.clone(),
+                        width: line.width,
+                        height: line.height,
+                        orientation: 0,
+                    };
+                    let start = Instant::now();
+                    let result = model.recognize(&rgb, &image, decoder_lang, beam)?;
+                    let elapsed = start.elapsed().as_nanos();
+                    let hyp = result.candidates.first().map_or("", |c| c.text.as_str());
+                    record(line.id, "line", &line.text, hyp, elapsed)?;
+                }
+                continue;
+            }
+        };
         for line in index.lines() {
             let row: Row = serde_json::from_str(line)?;
             let path = Path::new(&row.path);
@@ -161,13 +206,8 @@ pub fn run(weights: &Path, corpus: &Path, split: &str, out: &Path, flags: &[&str
             let start = Instant::now();
             let result = model.recognize_with_beam(&doc.ink, &options, beam)?;
             let elapsed = start.elapsed().as_nanos();
-            writeln!(timings, "{}\t{lang}\t{}\t{elapsed}", row.id, row.unit)?;
             let hyp = result.best().map_or("", |c| c.text.as_str());
-            for key in [String::new(), lang.into(), format!("{lang}/{}", row.unit)] {
-                let t = tables.entry(key).or_default();
-                writeln!(t.refs, "{}\t{truth}", row.id)?;
-                writeln!(t.hyps, "{}\t{hyp}", row.id)?;
-            }
+            record(row.id, &row.unit, &truth, hyp, elapsed)?;
         }
     }
 

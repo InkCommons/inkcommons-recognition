@@ -83,8 +83,7 @@ impl Decoder<'_> {
         ink: &Ink,
     ) -> Result<Recognition, &'static str> {
         let rows = self.alphabet.rows(log_probs, index_map, ink)?;
-        let path = rows
-            .map(|row| (1..row.len()).fold(0, |best, i| if row[i] > row[best] { i } else { best }));
+        let path = greedy_path(rows);
         let candidate = self.alphabet.collapse(path, index_map, 1.0);
         let candidates = if candidate.text.is_empty() {
             vec![]
@@ -119,9 +118,19 @@ impl Decoder<'_> {
         dense_best: bool,
     ) -> Result<Recognition, &'static str> {
         let rows = self.alphabet.rows(log_probs, index_map, ink)?;
-        let candidates =
-            self.alphabet
-                .search(rows, index_map, options, dense_best.then_some(ink))?;
+        let mut dense = dense_best.then_some(ink);
+        let candidates = self
+            .alphabet
+            .search(rows, options, dense_best, |text, score, path| {
+                if let Some(ink) = dense.take() {
+                    let spans = self.alphabet.align_path(path, index_map, ink, &text)?.spans;
+                    Ok(Candidate { text, score, spans })
+                } else {
+                    Ok(self
+                        .alphabet
+                        .collapse(path.iter().copied(), index_map, score))
+                }
+            })?;
         self.snapshot(candidates, ink)
     }
 
@@ -171,5 +180,21 @@ impl Alphabet {
             return Err("expected source indices in writing order");
         }
         Ok(rows)
+    }
+}
+
+pub(crate) fn greedy_path(
+    rows: std::slice::ChunksExact<'_, f32>,
+) -> impl Iterator<Item = usize> + '_ {
+    rows.map(|row| (1..row.len()).fold(0, |best, i| if row[i] > row[best] { i } else { best }))
+}
+
+pub(crate) fn log_softmax(scores: &mut [f32], classes: usize) {
+    for row in scores.chunks_exact_mut(classes) {
+        let max = row.iter().copied().fold(f32::NEG_INFINITY, f32::max);
+        let log_sum = row.iter().map(|x| (x - max).exp()).sum::<f32>().ln();
+        for x in row {
+            *x = (*x - max) - log_sum;
+        }
     }
 }

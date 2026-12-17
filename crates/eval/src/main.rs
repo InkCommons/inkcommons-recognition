@@ -4,6 +4,7 @@
 //! inkrec check-datasets data/datasets.toml
 //! inkrec check-texts data/texts.toml [--training-chars]
 //! inkrec build-lm data/texts.toml out [--exclude-nluk FILE | --exclude-nluk-tokens FILE]
+//! inkrec image-features corpus out
 //! inkrec batch model.safetensors corpus valid out [--beam WIDTH [--lm DIR ORDER WEIGHT WORD_BONUS [CHAR_BONUS] | --lexicon DIR COST]]
 //! inkrec score references.tsv hypotheses.tsv [--per-sample]
 //! ```
@@ -12,6 +13,7 @@
 //! Missing hypotheses count as empty text.
 
 mod batch;
+mod images;
 mod lm;
 
 use inkcommons_eval::manifest;
@@ -43,6 +45,7 @@ fn main() -> ExitCode {
             lm::run(register.as_ref(), out.as_ref(), Some(lm::Filter::Tokens(path.as_ref())))
                 .map_err(|e| format!("build-lm: {e}"))
         }
+        ["image-features", root, out] => images::prepare(root.as_ref(),out.as_ref()).map_err(|e| e.to_string()),
         ["batch", model, corpus, split, out, ref flags @ ..] => {
             batch::run(model.as_ref(), corpus.as_ref(), split, out.as_ref(), flags)
                 .map_err(|e| format!("batch: {e}"))
@@ -52,6 +55,7 @@ fn main() -> ExitCode {
         _ => Err("usage: inkrec check-datasets <file>\n\
              inkrec check-texts <file> [--training-chars]\n\
              inkrec build-lm <texts.toml> <out> [--exclude-nluk FILE | --exclude-nluk-tokens FILE]\n\
+             inkrec image-features <corpus> <out>\n\
              inkrec batch <model.safetensors> <corpus> <split> <out> \
              [--beam WIDTH [--lm DIR ORDER WEIGHT WORD_BONUS [CHAR_BONUS] | --lexicon DIR COST]]\n\
              inkrec score <references.tsv> <hypotheses.tsv> [--per-sample]"

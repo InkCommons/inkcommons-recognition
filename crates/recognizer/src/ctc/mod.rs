@@ -1,5 +1,6 @@
 //! One complete line, with no recurrent state shared across requests.
 mod encoder;
+pub(crate) use encoder::add_product;
 mod incremental;
 mod load;
 mod writer;
@@ -49,13 +50,7 @@ impl CtcRecognizer {
     /// Natural log probabilities in the layout expected by [Decoder].
     pub fn log_probs(&self, rows: &[[f32; 3]]) -> Result<Vec<f32>, Error> {
         let mut scores = self.logits(rows)?;
-        for row in scores.chunks_exact_mut(self.alphabet.classes().len()) {
-            let max = row.iter().copied().fold(f32::NEG_INFINITY, f32::max);
-            let log_sum = row.iter().map(|x| (x - max).exp()).sum::<f32>().ln();
-            for x in row {
-                *x = (*x - max) - log_sum;
-            }
-        }
+        crate::decode::log_softmax(&mut scores, self.alphabet.classes().len());
         Ok(scores)
     }
 }
