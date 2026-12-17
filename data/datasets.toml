@@ -268,6 +268,8 @@ notes = """
 Cursive InkML with word labels for queries and page labels for summaries. Use the
 current CUBS v1 counts. Check free-form text for personal information. Request written
 dataset terms from Buffalo. The announced open-source licence concerns a recognizer.
+Not pursued for now (maintainer decision, 2026-12-17): the CUBS page offers the data to the research
+community, which is unlikely to allow publishing model weights. No request sent.
 """
 
 [[dataset]]
@@ -287,6 +289,8 @@ notes = """
 Line-level labels for French sentences, symbols, digits and individual characters.
 Protect paired scans and trajectories together. Ask Buffalo for release size, permitted
 uses and publication rights. The research contact page gives no dataset licence.
+Not pursued for now (maintainer decision, 2026-12-17): the CUBS page offers the data to the research
+community, which is unlikely to allow publishing model weights. No request sent.
 """
 
 [[dataset]]
