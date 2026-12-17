@@ -1,0 +1,30 @@
+# inksynth v1. A limit takes a prefix. Shuffle all 10 hands x 2 languages
+# without replacement per block of 20. Choose a writer within the hand and
+# a prompt within the split, language and unit uniformly with replacement.
+samples = 10000
+shard_size = 250
+seed = 42
+writers_per_hand = 8
+word_probability = 0.6
+# Shuffle FrenchHand::ALL independently. First 8 train, ninth valid, last test.
+# Keep this seed fixed across runs, including runs with different writer seeds.
+split_seed = 1729
+
+# Independent uniform [low, high) draws, equal bounds give a constant.
+# Draw once per synthetic writer, relative to the engine hand preset.
+[writer]
+slant = [-0.12, 0.12] # additive shear, final slant clipped to [-0.5, 0.5]
+size = [0.8, 1.25]    # isotropic factor on X and Y
+speed = [0.75, 1.3]   # multiply pen speed
+pressure = [0.7, 1.1] # multiply both force bounds, clip to 1
+jitter = [0.6, 1.4]   # multiply engine variation, clip to 2
+
+# Independent uniforms per sample. Warp elapsed time before resampling.
+[augmentation]
+rotation_deg = [-4.0, 4.0]
+shear = [-0.08, 0.08] # horizontal, before rotation
+scale = [0.92, 1.08]
+point_jitter = [0.0, 0.012] # independent +/- uniform per axis in output units
+rate_hz = [75.0, 180.0]     # target within each stroke/letter run
+time_warp = [-0.3, 0.3]     # normalized time u becomes u + warp*u*(1-u)
+drop_probability = [0.0, 0.08] # Bernoulli per interior resampled point

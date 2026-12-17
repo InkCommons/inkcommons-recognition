@@ -2,6 +2,7 @@
 //!
 //! ```text
 //! inkrec check-datasets data/datasets.toml
+//! inkrec check-texts data/texts.toml
 //! inkrec score references.tsv hypotheses.tsv [--per-sample]
 //! ```
 //!
@@ -17,10 +18,15 @@ fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let result = match args.iter().map(String::as_str).collect::<Vec<_>>()[..] {
         ["check-datasets", path] => check_datasets(path),
+        ["check-texts", path] => read(path).and_then(|input| {
+            let m = inkcommons_eval::texts::check(&input).map_err(|errors| errors.join("\n"))?;
+            println!("{} text sources", m.source.len());
+            Ok(())
+        }),
         ["score", references, hypotheses] => score(references, hypotheses, false),
         ["score", references, hypotheses, "--per-sample"] => score(references, hypotheses, true),
         _ => Err(
-            "usage: inkrec check-datasets <file> | inkrec score <references.tsv> <hypotheses.tsv> [--per-sample]"
+            "usage: inkrec check-datasets <file> | inkrec check-texts <file> | inkrec score <references.tsv> <hypotheses.tsv> [--per-sample]"
                 .into(),
         ),
     };

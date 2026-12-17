@@ -21,12 +21,22 @@ cargo build --locked --target wasm32-unknown-unknown -p inkcommons-recognizer -p
 
 step "Dataset manifest"
 cargo run --quiet --locked -p inkcommons-eval -- check-datasets data/datasets.toml
+cargo run --quiet --locked -p inkcommons-eval -- check-texts data/texts.toml
+
+step "Synthetic corpus smoke test"
+mkdir -p data/generated
+synth_dir=$(mktemp -d data/generated/check.XXXXXXXX)
+trap 'rm -rf -- "$synth_dir"' EXIT
+cargo run --quiet --locked -p inkcommons-synth -- --config data/synth/default.toml \
+  --texts data/texts.toml --out "$synth_dir/corpus" --limit 20
+test -s "$synth_dir/corpus/manifest.json"
 
 step "Fixtures up to date"
 cargo run --quiet --locked -p inkcommons-fixtures
 if ! git diff --quiet -- eval/fixtures || [ -n "$(git ls-files --others --exclude-standard eval/fixtures)" ]; then
   echo "eval/fixtures changed: commit the regenerated files" >&2
   git status --short eval/fixtures >&2
+  git diff --unified=0 -- eval/fixtures | head -40 >&2
   exit 1
 fi
 

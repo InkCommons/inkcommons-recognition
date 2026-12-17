@@ -1,0 +1,96 @@
+# Original prompts written for InkCommons Recognition, licensed under the
+# repository MIT licence (Copyright (c) 2026 Sébastien Celles). Include LICENSE
+# with copies. No external corpora or transcriptions of personal handwriting.
+# The first word and line in each pool form the built-in tiny test list.
+
+[[source]]
+id = "inkcommons-fr"
+language = "fr"
+url = "https://github.com/InkCommons/inkcommons-recognition/blob/main/data/texts.toml"
+licence = "MIT"
+licence_url = "https://github.com/InkCommons/inkcommons-recognition/blob/main/LICENSE"
+checked = "2026-12-17"
+training = true
+redistribute_derived = true
+
+[source.train]
+words = [
+  "été", "bonjour", "voici", "avant", "ligne", "quand", "maison", "joyeux",
+  "fenêtre", "près", "matin", "elle", "chez", "l’école", "après", "beau",
+  "valise", "bleu", "être", "pomme", "aller", "jour", "vent", "vous",
+  "petit", "première", "sans", "rue", "forêt", "garçon", "aussi", "mais",
+  "oiseau", "nous", "plein", "aujourd’hui", "encore", "dans", "carte", "assez",
+  "toujours", "doux", "chaise", "très", "zéro", "wagon", "taxi", "français",
+  "cœur", "neige", "île", "goûter", "Noël", "voilà", "livre", "deux",
+  "demain", "déjà", "rythme", "kiwi", "fin", "jardin", "porte", "là-bas",
+  "à", "de", "la", "et", "un", "il", "où", "pour",
+  "je", "qui", "est", "le", "pas", "en", "sur", "avec",
+  "fête", "naïf", "bâton", "hôtel", "lundi", "œuf", "ciel", "brûle",
+  "marche", "rose", "merci", "flûte", "pluie", "gâteau", "nuit", "tête"
+]
+lines = [
+  "Il fait beau.", "La page est bleue.", "Deux pommes pour toi.", "Où est la clé ?",
+  "Le train part à 8 h.", "Une étoile file.", "J’aime ce vélo !", "Voici l’été.",
+  "Elle ouvre la fenêtre.", "Nous allons au marché.", "À très bientôt.", "Départ le 12 juin.",
+  "Le chat dort.", "Ce mur est blanc.", "Un thé, s’il vous plaît.", "C’est déjà fini ?",
+  "La neige tombe.", "Un oiseau chante.", "Mon sac est ici.", "Il y a 3 œufs.",
+  "Je lis un livre.", "Le vent se lève.", "Demain, il fera chaud.", "Ouvre la porte.",
+  "Quel joli jardin !", "Rendez-vous à 9 h.", "Le fil est vert.", "Un pain au lait.",
+  "Prix : 4 €", "Écris ton prénom.", "Plus haut !", "Un petit pas."
+]
+[source.valid]
+words = ["façade", "stylo", "soleil", "prairie", "étoffe", "chanson", "boîte", "parfois",
+         "fleur", "cheval", "sourire", "dimanche", "feuille", "bravo", "goutte", "trou"]
+lines = ["Ça roule !", "Le ciel pâlit.", "Une tasse de café.", "Qui vient dîner ?",
+         "Le bateau arrive.", "Ferme les yeux.", "À midi pile.", "Je rentre à pied."]
+[source.test]
+words = ["rivière", "forestier", "crayon", "chêne", "château", "hiver", "moulin", "cerise",
+         "poire", "lettre", "nuage", "journal", "œuvre", "danser", "montagne", "chemin"]
+lines = ["La lune brille.", "À quelle heure ?", "Un grand merci !", "J’ai cinq billes.",
+         "Les fleurs poussent.", "Viens près du feu.", "Le café est prêt.", "Elle écrit vite."]
+
+[[source]]
+id = "inkcommons-en"
+language = "en"
+url = "https://github.com/InkCommons/inkcommons-recognition/blob/main/data/texts.toml"
+licence = "MIT"
+licence_url = "https://github.com/InkCommons/inkcommons-recognition/blob/main/LICENSE"
+checked = "2026-12-17"
+training = true
+redistribute_derived = true
+
+[source.train]
+words = [
+  "hello", "world", "water", "kitchen", "home", "when", "yellow", "window",
+  "happy", "new", "morning", "walk", "where", "after", "rain", "green",
+  "paper", "good", "today", "tomorrow", "soon", "quick", "warm", "pencil",
+  "little", "school", "before", "night", "book", "write", "bread", "beautiful",
+  "people", "again", "their", "from", "first", "day", "time", "please",
+  "garden", "open", "find", "know", "river", "zero", "fox", "bright",
+  "summer", "don't", "between", "long", "right", "your", "town", "blue",
+  "name", "we", "you", "lunch", "half", "just", "take", "slow",
+  "the", "of", "a", "to", "and", "in", "is", "it",
+  "I", "my", "one", "with", "for", "on", "this", "can",
+  "light", "rainbow", "quiet", "jump", "together", "back", "step", "story",
+  "mouse", "cloud", "voice", "it's", "easy", "street", "tree", "well-known"
+]
+lines = [
+  "Good morning!", "Where is my pen?", "The rain has stopped.", "I have two cats.",
+  "See you at 5.", "Please come in.", "The sky is clear.", "It's a long way.",
+  "I found a coin.", "Try it again.", "We need more time.", "Turn left here.",
+  "An apple a day.", "The bell rings.", "Is this your bag?", "She writes stories.",
+  "Open the window.", "We're almost there.", "Wait for me!", "The grass is wet.",
+  "One step at a time.", "A small blue boat.", "You can do it.", "First on the list.",
+  "Meet at noon.", "I like green tea.", "Only 3 miles away.", "Read page 12.",
+  "June & July", "Don't look down.", "I see a kite.", "What a day!"
+]
+[source.valid]
+words = ["coffee", "spark", "lamp", "friend", "winter", "island", "glass", "train",
+         "line", "play", "often", "map", "follow", "sunny", "evening", "orange"]
+lines = ["The bus is late.", "Let's go outside.", "Lunch is ready.", "It feels cold.",
+         "Can we start?", "Her shoes are red.", "Snow fell last night.", "Count to ten."]
+[source.test]
+words = ["bridge", "moon", "flower", "road", "house", "cloudy", "beach", "smile",
+         "answer", "letter", "hill", "laugh", "Friday", "remember", "basket", "village"]
+lines = ["A bird flew past.", "The gate is shut.", "Happy birthday!", "Can I help?",
+         "We made a cake.", "Look at the stars.", "These are yours.", "It's nearly dark."]
