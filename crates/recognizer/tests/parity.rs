@@ -1,7 +1,9 @@
 //! Joint test with ml/test/export.jl. No weights are committed.
 use inkcommons_recognizer::decode::{BeamOptions, Decoder};
 use inkcommons_recognizer::preprocess::preprocess;
-use inkcommons_recognizer::{CtcRecognizer, Ink, Model, Options, Point, Recognizer, Stroke};
+use inkcommons_recognizer::{
+    CtcRecognizer, IncrementalRecognizer, Ink, Model, Options, Point, Recognizer, Stroke,
+};
 use serde_json::{from_value, Value};
 use sha2::{Digest, Sha256};
 use std::{env, fs, path::PathBuf};
@@ -78,7 +80,18 @@ fn flux_export() {
             BeamOptions::default(),
         )
         .unwrap();
-    let result = model.recognize(&ink, &Options::default()).unwrap();
+    let options = Options::default();
+    let result = model.recognize(&ink, &options).unwrap();
+    let mut session = IncrementalRecognizer::new(&model, &options);
+    for stroke in &ink.strokes {
+        session.add_stroke(stroke.clone());
+        session
+            .partial()
+            .unwrap()
+            .validate_for(session.ink())
+            .unwrap();
+    }
+    assert_eq!(session.finish().unwrap(), result);
     assert_eq!(result.candidates.len(), expected.candidates.len());
     assert!(!result.candidates.is_empty());
     for (a, b) in result.candidates.iter().zip(expected.candidates) {

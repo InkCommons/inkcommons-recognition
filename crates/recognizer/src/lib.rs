@@ -13,7 +13,7 @@ pub mod preprocess;
 mod recognizer;
 mod result;
 
-pub use ctc::CtcRecognizer;
+pub use ctc::{CtcRecognizer, IncrementalRecognizer};
 pub use ink::{Ink, Point, Stroke};
 pub use recognizer::{Error, Options, Recognizer};
 pub use result::{Candidate, InkRange, Model, Recognition, Span, SpanKind, RESULT_VERSION};
