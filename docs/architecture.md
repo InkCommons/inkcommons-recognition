@@ -318,3 +318,12 @@ incremental line recognition to browsers and Node. [ADR 0010](adr/0010-wasm-pack
 describes the boundary and [ADR 0012](adr/0012-wasm-sessions.md) covers
 session lifetimes. The [device budget](../eval/reports/m3.3-wasm-budget.md)
 covers the packaged module, model load and end-to-end recognition.
+
+## Gesture comparison
+
+The optional [gesture crate](../crates/gesture/) uses the pinned Cursive
+engine to generate a second, aligned line. Pass a final candidate and the
+original ink. For M5.2 lines, pass the full page because recognition has
+already projected the source ordinals. Check each character's status
+before showing feedback. See [ADR 0014](adr/0014-gesture-comparison.md)
+and the [report format and example](spec/gesture-report.md).

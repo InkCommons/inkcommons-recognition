@@ -1,0 +1,24 @@
+[package]
+name = "inkcommons-gesture"
+description = "Local comparison of aligned digital ink with a Cursive school hand"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[features]
+serde = ["dep:serde", "inkcommons-recognizer/serde"]
+
+[dependencies]
+inkcommons-cursive.workspace = true
+inkcommons-recognizer = { path = "../recognizer" }
+serde = { version = "1", features = ["derive"], optional = true }
+
+[dev-dependencies]
+inkcommons-inkml = { path = "../inkml", features = ["profile"] }
+serde_json = "1"
+
+[[example]]
+name = "gesture"
+required-features = ["serde"]
