@@ -215,6 +215,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "inkcommons-math"
+version = "0.1.0"
+
+[[package]]
 name = "inkcommons-preprocess-ffi"
 version = "0.1.0"
 dependencies = [

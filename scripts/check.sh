@@ -19,9 +19,9 @@ cargo test --locked -p inkcommons-recognizer -p inkcommons-inkml -p inkcommons-g
 
 step "WebAssembly build"
 cargo build --locked --target wasm32-unknown-unknown \
-  -p inkcommons-recognizer -p inkcommons-inkml -p inkcommons-gesture
+  -p inkcommons-recognizer -p inkcommons-inkml -p inkcommons-gesture -p inkcommons-math
 cargo build --locked --target wasm32-unknown-unknown \
-  -p inkcommons-recognizer -p inkcommons-inkml -p inkcommons-gesture \
+  -p inkcommons-recognizer -p inkcommons-inkml -p inkcommons-gesture -p inkcommons-math \
   --features inkcommons-inkml/profile,inkcommons-gesture/serde
 
 cargo build --locked --target wasm32-unknown-unknown -p inkcommons-wasm --example offline

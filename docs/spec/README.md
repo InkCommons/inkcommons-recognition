@@ -8,5 +8,6 @@
 | [BiLSTM-CTC model format v1](model-format.md) | M3.1, M3.2 | proposed |
 
 [Gesture report v2](gesture-report.md) is a separate local M5.3 prototype.
+The [maths vocabulary, LaTeX subset and label graphs v1](math-vocabulary.md) (M8.3) are internal formats for maths generation, metrics and recognition, not shared contracts.
 
 The specifications in the table are shared with `inkcommons-core`. They change only through an ADR and a version bump.
