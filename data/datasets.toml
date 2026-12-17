@@ -260,7 +260,7 @@ languages = ["en"]
 status = "candidate"
 licence = "unknown"
 checked = "2026-12-17"
-access = "Email cubsinfo@buffalo.edu for research enquiries"
+access = "Request by email to setlur@buffalo.edu, naming the dataset (CUBS dataset page, checked 2026-12-17)"
 writers = "43 online, 41 offline"
 samples = "6,654 online pages and 5,934 offline pages"
 uses = { training = "unknown", evaluation = "unknown", commercial = "unknown" }
@@ -279,7 +279,7 @@ languages = ["fr"]
 status = "candidate"
 licence = "unknown"
 checked = "2026-12-17"
-access = "Email cubsinfo@buffalo.edu for research enquiries"
+access = "Request by email to setlur@buffalo.edu, naming the dataset (CUBS dataset page, checked 2026-12-17)"
 writers = "200"
 samples = "Booklets of copied lines, page and line counts unspecified"
 uses = { training = "unknown", evaluation = "unknown", commercial = "unknown" }
