@@ -6,6 +6,8 @@
           crates/inkml ▼  read / write InkML
                      Ink { strokes: [Stroke { points: [Point { x, y, t, pressure }] }] }
                        │
+  crates/recognizer    ▼  optional page analysis: select complete lines, retain source maps
+                       │
   crates/recognizer    ▼  preprocess: correct, normalise, resample, extract features
                        │
                        ▼  encoder network (pure Rust runtime, weights from safetensors)
@@ -32,6 +34,39 @@ There is no Python in this repository.
 1. **Preprocessing lives only in Rust.** The `inkcommons-preprocess-ffi` crate exposes a C interface. Julia calls it with `ccall`, so the features a model is trained on are produced by the same code that runs in the browser.
 2. **Weights are exported as safetensors** from Julia (task M3.1) and loaded by the Rust runtime. Parity tests compare Rust and Julia outputs on fixed inputs within a tolerance.
 3. **Decoding lives in Rust** (task M2.3). Julia may use a simple greedy decoder for training-time metrics only.
+
+## Page analysis
+
+For a single horizontal column, call `page::analyze_page(&ink, page_options)`
+for selections alone, or use the same grouping with a line recogniser.
+
+```rust
+use inkcommons_recognizer::{page::{recognize_page, PageOptions, Ruling}, Options};
+
+let page_options = PageOptions {
+    ruling: Some(Ruling { origin: [0., 20.], slope: 0., spacing: 40. }),
+    ..Default::default()
+};
+let page = recognize_page(&recognizer, &ink, &Options::default(), page_options)?;
+for (line, reading) in page.layout.lines.iter().zip(&page.results) {
+    reading.validate_for(&ink)?;
+    // line.strokes maps local ordinals to page ordinals.
+    // reading spans and line.words already use page ordinals.
+}
+```
+
+The default uses geometry without ruling. Supply a major baseline point,
+slope dy/dx and vertical row spacing in ink coordinates after the editor's
+page transform. For Seyès use heavy lines only. On uniform grids supply the
+intended writing interval. Skipped rows are fine. Inspect `layout.overflow`
+and `layout.unresolved` for selections needing review.
+
+For edits, keep a `page::PageRecognizer::new(&recognizer, &options)` and
+call `update(revision, &ink, &ids, page_options)` with increasing revisions
+and one persistent u64 ID per trace. Replace the whole display for that
+revision. Discard stale replies. Start a new reader when the model or options
+change. The [page decision](adr/0013-page-analysis.md) describes the cache
+and why these readings stay separate from the saved profile.
 
 ## Line preprocessing
 

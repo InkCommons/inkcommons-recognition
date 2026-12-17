@@ -188,6 +188,7 @@ dependencies = [
  "inkcommons-cursive",
  "inkcommons-eval",
  "inkcommons-inkml",
+ "inkcommons-recognizer",
  "serde",
  "serde_json",
  "sha2",

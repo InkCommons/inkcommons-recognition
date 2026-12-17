@@ -20,3 +20,7 @@ serde_json = { version = "1", features = ["float_roundtrip"] }
 [dev-dependencies]
 sha2 = "0.10"
 inkcommons-inkml = { path = "../inkml", features = ["profile"] }
+
+[features]
+# Private M5.2 parity and timing probe, excluded from the line package.
+page-probe = []
