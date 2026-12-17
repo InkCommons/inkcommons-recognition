@@ -98,8 +98,9 @@ separate WebAssembly export or package, so the size of the
 
 ### 3. Data and licences
 
-Train first on synthetic maths ink, and build it before any model. The
-corpora are not approved, so every early M8 model depends on it. It also
+Train first on synthetic maths ink, and build it before any model. No
+real maths corpus is approved, and the known ones prohibit commercial
+use, so every early M8 model depends on it. It also
 gives exact ground truth: which strokes form each symbol and how symbols
 relate.
 
@@ -113,14 +114,32 @@ requests that work through an issue and does not change the engine.
 
 `crates/synth` (M8.5b) samples formulas, calls the engine, applies
 augmentations (size, slant, spacing, baseline drift, stroke order), shards
-the output, and writes label graphs and manifests.
+the output, and writes label graphs and manifests. Formula sources need
+licences that allow commercial use, like the texts of `data/texts.toml`:
+a seeded grammar over the M8.3 subset, formulas written for this project,
+or CC0 and CC BY sources. Wikipedia formulas (CC BY-SA) need maintainer
+review before use.
 
-`crohme` and `mathwriting` are not downloaded or used, even for evaluation,
-until a maintainer sets `status = "approved"`. A model trained or tuned on
-either inherits the non-commercial and share-alike terms, and its model card
-says so. Keep a synthetic-only model as the default that carries no such
-restriction. Report maths corpora separately and never mix them into prose
-character or word error rates.
+**Maths models must allow commercial use** (maintainer requirement,
+2026-12-17). Training, tuning, model selection and the evaluation reported
+in a model card use only data whose entry in `data/datasets.toml` is
+approved and allows commercial use. `crohme` and `mathwriting` prohibit it,
+so they are excluded from that pipeline, whatever their review outcome.
+Whether a separate research comparison may still read them is a maintainer
+decision, taken with legal advice. Its results would never train, tune or
+select a model.
+
+Real maths ink with commercial terms comes from two places:
+
+- corpora found by the licence audit of M8.1, entered as `candidate` and
+  approved one by one. A first lead is the Detexify and HWRT collection of
+  isolated symbols with stroke order, published under the ODbL. Its terms,
+  including share-alike on derived databases, must be checked before use;
+- maths prompts in the volunteer contribution protocol (M1.5), under a
+  licence that allows commercial use.
+
+Report maths corpora separately and never mix them into prose character or
+word error rates.
 
 Seshat (C++, GPLv3) may be built and run outside the repository to compare
 results. Its code, binaries and calls stay out of the repository.
@@ -181,31 +200,32 @@ M8.5a do not wait for the shared contract of M8.2.
 | ID | Task | Where | Depends on |
 | --- | --- | --- | --- |
 | M8.0 | Scope ADR: initial symbols and structures, architecture direction, data rules, milestone | here `docs/adr/` | |
-| M8.1 | Survey of online mathematical expression recognition: structural and encoder-decoder approaches, published sizes and accuracies on CROHME 2014, 2016, 2019 and 2023 and on MathWriting, Rust and WebAssembly feasibility, open engines and their licences, output formats (LaTeX, Presentation and Content MathML, OpenMath Content Dictionaries, MathJSON) | here `docs/research/` | M8.0 |
+| M8.1 | Survey of online mathematical expression recognition: structural and encoder-decoder approaches, published sizes and accuracies on CROHME 2014, 2016, 2019 and 2023 and on MathWriting, Rust and WebAssembly feasibility, open engines and their licences, licence audit of real maths ink corpora for commercial use, output formats (LaTeX, Presentation and Content MathML, OpenMath Content Dictionaries, MathJSON) | here `docs/research/` | M8.0 |
 | M8.2 | Maths result contract: symbols with stroke spans, relations, label graph, LaTeX, Presentation MathML, scored hypotheses, place of an optional semantic export. ADR, JSON schema, Rust and Julia types, examples, InkML profile extension, shared with `inkcommons-core` | here `docs/spec/`, `schema/`, `crates/`, `ml/` | M8.0 |
 | M8.3 | Symbol and relation vocabulary, LaTeX subset accepted as input and its canonical form (one spelling per formula), ground truth label graph format compatible with CROHME `.lg` files. Internal formats only, no shared contract | here `docs/spec/`, `crates/` | M8.0 |
 | M8.4 | Metrics in Rust: expression rate exact and within one or two errors, segmentation, symbol and relation scores on label graphs, checked by hand against the lgeval definitions | here `crates/eval`, `docs/` | M8.2, M8.3 |
 | M8.5a | Handwritten formulas in the engine: paths for every M8.3 symbol with several stroke orders, 2D layout from the M8.3 LaTeX subset (exponents, indices, fractions, limits, radicands), per-symbol stroke indices and relations, seeded variation | `inkcommons-cursive` | M8.3 |
 | M8.5b | Synthetic maths corpus: formula sampling with licences, engine calls, augmentation (size, slant, spacing, baseline drift, stroke order), sharding, InkML with label graphs and manifests | here `crates/synth` | M8.5a |
-| M8.6 | CROHME and MathWriting loaders with deterministic splits and label graphs | here `crates/corpora` | M8.3, approval of both datasets |
+| M8.6 | Loaders for approved real maths ink that allows commercial use (corpora from the M8.1 audit, volunteer maths ink), with deterministic splits and label graphs where available | here `crates/corpora` | M8.3, approval of at least one such source |
 | M8.7 | Isolated symbol classifier trained on synthetic ink | here `ml/` | M8.5b |
 | M8.8 | Stroke model for segmentation, symbol and relation classes, safetensors export, Rust parity tests | here `ml/`, `crates/` | M8.7 |
 | M8.9 | Global parsing in Rust from candidate graph to label graph, LaTeX and MathML, n best | here `crates/` | M8.8 |
 | M8.10 | WebAssembly build, size and latency budget per formula, connection to M5.2 maths regions | here `crates/` | M8.9 |
-| M8.11 | Experiments: synthetic only, real only, mixed, with M8.4 metrics per corpus | here `eval/` | M8.6, M8.9 |
-| M8.12 | Model card with licences and restrictions, integration issues for `inkcommons-core`, `inkcommons-plugin` and `inkcommons-obsidian` (MathJax rendering next to the ink, per-symbol correction, opening a hypothesis in the MathLive equation dialog) | here `docs/models/`, issues | M8.11 |
+| M8.11 | Experiments: synthetic only, real only, mixed, on commercially usable real ink, with M8.4 metrics per corpus | here `eval/` | M8.6, M8.9 |
+| M8.12 | Model card with licences and evidence that every training and evaluation source allows commercial use, integration issues for `inkcommons-core`, `inkcommons-plugin` and `inkcommons-obsidian` (MathJax rendering next to the ink, per-symbol correction, opening a hypothesis in the MathLive equation dialog) | here `docs/models/`, issues | M8.11 |
 | M8.13 | Semantic export from the label graph: Strict Content MathML with OpenMath Content Dictionary symbols and MathJSON, several interpretations or abstention on ambiguity, tested on hand-built cases | here `crates/`, `docs/spec/` | M8.2, M8.9 |
+| M8.14 | Maths prompts for volunteer contributions under the M1.5 protocol, with a licence that allows commercial use and per-symbol confirmation by the writer | here `docs/`, capture page | M1.5, M8.3 |
 
 **Exit criteria:** a synthetic-only maths model runs in a browser on M5.2
-regions with known label graph and expression rates, and, if the corpora are
-approved, the same metrics on CROHME and MathWriting.
+regions with known label graph and expression rates, and the same metrics
+on at least one approved real maths test set that allows commercial use.
 
 Proposed research questions, numbered after the existing ones:
 
 | ID | Question |
 | --- | --- |
-| RQ7 | How far does a model trained only on synthetic maths ink carry on CROHME, measured by expression rate and label graph scores? |
-| RQ8 | How much real maths ink closes the gap to a model trained on real data only, and does symbol or structure error dominate what remains? |
+| RQ7 | How far does a model trained only on synthetic maths ink carry on real maths ink that allows commercial use, measured by expression rate and label graph scores? |
+| RQ8 | How much commercially usable real maths ink, such as isolated symbols or volunteer formulas, closes the gap to a model trained on real data only, and does symbol or structure error dominate what remains? |
 | RQ9 | Does writer adaptation (M5.1) also reduce errors on mathematical symbols, and can a confirmed text sample adapt the symbol classifier? |
 | RQ10 | Under a browser budget, how close can a structural recogniser come to published encoder-decoder results while keeping symbol to stroke links? |
 
@@ -218,10 +238,13 @@ the M8 initial scope: matrices, systems, arrays and diagrams."
   images. It reuses the InkML reader, preprocessing ideas, the WebAssembly
   packaging pattern, the dataset register and the evaluation tooling, but
   not the CTC decoder or the text result contracts.
-- Until both corpora are approved, every M8 model and measurement is
-  synthetic. RQ7 and RQ8 stay open and M8.6 and M8.11 stay blocked.
-- The non-commercial terms of the real corpora can reach a released model.
-  Model cards must state it, and the default model stays synthetic-only.
+- Until a real source with commercial terms is approved, every M8 model and
+  measurement is synthetic. RQ7 and RQ8 stay open and M8.6 and M8.11 stay
+  blocked. Real maths ink with stroke-level labels and commercial terms is
+  scarce, so volunteer collection (M8.14) may be the main real source.
+- Published CROHME and MathWriting results can be cited from papers, but
+  InkCommons models are not measured on those corpora in the commercial
+  pipeline, so direct comparison (RQ10) stays indirect.
 - The critical path runs through the engine: M8.0, M8.3, M8.5a, M8.5b,
   then M8.7. M8.1 and M8.2 run in parallel. No symbol paths are drawn in
   this repository as a workaround. The engine's existing digits, operators
