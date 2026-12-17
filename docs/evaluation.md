@@ -94,6 +94,49 @@ produces an explicitly empty field. Use the combined output for comparison
 with Julia and the individual tables for reporting. See the
 [M2.2 report](../eval/reports/m2.2-synthetic-baseline.md).
 
+### Comparing decoders
+
+Build both languages from the same checked register used for synthesis.
+Use fresh output directories for each command.
+
+```sh
+inkrec build-lm data/texts.toml models/m24
+inkrec batch MODEL.safetensors CORPUS valid OUT --beam 4
+inkrec batch MODEL.safetensors CORPUS valid LM_OUT --beam 4 --lm models/m24 3 0.35 1.5
+inkrec batch MODEL.safetensors CORPUS valid LEX_OUT --beam 4 --lexicon models/m24 1
+```
+
+The builder validates licences, hashes, counts and disjoint prompts through
+the same loader as inksynth. It counts only the training words and lines,
+once per prompt. It preserves Unicode scalars, spaces, case and punctuation
+and resets history at each boundary. For each language it writes four
+[v1 character models](architecture.md#ctc-decoding) (`fr-3.lm` through
+`fr-6.lm`, likewise for `en`), a sorted set of distinct whitespace-delimited
+training tokens (`fr.lex` or `en.lex`) and a shared `run.json`. Keep these
+files local under ignored paths.
+
+The LM uses interpolated Witten–Bell smoothing over the training alphabet.
+Start with empirical unigram frequencies. For a history with N continuations
+of T distinct types, mix the count of c with the shorter history's probability
+as `(count(c) + T × P(c | suffix)) / (N + T)`. Histories with fewer than
+16 continuations use the suffix unchanged. This limits file size because
+v1 has no backoff weights and each retained history needs an explicit entry
+for every training scalar, even unseen continuations. For M training scalars
+reserve probability `1 / (M + 1)` for a single unknown class, shared as the
+fallback score for out-of-alphabet inputs. Scale all known probabilities
+by `M / (M + 1)` and write natural logs.
+
+Beam width must be at least two. The LM arguments after the directory are
+order, weight and bonus per word start. The lexicon takes a nonnegative
+penalty per unknown word. Batch checks the training split marker, register
+hash and resource digests, chooses the sample language and returns at most
+one candidate. Each run records the flags and hashes in `run.json` and
+per-sample native recognition time in nanoseconds in `timings.tsv`.
+See the [M2.4 comparison](../eval/reports/m2.4-decoding-lm.md) for the
+validation grid, frozen test procedure and latency measurements.
+
+### Scoring a pair of files
+
 Run from the repository root with one reference and hypothesis file per test set.
 
 ```sh
