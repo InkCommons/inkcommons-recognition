@@ -22,7 +22,7 @@ name = "IRESTE On/Off (IRONOFF)"
 url = "https://doi.org/10.1109/ICDAR.1999.791823"
 mode = "both"
 languages = ["fr", "en"]
-status = "candidate"
+status = "rejected"
 licence = "unknown"
 checked = "2026-12-17"
 access = "No current distribution route verified. Enquire with Nantes Université."
@@ -30,6 +30,8 @@ writers = "About 700"
 samples = "28,657 French and 2,689 English words, plus isolated characters and digits"
 uses = { training = "unknown", evaluation = "unknown", commercial = "unknown" }
 notes = """
+Not pursued (maintainer decision, 2026-12-17): no current distribution channel and no
+verified licence; the project avoids depending on contacting former rights holders.
 The original publication describes public availability but gives no verified reuse grant.
 Obtain current terms from the rights holders. Counts from the Nantes thesis, section 6.2.2
 https://theses.hal.science/tel-00426903/document
@@ -229,18 +231,22 @@ name = "InkCommons synthetic ink"
 url = "https://github.com/InkCommons/inkcommons-cursive"
 mode = "online"
 languages = ["fr", "en"]
-status = "reviewing"
+status = "approved"
+reviewer = "Sébastien Celles"
 licence = "MIT"
 licence_url = "https://github.com/InkCommons/inkcommons-cursive/blob/9bc97a189994a275aac14e375d14781eeaebfa84/LICENSE"
 checked = "2026-12-17"
 access = "Generate locally with InkCommons Cursive (M1.1 and M1.2)"
 writers = "No human writers, configurable synthetic hands"
 samples = "Determined by the generation manifest, no fixed release yet"
-uses = { training = "conditional", evaluation = "conditional", commercial = "conditional" }
+uses = { training = "allowed", evaluation = "allowed", commercial = "allowed" }
 notes = """
 MIT covers the engine. Preserve its notices when distributing the software. Project
 policy specifies MIT for synthetic ink. Clear each prompt source and other inputs for
 the intended use, including commercial training, before licensing a generated corpus.
+Approved by the maintainer on 2026-12-17 for training, evaluation and publication of
+generated corpora and models. Prompt sources are the MIT lists of this repository and the
+public-domain books registered in data/texts.toml (authors died more than 70 years ago).
 """
 
 # Additional online sources for French and English.
