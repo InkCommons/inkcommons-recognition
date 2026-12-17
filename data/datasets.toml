@@ -126,7 +126,7 @@ name = "MathWriting 2024"
 url = "https://github.com/google-research/google-research/tree/master/mathwriting"
 mode = "online"
 languages = ["und"]
-status = "reviewing"
+status = "rejected"
 licence = "CC-BY-NC-SA-4.0"
 licence_url = "https://github.com/google-research/google-research/blob/master/mathwriting/archive_readme.md#licensing-information"
 checked = "2026-12-17"
@@ -135,8 +135,10 @@ writers = "Count unspecified, writer IDs withheld"
 samples = "253,182 human and 396,014 synthetic expressions, plus 6,423 symbols"
 uses = { training = "conditional", evaluation = "conditional", commercial = "prohibited" }
 notes = """
-Non-commercial InkML for math detection (M5.2). Credit the source and share adaptations
-alike. Wikipedia-derived LaTeX has separate CC BY-SA 4.0 terms. The repository's
+Not used (maintainer decision, 2026-12-18): maths models must allow commercial use
+(ADR 0022), so no training, evaluation or comparison.
+Non-commercial InkML. Credit the source and share adaptations alike.
+Wikipedia-derived LaTeX has separate CC BY-SA 4.0 terms. The repository's
 Apache licence covers code.
 Writers can overlap across splits.
 https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode.en
@@ -149,7 +151,7 @@ name = "ICDAR 2023 CROHME (v1)"
 url = "https://zenodo.org/records/8428035"
 mode = "both"
 languages = ["und"]
-status = "reviewing"
+status = "rejected"
 licence = "CC-BY-NC-SA-3.0"
 licence_url = "https://creativecommons.org/licenses/by-nc-sa/3.0/legalcode.en"
 checked = "2026-12-17"
@@ -158,6 +160,8 @@ writers = "Over 150 in the new collection, combined total unspecified"
 samples = "Online task has 157,132 training expressions including 145,108 artificial, 1,702 validation and 2,300 test"
 uses = { training = "conditional", evaluation = "conditional", commercial = "prohibited" }
 notes = """
+Not used (maintainer decision, 2026-12-18): maths models must allow commercial use
+(ADR 0022), so no training, evaluation or comparison.
 Non-commercial use with attribution and share-alike for adaptations. Covers this deposit
 with InkML and images. Check other editions separately. Counts from the competition report
 https://hal.science/hal-04264727v1/document

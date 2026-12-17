@@ -1,7 +1,7 @@
-# 0021 · Handwritten mathematical expressions in scope
+# 0022 · Handwritten mathematical expressions in scope
 
-- Status: proposed
-- Date: 2026-12-17
+- Status: accepted
+- Date: 2026-12-18
 - Task: [M8.0 · #98](https://github.com/InkCommons/inkcommons-recognition/issues/98)
 
 ## Context
@@ -20,7 +20,7 @@ a root or the limits of a sum have no single reading order. Neither
 [result v1](0003-recognition-result-v1.md) nor
 [result v2](0020-recognition-result-v2.md) can express that structure.
 
-Two candidate corpora are registered in [`data/datasets.toml`](../../data/datasets.toml)
+Two candidate corpora were registered in [`data/datasets.toml`](../../data/datasets.toml)
 with status `reviewing`. `crohme` (ICDAR 2023, CC BY-NC-SA 3.0) has traces,
 LaTeX, MathML and symbol label graphs. `mathwriting` (2024, CC BY-NC-SA 4.0,
 with CC BY-SA 4.0 terms for Wikipedia-derived LaTeX) has expression-level
@@ -124,10 +124,9 @@ review before use.
 2026-12-17). Training, tuning, model selection and the evaluation reported
 in a model card use only data whose entry in `data/datasets.toml` is
 approved and allows commercial use. `crohme` and `mathwriting` prohibit it,
-so they are excluded from that pipeline, whatever their review outcome.
-Whether a separate research comparison may still read them is a maintainer
-decision, taken with legal advice. Its results would never train, tune or
-select a model.
+so the maintainer rejected both on 2026-12-18. They are not downloaded or
+used in this project, for training, evaluation or comparison. Their
+published results may be cited from papers.
 
 Real maths ink with commercial terms comes from two places:
 
@@ -243,8 +242,8 @@ the M8 initial scope: matrices, systems, arrays and diagrams."
   blocked. Real maths ink with stroke-level labels and commercial terms is
   scarce, so volunteer collection (M8.14) may be the main real source.
 - Published CROHME and MathWriting results can be cited from papers, but
-  InkCommons models are not measured on those corpora in the commercial
-  pipeline, so direct comparison (RQ10) stays indirect.
+  InkCommons models are never measured on those corpora, so comparison
+  with published work (RQ10) stays indirect.
 - The critical path runs through the engine: M8.0, M8.3, M8.5a, M8.5b,
   then M8.7. M8.1 and M8.2 run in parallel. No symbol paths are drawn in
   this repository as a workaround. The engine's existing digits, operators
