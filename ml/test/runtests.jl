@@ -80,12 +80,57 @@ include("training.jl")
 
 module GapTests
 using Test
-include("../scripts/full_model.jl")
+include("../scripts/retention.jl")
+
+@testset "Retention replay" begin
+    groups = Dict(i => (isodd(i) ? "fr" : "en", i <= 2400 ? "line" : "word")
+                  for i in 1:3600)
+    draw = shuffle!(Xoshiro(7), [(; id=i) for i in 1:3600])
+    grid = Dict(RETENTION_GRID)
+    subset(name) = replay_subset(draw, groups, grid[name])
+    @test subset("lighter") == draw[1:1155]
+    @test issubset(subset("lines"), subset("half"))
+    @test issubset(subset("half"), subset("twothirds"))
+    @test isempty(intersect(subset("words"), subset("lines")))
+    for (name, n, fr, unit) in [("words",1155,578,"word"), ("lines",1155,578,"line"),
+                                ("half",1732,866,"line"), ("twothirds",2310,1155,"line"),
+                                ("french",1155,770,"line")]
+        replay = subset(name)
+        @test allunique(replay) && length(replay) == n
+        @test count(s -> groups[s.id] == ("fr",unit), replay) == fr
+        @test count(s -> groups[s.id] == ("en",unit), replay) == n-fr
+    end
+end
 
 @testset "Full model spelling audit" begin
     excluded = Set(["hold"])
     @test audit_text(["holder", "éhold", "holdé"], excluded) == 0
     @test_throws ErrorException audit_text(["A HOLD-up!"], excluded)
+    mktempdir() do dir
+        languages = Dict()
+        for lang in LANGUAGES
+            lex = joinpath(dir, "$lang.lex")
+            lm = joinpath(dir, "$lang-4.lm")
+            write(lex, "holder\n")
+            write(lm, "fixture")
+            languages[lang] = Dict("lexicon_sha256" => digest(lex),
+                                   "lm_sha256" => Dict("4" => digest(lm)))
+        end
+        manifest = joinpath(dir, "run.json")
+        record() = write(manifest, JSON.json((; split="train", texts_sha256="fixture",
+                                             filter=(; sha256=NLUK_SHA), languages)))
+        record()
+        @test check_lm(dir, excluded, "fixture") == digest(manifest)
+        @test_throws ErrorException check_lm(dir, excluded, "other")
+        write(joinpath(dir, "en-4.lm"), "changed")
+        @test_throws ErrorException check_lm(dir, excluded, "fixture")
+        write(joinpath(dir, "en-4.lm"), "fixture")
+        lex = joinpath(dir, "fr.lex")
+        write(lex, "HOLD-up\n")
+        languages["fr"]["lexicon_sha256"] = digest(lex)
+        record()
+        @test_throws ErrorException check_lm(dir, excluded, "fixture")
+    end
 end
 
 @testset "Isolated word eligibility and nested adaptation" begin

@@ -12,7 +12,28 @@ include("../scripts/plucoll_scores.jl")
 end
 
 module Decoding
-include("../scripts/full_scores.jl")
+include("../scripts/retention_scores.jl")
+end
+
+@testset "Retention validation limits, pooling and ties" begin
+    row(real, fr, en, w=2) = [[10, c, 100, w, 10] for c in (real, fr, en)]
+    repeat_row(r) = Dict(s => r for s in Decoding.SEEDS)
+    results = Dict("mixed" => repeat_row(row(20,5,4)),
+                   "real loss" => repeat_row(row(22,0,0)),
+                   "fr loss" => repeat_row(row(10,6,0)),
+                   "en loss" => repeat_row(row(10,0,5)),
+                   "boundary" => repeat_row(row(21,3,3)),
+                   "better wer" => repeat_row(row(21,3,3,1)))
+    names = ["mixed","real loss","fr loss","en loss","boundary","better wer"]
+    chosen = Decoding.choose_retention(results, names)
+    @test chosen.eligible == ["mixed","boundary","better wer"]
+    @test (chosen.arm, chosen.seed) == ("better wer","7")
+    results["boundary"]["17"] = row(21,3,3,1)
+    results["boundary"]["27"] = row(19,3,3)
+    @test Decoding.choose_retention(results, names).seed == "27"
+    results["boundary"]["7"] = row(25,3,3)
+    @test Decoding.choose_retention(results, names).arm == "better wer"
+    @test Decoding.choose_retention(results, names[1:4]).arm == "mixed"
 end
 
 @testset "Full model validation selection" begin

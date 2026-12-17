@@ -8,7 +8,7 @@ function audit_text(prompts, excluded)
     return length(hits)
 end
 
-function full_model(synth, real, list, texts, out, seed)
+function full_setup(synth, real, list, texts, out, seed)
     BLAS.set_num_threads(1)
     threads = Threads.nthreads()
     threads <= 4 || error("use at most four threads")
@@ -42,6 +42,11 @@ function full_model(synth, real, list, texts, out, seed)
         first(fit_samples!(deepcopy(initial), opts, training, validation, chars, config,
                            "inkcommons/full-$name"))
     end
+    return (; common, model, fit, train, valid, ordered, dev, data, chars, excluded)
+end
+
+function full_model(synth, real, list, texts, out, seed)
+    (; model, fit, train, valid, ordered, dev, data) = full_setup(synth, real, list, texts, out, seed)
     base = fit(model, "base", train, valid, (; epochs=12, learning_rate=0.003f0))
     fine = (; epochs=6, learning_rate=0.001f0,
             base_sha256=digest(joinpath(out,"base","model.safetensors")))

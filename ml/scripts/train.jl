@@ -4,6 +4,23 @@ using LinearAlgebra: BLAS
 include("corpus.jl")
 include("batches.jl")
 
+# Inverse of save_model for a trusted local v1 export with the same architecture.
+function restore!(model, path)
+    open(path) do io
+        header = JSON.parse(read(io, Int(ltoh(read(io, UInt64)))))
+        start = position(io)
+        for (name, tensor) in InkCommonsML.model_tensors(model)
+            info = header[name]
+            first, last = info["data_offsets"]
+            info["dtype"] == "F32" && Tuple(info["shape"]) == size(tensor) &&
+                last - first == sizeof(tensor) || error("incompatible tensor $name")
+            seek(io, start + first)
+            values = reinterpret(Float32, ltoh.(read!(io, Vector{UInt32}(undef, length(tensor)))))
+            tensor .= ndims(tensor) == 1 ? values : permutedims(reshape(values, reverse(size(tensor))))
+        end
+    end
+end
+
 const USAGE = """
 train.jl --corpus DIR --out NEW_DIR [--epochs 40] [--batch-size 32] [--seed 7]
          [--threads 1] [--patience 10] [--step 0.15] [--texts data/texts.toml]

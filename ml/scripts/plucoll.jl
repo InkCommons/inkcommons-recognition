@@ -1,23 +1,6 @@
 # CPU adaptation of the pinned M2.2 expanded model. No test ink or probes.
 include("train.jl")
 
-# Inverse of save_model for a trusted local v1 export with the same architecture.
-function restore!(model, path)
-    open(path) do io
-        header = JSON.parse(read(io, Int(ltoh(read(io, UInt64)))))
-        start = position(io)
-        for (name, tensor) in InkCommonsML.model_tensors(model)
-            info = header[name]
-            first, last = info["data_offsets"]
-            info["dtype"] == "F32" && Tuple(info["shape"]) == size(tensor) &&
-                last - first == sizeof(tensor) || error("incompatible tensor $name")
-            seek(io, start + first)
-            values = reinterpret(Float32, ltoh.(read!(io, Vector{UInt32}(undef, length(tensor)))))
-            tensor .= ndims(tensor) == 1 ? values : permutedims(reshape(values, reverse(size(tensor))))
-        end
-    end
-end
-
 function adapt(weights, corpus, out)
     BLAS.set_num_threads(1)
     threads = Threads.nthreads()
