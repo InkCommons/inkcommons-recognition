@@ -1,3 +1,4 @@
+use inkcommons_recognizer::decode::BeamOptions;
 use inkcommons_recognizer::{
     CtcRecognizer, Error, IncrementalRecognizer, Ink, Options, Point, Recognizer, Stroke,
 };
@@ -160,6 +161,15 @@ fn incremental_fixtures_replace_previews_and_finish_like_batch() {
         assert!(!result.partial);
         assert_eq!(result.candidates.len(), 3);
         assert_eq!(result, model.recognize(&doc.ink, &options).unwrap());
+        // The Wasm entry point must honour the same request limit as finish().
+        let beam = BeamOptions {
+            max_candidates: 1,
+            ..Default::default()
+        };
+        assert_eq!(
+            result,
+            model.recognize_with_beam(&doc.ink, &options, beam).unwrap()
+        );
     }
 }
 

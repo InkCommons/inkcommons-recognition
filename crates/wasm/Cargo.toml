@@ -1,0 +1,22 @@
+[package]
+name = "inkcommons-wasm"
+description = "Local WebAssembly line recognition for JavaScript hosts"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+inkcommons-recognizer = { path = "../recognizer", features = ["serde"] }
+inkcommons-inkml = { path = "../inkml" }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["float_roundtrip"] }
+
+[dev-dependencies]
+sha2 = "0.10"
+inkcommons-inkml = { path = "../inkml", features = ["profile"] }

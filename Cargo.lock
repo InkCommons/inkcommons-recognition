@@ -184,6 +184,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "inkcommons-wasm"
+version = "0.1.0"
+dependencies = [
+ "inkcommons-inkml",
+ "inkcommons-recognizer",
+ "serde",
+ "serde_json",
+ "sha2",
+]
+
+[[package]]
 name = "itoa"
 version = "1.0.19"
 source = "registry+https://github.com/rust-lang/crates.io-index"

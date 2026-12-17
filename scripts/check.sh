@@ -19,6 +19,10 @@ step "WebAssembly build"
 cargo build --locked --target wasm32-unknown-unknown -p inkcommons-recognizer -p inkcommons-inkml
 cargo build --locked --target wasm32-unknown-unknown -p inkcommons-recognizer -p inkcommons-inkml --features inkcommons-inkml/profile
 
+step "WebAssembly package and native parity in Node"
+./scripts/build-wasm.sh target/wasm
+cargo run --quiet --locked -p inkcommons-wasm --example smoke | node crates/wasm/js/smoke.mjs target/wasm
+
 step "Dataset manifest"
 cargo run --quiet --locked -p inkcommons-eval -- check-datasets data/datasets.toml
 cargo run --quiet --locked -p inkcommons-eval -- check-texts data/texts.toml

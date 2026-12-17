@@ -71,6 +71,17 @@ impl CtcRecognizer {
         self.encode(ink, options)?.greedy(ink)
     }
 
+    /// Decode with custom search and language resources. The request's
+    /// `options.max_candidates` takes precedence over `beam.max_candidates`.
+    pub fn recognize_with_beam(
+        &self,
+        ink: &Ink,
+        options: &Options,
+        beam: BeamOptions<'_>,
+    ) -> Result<Recognition, Error> {
+        self.encode(ink, options)?.decode(ink, beam)
+    }
+
     fn encode<'a>(&'a self, ink: &Ink, options: &'a Options) -> Result<EncodedLine<'a>, Error> {
         if ink.point_count() == 0 {
             return Err(Error::EmptyInk);

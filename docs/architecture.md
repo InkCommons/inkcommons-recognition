@@ -95,8 +95,11 @@ case-insensitively. It applies the stored feature configuration and runs
 the full line through both directions of each layer. It uses width 16 with
 no lexicon, language model or bonus, and honours `Options.max_candidates`.
 Use `recognizer.recognize_greedy(&ink, &options)` for the width-one baseline.
-For custom search, pass the output of `recognizer.log_probs(&line.rows)`
-and `recognizer.alphabet()` to the decoder below.
+For custom search, use `recognizer.recognize_with_beam(&ink, &options, beam)`.
+It shares the encoder with batch and incremental recognition and uses
+`options.max_candidates` for the result limit. For direct access to frame
+scores, pass `recognizer.log_probs(&line.rows)` and `recognizer.alphabet()`
+to the decoder below.
 
 ### Incremental recognition
 
@@ -272,3 +275,8 @@ processes one candidate at a time.
 ## Integration
 
 `inkcommons-core` owns editor-side reading and writing of results (task M4.1). The editors (`inkcommons-plugin`, `inkcommons-obsidian`) load the WebAssembly module lazily and never send ink off the device unless the user opts in to an external backend (task M4.3).
+
+The [WebAssembly package](../crates/wasm/README.md) exposes the complete
+line recognizer to browsers and Node. [ADR 0010](adr/0010-wasm-package.md)
+describes the boundary. The [device budget](../eval/reports/m3.3-wasm-budget.md)
+covers the packaged module, model load and end-to-end recognition.
