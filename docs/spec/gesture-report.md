@@ -23,17 +23,28 @@ Cursive hand name such as `ecole`, `traditionnelle`, `anglaise-1900`,
   local default line recogniser with `model.safetensors` and
   `model.alphabet.txt` from that directory and compares its first
   candidate using seed 7. It ignores stored readings and truth.
+- `dense MODEL_DIR` uses the same search and seed with dense spans for the winner.
+- `align MODEL_DIR "Hello world"` aligns the supplied text directly to the
+  line with the local model, ignoring stored readings and truth. It uses
+  seed 7 for the reference. Pass a single line in capture order.
 
-Rust hosts can call either function directly. The `serde` feature adds
+Rust hosts can call the functions directly. The `serde` feature adds
 serialization. The library does no file or network I/O.
 
 ```rust
-use inkcommons_gesture::{compare, compare_candidate, FrenchHand};
+use inkcommons_gesture::{compare, compare_candidate, compare_text, FrenchHand};
 
 let hand = FrenchHand::Ecole;
 let report = compare_candidate(&ink, candidate, hand, 7)?;
 let reference = compare(&ink, text, truth_spans, hand, 7)?;
+let estimated = compare_text(&ink, text, &recognizer, hand, 7)?;
 ```
+
+Prefer existing truth spans when available. `compare_text` uses
+[forced alignment](../architecture.md#forced-alignment) and returns an
+error if the exact text cannot be aligned. All comparison thresholds
+and abstention rules still apply. Dense spans can introduce
+[spurious findings](../../eval/reports/forced-alignment.md).
 
 Validate the snapshot for the original ink, check the revision and select
 the desired reading on the host. A page candidate references the full

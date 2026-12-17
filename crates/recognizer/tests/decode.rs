@@ -183,6 +183,11 @@ fn full_beam_matches_all_paths_and_their_best_alignments() {
         ..Default::default()
     };
     let result = beam("<blank>\na\nb", &logp, options);
+    let alphabet = Alphabet::from_bytes(b"<blank>\na\nb").unwrap();
+    let ink = Ink {
+        strokes: vec![stroke(rows.len())],
+    };
+    let map = [[0, 0], [0, 1], [0, 2], [0, 3]];
     for c in result.candidates {
         let expected = totals.remove(&c.text).unwrap() / norm;
         assert!((c.score - f64::from(expected)).abs() < 1e-6);
@@ -190,6 +195,13 @@ fn full_beam_matches_all_paths_and_their_best_alignments() {
         for (span, ch) in c.spans.iter().zip(c.text.chars()) {
             let r = span.ink[0];
             path[r.start as usize..r.end as usize].fill(if ch == 'a' { 1 } else { 2 });
+        }
+        assert_eq!(path, best[&c.text].1, "{}", c.text);
+        // Check the standalone forced path against the same exhaustive oracle.
+        let aligned = alphabet.force_align(&logp, &map, &ink, &c.text).unwrap();
+        path.fill(0);
+        for (run, ch) in aligned.frames.into_iter().zip(c.text.chars()) {
+            path[run].fill(if ch == 'a' { 1 } else { 2 });
         }
         assert_eq!(path, best[&c.text].1, "{}", c.text);
     }
@@ -433,4 +445,150 @@ fn prune_only_after_merging_paths_to_the_same_prefix() {
     assert_eq!(result.candidates.len(), 2);
     assert_eq!(result.candidates[0].text, "a");
     assert_eq!(result.candidates[1].text, "b");
+}
+
+#[test]
+fn forced_alignment_optimizes_the_entire_target_and_keeps_nonblank_runs() {
+    // Greedy emits just b. For ab, _abb_ (0.2268) beats abbb_ (0.1188).
+    let alphabet = Alphabet::from_bytes(b"a\n<blank>\nb").unwrap();
+    let scores = [
+        [0.30, 0.70, 0.00],
+        [0.45, 0.00, 0.55],
+        [0.00, 0.10, 0.90],
+        [0.00, 0.20, 0.80],
+        [0.00, 1.00, 0.00],
+    ]
+    .as_flattened()
+    .iter()
+    .map(|p: &f32| p.ln())
+    .collect::<Vec<_>>();
+    let ink = Ink {
+        strokes: vec![stroke(16)],
+    };
+    let map = [[0, 0], [0, 2], [0, 8], [0, 11], [0, 15]];
+    let alignment = alphabet.force_align(&scores, &map, &ink, "ab").unwrap();
+    assert_eq!(alignment.frames, [1..2, 2..4]);
+    assert_eq!(
+        alignment.spans[0].ink,
+        [InkRange {
+            stroke: 0,
+            start: 0,
+            end: 5
+        }]
+    );
+    assert_eq!(
+        alignment.spans[1].ink,
+        [InkRange {
+            stroke: 0,
+            start: 5,
+            end: 16
+        }]
+    );
+}
+
+#[test]
+fn forced_repeats_spaces_and_marks_cover_the_original_traces() {
+    let alphabet = Alphabet::from_bytes("é\n<blank>\n \n𝓐".as_bytes()).unwrap();
+    let ink = Ink {
+        strokes: vec![
+            stroke(15),
+            stroke(0),
+            stroke(5),
+            Stroke {
+                points: vec![Point::new(9., 0.); 2],
+            },
+        ],
+    };
+    let saved = ink.clone();
+    let map = [
+        [0, 0],
+        [0, 1],
+        [0, 1],
+        [0, 4],
+        [0, 6],
+        [0, 9],
+        [0, 14],
+        [2, 0],
+        [2, 1],
+        [2, 4],
+        [3, 0],
+    ];
+    let scores = forced(&alphabet, "_éé__é _𝓐__");
+    let text = "éé 𝓐";
+    let alignment = alphabet.force_align(&scores, &map, &ink, text).unwrap();
+    assert_eq!(alignment.frames, [1..3, 5..6, 6..7, 8..9]);
+    let range = |stroke, start, end| InkRange { stroke, start, end };
+    let spans = alignment.spans;
+    assert_eq!(spans.len(), 4);
+    assert_eq!(spans[0].ink, [range(0, 0, 5)]);
+    assert_eq!(spans[1].ink, [range(0, 5, 15), range(3, 0, 2)]);
+    assert_eq!(spans[2].ink, [range(0, 14, 15)]);
+    assert_eq!(spans[3].ink, [range(2, 0, 5)]);
+    for (i, span) in spans.iter().enumerate() {
+        assert_eq!(span.kind, SpanKind::Character);
+        assert_eq!(span.chars, i as u32..i as u32 + 1);
+    }
+    assert_eq!(ink, saved);
+}
+
+#[test]
+fn forced_runs_can_cross_lifts_and_share_a_resampled_point() {
+    let alphabet = Alphabet::from_bytes(b"a\nb\n<blank>\n ").unwrap();
+    let ink = Ink {
+        strokes: vec![stroke(3), stroke(4)],
+    };
+    let map = [[0, 2], [1, 0], [1, 0]];
+    let scores = forced(&alphabet, "aab");
+    let a = alphabet.force_align(&scores, &map, &ink, "ab").unwrap();
+    let range = |stroke, start, end| InkRange { stroke, start, end };
+    assert_eq!(a.frames, [0..2, 2..3]);
+    assert_eq!(a.spans[0].ink, [range(0, 0, 3), range(1, 0, 1)]);
+    assert_eq!(a.spans[1].ink, [range(1, 0, 4)]);
+    let spaces = alphabet
+        .force_align(&forced(&alphabet, " _ "), &map, &ink, "  ")
+        .unwrap();
+    assert_eq!(spaces.frames, [0..1, 2..3]);
+    assert_eq!(spaces.spans[1].ink, [range(1, 0, 4)]);
+}
+
+#[test]
+fn forced_alignment_rejects_bad_inputs_and_unreachable_final_states() {
+    let alphabet = Alphabet::from_bytes(b"a\nb\n<blank>").unwrap();
+    let ink = Ink {
+        strokes: vec![stroke(3)],
+    };
+    let map = [[0, 0], [0, 1], [0, 2]];
+    let valid = forced(&alphabet, "a_a");
+    for text in ["", "c", "a ", "aba", "aaa"] {
+        assert!(alphabet.force_align(&valid, &map, &ink, text).is_err());
+    }
+    // Enough frames for aa, but a blank is impossible at t=1.
+    assert!(alphabet
+        .force_align(&forced(&alphabet, "aaa"), &map, &ink, "aa")
+        .is_err());
+    assert!(alphabet
+        .force_align(&valid[..6], &map[..2], &ink, "aa")
+        .is_err());
+    assert!(alphabet.force_align(&[], &[], &ink, "a").is_err());
+    assert!(alphabet.force_align(&valid, &map[..2], &ink, "a").is_err());
+    assert!(alphabet
+        .force_align(&valid, &[[0, 0], [0, 2], [0, 1]], &ink, "aa")
+        .is_err());
+    assert!(alphabet
+        .force_align(&valid, &[[0, 0], [0, 1], [0, 3]], &ink, "aa")
+        .is_err());
+    assert!(alphabet
+        .force_align(&[f32::NAN; 9], &map, &ink, "aa")
+        .is_err());
+    let mut invalid = ink.clone();
+    invalid.strokes[0].points[0].x = f32::NAN;
+    assert!(alphabet.force_align(&valid, &map, &invalid, "aa").is_err());
+    assert!(alphabet
+        .force_align(
+            &[0.; 3].repeat(6000),
+            &[[0, 0]; 6000],
+            &ink,
+            &"ab".repeat(3000)
+        )
+        .is_err());
 }

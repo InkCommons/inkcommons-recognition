@@ -284,11 +284,53 @@ Otherwise retain up to `max_candidates` non-empty texts and apply softmax
 This measures relative support within this snapshot. See
 [ADR 0008](adr/0008-ctc-decoding.md) for the calibration limits.
 
-Align each beam result with its highest-probability CTC path (Viterbi).
+By default, align each beam result with its highest-probability CTC path (Viterbi).
 Greedy keeps its chosen path. Map each non-blank run to one character span
 and cover the first through last mapped point on each contributing stroke.
 Repeated indices can produce overlapping spans. Blank frames have no span.
 The decoder checks every snapshot with `validate_for(&ink)`.
+
+### Forced alignment
+
+For a transcript or correction, use the whole original line. If you have
+frame scores already, use the exact alphabet and map for those scores.
+
+```rust
+let aligned = recognizer.force_align(&ink, "Hello world")?;
+let from_scores = alphabet.force_align(&log_probs, &line.index_map, &ink, "Hello world")?;
+let ranked = recognizer.recognize_dense(&ink, &options)?;
+```
+
+Both alignment calls return `decode::ForcedAlignment` with one entry per
+Unicode scalar in each array. No normalisation, lexicon or confidence
+score is involved. Empty text, missing classes, too few frames or no
+finite path return errors. The model also rejects empty ink.
+
+- `frames[i]` is the zero-based, half-open non-blank emission run on the
+  best path through alternating blanks and target labels. Each frame can
+  stay, advance one state or skip a blank between distinct labels.
+  Consecutive equal labels require a blank. Ties prefer staying, then
+  advancing one state. A tie at the end favours the final blank.
+- `spans[i]` estimates the character's full ink. Work separately on each
+  stroke represented in the map. Extend the outer emissions to the stroke
+  ends and divide intervening frames equally, giving an odd extra frame
+  to the earlier scalar. Split skipped original points at the midpoint
+  between the adjacent mapped indices. If both indices coincide, both
+  characters keep that point. Each contributing stroke has its own range.
+- In mixed text, whitespace keeps just its mapped emission ranges and
+  does not compete for surrounding ink. A letter can share those points.
+  In an all-whitespace target, use the ordinary division rule.
+- A trace without a body emission can be a delayed mark. Assign it whole
+  to the closest eligible emission in horizontal position, using the
+  original x at each middle frame (later middle for even lengths), then
+  the earlier scalar on a tie. This assumes one horizontal line. Empty
+  traces keep their ordinals. A custom map omitting a trace cannot
+  provide a link to it.
+
+`recognize_dense` opts into these spans for the first default beam result
+only. It reuses that result's Viterbi path. All scores, texts and remaining
+spans stay the same. Ordinary batch, incremental and greedy calls keep
+their existing behaviour. See [ADR 0015](adr/0015-ctc-forced-alignment.md).
 
 ### Cost
 
@@ -302,6 +344,12 @@ extension. Final forward scoring and Viterbi alignment together take
 O(BT(L + 1)) time. Forward scoring uses a rolling row. Viterbi stores one
 byte per frame and state, T(2L + 1) bytes for the longest alignment, and
 processes one candidate at a time.
+
+For fixed text, checking the matrix takes O(TC) time and Viterbi takes
+O(TL) time with T(2L + 1) traceback bytes. Dense alignment rejects a
+target requiring more than 64 MiB of traceback. Mapping adds O(T + ML)
+time for M strokes without body emissions and O(L) working space beyond
+the path and output. This mapping is the extra work for `recognize_dense`.
 
 ## Constraints on `crates/recognizer`
 
@@ -325,5 +373,8 @@ The optional [gesture crate](../crates/gesture/) uses the pinned Cursive
 engine to generate a second, aligned line. Pass a final candidate and the
 original ink. For M5.2 lines, pass the full page because recognition has
 already projected the source ordinals. Check each character's status
-before showing feedback. See [ADR 0014](adr/0014-gesture-comparison.md)
+before showing feedback. For text alone use `compare_text` with the
+selected line and a local model. Estimated links can cause findings on
+unchanged ink, as the [fixture study](../eval/reports/forced-alignment.md)
+shows. See [ADR 0014](adr/0014-gesture-comparison.md)
 and the [report format and example](spec/gesture-report.md).

@@ -1,5 +1,5 @@
-use super::{path::log_add, Alphabet, LanguageModel, Lexicon};
-use crate::Candidate;
+use super::{align, path::log_add, Alphabet, LanguageModel, Lexicon};
+use crate::{Candidate, Ink};
 use std::collections::BTreeMap;
 use std::slice::ChunksExact;
 
@@ -171,6 +171,7 @@ impl Alphabet {
         rows: ChunksExact<'_, f32>,
         index_map: &[[u32; 2]],
         options: BeamOptions<'_>,
+        mut dense_best: Option<&Ink>,
     ) -> Result<Vec<Candidate>, &'static str> {
         if options.max_candidates == 0 || rows.len() == 0 {
             return Ok(vec![]);
@@ -203,13 +204,22 @@ impl Alphabet {
         let max = ranked[0].1;
         ranked.retain(|(text, _)| !text.is_empty());
         ranked.truncate(options.max_candidates);
+        if dense_best.is_some() {
+            align::check_size(rows.len(), ranked[0].0.chars().count())?;
+        }
         let norm: f64 = ranked.iter().map(|(_, score)| (score - max).exp()).sum();
         let mut path = vec![self.blank; rows.len()];
         ranked
             .into_iter()
             .map(|(text, score)| {
+                let score = (score - max).exp() / norm;
                 self.trellis(rows.clone(), &text, Some(&mut path))?;
-                Ok(self.collapse(path.iter().copied(), index_map, (score - max).exp() / norm))
+                if let Some(ink) = dense_best.take() {
+                    let spans = self.align_path(&path, index_map, ink, &text)?.spans;
+                    Ok(Candidate { text, score, spans })
+                } else {
+                    Ok(self.collapse(path.iter().copied(), index_map, score))
+                }
             })
             .collect()
     }

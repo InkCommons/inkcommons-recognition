@@ -8,7 +8,7 @@ mod report;
 use alignment::{layout, Alignment};
 use geometry::{match_strokes, Paths, X_HEIGHT};
 pub use inkcommons_cursive::FrenchHand;
-use inkcommons_recognizer::{Candidate, Ink, Span};
+use inkcommons_recognizer::{Candidate, CtcRecognizer, Ink, InkRange, Span};
 pub use report::*;
 
 /// Use the original page for candidates returned by page recognition.
@@ -22,6 +22,22 @@ pub fn compare_candidate(
     compare(ink, &candidate.text, &candidate.spans, hand, seed)
 }
 
+/// Estimate dense source spans when only a transcript is available.
+/// Pass the exact ink of one line. Keep supplied truth spans when available.
+pub fn compare_text(
+    ink: &Ink,
+    text: &str,
+    recognizer: &CtcRecognizer,
+    hand: FrenchHand,
+    seed: u64,
+) -> Result<Report, String> {
+    let reference = layout(text, hand, seed)?;
+    let alignment = recognizer
+        .force_align(ink, text)
+        .map_err(|e| e.to_string())?;
+    compare_layout(ink, text, &alignment.spans, hand, seed, reference).map_err(String::from)
+}
+
 /// Compare exact text and v1 character spans, including ground truth.
 /// Word spans are validated but never substituted for character ranges.
 pub fn compare(
@@ -31,7 +47,17 @@ pub fn compare(
     hand: FrenchHand,
     seed: u64,
 ) -> Result<Report, &'static str> {
-    let (model, reference) = layout(text, hand, seed)?;
+    compare_layout(ink, text, spans, hand, seed, layout(text, hand, seed)?)
+}
+
+fn compare_layout(
+    ink: &Ink,
+    text: &str,
+    spans: &[Span],
+    hand: FrenchHand,
+    seed: u64,
+    (model, reference): (Ink, Vec<Vec<InkRange>>),
+) -> Result<Report, &'static str> {
     let source = Alignment::new(ink, text, spans)?;
     let mut letters = Vec::new();
     let mut anchors = Vec::new();
