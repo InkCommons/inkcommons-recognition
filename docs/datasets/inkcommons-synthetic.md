@@ -4,6 +4,7 @@ The local generator produces labelled, single-line online handwriting for
 French and English. The [dataset register](../../data/datasets.toml) lists
 `inkcommons-synthetic` as **approved** as of 2026-12-17. Check the register
 before use and retain the licence evidence for the selected prompts.
+For paired line and page PNGs, see the [synthetic image card](inkcommons-synthetic-images.md).
 
 ## Reproduce a run
 

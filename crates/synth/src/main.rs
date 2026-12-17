@@ -1,6 +1,7 @@
-//! Generate local, labelled synthetic InkML without reading any handwriting.
+//! Generate local, labelled synthetic InkML and images.
 mod augment;
 mod config;
+mod images;
 mod prompts;
 
 use config::Config;
@@ -20,15 +21,28 @@ const DEFAULT: &str = include_str!("../../../data/synth/default.toml");
 const TEXTS: &str = include_str!("../../../data/texts.toml");
 const RECIPE: &str = include_str!("../../../data/synth/recipe.toml");
 const USAGE: &str = "inksynth --out data/generated/<name> [--config FILE] [--texts FILE | --tiny] [--seed N] [--limit N] [--exclude-nluk-tokens FILE]
+inksynth images --out data/generated/<name> [same corpus options] [--lines 1..16] [--ruling seyes|lined|squared|small-squares|plain] [--capture clean|scan|photo]
 inksynth build-texts --raw DIR --recipe FILE --out FILE [--config FILE]";
+
+#[derive(Default)]
+struct Options {
+    seed: Option<u64>,
+    limit: Option<usize>,
+    nluk: Option<PathBuf>,
+    images: Option<images::Options>,
+}
 
 fn main() -> Result<()> {
     let mut args = std::env::args().skip(1).peekable();
     if args.peek().map(String::as_str) == Some("build-texts") {
         return prompts::build(args.skip(1));
     }
-    let (mut out, mut seed, mut limit) = (None, None, None);
-    let mut nluk = None;
+    let mut out = None;
+    let mut opts = Options::default();
+    if args.next_if(|s| s == "images").is_some() {
+        opts.images = Some(images::Options::default());
+        opts.limit = Some(20);
+    }
     let (mut config, mut texts, mut tiny) = (DEFAULT.to_owned(), None, false);
     while let Some(flag) = args.next() {
         let mut value = || args.next().ok_or(USAGE);
@@ -37,26 +51,18 @@ fn main() -> Result<()> {
             "--config" => config = fs::read_to_string(value()?)?,
             "--texts" if !tiny => texts = Some(PathBuf::from(value()?)),
             "--tiny" if texts.is_none() => tiny = true,
-            "--seed" => seed = Some(value()?.parse()?),
-            "--limit" => limit = Some(value()?.parse()?),
-            "--exclude-nluk-tokens" => nluk = Some(PathBuf::from(value()?)),
+            "--seed" => opts.seed = Some(value()?.parse()?),
+            "--limit" => opts.limit = Some(value()?.parse()?),
+            "--exclude-nluk-tokens" => opts.nluk = Some(PathBuf::from(value()?)),
             "--help" | "-h" => {
                 println!("{USAGE}");
                 return Ok(());
             }
-            _ => return Err(USAGE.into()),
+            _ => opts.images.as_mut().ok_or(USAGE)?.set(&flag, value()?)?,
         }
     }
     let out = out.ok_or(USAGE)?;
-    let count = generate(
-        &out,
-        &config,
-        texts.as_deref(),
-        tiny,
-        seed,
-        limit,
-        nluk.as_deref(),
-    )?;
+    let count = generate(&out, &config, texts.as_deref(), tiny, opts)?;
     println!("{count} samples in {}", out.display());
     Ok(())
 }
@@ -105,16 +111,20 @@ fn generate(
     config: &str,
     register: Option<&Path>,
     tiny: bool,
-    seed: Option<u64>,
-    limit: Option<usize>,
-    nluk: Option<&Path>,
+    opts: Options,
 ) -> Result<usize> {
     let mut cfg: Config = toml::from_str(config)?;
     cfg.validate()?;
-    if let Some(seed) = seed {
+    if let Some(seed) = opts.seed {
         cfg.seed = seed;
     }
-    let count = limit.unwrap_or(cfg.samples).min(cfg.samples);
+    if opts.images.is_some() {
+        // Rotate the whole sheet, keeping each baseline on its ruling.
+        cfg.word_probability = 0.;
+        cfg.augmentation.rotation_deg = [0.; 2];
+    }
+    let nluk = opts.nluk.as_deref();
+    let count = opts.limit.unwrap_or(cfg.samples).min(cfg.samples);
     if count == 0 {
         return Err("limit must be positive".into());
     }
@@ -139,6 +149,7 @@ fn generate(
         .as_str()
         .unwrap();
     let mut rng = Rng::with_seed(cfg.seed);
+    let mut image_rng = Rng::with_seed(!cfg.seed);
     let mut block = Vec::new();
     let mut split_hands = BTreeMap::new();
     for (hand, split) in assignments(cfg.split_seed) {
@@ -175,11 +186,39 @@ fn generate(
         if bucket.count % cfg.shard_size == 0 {
             fs::create_dir(out.join(&dir))?;
         }
-        let path = format!("{dir}/{id:08}.inkml");
-        let (xml, writer, unit) = sample(&cfg, hand, split, source, tiny, &mut rng)?;
-        fs::write(out.join(&path), xml)?;
-        let row = json!({"id": id, "path": path, "writer": writer, "hand": hand.name(),
-                         "unit": unit, "reference_version": 1});
+        let stem = format!("{dir}/{id:08}");
+        let first = sample(&cfg, hand, split, source, tiny, &mut rng, None)?;
+        let mut row = if let Some(images) = &opts.images {
+            // Independent stream keeps the first line and split assignment
+            // identical when changing page length or capture parameters.
+            let page_seed = image_rng.u64(..);
+            let mut extra = Rng::with_seed(page_seed);
+            let mut lines = vec![first.xml];
+            for _ in 1..images.lines {
+                lines.push(
+                    sample(
+                        &cfg,
+                        hand,
+                        split,
+                        source,
+                        tiny,
+                        &mut extra,
+                        Some(first.writer_seed),
+                    )?
+                    .xml,
+                );
+            }
+            let mut record = images.write(out, &stem, image_rng.u64(..), &lines)?;
+            record["page_seed"] = json!(page_seed);
+            record
+        } else {
+            let path = format!("{stem}.inkml");
+            fs::write(out.join(&path), first.xml)?;
+            json!({"path": path, "unit": first.unit, "reference_version": 1})
+        };
+        row["id"] = json!(id);
+        row["hand"] = json!(hand.name());
+        row["writer"] = json!(first.writer);
         writeln!(bucket.index, "{row}")?;
         bucket.count += 1;
     }
@@ -200,12 +239,28 @@ fn generate(
     if let Some(path) = nluk {
         manifest["exclude_nluk_tokens"] = json!({"path": path, "sha256": texts::NLUK_SHA256});
     }
+    if let Some(images) = opts.images {
+        let records: Vec<_> = counts
+            .keys()
+            .map(|group| format!("{group}/index.jsonl"))
+            .collect();
+        manifest["images"] = json!({"format": "inksynth-regions-0", "options": images,
+            "records": records,
+            "cargo_lock_sha256": sha256(include_str!("../../../Cargo.lock"))});
+    }
     fs::write(out.join("LICENSE"), include_str!("../../../LICENSE"))?;
     fs::write(
         out.join("manifest.json"),
         serde_json::to_string_pretty(&manifest)?,
     )?;
     Ok(count)
+}
+
+struct Sample {
+    xml: String,
+    writer: String,
+    writer_seed: u64,
+    unit: &'static str,
 }
 
 fn sample(
@@ -215,7 +270,8 @@ fn sample(
     source: &Source,
     tiny: bool,
     rng: &mut Rng,
-) -> Result<(String, String, &'static str)> {
+    same_writer: Option<u64>,
+) -> Result<Sample> {
     let (_, pool) = source.splits()[split];
     let (unit, prompts) = if rng.f64() < cfg.word_probability {
         ("word", &pool.words)
@@ -229,9 +285,11 @@ fn sample(
     };
     // Give each hand a separate, reproducible pool of parameter seeds.
     let mut pool_rng = Rng::with_seed(cfg.seed.wrapping_add(hand as u64));
-    let writer_seed = pool_rng
-        .u64(..)
-        .wrapping_add(rng.u64(0..cfg.writers_per_hand as u64));
+    let writer_seed = same_writer.unwrap_or_else(|| {
+        pool_rng
+            .u64(..)
+            .wrapping_add(rng.u64(0..cfg.writers_per_hand as u64))
+    });
     let writer_id = format!("{}-{writer_seed}", hand.name());
     let writer = cfg.writer(writer_seed);
     let seed = rng.u64(..);
@@ -271,5 +329,10 @@ fn sample(
         }
         p.source = Some(source.to_string());
     })?;
-    Ok((xml, writer_id, unit))
+    Ok(Sample {
+        xml,
+        writer: writer_id,
+        writer_seed,
+        unit,
+    })
 }
