@@ -1,4 +1,4 @@
-# Keep the two isbits layouts in sync with crates/preprocess-ffi/preprocess.h.
+# Keep the isbits layouts in sync with crates/preprocess-ffi/preprocess.h.
 const FEATURES_VERSION = UInt32(1)
 
 """Line feature settings. Baseline is dy/dx and slant is dx/dy after baseline correction."""
@@ -79,5 +79,45 @@ function preprocess(xy::AbstractMatrix{<:Real}, offsets::AbstractVector{<:Intege
         return (; features, index_map)
     finally
         ccall(release, Cvoid, (Ptr{Cvoid},), result.owner)
+    end
+end
+
+struct InkText
+    bytes::Ptr{UInt8}
+    len::Csize_t
+end
+
+struct SampleOutput
+    xy::Ptr{Float32}
+    point_count::Csize_t
+    offsets::Ptr{UInt32}
+    offset_count::Csize_t
+    truth::InkText
+    hand::InkText
+    language::InkText
+    owner::Ptr{Cvoid}
+end
+
+"""Read a labelled v1 profile through Rust. All returned buffers are Julia-owned."""
+function read_inkml(xml::AbstractString)
+    lib = preprocess_handle()
+    parse = Libdl.dlsym(lib, :inkcommons_read_inkml)
+    release = Libdl.dlsym(lib, :inkcommons_sample_free)
+    out = Ref{SampleOutput}()
+    bytes = codeunits(String(xml))
+    status = ccall(parse, Int32, (Ptr{UInt8}, Csize_t, Ref{SampleOutput}),
+                   bytes, length(bytes), out)
+    status == 7 && throw(ArgumentError("invalid InkML profile"))
+    status == 8 && throw(ArgumentError("missing truth annotation"))
+    check_status(status)
+    sample = out[]
+    text(s) = unsafe_string(s.bytes, Int(s.len))
+    try
+        xy = copy(unsafe_wrap(Array, sample.xy, (2, Int(sample.point_count))))
+        offsets = copy(unsafe_wrap(Array, sample.offsets, Int(sample.offset_count)))
+        return (; xy, offsets, truth = text(sample.truth), hand = text(sample.hand),
+                language = text(sample.language))
+    finally
+        ccall(release, Cvoid, (Ptr{Cvoid},), sample.owner)
     end
 end

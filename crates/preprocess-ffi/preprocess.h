@@ -25,7 +25,9 @@ enum {
     INK_INVALID_CONFIG = 3, /* non-finite parameters or non-positive step */
     INK_NON_FINITE_POINT = 4,
     INK_TOO_LARGE = 5, /* source indices, numeric overflow or > 1,000,000 rows */
-    INK_PANIC = 6
+    INK_PANIC = 6,
+    INK_INVALID_PROFILE = 7,
+    INK_MISSING_TRUTH = 8
 };
 
 /* Borrow point_count consecutive (x,y) pairs and stroke_count + 1 offsets.
@@ -41,5 +43,28 @@ int32_t inkcommons_preprocess(const float (*xy)[2], size_t point_count,
 
 /* Pass NULL or an unmodified owner exactly once after the last array access. */
 void inkcommons_preprocess_free(void *owner);
+
+typedef struct {
+    const uint8_t *bytes;
+    size_t len;
+} InkText;
+
+typedef struct {
+    const float (*xy)[2];
+    size_t point_count;
+    const uint32_t *offsets;
+    size_t offset_count;
+    InkText truth, hand, language;
+    void *owner;
+} InkSample;
+
+/* Borrow len immutable UTF-8 bytes for the call. Supply separate writable out.
+ * Read a labelled v1 profile. Offsets and points match inkcommons_preprocess.
+ * Strings are UTF-8 without terminators. Missing hand/language have length 0.
+ * A valid out is cleared on error. Release all buffers together after reading. */
+int32_t inkcommons_read_inkml(const uint8_t *xml, size_t len, InkSample *out);
+
+/* Pass NULL or an unmodified InkSample owner exactly once. */
+void inkcommons_sample_free(void *owner);
 
 #endif

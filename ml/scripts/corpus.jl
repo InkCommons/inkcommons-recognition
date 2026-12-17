@@ -1,0 +1,87 @@
+using InkCommonsML
+import JSON, SHA
+
+const ROOT = normpath(joinpath(@__DIR__, "..", ".."))
+const INKREC = joinpath(ROOT, "target", "release", Sys.iswindows() ? "inkrec.exe" : "inkrec")
+const LANGUAGES = ["fr", "en"]
+
+digest(path) = bytes2hex(open(SHA.sha256, path))
+
+# Reserve the survey repertoire independently of the held-out prompts.
+function repertoire(texts)
+    chars = Set(" ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789" *
+                "àâæçéèêëîïôœùûüÿÀÂÆÇÉÈÊËÎÏÔŒÙÛÜŸ" *
+                ".,;:!?-–—…’‘ʼ'\"«»“”()&€+/%")
+    # Rust verifies the prompt files and resolves both inline and file lists.
+    union!(chars, readchomp(`$INKREC check-texts $texts --training-chars`))
+    return sort!(collect(chars))
+end
+
+struct Entry
+    id::Int
+    path::String
+    language::String
+    hand::String
+end
+
+# Inspect index metadata across all splits before reading any training labels.
+function indexes(corpus, manifest)
+    manifest["version"] == 1 || error("expected an inksynth v1 manifest")
+    groups = Dict{String,Vector{Entry}}()
+    ids = Set{Int}()
+    writers = Dict{String,String}()
+    hashes = Dict{String,String}()
+    for split in ("train", "valid", "test")
+        entries = groups[split] = Entry[]
+        for language in LANGUAGES
+            group = "$split/$language"
+            path = joinpath(corpus, group, "index.jsonl")
+            hashes[group] = digest(path)
+            before = length(entries)
+            for line in eachline(path)
+                row = JSON.parse(line)
+                id, hand, writer = row["id"], row["hand"], row["writer"]
+                id in ids && error("duplicate sample $id")
+                push!(ids, id)
+                manifest["hands"][hand] == split || error("wrong split for $hand")
+                get!(writers, writer, split) == split || error("writer overlap for $writer")
+                row["reference_version"] == 1 || error("unknown reference version")
+                rel = row["path"]
+                startswith(rel, "$group/") && occursin(r"^\w+/(fr|en)/\d+/\d+\.inkml$", rel) ||
+                    error("invalid index path $rel")
+                push!(entries, Entry(id, joinpath(corpus, rel), language, hand))
+            end
+            length(entries) - before == manifest["counts"][group] > 0 ||
+                error("incomplete index for $group")
+        end
+    end
+    length(ids) == manifest["samples"] || error("incomplete corpus")
+    return groups, hashes
+end
+
+struct Sample
+    id::Int
+    truth::String
+    features::Matrix{Float32}
+    labels::Vector{Int}
+end
+
+function load_samples(entries, config, classes)
+    samples = Vector{Sample}(undef, length(entries))
+    Threads.@threads for i in eachindex(entries)
+        e = entries[i]
+        try
+            doc = read_inkml(read(e.path, String))
+            doc.hand == e.hand && doc.language == e.language || error("profile/index mismatch")
+            isempty(doc.truth) && error("empty prompt")
+            features = preprocess(doc.xy, doc.offsets; config).features
+            labels = [classes[c] for c in doc.truth]
+            repeats = count(j -> labels[j] == labels[j-1], 2:length(labels))
+            length(labels) + repeats <= size(features, 2) || error("infeasible CTC target")
+            samples[i] = Sample(e.id, doc.truth, features, labels)
+        catch err
+            error("$(e.path): $(sprint(showerror, err))")
+        end
+    end
+    return samples
+end

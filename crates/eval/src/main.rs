@@ -2,12 +2,15 @@
 //!
 //! ```text
 //! inkrec check-datasets data/datasets.toml
-//! inkrec check-texts data/texts.toml
+//! inkrec check-texts data/texts.toml [--training-chars]
+//! inkrec batch model.safetensors corpus valid out
 //! inkrec score references.tsv hypotheses.tsv [--per-sample]
 //! ```
 //!
 //! Score files are UTF-8, one sample per line: `id<TAB>text`.
 //! Missing hypotheses count as empty text.
+
+mod batch;
 
 use inkcommons_eval::manifest;
 use inkcommons_eval::metrics::{Tally, Variant};
@@ -18,16 +21,14 @@ fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let result = match args.iter().map(String::as_str).collect::<Vec<_>>()[..] {
         ["check-datasets", path] => check_datasets(path),
-        ["check-texts", path] => read(path).and_then(|input| {
-            let directory = std::path::Path::new(path).parent().unwrap();
-            let m = inkcommons_eval::texts::check_in(&input, directory).map_err(|errors| errors.join("\n"))?;
-            println!("{} prompt sources, {} books", m.source.len(), m.book.len());
-            Ok(())
-        }),
+        ["check-texts", path] => check_texts(path, false),
+        ["check-texts", path, "--training-chars"] => check_texts(path, true),
+        ["batch", model, corpus, split, out] => batch::run(model.as_ref(), corpus.as_ref(), split, out.as_ref())
+            .map_err(|e| format!("batch: {e}")),
         ["score", references, hypotheses] => score(references, hypotheses, false),
         ["score", references, hypotheses, "--per-sample"] => score(references, hypotheses, true),
         _ => Err(
-            "usage: inkrec check-datasets <file> | inkrec check-texts <file> | inkrec score <references.tsv> <hypotheses.tsv> [--per-sample]"
+            "usage: inkrec check-datasets <file> | inkrec check-texts <file> [--training-chars] | inkrec batch <model.safetensors> <corpus> <split> <out> | inkrec score <references.tsv> <hypotheses.tsv> [--per-sample]"
                 .into(),
         ),
     };
@@ -42,6 +43,24 @@ fn main() -> ExitCode {
 
 fn read(path: &str) -> Result<String, String> {
     std::fs::read_to_string(path).map_err(|e| format!("{path}: {e}"))
+}
+
+fn check_texts(path: &str, training_chars: bool) -> Result<(), String> {
+    let directory = std::path::Path::new(path).parent().unwrap();
+    let m = inkcommons_eval::texts::check_in(&read(path)?, directory)
+        .map_err(|errors| errors.join("\n"))?;
+    if training_chars {
+        let mut chars = std::collections::BTreeSet::new();
+        for source in m.source {
+            for prompt in source.train.words.iter().chain(&source.train.lines) {
+                chars.extend(prompt.chars());
+            }
+        }
+        println!("{}", chars.into_iter().collect::<String>());
+    } else {
+        println!("{} prompt sources, {} books", m.source.len(), m.book.len());
+    }
+    Ok(())
 }
 
 fn check_datasets(path: &str) -> Result<(), String> {

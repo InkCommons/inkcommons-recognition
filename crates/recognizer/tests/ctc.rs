@@ -57,6 +57,7 @@ fn recognizes_with_model_settings_and_preserves_ink() {
     options.languages.extend(["en".into(), "fr".into()]);
     options.max_candidates = 1;
     let result = model.recognize(&ink, &options).unwrap();
+    assert_eq!(model.recognize_greedy(&ink, &options).unwrap(), result);
     assert_eq!(ink, saved);
     result.validate_for(&ink).unwrap();
     assert_eq!(result.language, "en");

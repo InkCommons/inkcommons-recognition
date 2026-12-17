@@ -59,6 +59,29 @@ impl Recognizer for CtcRecognizer {
     }
 
     fn recognize(&self, ink: &Ink, options: &Options) -> Result<Recognition, Error> {
+        self.decode(ink, options, BeamOptions::default())
+    }
+}
+
+impl CtcRecognizer {
+    /// Evaluate the best frame path with no language scoring or beam pruning.
+    pub fn recognize_greedy(&self, ink: &Ink, options: &Options) -> Result<Recognition, Error> {
+        self.decode(
+            ink,
+            options,
+            BeamOptions {
+                width: 1,
+                ..Default::default()
+            },
+        )
+    }
+
+    fn decode(
+        &self,
+        ink: &Ink,
+        options: &Options,
+        mut beam: BeamOptions<'_>,
+    ) -> Result<Recognition, Error> {
         if ink.point_count() == 0 {
             return Err(Error::EmptyInk);
         }
@@ -73,10 +96,7 @@ impl Recognizer for CtcRecognizer {
             model: &self.model,
             language,
         };
-        let beam = BeamOptions {
-            max_candidates: options.max_candidates,
-            ..Default::default()
-        };
+        beam.max_candidates = options.max_candidates;
         decoder
             .beam_search(&self.log_probs(&line.rows)?, &line.index_map, ink, beam)
             .map_err(backend)

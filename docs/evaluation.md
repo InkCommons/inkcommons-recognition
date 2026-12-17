@@ -84,6 +84,16 @@ so readers can identify this case.
 
 ## Scoring files
 
+For a local synthetic split, `inkrec batch MODEL.safetensors CORPUS SPLIT OUT`
+loads the adjacent `MODEL.alphabet.txt` and uses the model's feature settings
+with greedy CTC. Supply a new output directory. It writes `refs.tsv` and
+`hyps.tsv` in French then English index order and a `run.json` with input
+hashes. Each language also has its own pair under `fr/` or `en/`, with
+subdirectories for each observed unit (`word/` or `line/`). An abstention
+produces an explicitly empty field. Use the combined output for comparison
+with Julia and the individual tables for reporting. See the
+[M2.2 report](../eval/reports/m2.2-synthetic-baseline.md).
+
 Run from the repository root with one reference and hypothesis file per test set.
 
 ```sh
