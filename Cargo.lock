@@ -87,7 +87,7 @@ dependencies = [
 [[package]]
 name = "inkcommons-cursive"
 version = "0.1.0"
-source = "git+https://github.com/InkCommons/inkcommons-cursive?rev=d062605c02c16d5541af85d1717e42b3c8cab0eb#d062605c02c16d5541af85d1717e42b3c8cab0eb"
+source = "git+https://github.com/InkCommons/inkcommons-cursive?rev=9bc97a189994a275aac14e375d14781eeaebfa84#9bc97a189994a275aac14e375d14781eeaebfa84"
 dependencies = [
  "oxilangtag",
 ]

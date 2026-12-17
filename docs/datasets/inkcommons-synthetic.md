@@ -26,9 +26,9 @@ human participants are involved. Consent does not apply.
 
 ## Sources and permissions
 
-- [InkCommons Cursive](https://github.com/InkCommons/inkcommons-cursive/tree/d062605c02c16d5541af85d1717e42b3c8cab0eb)
+- [InkCommons Cursive](https://github.com/InkCommons/inkcommons-cursive/tree/9bc97a189994a275aac14e375d14781eeaebfa84)
   supplies the letter forms, trajectories and InkML exporter under
-  [MIT](https://github.com/InkCommons/inkcommons-cursive/blob/d062605c02c16d5541af85d1717e42b3c8cab0eb/LICENSE).
+  [MIT](https://github.com/InkCommons/inkcommons-cursive/blob/9bc97a189994a275aac14e375d14781eeaebfa84/LICENSE).
 - The [original prompts](../../data/texts.toml) are part of this project under
   [MIT](../../LICENSE). Each language has 128 words and 48 short lines in
   Latin script, including punctuation, digits and accented French letters.
