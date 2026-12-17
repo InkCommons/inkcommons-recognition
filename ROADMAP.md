@@ -65,7 +65,7 @@ Make the project workable for several contributors.
 | M2.1 | Preprocessing in Rust: resampling, normalisation of size, slant and baseline, features. Julia training calls the same code through a C interface (`ccall`), so training and inference cannot drift | here `crates/`, `ml/` | M0.4 | done |
 | M2.2 | Baseline online recogniser: recurrent or transformer encoder with CTC, character vocabulary for French and English, trained in Julia (Lux.jl or Flux.jl) | here `ml/` | M1.2, M2.1 | done |
 | M2.3 | Decoding in Rust: greedy and beam search, lexicon, small n-gram language model, confidence scores | here `crates/` | M2.2 | review |
-| M2.4 | Experiments on synthetic-only, real-only and mixed training. Report CER and WER per corpus | here `eval/` | M1.3, M2.2 | todo |
+| M2.4 | Experiments on synthetic-only, real-only and mixed training. Report CER and WER per corpus | here `eval/` | M1.3, M2.2 | in progress |
 | M2.5 | Model card and first released checkpoint | here `docs/models/` | M2.4 | todo |
 
 **Exit criteria:** a documented baseline with known error rates on the fixed test sets and a clear answer to RQ1 for this baseline.
@@ -76,8 +76,8 @@ Make the project workable for several contributors.
 | --- | --- | --- | --- | --- |
 | M3.1 | Weight export from Julia as safetensors, loaded by Rust, with numerical parity tests against the Julia model | here `ml/`, `crates/` | M2.2 | done |
 | M3.2 | Pure Rust runtime implementing the `Recognizer` trait. Compare tract, candle and burn, or a hand-written network for small models. No C or C++ runtime | here `crates/` | M3.1 | review |
-| M3.3 | WebAssembly build, size and latency budget for a line of text on a mid-range laptop and phone | here `crates/` | M3.2 | in progress |
-| M3.4 | Incremental recognition while the user writes | here `crates/` | M3.2 | todo |
+| M3.3 | WebAssembly build, size and latency budget for a line of text on a mid-range laptop and phone | here `crates/` | M3.2 | review |
+| M3.4 | Incremental recognition while the user writes | here `crates/` | M3.2 | review |
 
 **Exit criteria:** the released model runs in a browser with results equal to the Julia reference within tolerance and within the latency budget.
 
