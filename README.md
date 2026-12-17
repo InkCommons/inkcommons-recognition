@@ -15,6 +15,7 @@ Status: foundations (milestone M0). See [ROADMAP.md](ROADMAP.md).
 | Path | Content |
 | --- | --- |
 | `crates/recognizer` | Ink types, preprocessing, `Recognizer` trait, result types |
+| [`crates/wasm`](crates/wasm/README.md) | Local browser and Node recognition package, ES module and TypeScript declarations |
 | `crates/inkml` | InkML reader and writer |
 | `crates/eval` | `inkrec` command: CER/WER scoring, dataset manifest checks |
 | `crates/fixtures` | Synthetic fixtures from the InkCommons Cursive engine |
@@ -28,6 +29,7 @@ Status: foundations (milestone M0). See [ROADMAP.md](ROADMAP.md).
 ## Quick start
 
 ```sh
+# Node.js 24 runs the WebAssembly smoke test.
 rustup target add wasm32-unknown-unknown
 ./scripts/check.sh
 cargo run -p inkcommons-eval -- score refs.tsv hyps.tsv

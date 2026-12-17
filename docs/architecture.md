@@ -272,3 +272,8 @@ processes one candidate at a time.
 ## Integration
 
 `inkcommons-core` owns editor-side reading and writing of results (task M4.1). The editors (`inkcommons-plugin`, `inkcommons-obsidian`) load the WebAssembly module lazily and never send ink off the device unless the user opts in to an external backend (task M4.3).
+
+The [WebAssembly package](../crates/wasm/README.md) exposes the complete
+line recognizer to browsers and Node. [ADR 0010](adr/0010-wasm-package.md)
+describes the boundary. The [device budget](../eval/reports/m3.3-wasm-budget.md)
+covers the packaged module, model load and end-to-end recognition.
