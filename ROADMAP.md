@@ -54,7 +54,7 @@ Make the project workable for several contributors.
 | M1.2 | Synthetic corpus generator: text sources with licences, hand and parameter sampling, augmentation, sharding. Rust, reusing the engine directly | here `crates/` | M1.1 | done |
 | M1.3 | Loaders for approved real corpora into one internal format, with deterministic splits. Rust, through `crates/inkml` | here `crates/` | M0.3 | todo |
 | M1.4 | Dataset cards and publication of approved synthetic sets on the Hugging Face Hub | here `docs/`, Hub | M1.2 | todo |
-| M1.5 | Contribution protocol for volunteer handwriting: consent, anonymisation, licence, withdrawal | here `docs/` | M0.3 | todo |
+| M1.5 | Contribution protocol for volunteer handwriting: consent, anonymisation, licence, withdrawal | here `docs/` | M0.3 | review |
 
 **Exit criteria:** reproducible synthetic and real training sets with cards, and a fixed test set per language that is never used for training.
 
@@ -63,7 +63,7 @@ Make the project workable for several contributors.
 | ID | Task | Where | Depends on | Status |
 | --- | --- | --- | --- | --- |
 | M2.1 | Preprocessing in Rust: resampling, normalisation of size, slant and baseline, features. Julia training calls the same code through a C interface (`ccall`), so training and inference cannot drift | here `crates/`, `ml/` | M0.4 | done |
-| M2.2 | Baseline online recogniser: recurrent or transformer encoder with CTC, character vocabulary for French and English, trained in Julia (Lux.jl or Flux.jl) | here `ml/` | M1.2, M2.1 | in progress |
+| M2.2 | Baseline online recogniser: recurrent or transformer encoder with CTC, character vocabulary for French and English, trained in Julia (Lux.jl or Flux.jl) | here `ml/` | M1.2, M2.1 | done |
 | M2.3 | Decoding in Rust: greedy and beam search, lexicon, small n-gram language model, confidence scores | here `crates/` | M2.2 | review |
 | M2.4 | Experiments on synthetic-only, real-only and mixed training. Report CER and WER per corpus | here `eval/` | M1.3, M2.2 | todo |
 | M2.5 | Model card and first released checkpoint | here `docs/models/` | M2.4 | todo |
@@ -74,9 +74,9 @@ Make the project workable for several contributors.
 
 | ID | Task | Where | Depends on | Status |
 | --- | --- | --- | --- | --- |
-| M3.1 | Weight export from Julia as safetensors, loaded by Rust, with numerical parity tests against the Julia model | here `ml/`, `crates/` | M2.2 | in progress |
+| M3.1 | Weight export from Julia as safetensors, loaded by Rust, with numerical parity tests against the Julia model | here `ml/`, `crates/` | M2.2 | done |
 | M3.2 | Pure Rust runtime implementing the `Recognizer` trait. Compare tract, candle and burn, or a hand-written network for small models. No C or C++ runtime | here `crates/` | M3.1 | review |
-| M3.3 | WebAssembly build, size and latency budget for a line of text on a mid-range laptop and phone | here `crates/` | M3.2 | todo |
+| M3.3 | WebAssembly build, size and latency budget for a line of text on a mid-range laptop and phone | here `crates/` | M3.2 | in progress |
 | M3.4 | Incremental recognition while the user writes | here `crates/` | M3.2 | todo |
 
 **Exit criteria:** the released model runs in a browser with results equal to the Julia reference within tolerance and within the latency budget.
@@ -85,7 +85,7 @@ Make the project workable for several contributors.
 
 | ID | Task | Where | Depends on | Status |
 | --- | --- | --- | --- | --- |
-| M4.1 | Read and write the annotation profile, recogniser interface and pluggable backends | `inkcommons-core` | M0.5 | todo |
+| M4.1 | Read and write the annotation profile, recogniser interface and pluggable backends | `inkcommons-core` | M0.5 | done |
 | M4.2 | Show, correct and search recognised text | `inkcommons-plugin`, `inkcommons-obsidian` | M4.1, M3.3 | todo |
 | M4.3 | Optional external backends with explicit consent: platform APIs, commercial SDKs, vision-language models | `inkcommons-core` | M4.1 | todo |
 | M4.4 | Public demo page | `inkcommons.github.io` | M3.3 | todo |
