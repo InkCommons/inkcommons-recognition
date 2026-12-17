@@ -1,0 +1,3 @@
+/data/texts/*.txt text eol=lf
+/data/texts.toml text eol=lf
+/data/synth/*.toml text eol=lf

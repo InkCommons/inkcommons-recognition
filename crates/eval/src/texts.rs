@@ -1,15 +1,37 @@
 //! Licence evidence and split-specific prompts for local synthesis.
 use crate::metrics::normalize;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 use std::collections::{HashMap, HashSet};
+use std::path::{Component, Path};
+use unicode_normalization::{is_nfc, UnicodeNormalization};
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Texts {
     pub source: Vec<Source>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub book: Vec<Book>,
 }
 
-#[derive(Debug, Deserialize)]
+/// The byte hash binds the reviewed edition to the inclusive body line range.
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Book {
+    pub title: String,
+    pub language: String,
+    pub url: String,
+    pub licence: String,
+    pub licence_url: String,
+    pub checked: String,
+    pub training: bool,
+    pub redistribute_derived: bool,
+    pub sha256: String,
+    pub encoding: String,
+    pub body: [usize; 2],
+}
+
+#[derive(Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Source {
     pub id: String,
@@ -20,16 +42,103 @@ pub struct Source {
     pub checked: String,
     pub training: bool,
     pub redistribute_derived: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub files: Option<Files>,
+    #[serde(default, skip_serializing_if = "Prompts::is_empty")]
     pub train: Prompts,
+    #[serde(default, skip_serializing_if = "Prompts::is_empty")]
     pub valid: Prompts,
+    #[serde(default, skip_serializing_if = "Prompts::is_empty")]
     pub test: Prompts,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Files {
+    pub words: List,
+    pub lines: List,
+}
+
+/// One UTF-8 prompt per line, in train, validation and test order.
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct List {
+    pub path: String,
+    pub sha256: String,
+    pub train: usize,
+    pub valid: usize,
+    pub test: usize,
+}
+
+impl List {
+    pub fn encode(path: String, pools: [Vec<String>; 3]) -> (Self, String) {
+        let [train, valid, test] = pools.each_ref().map(Vec::len);
+        let mut content = String::new();
+        for prompt in pools.into_iter().flatten() {
+            content.extend(prompt.nfc());
+            content.push('\n');
+        }
+        let sha256 = format!("{:x}", Sha256::digest(content.as_bytes()));
+        (
+            Self {
+                path,
+                sha256,
+                train,
+                valid,
+                test,
+            },
+            content,
+        )
+    }
+
+    fn load(
+        &self,
+        read: &impl Fn(&str) -> std::io::Result<String>,
+    ) -> Result<[Vec<String>; 3], String> {
+        let path = &self.path;
+        if path.is_empty()
+            || !Path::new(path)
+                .components()
+                .all(|c| matches!(c, Component::Normal(_)))
+        {
+            return Err(format!("{path}: expected a relative list path"));
+        }
+        let content = read(path).map_err(|e| format!("{path}: {e}"))?;
+        if format!("{:x}", Sha256::digest(content.as_bytes())) != self.sha256 {
+            return Err(format!("{path}: SHA-256 mismatch"));
+        }
+        if !content.ends_with('\n')
+            || content.contains('\r')
+            || content.starts_with('\u{feff}')
+            || !is_nfc(&content)
+        {
+            return Err(format!(
+                "{path}: expected NFC UTF-8 with LF line endings and a final newline"
+            ));
+        }
+        let mut entries = content.lines().map(str::to_owned);
+        let pools = [self.train, self.valid, self.test]
+            .map(|n| entries.by_ref().take(n).collect::<Vec<_>>());
+        if pools.each_ref().map(Vec::len) != [self.train, self.valid, self.test]
+            || entries.next().is_some()
+        {
+            return Err(format!("{path}: wrong number of prompts"));
+        }
+        Ok(pools)
+    }
+}
+
+#[derive(Debug, Default, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Prompts {
     pub words: Vec<String>,
     pub lines: Vec<String>,
+}
+
+impl Prompts {
+    fn is_empty(&self) -> bool {
+        self.words.is_empty() && self.lines.is_empty()
+    }
 }
 
 impl Source {
@@ -42,10 +151,52 @@ impl Source {
     }
 }
 
-/// Accept only the reviewed kinds of grants. An unrelated licence or a
-/// restriction on derivative samples requires a new review before use.
+fn evidence(id: &str, url: &str, licence_url: &str, checked: &str, problems: &mut Vec<String>) {
+    if [url, licence_url].iter().any(|url| {
+        url.strip_prefix("https://").is_none_or(|rest| {
+            rest.is_empty() || rest.starts_with('/') || rest.contains(char::is_whitespace)
+        })
+    }) {
+        problems.push(format!("{id}: expected HTTPS source and licence URLs"));
+    }
+    if !matches!(checked.parse::<toml::value::Datetime>(), Ok(date) if date.date.is_some() && date.time.is_none())
+    {
+        problems.push(format!("{id}: expected a checked date (YYYY-MM-DD)"));
+    }
+}
+
+/// A recipe supplies curated prompts inline and requires no list files.
 pub fn check(input: &str) -> Result<Texts, Vec<String>> {
-    let texts: Texts = toml::from_str(input).map_err(|e| vec![e.to_string()])?;
+    check_with(input, |_| {
+        Err(std::io::Error::other("expected inline recipe prompts"))
+    })
+}
+
+/// Resolve list paths relative to the register, independently of the working directory.
+pub fn check_in(input: &str, directory: &Path) -> Result<Texts, Vec<String>> {
+    check_with(input, |path| std::fs::read_to_string(directory.join(path)))
+}
+
+/// Use the same hash, format, licence and split checks for embedded and local lists.
+pub fn check_with(
+    input: &str,
+    read: impl Fn(&str) -> std::io::Result<String>,
+) -> Result<Texts, Vec<String>> {
+    let mut texts: Texts = toml::from_str(input).map_err(|e| vec![e.to_string()])?;
+    for source in &mut texts.source {
+        if let Some(files) = source.files.take() {
+            if source.splits().iter().any(|(_, p)| !p.is_empty()) {
+                return Err(vec![format!(
+                    "{}: cannot mix inline and file prompts",
+                    source.id
+                )]);
+            }
+            [source.train.words, source.valid.words, source.test.words] =
+                files.words.load(&read).map_err(|e| vec![e])?;
+            [source.train.lines, source.valid.lines, source.test.lines] =
+                files.lines.load(&read).map_err(|e| vec![e])?;
+        }
+    }
     let mut problems = Vec::new();
     let mut ids = HashSet::new();
     let mut languages = HashSet::new();
@@ -63,17 +214,7 @@ pub fn check(input: &str) -> Result<Texts, Vec<String>> {
         if !matches!(s.language.as_str(), "en" | "fr") || !languages.insert(&s.language) {
             problems.push(format!("{id}: expected one source per language (fr, en)"));
         }
-        if [&s.url, &s.licence_url].iter().any(|url| {
-            url.strip_prefix("https://").is_none_or(|rest| {
-                rest.is_empty() || rest.starts_with('/') || rest.contains(char::is_whitespace)
-            })
-        }) {
-            problems.push(format!("{id}: expected HTTPS source and licence URLs"));
-        }
-        if !matches!(s.checked.parse::<toml::value::Datetime>(), Ok(date) if date.date.is_some() && date.time.is_none())
-        {
-            problems.push(format!("{id}: expected a checked date (YYYY-MM-DD)"));
-        }
+        evidence(id, &s.url, &s.licence_url, &s.checked, &mut problems);
         if !matches!(s.licence.as_str(), "MIT" | "CC0-1.0")
             || !s.training
             || !s.redistribute_derived
@@ -108,6 +249,38 @@ pub fn check(input: &str) -> Result<Texts, Vec<String>> {
     if languages.len() != 2 {
         problems.push("expected French and English prompts".into());
     }
+    let mut files = HashSet::new();
+    for book in &texts.book {
+        let id = &book.title;
+        evidence(
+            id,
+            &book.url,
+            &book.licence_url,
+            &book.checked,
+            &mut problems,
+        );
+        if book.licence != "Public domain (USA)" || !book.training || !book.redistribute_derived {
+            problems.push(format!(
+                "{id}: need public-domain text with training and redistribution permitted"
+            ));
+        }
+        let name = book.url.rsplit('/').next().unwrap();
+        if id.trim().is_empty()
+            || !languages.contains(&book.language)
+            || !name.ends_with(".txt")
+            || !name
+                .bytes()
+                .all(|c| c.is_ascii_alphanumeric() || b"-_.".contains(&c))
+            || !files.insert(name)
+            || book.sha256.len() != 64
+            || !book.sha256.bytes().all(|c| c.is_ascii_hexdigit())
+            || !matches!(book.encoding.as_str(), "UTF-8" | "ISO-8859-1")
+            || book.body[0] == 0
+            || book.body[0] > book.body[1]
+        {
+            problems.push(format!("{id}: invalid book input or duplicate filename"));
+        }
+    }
     if problems.is_empty() {
         Ok(texts)
     } else {
@@ -118,7 +291,35 @@ pub fn check(input: &str) -> Result<Texts, Vec<String>> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    const LISTS: &str = include_str!("../../../data/texts.toml");
+    const LISTS: &str = include_str!("../../../data/synth/recipe.toml");
+
+    #[test]
+    fn list_format_and_counts_are_checked_even_with_matching_hashes() {
+        let (mut list, content) = List::encode(
+            "texts/fr-words.txt".into(),
+            [
+                vec!["e\u{301}te\u{301}".into()],
+                vec!["vent".into()],
+                vec!["mer".into()],
+            ],
+        );
+        assert_eq!(content, "été\nvent\nmer\n");
+        assert_eq!(list.load(&|_| Ok(content.clone())).unwrap()[1], ["vent"]);
+        for invalid in [
+            "e\u{301}té\nvent\nmer\n",
+            "été\nvent\nmer",
+            "été\r\nvent\nmer\n",
+            "été\nvent\n",
+            "été\nvent\nmer\nciel\n",
+        ] {
+            list.sha256 = format!("{:x}", Sha256::digest(invalid.as_bytes()));
+            assert!(list.load(&|_| Ok(invalid.into())).is_err());
+        }
+        list.path = "../outside.txt".into();
+        assert!(list
+            .load(&|_| panic!("must not read outside the list directory"))
+            .is_err());
+    }
 
     #[test]
     fn checks_grants_evidence_languages_and_held_out_prompts() {
@@ -138,6 +339,12 @@ mod tests {
             ("rivière", "été"),
             ("forestier", "two words"),
             ("A bird flew past.", "short"),
+            ("Public domain (USA)", "CC-BY-SA-4.0"),
+            ("https://www.gutenberg.org", "http://www.gutenberg.org"),
+            ("17489-8.txt", "17493-8.txt"),
+            ("154, 14035", "0, 14035"),
+            ("ISO-8859-1", "unknown"),
+            ("sha256 = \"", "sha256 = \"x"),
         ] {
             assert!(check(&LISTS.replace(from, to)).is_err(), "{from}");
         }

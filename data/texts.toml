@@ -1,96 +1,197 @@
-# Original prompts written for InkCommons Recognition, licensed under the
-# repository MIT licence (Copyright (c) 2026 Sébastien Celles). Include LICENSE
-# with copies. No external corpora or transcriptions of personal handwriting.
-# The first word and line in each pool form the built-in tiny test list.
+# Built by inksynth 0.1.0 build-texts. Edit data/synth/recipe.toml and rebuild.
+# recipe_sha256 = 1f0348233937bd719209daa75aff6c97f69f611a8269fc7975346c1d9a62321b
+# config_sha256 = 8de7b2af2c59a564f35fe4fea75bad14359a103e8fe261807435d505d469bae6
+# prompts = {"words":20000,"lines":2000,"seed":1729}
+# Original prompts and compilation under MIT. See the book entries for source rights.
 
 [[source]]
 id = "inkcommons-fr"
 language = "fr"
-url = "https://github.com/InkCommons/inkcommons-recognition/blob/main/data/texts.toml"
+url = "https://github.com/InkCommons/inkcommons-recognition/blob/main/data/synth/recipe.toml"
 licence = "MIT"
 licence_url = "https://github.com/InkCommons/inkcommons-recognition/blob/main/LICENSE"
 checked = "2026-12-17"
 training = true
 redistribute_derived = true
 
-[source.train]
-words = [
-  "été", "bonjour", "voici", "avant", "ligne", "quand", "maison", "joyeux",
-  "fenêtre", "près", "matin", "elle", "chez", "l’école", "après", "beau",
-  "valise", "bleu", "être", "pomme", "aller", "jour", "vent", "vous",
-  "petit", "première", "sans", "rue", "forêt", "garçon", "aussi", "mais",
-  "oiseau", "nous", "plein", "aujourd’hui", "encore", "dans", "carte", "assez",
-  "toujours", "doux", "chaise", "très", "zéro", "wagon", "taxi", "français",
-  "cœur", "neige", "île", "goûter", "Noël", "voilà", "livre", "deux",
-  "demain", "déjà", "rythme", "kiwi", "fin", "jardin", "porte", "là-bas",
-  "à", "de", "la", "et", "un", "il", "où", "pour",
-  "je", "qui", "est", "le", "pas", "en", "sur", "avec",
-  "fête", "naïf", "bâton", "hôtel", "lundi", "œuf", "ciel", "brûle",
-  "marche", "rose", "merci", "flûte", "pluie", "gâteau", "nuit", "tête"
-]
-lines = [
-  "Il fait beau.", "La page est bleue.", "Deux pommes pour toi.", "Où est la clé ?",
-  "Le train part à 8 h.", "Une étoile file.", "J’aime ce vélo !", "Voici l’été.",
-  "Elle ouvre la fenêtre.", "Nous allons au marché.", "À très bientôt.", "Départ le 12 juin.",
-  "Le chat dort.", "Ce mur est blanc.", "Un thé, s’il vous plaît.", "C’est déjà fini ?",
-  "La neige tombe.", "Un oiseau chante.", "Mon sac est ici.", "Il y a 3 œufs.",
-  "Je lis un livre.", "Le vent se lève.", "Demain, il fera chaud.", "Ouvre la porte.",
-  "Quel joli jardin !", "Rendez-vous à 9 h.", "Le fil est vert.", "Un pain au lait.",
-  "Prix : 4 €", "Écris ton prénom.", "Plus haut !", "Un petit pas."
-]
-[source.valid]
-words = ["façade", "stylo", "soleil", "prairie", "étoffe", "chanson", "boîte", "parfois",
-         "fleur", "cheval", "sourire", "dimanche", "feuille", "bravo", "goutte", "trou"]
-lines = ["Ça roule !", "Le ciel pâlit.", "Une tasse de café.", "Qui vient dîner ?",
-         "Le bateau arrive.", "Ferme les yeux.", "À midi pile.", "Je rentre à pied."]
-[source.test]
-words = ["rivière", "forestier", "crayon", "chêne", "château", "hiver", "moulin", "cerise",
-         "poire", "lettre", "nuage", "journal", "œuvre", "danser", "montagne", "chemin"]
-lines = ["La lune brille.", "À quelle heure ?", "Un grand merci !", "J’ai cinq billes.",
-         "Les fleurs poussent.", "Viens près du feu.", "Le café est prêt.", "Elle écrit vite."]
+[source.files.words]
+path = "texts/fr-words.txt"
+sha256 = "5702fe2c74b8b4bb936a20a4e8307dfd8b443a15f3ea0c7fec1d84e70868de7d"
+train = 16000
+valid = 2000
+test = 2000
+
+[source.files.lines]
+path = "texts/fr-lines.txt"
+sha256 = "3d892ef1852087a930e7d50ed8fed27f36eb43528ca60530e0a538d79085d1a6"
+train = 1600
+valid = 200
+test = 200
 
 [[source]]
 id = "inkcommons-en"
 language = "en"
-url = "https://github.com/InkCommons/inkcommons-recognition/blob/main/data/texts.toml"
+url = "https://github.com/InkCommons/inkcommons-recognition/blob/main/data/synth/recipe.toml"
 licence = "MIT"
 licence_url = "https://github.com/InkCommons/inkcommons-recognition/blob/main/LICENSE"
 checked = "2026-12-17"
 training = true
 redistribute_derived = true
 
-[source.train]
-words = [
-  "hello", "world", "water", "kitchen", "home", "when", "yellow", "window",
-  "happy", "new", "morning", "walk", "where", "after", "rain", "green",
-  "paper", "good", "today", "tomorrow", "soon", "quick", "warm", "pencil",
-  "little", "school", "before", "night", "book", "write", "bread", "beautiful",
-  "people", "again", "their", "from", "first", "day", "time", "please",
-  "garden", "open", "find", "know", "river", "zero", "fox", "bright",
-  "summer", "don't", "between", "long", "right", "your", "town", "blue",
-  "name", "we", "you", "lunch", "half", "just", "take", "slow",
-  "the", "of", "a", "to", "and", "in", "is", "it",
-  "I", "my", "one", "with", "for", "on", "this", "can",
-  "light", "rainbow", "quiet", "jump", "together", "back", "step", "story",
-  "mouse", "cloud", "voice", "it's", "easy", "street", "tree", "well-known"
+[source.files.words]
+path = "texts/en-words.txt"
+sha256 = "ba95f6df99e6427f71d07dc95e5cf0498b591827ebe4da0b299011fa27450689"
+train = 16000
+valid = 2000
+test = 2000
+
+[source.files.lines]
+path = "texts/en-lines.txt"
+sha256 = "7a2597bf8a93667d6b9767173ea6d682e7e7cdace8804e0fececfab9297e8ea1"
+train = 1600
+valid = 200
+test = 200
+
+[[book]]
+title = "Victor Hugo, Les Misérables I"
+language = "fr"
+url = "https://mirror.csclub.uwaterloo.ca/gutenberg/1/7/4/8/17489/17489-8.txt"
+licence = "Public domain (USA)"
+licence_url = "https://www.gutenberg.org/ebooks/17489"
+checked = "2026-12-17"
+training = true
+redistribute_derived = true
+sha256 = "62e9ddecaac6e353bb1b69bd5a3a54a3ac6c6d93366df4d4aeafbc472f6c80e7"
+encoding = "ISO-8859-1"
+body = [
+    154,
+    14035,
 ]
-lines = [
-  "Good morning!", "Where is my pen?", "The rain has stopped.", "I have two cats.",
-  "See you at 5.", "Please come in.", "The sky is clear.", "It's a long way.",
-  "I found a coin.", "Try it again.", "We need more time.", "Turn left here.",
-  "An apple a day.", "The bell rings.", "Is this your bag?", "She writes stories.",
-  "Open the window.", "We're almost there.", "Wait for me!", "The grass is wet.",
-  "One step at a time.", "A small blue boat.", "You can do it.", "First on the list.",
-  "Meet at noon.", "I like green tea.", "Only 3 miles away.", "Read page 12.",
-  "June & July", "Don't look down.", "I see a kite.", "What a day!"
+
+[[book]]
+title = "Victor Hugo, Les Misérables II"
+language = "fr"
+url = "https://mirror.csclub.uwaterloo.ca/gutenberg/1/7/4/9/17493/17493-8.txt"
+licence = "Public domain (USA)"
+licence_url = "https://www.gutenberg.org/ebooks/17493"
+checked = "2026-12-17"
+training = true
+redistribute_derived = true
+sha256 = "112d6225ca21d931bb99d5aafaaa48a1f9a9c97ca25b6253c938b05aac1edde6"
+encoding = "ISO-8859-1"
+body = [
+    162,
+    12481,
 ]
-[source.valid]
-words = ["coffee", "spark", "lamp", "friend", "winter", "island", "glass", "train",
-         "line", "play", "often", "map", "follow", "sunny", "evening", "orange"]
-lines = ["The bus is late.", "Let's go outside.", "Lunch is ready.", "It feels cold.",
-         "Can we start?", "Her shoes are red.", "Snow fell last night.", "Count to ten."]
-[source.test]
-words = ["bridge", "moon", "flower", "road", "house", "cloudy", "beach", "smile",
-         "answer", "letter", "hill", "laugh", "Friday", "remember", "basket", "village"]
-lines = ["A bird flew past.", "The gate is shut.", "Happy birthday!", "Can I help?",
-         "We made a cake.", "Look at the stars.", "These are yours.", "It's nearly dark."]
+
+[[book]]
+title = "Victor Hugo, Les Misérables III"
+language = "fr"
+url = "https://mirror.csclub.uwaterloo.ca/gutenberg/1/7/4/9/17494/17494-8.txt"
+licence = "Public domain (USA)"
+licence_url = "https://www.gutenberg.org/ebooks/17494"
+checked = "2026-12-17"
+training = true
+redistribute_derived = true
+sha256 = "2e5e0bfa7bcc32033c13bbbf7e222d9bd25afe8422651eb0f86ef60275cb287d"
+encoding = "ISO-8859-1"
+body = [
+    171,
+    11182,
+]
+
+[[book]]
+title = "Victor Hugo, Les Misérables IV"
+language = "fr"
+url = "https://mirror.csclub.uwaterloo.ca/gutenberg/1/7/5/1/17518/17518-8.txt"
+licence = "Public domain (USA)"
+licence_url = "https://www.gutenberg.org/ebooks/17518"
+checked = "2026-12-17"
+training = true
+redistribute_derived = true
+sha256 = "0cddcb209bb4219e248016c5ecbd543a5b5ef911ba142d9d5315b986db7c2992"
+encoding = "ISO-8859-1"
+body = [
+    194,
+    15905,
+]
+
+[[book]]
+title = "Victor Hugo, Les Misérables V"
+language = "fr"
+url = "https://mirror.csclub.uwaterloo.ca/gutenberg/1/7/5/1/17519/17519-8.txt"
+licence = "Public domain (USA)"
+licence_url = "https://www.gutenberg.org/ebooks/17519"
+checked = "2026-12-17"
+training = true
+redistribute_derived = true
+sha256 = "4bd73609321e602076aa763d062b33e36c3a3940a8fbfb3ffb2e2b04055752a8"
+encoding = "ISO-8859-1"
+body = [
+    165,
+    13172,
+]
+
+[[book]]
+title = "Charles Dickens, David Copperfield"
+language = "en"
+url = "https://mirror.csclub.uwaterloo.ca/gutenberg/7/6/766/766-0.txt"
+licence = "Public domain (USA)"
+licence_url = "https://www.gutenberg.org/ebooks/766"
+checked = "2026-12-17"
+training = true
+redistribute_derived = true
+sha256 = "cb0364984b922f4d72a3935a8eec0a77c37411b1d072123017787080ee88531d"
+encoding = "UTF-8"
+body = [
+    176,
+    38271,
+]
+
+[[book]]
+title = "Charles Dickens, Bleak House"
+language = "en"
+url = "https://mirror.csclub.uwaterloo.ca/gutenberg/1/0/2/1023/1023-0.txt"
+licence = "Public domain (USA)"
+licence_url = "https://www.gutenberg.org/ebooks/1023"
+checked = "2026-12-17"
+training = true
+redistribute_derived = true
+sha256 = "0313655355bf9f900c6dde9211d4cc2d48a8a71ea95477da4a3e88ffd45e7496"
+encoding = "UTF-8"
+body = [
+    189,
+    39842,
+]
+
+[[book]]
+title = "George Eliot, Middlemarch"
+language = "en"
+url = "https://mirror.csclub.uwaterloo.ca/gutenberg/1/4/145/145-0.txt"
+licence = "Public domain (USA)"
+licence_url = "https://www.gutenberg.org/ebooks/145"
+checked = "2026-12-17"
+training = true
+redistribute_derived = true
+sha256 = "23640c07fcad3eecf144073fab9f2452beb4735271becb179fdd2ac9f61eca75"
+encoding = "UTF-8"
+body = [
+    195,
+    33280,
+]
+
+[[book]]
+title = "William Makepeace Thackeray, Vanity Fair"
+language = "en"
+url = "https://mirror.csclub.uwaterloo.ca/gutenberg/5/9/599/599-0.txt"
+licence = "Public domain (USA)"
+licence_url = "https://www.gutenberg.org/ebooks/599"
+checked = "2026-12-17"
+training = true
+redistribute_derived = true
+sha256 = "ca7eed17fd4ccbc3f8deee8999c967115898081e32490dc83af00653d19ea741"
+encoding = "UTF-8"
+body = [
+    161,
+    30008,
+]

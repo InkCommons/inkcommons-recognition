@@ -1,6 +1,7 @@
 //! Generate local, labelled synthetic InkML without reading any handwriting.
 mod augment;
 mod config;
+mod prompts;
 
 use config::Config;
 use fastrand::Rng;
@@ -17,10 +18,15 @@ use std::path::{Path, PathBuf};
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 const DEFAULT: &str = include_str!("../../../data/synth/default.toml");
 const TEXTS: &str = include_str!("../../../data/texts.toml");
-const USAGE: &str = "inksynth --out data/generated/<name> [--config FILE] [--texts FILE | --tiny] [--seed N] [--limit N]";
+const RECIPE: &str = include_str!("../../../data/synth/recipe.toml");
+const USAGE: &str = "inksynth --out data/generated/<name> [--config FILE] [--texts FILE | --tiny] [--seed N] [--limit N]
+inksynth build-texts --raw DIR --recipe FILE --out FILE [--config FILE]";
 
 fn main() -> Result<()> {
-    let mut args = std::env::args().skip(1);
+    let mut args = std::env::args().skip(1).peekable();
+    if args.peek().map(String::as_str) == Some("build-texts") {
+        return prompts::build(args.skip(1));
+    }
     let (mut out, mut seed, mut limit) = (None, None, None);
     let (mut config, mut texts, mut tiny) = (DEFAULT.to_owned(), None, false);
     while let Some(flag) = args.next() {
@@ -28,7 +34,7 @@ fn main() -> Result<()> {
         match flag.as_str() {
             "--out" => out = Some(PathBuf::from(value()?)),
             "--config" => config = fs::read_to_string(value()?)?,
-            "--texts" if !tiny => texts = Some(fs::read_to_string(value()?)?),
+            "--texts" if !tiny => texts = Some(PathBuf::from(value()?)),
             "--tiny" if texts.is_none() => tiny = true,
             "--seed" => seed = Some(value()?.parse()?),
             "--limit" => limit = Some(value()?.parse()?),
@@ -40,16 +46,20 @@ fn main() -> Result<()> {
         }
     }
     let out = out.ok_or(USAGE)?;
-    let count = generate(
-        &out,
-        &config,
-        texts.as_deref().unwrap_or(TEXTS),
-        tiny,
-        seed,
-        limit,
-    )?;
+    let count = generate(&out, &config, texts.as_deref(), tiny, seed, limit)?;
     println!("{count} samples in {}", out.display());
     Ok(())
+}
+
+fn embedded_list(path: &str) -> std::io::Result<String> {
+    let content = match path {
+        "texts/fr-words.txt" => include_str!("../../../data/texts/fr-words.txt"),
+        "texts/fr-lines.txt" => include_str!("../../../data/texts/fr-lines.txt"),
+        "texts/en-words.txt" => include_str!("../../../data/texts/en-words.txt"),
+        "texts/en-lines.txt" => include_str!("../../../data/texts/en-lines.txt"),
+        _ => return Err(std::io::ErrorKind::NotFound.into()),
+    };
+    Ok(content.to_owned())
 }
 
 fn sha256(input: &str) -> String {
@@ -83,7 +93,7 @@ struct Bucket {
 fn generate(
     out: &Path,
     config: &str,
-    texts: &str,
+    register: Option<&Path>,
     tiny: bool,
     seed: Option<u64>,
     limit: Option<usize>,
@@ -97,7 +107,19 @@ fn generate(
     if count == 0 {
         return Err("limit must be positive".into());
     }
-    let lists = texts::check(texts).map_err(|e| e.join("\n"))?;
+    let input;
+    let (texts, lists) = if let Some(path) = register {
+        input = fs::read_to_string(path)?;
+        (
+            input.as_str(),
+            texts::check_in(&input, path.parent().ok_or(USAGE)?),
+        )
+    } else if tiny {
+        (RECIPE, texts::check(RECIPE))
+    } else {
+        (TEXTS, texts::check_with(TEXTS, embedded_list))
+    };
+    let lists = lists.map_err(|e| e.join("\n"))?;
     let workspace: toml::Table = toml::from_str(include_str!("../../../Cargo.toml"))?;
     let engine = workspace["workspace"]["dependencies"]["inkcommons-cursive"]["rev"]
         .as_str()
@@ -156,6 +178,7 @@ fn generate(
         "version": 1, "generator": env!("CARGO_PKG_VERSION"), "engine_commit": engine,
         "config_sha256": sha256(config), "texts_sha256": sha256(texts), "tiny": tiny,
         "config": cfg, "samples": count, "counts": counts, "hands": split_hands,
+        "books": if tiny { &[][..] } else { lists.book.as_slice() },
         "split_algorithm": "fastrand shuffle FrenchHand::ALL with split_seed, 8/1/1 train/valid/test",
         "sources": lists.source.iter().map(|s| json!({"id": s.id, "language": s.language,
             "url": s.url, "licence": s.licence, "licence_url": s.licence_url, "checked": s.checked})).collect::<Vec<_>>(),

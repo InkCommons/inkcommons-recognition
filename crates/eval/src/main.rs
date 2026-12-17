@@ -19,8 +19,9 @@ fn main() -> ExitCode {
     let result = match args.iter().map(String::as_str).collect::<Vec<_>>()[..] {
         ["check-datasets", path] => check_datasets(path),
         ["check-texts", path] => read(path).and_then(|input| {
-            let m = inkcommons_eval::texts::check(&input).map_err(|errors| errors.join("\n"))?;
-            println!("{} text sources", m.source.len());
+            let directory = std::path::Path::new(path).parent().unwrap();
+            let m = inkcommons_eval::texts::check_in(&input, directory).map_err(|errors| errors.join("\n"))?;
+            println!("{} prompt sources, {} books", m.source.len(), m.book.len());
             Ok(())
         }),
         ["score", references, hypotheses] => score(references, hypotheses, false),
