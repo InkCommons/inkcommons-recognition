@@ -340,3 +340,36 @@ pub extern "C" fn analyze_page() -> u32 {
         serde_json::to_vec(&layout).map_err(|e| e.to_string())
     }))
 }
+
+#[cfg(feature = "writer-probe")]
+mod writer {
+    use super::*;
+    use inkcommons_recognizer::WriterProbe;
+
+    thread_local! {
+        static PROBE: RefCell<Option<WriterProbe>> = const { RefCell::new(None) };
+    }
+
+    #[no_mangle]
+    pub extern "C" fn writer_init(size: usize) -> u32 {
+        reply((|| {
+            let bytes = BUFFER.take();
+            let (weights, alphabet) = bytes.split_at_checked(size).ok_or("bad size")?;
+            let model = CtcRecognizer::from_bytes(weights, alphabet).map_err(|e| e.to_string())?;
+            PROBE.set(Some(WriterProbe::new(model)?));
+            Ok(b"null".to_vec())
+        })())
+    }
+
+    #[no_mangle]
+    pub extern "C" fn writer_step() -> u32 {
+        reply(PROBE.with_borrow_mut(|probe| {
+            let bytes = BUFFER.take();
+            let xml = std::str::from_utf8(&bytes).map_err(|_| "invalid UTF-8")?;
+            let doc = inkcommons_inkml::read(xml).map_err(|e| e.to_string())?;
+            let truth = doc.annotation("truth").ok_or("missing truth")?;
+            let result = probe.as_mut().ok_or("no probe")?.step(&doc.ink, truth)?;
+            serde_json::to_vec(&result).map_err(|e| e.to_string())
+        }))
+    }
+}

@@ -2,6 +2,10 @@
 mod encoder;
 mod incremental;
 mod load;
+#[cfg(any(test, feature = "writer-probe"))]
+mod writer;
+#[cfg(any(test, feature = "writer-probe"))]
+pub use writer::WriterProbe;
 
 use crate::decode::{Alphabet, BeamOptions, Decoder, ForcedAlignment};
 use crate::preprocess::{preprocess, FeatureConfig};

@@ -24,3 +24,4 @@ inkcommons-inkml = { path = "../inkml", features = ["profile"] }
 [features]
 # Private M5.2 parity and timing probe, excluded from the line package.
 page-probe = []
+writer-probe = ["inkcommons-recognizer/writer-probe"]
