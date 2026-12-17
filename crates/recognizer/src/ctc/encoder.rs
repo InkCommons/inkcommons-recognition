@@ -51,6 +51,10 @@ impl Direction {
 
 impl Encoder {
     pub fn logits(&self, rows: &[[f32; 3]]) -> Result<Vec<f32>, &'static str> {
+        Ok(self.forward(rows)?.0)
+    }
+
+    pub(super) fn forward(&self, rows: &[[f32; 3]]) -> Result<(Vec<f32>, Vec<f32>), &'static str> {
         let width = 2 * self.hidden;
         let classes = self.bias.len();
         // Bound each activation buffer to 64 MiB, including on wasm32.
@@ -77,6 +81,6 @@ impl Encoder {
         if !next.iter().all(|v| v.is_finite()) {
             return Err("non-finite output logits");
         }
-        Ok(next)
+        Ok((next, prev))
     }
 }

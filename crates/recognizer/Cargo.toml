@@ -12,6 +12,7 @@ name = "inkcommons_recognizer"
 
 [features]
 serde = ["dep:serde"]
+writer-probe = []
 
 # Keep this crate free of C or C++ dependencies, threads, file system and
 # network access so that it builds for wasm32-unknown-unknown.

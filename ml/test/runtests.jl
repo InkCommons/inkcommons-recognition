@@ -165,3 +165,23 @@ end
     end
 end
 end
+
+module WriterTests
+using Test
+include("../scripts/writer.jl")
+
+@testset "Writer adaptation uses disjoint prompts and resets the preview" begin
+    words = [Sample(i, string(i), Float32[0 1 1; 0 0 0; 1 0 0], [1]) for i in 1:10]
+    folds = writer_folds(words, 7)
+    @test folds == writer_folds(words, 7)
+    @test all(isempty(intersect(train, query)) for (train, query) in folds)
+    @test sort([s.id for (_,query) in folds for s in query]) == 1:10
+    @test_throws ErrorException writer_folds(fill(words[1], 10), 7)
+    base = CtcModel(3; hidden=2, seed=7)
+    initial = deepcopy(Flux.trainables(base))
+    rows = writer_curve(base, words, ['a','b','_'], 7, [1,2]; other=reverse(words))
+    @test length(rows) == 10 * (1 + 2 * (length(ARMS) + 4))
+    @test allunique((r.arm,r.n,r.id) for r in rows)
+    @test initial == Flux.trainables(base)
+end
+end

@@ -14,6 +14,8 @@ pub mod preprocess;
 mod recognizer;
 mod result;
 
+#[cfg(any(test, feature = "writer-probe"))]
+pub use ctc::WriterProbe;
 pub use ctc::{CtcRecognizer, IncrementalRecognizer};
 pub use ink::{Ink, Point, Stroke};
 pub use recognizer::{Error, Options, Recognizer};
