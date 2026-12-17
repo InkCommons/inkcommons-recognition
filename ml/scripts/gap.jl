@@ -24,6 +24,22 @@ function check_pools(ordered, dev, excluded)
         error("unexpected NLUK adaptation or validation spellings")
 end
 
+function adaptation_data(real, config, classes, seed, excluded)
+    file = joinpath(real, "manifest.json")
+    digest(file) == "2fc12a0cc53e84d23e420e98189da8edf76407abb4e286fc12ba7f61feeecec6" ||
+        error("expected frozen NLUK v1 with upward Y")
+    rows, indexes_sha = indexes(real, JSON.parsefile(file); nluk=true)
+    indexes_sha["train/en"] == "75078e235d93007e95ad046f67bbc2180fc5529ddc07cce8352c5f14dbefa4c2" &&
+        indexes_sha["valid/en"] == "8d28a4e066172f51aadfd2d40efce6b6ad21f64470b0217eb1283e0b140ab4f5" ||
+        error("unexpected adaptation or validation index")
+    load(split) = load_samples(rows[split], config, classes; y_up=true)
+    ordered = balanced_order(load("train"), getfield.(rows["train"], :hand), seed)
+    dev = load("valid")
+    check_pools(ordered, dev, excluded)
+    data = (; real, real_sha256=digest(file), real_indexes=indexes_sha, y_up_real=true)
+    return ordered, dev, data
+end
+
 function gap(synth, real, list, out)
     BLAS.set_num_threads(1)
     threads = Threads.nthreads()
@@ -62,18 +78,7 @@ function gap(synth, real, list, out)
     scratch = (; epochs=14, learning_rate=0.003f0)
     base = fit(model, "synthetic", train, valid, scratch)
     real == "-" && return
-    file = joinpath(real, "manifest.json")
-    digest(file) == "2fc12a0cc53e84d23e420e98189da8edf76407abb4e286fc12ba7f61feeecec6" ||
-        error("expected frozen NLUK v1 with upward Y")
-    rows, indexes_sha = indexes(real, JSON.parsefile(file); nluk=true)
-    indexes_sha["train/en"] == "75078e235d93007e95ad046f67bbc2180fc5529ddc07cce8352c5f14dbefa4c2" &&
-        indexes_sha["valid/en"] == "8d28a4e066172f51aadfd2d40efce6b6ad21f64470b0217eb1283e0b140ab4f5" ||
-        error("unexpected adaptation or validation index")
-    load(split) = load_samples(rows[split], config, classes; y_up=true)
-    ordered = balanced_order(load("train"), getfield.(rows["train"], :hand), seed)
-    dev = load("valid")
-    check_pools(ordered, dev, excluded)
-    data = (; real, real_sha256=digest(file), real_indexes=indexes_sha, y_up_real=true)
+    ordered, dev, data = adaptation_data(real, config, classes, seed, excluded)
     fine = (; data..., epochs=8, learning_rate=0.001f0,
             base_sha256=digest(joinpath(out,"synthetic","model.safetensors")))
     for n in (70, 280, 1155, 2310)

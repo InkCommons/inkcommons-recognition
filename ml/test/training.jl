@@ -12,7 +12,20 @@ include("../scripts/plucoll_scores.jl")
 end
 
 module Decoding
-include("../scripts/decoding.jl")
+include("../scripts/full_scores.jl")
+end
+
+@testset "Full model validation selection" begin
+    counts(c, w) = [10, c, 100, w, 10]
+    reference = counts(3, 3)
+    rows = Dict("beam" => fill(reference, 3),
+                "regression" => [counts(0, 0), reference, counts(2, 4)],
+                "ok" => [counts(2, 3), reference, reference],
+                "tie" => [counts(2, 2), reference, reference])
+    @test Decoding.choose(rows, ["beam", "regression"]) == "beam"
+    @test Decoding.choose(rows, ["regression", "ok", "tie"]) == "tie"
+    @test Decoding.choose(rows, ["beam", "ok"]) == "ok"
+    @test length(Decoding.full_grid("lm")) == 8
 end
 
 const RECIPE = joinpath(ROOT, "data", "synth", "recipe.toml")

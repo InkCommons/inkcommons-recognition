@@ -5,6 +5,36 @@ use sha2::{Digest, Sha256};
 use std::collections::{HashMap, HashSet};
 use std::path::{Component, Path};
 use unicode_normalization::{is_nfc, UnicodeNormalization};
+use unicode_properties::{GeneralCategoryGroup, UnicodeGeneralCategory};
+
+pub const NLUK_SHA256: &str = "dd3c4cf00b9ae2b690b246238faf87e34eeb34a8906f3bdfd2475f923c7c38a1";
+
+/// Drop whole prompts containing any Appendix A spelling. Keep the synthetic
+/// test pool intact. Run after resolving and verifying the registered lists.
+pub fn exclude_nluk_tokens(lists: &mut Texts, list: &str) -> Result<(), String> {
+    if format!("{:x}", Sha256::digest(list.as_bytes())) != NLUK_SHA256 {
+        return Err("expected complete NLUK Appendix A".into());
+    }
+    let excluded = list.lines().collect();
+    for source in &mut lists.source {
+        for pool in [&mut source.train, &mut source.valid] {
+            for prompts in [&mut pool.words, &mut pool.lines] {
+                prompts.retain(|p| !contains_spelling(p, &excluded));
+                if prompts.is_empty() {
+                    return Err("empty filtered prompt pool".into());
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+fn contains_spelling(prompt: &str, excluded: &HashSet<&str>) -> bool {
+    prompt
+        .to_lowercase()
+        .split(|c: char| c.general_category_group() != GeneralCategoryGroup::Letter)
+        .any(|token| excluded.contains(token))
+}
 
 #[derive(Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -292,6 +322,17 @@ pub fn check_with(
 mod tests {
     use super::*;
     const LISTS: &str = include_str!("../../../data/synth/recipe.toml");
+
+    #[test]
+    fn spelling_filter_matches_lowercased_unicode_letter_runs() {
+        let excluded = HashSet::from(["hold"]);
+        for prompt in ["Hold", "«HOLD!»", "a hold-up", "l’hold", "hold2"] {
+            assert!(contains_spelling(prompt, &excluded));
+        }
+        for prompt in ["holding", "éhold", "holdé", "a line"] {
+            assert!(!contains_spelling(prompt, &excluded));
+        }
+    }
 
     #[test]
     fn list_format_and_counts_are_checked_even_with_matching_hashes() {

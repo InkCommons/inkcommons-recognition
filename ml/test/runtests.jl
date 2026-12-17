@@ -80,7 +80,13 @@ include("training.jl")
 
 module GapTests
 using Test
-include("../scripts/gap.jl")
+include("../scripts/full_model.jl")
+
+@testset "Full model spelling audit" begin
+    excluded = Set(["hold"])
+    @test audit_text(["holder", "éhold", "holdé"], excluded) == 0
+    @test_throws ErrorException audit_text(["A HOLD-up!"], excluded)
+end
 
 @testset "Isolated word eligibility and nested adaptation" begin
     excluded = Set(["hold"])

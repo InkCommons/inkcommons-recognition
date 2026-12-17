@@ -19,7 +19,7 @@ type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 const DEFAULT: &str = include_str!("../../../data/synth/default.toml");
 const TEXTS: &str = include_str!("../../../data/texts.toml");
 const RECIPE: &str = include_str!("../../../data/synth/recipe.toml");
-const USAGE: &str = "inksynth --out data/generated/<name> [--config FILE] [--texts FILE | --tiny] [--seed N] [--limit N]
+const USAGE: &str = "inksynth --out data/generated/<name> [--config FILE] [--texts FILE | --tiny] [--seed N] [--limit N] [--exclude-nluk-tokens FILE]
 inksynth build-texts --raw DIR --recipe FILE --out FILE [--config FILE]";
 
 fn main() -> Result<()> {
@@ -28,6 +28,7 @@ fn main() -> Result<()> {
         return prompts::build(args.skip(1));
     }
     let (mut out, mut seed, mut limit) = (None, None, None);
+    let mut nluk = None;
     let (mut config, mut texts, mut tiny) = (DEFAULT.to_owned(), None, false);
     while let Some(flag) = args.next() {
         let mut value = || args.next().ok_or(USAGE);
@@ -38,6 +39,7 @@ fn main() -> Result<()> {
             "--tiny" if texts.is_none() => tiny = true,
             "--seed" => seed = Some(value()?.parse()?),
             "--limit" => limit = Some(value()?.parse()?),
+            "--exclude-nluk-tokens" => nluk = Some(PathBuf::from(value()?)),
             "--help" | "-h" => {
                 println!("{USAGE}");
                 return Ok(());
@@ -46,7 +48,15 @@ fn main() -> Result<()> {
         }
     }
     let out = out.ok_or(USAGE)?;
-    let count = generate(&out, &config, texts.as_deref(), tiny, seed, limit)?;
+    let count = generate(
+        &out,
+        &config,
+        texts.as_deref(),
+        tiny,
+        seed,
+        limit,
+        nluk.as_deref(),
+    )?;
     println!("{count} samples in {}", out.display());
     Ok(())
 }
@@ -97,6 +107,7 @@ fn generate(
     tiny: bool,
     seed: Option<u64>,
     limit: Option<usize>,
+    nluk: Option<&Path>,
 ) -> Result<usize> {
     let mut cfg: Config = toml::from_str(config)?;
     cfg.validate()?;
@@ -119,7 +130,10 @@ fn generate(
     } else {
         (TEXTS, texts::check_with(TEXTS, embedded_list))
     };
-    let lists = lists.map_err(|e| e.join("\n"))?;
+    let mut lists = lists.map_err(|e| e.join("\n"))?;
+    if let Some(path) = nluk {
+        texts::exclude_nluk_tokens(&mut lists, &fs::read_to_string(path)?)?;
+    }
     let workspace: toml::Table = toml::from_str(include_str!("../../../Cargo.toml"))?;
     let engine = workspace["workspace"]["dependencies"]["inkcommons-cursive"]["rev"]
         .as_str()
@@ -174,7 +188,7 @@ fn generate(
         bucket.index.flush()?;
         counts.insert(group, bucket.count);
     }
-    let manifest = json!({
+    let mut manifest = json!({
         "version": 1, "generator": env!("CARGO_PKG_VERSION"), "engine_commit": engine,
         "config_sha256": sha256(config), "texts_sha256": sha256(texts), "tiny": tiny,
         "config": cfg, "samples": count, "counts": counts, "hands": split_hands,
@@ -183,6 +197,9 @@ fn generate(
         "sources": lists.source.iter().map(|s| json!({"id": s.id, "language": s.language,
             "url": s.url, "licence": s.licence, "licence_url": s.licence_url, "checked": s.checked})).collect::<Vec<_>>(),
     });
+    if let Some(path) = nluk {
+        manifest["exclude_nluk_tokens"] = json!({"path": path, "sha256": texts::NLUK_SHA256});
+    }
     fs::write(out.join("LICENSE"), include_str!("../../../LICENSE"))?;
     fs::write(
         out.join("manifest.json"),

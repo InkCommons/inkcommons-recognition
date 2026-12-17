@@ -17,6 +17,8 @@ pub struct BeamOptions<'a> {
     pub lm_weight: f32,
     /// Added once at the start of each non-whitespace run.
     pub word_bonus: f32,
+    /// Added once per collapsed Unicode scalar, including whitespace.
+    pub char_bonus: f32,
 }
 
 impl Default for BeamOptions<'_> {
@@ -29,6 +31,7 @@ impl Default for BeamOptions<'_> {
             lm: None,
             lm_weight: 1.0,
             word_bonus: 0.0,
+            char_bonus: 0.0,
         }
     }
 }
@@ -37,6 +40,7 @@ impl BeamOptions<'_> {
     pub(super) fn validate(&self) -> Result<(), &'static str> {
         if self.width == 0
             || !self.word_bonus.is_finite()
+            || !self.char_bonus.is_finite()
             || !self.lm_weight.is_finite()
             || self.lm_weight < 0.0
             || self
@@ -54,6 +58,7 @@ impl BeamOptions<'_> {
             && self.lexicon.is_none()
             && (self.lm.is_none() || self.lm_weight == 0.0)
             && self.word_bonus == 0.0
+            && self.char_bonus == 0.0
     }
 }
 
@@ -103,6 +108,7 @@ impl Prefix {
         if !c.is_whitespace() && text.chars().next_back().is_none_or(char::is_whitespace) {
             self.language += f64::from(options.word_bonus);
         }
+        self.language += f64::from(options.char_bonus);
         let mut extended = String::with_capacity(text.len() + c.len_utf8());
         extended.push_str(text);
         extended.push(c);
