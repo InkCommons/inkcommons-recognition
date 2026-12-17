@@ -1,5 +1,6 @@
 const encoder = new TextEncoder();
 const decoder = new TextDecoder('utf-8', { fatal: true });
+export const MAX_ADAPTER_BYTES = 65132;
 
 function send(api, parts) {
     const length = parts.reduce((n, part) => n + part.byteLength, 0);
@@ -122,8 +123,11 @@ export async function createRecognizer(wasm, { weights, alphabet, lexicon, lm })
         async createAdapter({ seed = 1729 } = {}) {
             if (!Number.isInteger(seed) || seed < 0 || seed > 0xffffffff) throw new RangeError('invalid seed');
             let id = call(api.writer_create, seed);
+            const hash = receive(api, api.writer_base_hash(id), true);
+            const baseHash = Array.from(hash, b => b.toString(16).padStart(2, '0')).join('');
             return {
                 ...batch(api.writer_recognize, () => id),
+                get baseHash() { return baseHash; },
                 async addConfirmed(ink, text) {
                     send(api, [confirmed(ink, text)]);
                     call(api.writer_add, id);
@@ -133,7 +137,7 @@ export async function createRecognizer(wasm, { weights, alphabet, lexicon, lm })
                 async reset() { id = call(api.writer_reset, id); },
                 async exportBytes() { return receive(api, api.writer_export(id), true); },
                 async importBytes(bytes) {
-                    if (!(bytes instanceof Uint8Array) || bytes.length > 65096) {
+                    if (!(bytes instanceof Uint8Array) || bytes.length > MAX_ADAPTER_BYTES) {
                         throw new TypeError('expected writer adapter bytes');
                     }
                     send(api, [bytes]);

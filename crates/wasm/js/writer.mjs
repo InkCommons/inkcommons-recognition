@@ -1,12 +1,16 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 
-export async function testAdapters(reader, constrained, { strokes, flat, xml }) {
+export async function testAdapters(reader, constrained, { strokes, flat, xml, weights }, persistence) {
     const base = await reader.recognize(strokes);
     for (const seed of [-1, 0.1, 2 ** 32]) await assert.rejects(reader.createAdapter({ seed }));
     const writer = await reader.createAdapter({ seed: 7 });
     const other = await reader.createAdapter({ seed: 7 });
     const initial = await writer.exportBytes();
     assert.ok(initial instanceof Uint8Array);
+    assert.equal(writer.baseHash, createHash('sha256').update(Uint8Array.from(weights)).digest('hex'));
+    assert.equal(Buffer.from(initial.subarray(8, 40)).toString('hex'), writer.baseHash);
+    assert.equal(initial.length, 116 + 4 * 5 * 3);
     assert.deepEqual(await writer.recognizeFlat(flat), base);
     assert.equal(await writer.undo(), false);
     for (const [ink, text] of [
@@ -31,6 +35,10 @@ export async function testAdapters(reader, constrained, { strokes, flat, xml }) 
     assert.deepEqual(await other.recognizeFlat(flat), base);
     assert.deepEqual(await other.update(), step);
     const saved = await writer.exportBytes();
+    const file = await persistence.exportAdapterFile(writer);
+    assert.equal(file.name, 'writer.icwa');
+    assert.equal(file.type, 'application/vnd.inkcommons.writer-adapter');
+    assert.deepEqual(new Uint8Array(await file.arrayBuffer()), saved);
     assert.deepEqual(await other.exportBytes(), saved);
     await writer.addConfirmed(flat, 'aa');
     await writer.update();
@@ -43,11 +51,17 @@ export async function testAdapters(reader, constrained, { strokes, flat, xml }) 
     await assert.rejects(writer.update(), /no confirmed/);
     assert.deepEqual(await writer.recognize(strokes), base);
     assert.deepEqual(await writer.exportBytes(), initial);
-    await writer.importBytes(saved);
+    await persistence.importAdapterFile(writer, file);
     assert.deepEqual(await writer.recognizeFlat(flat), adapted);
+    const oversized = new Blob([new Uint8Array(65133)]);
+    oversized.arrayBuffer = assert.fail;
+    await assert.rejects(persistence.importAdapterFile(writer, oversized), RangeError);
     const damaged = saved.slice();
-    damaged[50] ^= 1;
-    for (const bad of [damaged, saved.subarray(1), new Uint8Array(65097), []]) {
+    damaged[84] ^= 1;
+    const unknown = saved.slice();
+    unknown[4] = 2;
+    await assert.rejects(persistence.importAdapterFile(writer, new Blob([unknown])), /version/);
+    for (const bad of [damaged, saved.subarray(1), new Uint8Array(65133), []]) {
         await assert.rejects(writer.importBytes(bad));
         assert.deepEqual(await writer.exportBytes(), saved);
     }

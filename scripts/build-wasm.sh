@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build the two runtime files and record their provenance and sizes.
+# Build the runtime files and record their provenance and sizes.
 set -euo pipefail
 out=${1:?usage: scripts/build-wasm.sh OUTPUT_DIRECTORY}
 mkdir -p "$out"
@@ -17,7 +17,7 @@ if command -v wasm-opt >/dev/null; then
 else
     cp "$raw" "$wasm"
 fi
-cp crates/wasm/js/recognizer.{mjs,d.mts} "$out/"
+cp crates/wasm/js/{recognizer,persistence}.{mjs,d.mts} "$out/"
 {
     git rev-parse HEAD
     git status --short -- crates/{wasm,inkml,recognizer} Cargo.{toml,lock} scripts/build-wasm.sh
@@ -28,7 +28,7 @@ cp crates/wasm/js/recognizer.{mjs,d.mts} "$out/"
         crates/recognizer/src/{ctc,decode,page}/*.rs scripts/build-wasm.sh "$raw"
     echo "raw_bytes=$(wc -c < "$raw")"
     cd "$out"
-    sha256sum recognizer.{wasm,mjs,d.mts}
-    wc -c recognizer.{wasm,mjs}
+    sha256sum recognizer.wasm {recognizer,persistence}.{mjs,d.mts}
+    wc -c recognizer.{wasm,mjs} persistence.mjs
     echo "wasm_gzip_bytes=$(gzip -9nc recognizer.wasm | wc -c)"
 } | tee "$out/build.txt"

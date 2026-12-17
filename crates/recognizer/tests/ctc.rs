@@ -408,27 +408,66 @@ fn writer_updates_are_isolated_reversible_and_reproducible() {
 }
 
 #[test]
+fn writer_v1_layout_matches_the_model_pair() {
+    let weights = weights(|_| {});
+    let base = CtcRecognizer::from_bytes(&weights, ALPHABET).unwrap();
+    let writer = WriterAdapter::new(&base, 7).unwrap();
+    let mut expected = b"ICWA\x01\0\0\0".to_vec();
+    expected.extend(Sha256::digest(weights));
+    expected.extend(Sha256::digest(ALPHABET));
+    for n in [1u32, 2, 3] {
+        expected.extend(n.to_le_bytes());
+    }
+    for v in [1f32, 0., 0., 0., 0., 1., 1000., 0., 0.] {
+        expected.extend(v.to_le_bytes());
+    }
+    expected.extend(Sha256::digest(&expected));
+    assert_eq!(writer.export_bytes(), expected);
+}
+
+#[test]
 fn writer_import_checks_model_integrity_and_parameters_atomically() {
     let (model, ink) = writer_fixture();
     let mut w = WriterAdapter::new(&model, 7).unwrap();
     w.add_confirmed(&ink, "é").unwrap();
     w.update().unwrap();
+    assert!(WriterAdapter::new(w.reader(), 7).is_err());
+    w.add_confirmed(&ink, "a").unwrap();
     let good = w.export_bytes();
     let different = CtcRecognizer::from_bytes(&weights(|_| {}), ALPHABET).unwrap();
     let wrong = WriterAdapter::new(&different, 7).unwrap().export_bytes();
-    assert!(w.import_bytes(&wrong).is_err());
-    assert!(w.import_bytes(&good[..good.len() - 1]).is_err());
+    assert_eq!(w.import_bytes(&wrong), Err("incompatible writer adapter"));
+    for n in 0..good.len() {
+        assert!(w.import_bytes(&good[..n]).is_err());
+    }
     let mut bad = good.clone();
-    bad[48] ^= 1;
+    bad.push(0);
     assert!(w.import_bytes(&bad).is_err());
-    for x in [f32::NAN, f32::INFINITY, f32::MAX] {
-        bad[48..52].copy_from_slice(&x.to_le_bytes());
+    for i in [84, good.len() - 1] {
+        let mut bad = good.clone();
+        bad[i] ^= 1;
+        assert_eq!(w.import_bytes(&bad), Err("invalid writer checksum"));
+    }
+    // Recompute checksums to exercise identity and parameter validation.
+    let resign = |bad: &mut [u8]| {
         let (payload, checksum) = bad.split_at_mut(good.len() - 32);
         checksum.copy_from_slice(&Sha256::digest(payload));
+    };
+    for i in [0, 4, 8, 40, 72, 76, 80] {
+        let mut bad = good.clone();
+        bad[i] ^= 1;
+        resign(&mut bad);
         assert!(w.import_bytes(&bad).is_err());
+    }
+    for x in [f32::NAN, f32::INFINITY, f32::MAX, -4.5] {
+        let mut bad = good.clone();
+        bad[84..88].copy_from_slice(&x.to_le_bytes());
+        resign(&mut bad);
+        assert_eq!(w.import_bytes(&bad), Err("invalid writer parameter"));
     }
     assert_eq!(w.export_bytes(), good);
     assert!(w.undo());
+    assert_eq!(w.update().unwrap().step, 1);
 }
 
 #[test]
