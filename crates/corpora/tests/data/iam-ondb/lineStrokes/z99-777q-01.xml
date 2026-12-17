@@ -1,0 +1,19 @@
+<?xml version="1.0"?>
+<!DOCTYPE WhiteboardCaptureSession SYSTEM "xml-format.dtd">
+<WhiteboardCaptureSession>
+  <WhiteboardDescription>
+    <SensorLocation corner="top_left"/>
+    <DiagonallyOppositeCoords x="300" y="200"/>
+    <VerticallyOppositeCoords x="0" y="200"/>
+    <HorizontallyOppositeCoords x="300" y="0"/>
+  </WhiteboardDescription>
+  <StrokeSet>
+    <Stroke colour="black" start_time="1000000.125" end_time="1000000.140625">
+      <Point x="10" y="12" time="1000000.125"/>
+      <Point x="20" y="18" time="1000000.140625"/>
+    </Stroke>
+    <Stroke colour="black" start_time="1000000.25" end_time="1000000.25">
+      <Point x="30" y="-7" time="1000000.25"/>
+    </Stroke>
+  </StrokeSet>
+</WhiteboardCaptureSession>
