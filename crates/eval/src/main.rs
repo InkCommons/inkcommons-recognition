@@ -3,11 +3,14 @@
 //! ```text
 //! inkrec check-datasets data/datasets.toml
 //! inkrec check-texts data/texts.toml
+//! inkrec batch model.safetensors corpus valid out
 //! inkrec score references.tsv hypotheses.tsv [--per-sample]
 //! ```
 //!
 //! Score files are UTF-8, one sample per line: `id<TAB>text`.
 //! Missing hypotheses count as empty text.
+
+mod batch;
 
 use inkcommons_eval::manifest;
 use inkcommons_eval::metrics::{Tally, Variant};
@@ -24,10 +27,12 @@ fn main() -> ExitCode {
             println!("{} prompt sources, {} books", m.source.len(), m.book.len());
             Ok(())
         }),
+        ["batch", model, corpus, split, out] => batch::run(model.as_ref(), corpus.as_ref(), split, out.as_ref())
+            .map_err(|e| format!("batch: {e}")),
         ["score", references, hypotheses] => score(references, hypotheses, false),
         ["score", references, hypotheses, "--per-sample"] => score(references, hypotheses, true),
         _ => Err(
-            "usage: inkrec check-datasets <file> | inkrec check-texts <file> | inkrec score <references.tsv> <hypotheses.tsv> [--per-sample]"
+            "usage: inkrec check-datasets <file> | inkrec check-texts <file> | inkrec batch <model.safetensors> <corpus> <split> <out> | inkrec score <references.tsv> <hypotheses.tsv> [--per-sample]"
                 .into(),
         ),
     };

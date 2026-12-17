@@ -12,4 +12,5 @@ publish = false
 crate-type = ["cdylib"]
 
 [dependencies]
+inkcommons-inkml = { path = "../inkml", features = ["profile"] }
 inkcommons-recognizer = { path = "../recognizer" }

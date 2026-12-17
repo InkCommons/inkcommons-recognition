@@ -1,5 +1,7 @@
 //! Native training interface. See preprocess.h for the layout and ownership rules.
 
+mod inkml;
+
 use inkcommons_recognizer::preprocess::{preprocess, FeatureConfig, FeatureError, Features};
 use inkcommons_recognizer::{Ink, Point, Stroke};
 use std::ffi::c_void;

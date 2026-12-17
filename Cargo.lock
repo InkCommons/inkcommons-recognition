@@ -121,7 +121,10 @@ dependencies = [
 name = "inkcommons-eval"
 version = "0.1.0"
 dependencies = [
+ "inkcommons-inkml",
+ "inkcommons-recognizer",
  "serde",
+ "serde_json",
  "sha2",
  "toml",
  "unicode-normalization",
@@ -150,6 +153,7 @@ dependencies = [
 name = "inkcommons-preprocess-ffi"
 version = "0.1.0"
 dependencies = [
+ "inkcommons-inkml",
  "inkcommons-recognizer",
 ]
 
