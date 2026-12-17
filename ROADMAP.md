@@ -65,8 +65,8 @@ Make the project workable for several contributors.
 | M2.1 | Preprocessing in Rust: resampling, normalisation of size, slant and baseline, features. Julia training calls the same code through a C interface (`ccall`), so training and inference cannot drift | here `crates/`, `ml/` | M0.4 | done |
 | M2.2 | Baseline online recogniser: recurrent or transformer encoder with CTC, character vocabulary for French and English, trained in Julia (Lux.jl or Flux.jl) | here `ml/` | M1.2, M2.1 | done |
 | M2.3 | Decoding in Rust: greedy and beam search, lexicon, small n-gram language model, confidence scores | here `crates/` | M2.2 | review |
-| M2.4 | Experiments on synthetic-only, real-only and mixed training. Report CER and WER per corpus | here `eval/` | M1.3, M2.2 | in progress |
-| M2.5 | Model card and first released checkpoint | here `docs/models/` | M2.4 | todo |
+| M2.4 | Experiments on synthetic-only, real-only and mixed training. Report CER and WER per corpus | here `eval/` | M1.3, M2.2 | done |
+| M2.5 | Model card and first released checkpoint | here `docs/models/` | M2.4 | done |
 
 **Exit criteria:** a documented baseline with known error rates on the fixed test sets and a clear answer to RQ1 for this baseline.
 
@@ -88,13 +88,13 @@ Make the project workable for several contributors.
 | M4.1 | Read and write the annotation profile, recogniser interface and pluggable backends | `inkcommons-core` | M0.5 | done |
 | M4.2 | Show, correct and search recognised text | `inkcommons-plugin`, `inkcommons-obsidian` | M4.1, M3.3 | todo |
 | M4.3 | Optional external backends with explicit consent: platform APIs, commercial SDKs, vision-language models | `inkcommons-core` | M4.1 | todo |
-| M4.4 | Public demo page | `inkcommons.github.io` | M3.3 | todo |
+| M4.4 | Public demo page | `inkcommons.github.io` | M3.3 | done |
 
 ### M5 · Quality
 
 | ID | Task | Where | Depends on | Status |
 | --- | --- | --- | --- | --- |
-| M5.1 | Writer adaptation from user corrections, on device | here | M4.2 | todo |
+| M5.1 | Writer adaptation from user corrections, on device | here | M4.2 | in progress |
 | M5.2 | Page analysis: separate text, drawings and mathematics; segment lines and words | here | M2.4 | in progress |
 | M5.3 | Recognition and synthesis loop: rewrite recognised text in the user's style and compare | here, `inkcommons-cursive` | M2.4 | in progress |
 | M5.4 | Children's handwriting on school ruling, with an academic partner | here | M1.5 | todo |
