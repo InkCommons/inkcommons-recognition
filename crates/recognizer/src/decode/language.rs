@@ -101,10 +101,10 @@ impl LanguageModel {
         Ok(model)
     }
 
-    pub(super) fn score(&self, text: &str) -> f64 {
+    pub(super) fn score(&self, text: &str, order: usize) -> f64 {
         let mut node = &self.grams.nodes[0];
         let mut score = self.fallback;
-        for c in text.chars().rev() {
+        for c in text.chars().rev().take(order) {
             let Some(&next) = node.children.get(&c) else {
                 break;
             };

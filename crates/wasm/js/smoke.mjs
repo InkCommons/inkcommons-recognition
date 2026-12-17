@@ -11,7 +11,7 @@ const persistence = await import(pathToFileURL(dir + '/persistence.mjs'));
 const wasm = readFileSync(dir + '/recognizer.wasm');
 const module = new WebAssembly.Module(wasm);
 assert.deepEqual(WebAssembly.Module.imports(module), []);
-const { xml, weights, alphabet, beam, greedy } = JSON.parse(readFileSync(0));
+const { xml, weights, alphabet, beam, greedy, lm, tuned, custom } = JSON.parse(readFileSync(0));
 const files = { weights: Uint8Array.from(weights), alphabet: Buffer.from(alphabet) };
 const reader = await createRecognizer(wasm, files);
 const flat = {
@@ -22,7 +22,7 @@ const strokes = [[{ x: 0, y: 0, t: 0 }, { x: 0, y: 1 }, { x: 1, y: 1, pressure: 
 const original = structuredClone({ flat, strokes });
 const result = await reader.recognize(strokes, { onPartial: assert.fail });
 assert.ok(beam.candidates.length > 1);
-const delta = compare(result, beam);
+let delta = compare(result, beam);
 assert.deepEqual(await reader.recognizeInkML(xml), result);
 assert.deepEqual(await reader.recognizeFlat(flat), result);
 assert.deepEqual(await reader.recognize(strokes, { greedy: true }), greedy);
@@ -51,11 +51,49 @@ for (const bad of [
     { lm: Buffer.from('bad') }, { lexicon: Buffer.from('two words') },
 ]) await assert.rejects(createRecognizer(module, { ...files, ...bad }));
 
+const scoring = await createRecognizer(module, { ...files, lm: Buffer.from(lm) });
+const writer = await scoring.createAdapter();
+const preview = { beamWidth: 4, lmOrder: 4, lmWeight: 0.35, wordBonus: 1.5, charBonus: 1 };
+const override = { beamWidth: 2, lmOrder: 1, lmWeight: 0.65, wordBonus: -0.5, charBonus: -0.25 };
+for (const [options, expected] of [[{}, tuned], [preview, tuned], [override, custom]]) {
+    const batch = await scoring.recognize(strokes, options);
+    delta = Math.max(delta, compare(batch, expected));
+    assert.deepEqual(await scoring.recognizeInkML(xml, options), batch);
+    assert.deepEqual(await writer.recognizeFlat(flat, options), batch);
+    const settings = { ...options };
+    const line = await scoring.createSession(settings);
+    settings.wordBonus = -100;
+    for (const stroke of strokes) {
+        await line.addStroke({ x: stroke.map(p => p.x), y: stroke.map(p => p.y) });
+    }
+    assert.deepEqual(await line.preview(), { ...greedy, partial: true });
+    assert.deepEqual(await line.finish(), batch);
+}
+assert.deepEqual((await scoring.recognize(strokes, { wordBonus: -100 })).candidates, []);
+assert.deepEqual(await scoring.recognize(strokes, { lmWeight: 0, wordBonus: 0, charBonus: 0 }),
+    await reader.recognize(strokes, { beamWidth: 4 }));
+for (const bad of [
+    { beamWidth: 0 }, { beamWidth: 1 }, { beamWidth: 257 }, { beamWidth: 2.5 },
+    { lmOrder: 0 }, { lmOrder: 7 }, { lmOrder: 1.5 }, { lmWeight: -1 }, { lmWeight: null },
+    { lmWeight: 1e100 }, { maxCandidates: NaN }, { beamWidth: -2 },
+    { wordBonus: NaN }, { wordBonus: 1e100 }, { charBonus: Infinity }, { charBonus: '1' },
+]) {
+    await assert.rejects(scoring.recognize(strokes, bad));
+    await assert.rejects(scoring.createSession(bad));
+    await assert.rejects(writer.recognizeInkML(xml, bad));
+}
+writer.dispose();
+await assert.rejects(reader.createSession({ lmOrder: 4 }), /LM/);
+await assert.rejects(reader.recognize(strokes, { lmWeight: 1 }), /LM/);
+await assert.rejects(reader.createSession({ greedy: true, beamWidth: 4 }), /greedy/);
+await assert.rejects(reader.recognize(strokes, { greedy: true, charBonus: 1 }), /greedy/);
+
 const lexicon = Buffer.from('é\r\na\n');
-const lm = Buffer.from('inkcommons-char-lm-v1\t-10\n0\té\n');
 const dictionary = await createRecognizer(module, { ...files, lexicon });
 assert.deepEqual((await dictionary.recognize(strokes)).candidates.map(c => c.text), ['a', 'é']);
-const constrained = await createRecognizer(module, { ...files, lexicon, lm });
+const constrained = await createRecognizer(module, {
+    ...files, lexicon, lm: Buffer.from('inkcommons-char-lm-v1\t-10\n0\té\n'),
+});
 const words = (await constrained.recognize(strokes)).candidates.map(c => c.text);
 assert.deepEqual(words, ['é', 'a']);
 await assert.rejects(constrained.recognize(strokes, { greedy: true }), /greedy/);

@@ -40,6 +40,16 @@ export interface SessionOptions {
     languages?: readonly string[];
     maxCandidates?: number;
     greedy?: boolean;
+    /** Integer 2–256. Defaults to 4 with an LM, 16 otherwise. */
+    beamWidth?: number;
+    /** Maximum suffix length in Unicode scalars, 1–6. Requires an LM. Default 4. */
+    lmOrder?: number;
+    /** Nonnegative multiplier for LM log probabilities. Requires an LM. Default 0.35. */
+    lmWeight?: number;
+    /** Per non-whitespace run. Defaults to 1.5 with an LM, 0 otherwise. */
+    wordBonus?: number;
+    /** Per collapsed scalar including spaces. Defaults to 1 with an LM, 0 otherwise. */
+    charBonus?: number;
 }
 
 export interface Options extends SessionOptions {

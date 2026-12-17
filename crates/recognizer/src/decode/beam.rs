@@ -14,6 +14,8 @@ pub struct BeamOptions<'a> {
     /// By default every word must be in the lexicon.
     pub unknown_word_penalty: Option<f32>,
     pub lm: Option<&'a LanguageModel>,
+    /// Maximum suffix length in Unicode scalars. Defaults to all available orders.
+    pub lm_order: usize,
     pub lm_weight: f32,
     /// Added once at the start of each non-whitespace run.
     pub word_bonus: f32,
@@ -29,6 +31,7 @@ impl Default for BeamOptions<'_> {
             lexicon: None,
             unknown_word_penalty: None,
             lm: None,
+            lm_order: usize::MAX,
             lm_weight: 1.0,
             word_bonus: 0.0,
             char_bonus: 0.0,
@@ -37,8 +40,10 @@ impl Default for BeamOptions<'_> {
 }
 
 impl BeamOptions<'_> {
-    pub(super) fn validate(&self) -> Result<(), &'static str> {
+    /// Check search parameters before starting a recognition session.
+    pub fn validate(&self) -> Result<(), &'static str> {
         if self.width == 0
+            || self.lm_order == 0
             || !self.word_bonus.is_finite()
             || !self.char_bonus.is_finite()
             || !self.lm_weight.is_finite()
@@ -113,7 +118,7 @@ impl Prefix {
         extended.push_str(text);
         extended.push(c);
         if let Some(lm) = options.lm {
-            self.language += f64::from(options.lm_weight) * lm.score(&extended);
+            self.language += f64::from(options.lm_weight) * lm.score(&extended, options.lm_order);
         }
         self.blank = ZERO;
         self.label = ZERO;
