@@ -330,7 +330,7 @@ finite path return errors. The model also rejects empty ink.
 `recognize_dense` opts into these spans for the first default beam result
 only. It reuses that result's Viterbi path. All scores, texts and remaining
 spans stay the same. Ordinary batch, incremental and greedy calls keep
-their existing behaviour. See [ADR 0015](adr/0015-ctc-forced-alignment.md).
+their existing behaviour. See [ADR 0016](adr/0016-ctc-forced-alignment.md).
 
 ### Cost
 
@@ -373,8 +373,10 @@ The optional [gesture crate](../crates/gesture/) uses the pinned Cursive
 engine to generate a second, aligned line. Pass a final candidate and the
 original ink. For M5.2 lines, pass the full page because recognition has
 already projected the source ordinals. Check each character's status
-before showing feedback. For text alone use `compare_text` with the
-selected line and a local model. Estimated links can cause findings on
-unchanged ink, as the [fixture study](../eval/reports/forced-alignment.md)
-shows. See [ADR 0014](adr/0014-gesture-comparison.md)
-and the [report format and example](spec/gesture-report.md).
+before showing feedback. When only the text is known or the spans were
+estimated by forced alignment, use `compare_text` with the selected line
+and a local model. It checks emission support, uses page analysis to
+confirm detached marks and tests whether changing uncertain boundaries
+changes the assessment. The [v2 gesture report](spec/gesture-report.md)
+gives the reason for each abstention. See [ADR 0014](adr/0014-gesture-comparison.md)
+and the [fixture study](../eval/reports/forced-alignment.md) for limitations.

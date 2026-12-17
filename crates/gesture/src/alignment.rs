@@ -3,6 +3,7 @@ use inkcommons_cursive::{layout_french_hand, FrenchHand, FrenchStyle, LayoutErro
 use inkcommons_recognizer::{Ink, InkRange, Point, Span, SpanKind, Stroke};
 use std::collections::BTreeSet;
 
+#[derive(Clone)]
 pub struct Alignment {
     pub ranges: Vec<Vec<InkRange>>,
     pub complete: BTreeSet<u32>,
@@ -53,11 +54,15 @@ fn union(ranges: &mut Vec<InkRange>) {
     });
 }
 
-pub fn layout(
-    text: &str,
-    hand: FrenchHand,
-    seed: u64,
-) -> Result<(Ink, Vec<Vec<InkRange>>), &'static str> {
+pub struct Layout<'a> {
+    pub text: &'a str,
+    pub hand: FrenchHand,
+    pub seed: u64,
+    pub ink: Ink,
+    pub ranges: Vec<Vec<InkRange>>,
+}
+
+pub fn layout(text: &str, hand: FrenchHand, seed: u64) -> Result<Layout<'_>, &'static str> {
     let points = layout_french_hand(text, seed, &hand.pen(), &FrenchStyle::default(), hand)
         .map_err(|e| match e {
             LayoutError::Empty => "expected a non-blank line",
@@ -85,5 +90,11 @@ pub fn layout(
                 .collect(),
         });
     }
-    Ok((model, spans))
+    Ok(Layout {
+        text,
+        hand,
+        seed,
+        ink: model,
+        ranges: spans,
+    })
 }

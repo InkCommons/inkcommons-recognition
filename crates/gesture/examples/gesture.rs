@@ -48,12 +48,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         ("recognize" | "dense", [dir]) => {
             let ink = read(&xml)?.ink;
             let model = load(dir)?;
-            let reading = if selection == "dense" {
-                model.recognize_dense(&ink, &Options::default())?
+            let reading = model.recognize(&ink, &Options::default())?;
+            let best = reading.best().ok_or("no candidate")?;
+            if selection == "dense" {
+                compare_text(&ink, &best.text, &model, hand, 7)?
             } else {
-                model.recognize(&ink, &Options::default())?
-            };
-            compare_candidate(&ink, reading.best().ok_or("no candidate")?, hand, 7)?
+                compare_candidate(&ink, best, hand, 7)?
+            }
         }
         _ => return Err(USAGE.into()),
     };

@@ -1,12 +1,13 @@
 # M5.3 · CTC forced alignment
 
-[Issue #55](https://github.com/InkCommons/inkcommons-recognition/issues/55) · [ADR 0015](../../docs/adr/0015-ctc-forced-alignment.md) · 2026-12-17
+[Issue #55](https://github.com/InkCommons/inkcommons-recognition/issues/55) · [ADR 0016](../../docs/adr/0016-ctc-forced-alignment.md) · 2026-12-17
 
-**Mean character IoU rose from 0.0335 to 0.8147. Gesture coverage rose
-from 0/20 to 20/20 letters.** The trained model read all three synthetic
-fixtures correctly. Forcing their exact transcripts and taking the dense
-first beam candidate gave identical reports. Both produced 15 spurious
-findings on unchanged ink. These are development checks on three lines.
+**Text-only comparison now reports zero findings on the unchanged
+fixtures. It compares 8/20 letters and abstains on 12/20.** Treating
+every dense link as trustworthy produced 15 false findings. The trained
+model read all three lines correctly. Directly supplied text and the
+first decoded transcript gave identical results through `compare_text`.
+Mean point IoU remains 0.8147 for dense links and 0.0335 for sparse links.
 
 ## Character boundaries
 
@@ -48,33 +49,67 @@ started e at 315. This explains the poor overlap despite correct text.
 Horizontal proximity linked the two accents and crossbar in “été” and
 the delayed dot in “bonjour” to the right letters.
 
-## Gesture comparison
+## Gesture comparison before and after abstention
 
 Coverage counts `compared` characters among those with model ink.
 Use the same preset and seed as the fixture. The engine's own truth
 spans gave 20/20 compared and zero findings. The
 [original sparse mode](m5.3-gesture-loop.md) abstained on 15 single
-points and five partial traces. The comparator and thresholds are unchanged.
+points and five partial traces. For the before column pass the estimated
+spans directly to `compare`. For the after column use
+[`compare_text`](../../docs/spec/gesture-report.md#text-only-comparison).
+Both use the same measurement thresholds.
 
-| Trained first candidate | Sparse coverage | Dense coverage | Dense findings |
-| --- | ---: | ---: | --- |
-| fr · été | 0/3 | 3/3 | None |
-| fr · bonjour | 0/7 | 7/7 | 3 slant, 2 shape, all minor |
-| en · Hello world | 0/10 | 10/10 | 4 slant, 5 shape, 1 proportions |
+| Trained checkpoint | Compared before | Findings before | Compared after | Abstained after | Findings after |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| fr · été | 3/3 | 0 | 3/3 | 0 | 0 |
+| fr · bonjour | 7/7 | 5 | 2/7 | 5 | 0 |
+| en · Hello world | 10/10 | 10 | 3/10 | 7 | 0 |
+| **Total** | **20/20** | **15** | **8/20** | **12** | **0** |
 
-Twelve letters attracted findings. All four major findings were on H
-(shape) and e (shape, slant and proportions). Even complete coverage
-can lead to misleading feedback. Prefer engine spans when available.
-How should uncertain boundaries and ambiguous delayed marks trigger
-abstention before showing these cues to learners?
+Every letter had an emission above 0.5. M5.2 attached all four delayed
+strokes to the expected words. The remaining uncertainty came from joins.
+Six letters in “Hello world” failed the boundary check, including H and
+e, which accounted for all four major findings. The five withheld letters
+in “bonjour” and one in “Hello world” changed assessment under the
+alternative split. The retained letters were all of “été”, b and j in
+“bonjour”, and the second l of “Hello”, w and d.
+
+### Deliberate edits and a broader check
+
+The [controlled tests](../../crates/gesture/tests/gesture.rs) still detect
+all eight original edits with trusted spans. Five isolated edits also
+produce the same findings through text alone with seeded CI weights.
+These reverse the t bar, write the i dot first, split l, omit the i dot
+or connect the t bar. Moving a detached t bar out of reach of M5.2 gives
+`unconfirmedMark` and no findings.
+
+With the checkpoint, halving l in “al” still triggers proportions, slant
+and shape on l. **Two multi-letter edits were missed** through text alone.
+For sheared “lit”, mark ownership and joins were uncertain. For a distorted
+loop in “lee”, weak emissions and an uncertain join prevented feedback.
+
+The optional test also generates ten prompts in all ten Cursive presets
+in memory, with source seed 7. It compares each line with its own hand.
+There were zero findings on 188/570 assessed letters with reference seed
+7 and on 184/570 with seed 42. The one-frame sensitivity check removed
+two minor findings seen with seed 42 during development.
+
+These are synthetic development checks. The same engine supplies the
+ink and reference, and its relative arc lengths help test the splits.
+This favours the comparator, especially with identical seeds. M5.2 can
+confirm a word without confirming an individual mark's letter. How much
+coverage and precision survive on consented handwriting remains open.
 
 ### Seeded control in CI
 
-With the **supplied transcripts**, random weights still yielded 20/20
-compared and 38 findings (3, 15 and 20 in fixture order). With the
+With the **supplied transcripts**, raw random-weight links yielded 20/20
+compared and 38 findings (3, 15 and 20 in fixture order). All 20 letters
+now abstain for weak emissions, with zero findings. With the
 **decoded text**, the untrained model emitted 118 unrelated characters.
 Coverage below uses those longer readings as denominators. They cannot
-be compared by scalar index against the engine transcripts.
+be compared by scalar index against the engine transcripts. The table
+shows the raw links. With `compare_text` all 118 abstained, with zero findings.
 
 | Fixture | Sparse coverage | Sparse findings | Dense coverage | Dense findings |
 | --- | ---: | ---: | ---: | ---: |
@@ -91,7 +126,7 @@ be compared by scalar index against the engine transcripts.
   `de33929c32362ad3f152961169c1202289bb1a3348927861ff7e32a57234eef4`.
   The loader checks the alphabet digest. Keep the weights local pending
   licence review.
-- [Test control](../../crates/gesture/tests/forced_alignment.rs) generated
+- [Test control](../../crates/gesture/tests/support/mod.rs) generated
   in memory, xorshift32 seed 7, one bidirectional layer with four units
   per direction and 15 classes. Both use v1 features, step 0.15, zero
   slopes, default Rust beam 16, five candidates, no sidecars. Rust 1.98.1.
@@ -106,7 +141,7 @@ checkpoint test with a local model directory.
 ```sh
 cargo test --locked -p inkcommons-gesture --test forced_alignment -- --nocapture
 export INKCOMMONS_TRAINED_DIR="$PWD/models/m22-expanded"
-cargo test --locked --release -p inkcommons-gesture --test forced_alignment -- --ignored --nocapture
+cargo test --locked --release -p inkcommons-gesture --features serde --tests -- --include-ignored --nocapture --test-threads=1
 cargo run --locked --release -p inkcommons-gesture --features serde --example gesture -- \
   eval/fixtures/connected-ete.inkml connected align "$INKCOMMONS_TRAINED_DIR" été
 ```

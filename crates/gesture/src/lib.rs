@@ -2,17 +2,19 @@
 //! The caller owns the original ink, revision and interpretation of findings.
 //! See docs/spec/gesture-report.md for measurement and abstention rules.
 mod alignment;
+mod evidence;
 mod geometry;
 mod report;
 
-use alignment::{layout, Alignment};
+use alignment::{layout, Alignment, Layout};
 use geometry::{match_strokes, Paths, X_HEIGHT};
 pub use inkcommons_cursive::FrenchHand;
-use inkcommons_recognizer::{Candidate, CtcRecognizer, Ink, InkRange, Span};
+use inkcommons_recognizer::{Candidate, CtcRecognizer, Ink, Span};
 pub use report::*;
 
 /// Use the original page for candidates returned by page recognition.
 /// The caller selects the candidate and checks the snapshot revision.
+/// For estimated dense spans use [compare_text] on the selected line.
 pub fn compare_candidate(
     ink: &Ink,
     candidate: &Candidate,
@@ -24,6 +26,7 @@ pub fn compare_candidate(
 
 /// Estimate dense source spans when only a transcript is available.
 /// Pass the exact ink of one line. Keep supplied truth spans when available.
+/// Abstain on weak emissions, unconfirmed marks and unstable boundaries.
 pub fn compare_text(
     ink: &Ink,
     text: &str,
@@ -32,10 +35,33 @@ pub fn compare_text(
     seed: u64,
 ) -> Result<Report, String> {
     let reference = layout(text, hand, seed)?;
-    let alignment = recognizer
-        .force_align(ink, text)
-        .map_err(|e| e.to_string())?;
-    compare_layout(ink, text, &alignment.spans, hand, seed, reference).map_err(String::from)
+    let evidence = evidence::check(ink, recognizer, &reference)?;
+    let assess = |links: &Alignment| compare_layout(ink, links, &reference, &evidence.decisions);
+    let mut report = assess(&evidence.source)?;
+    if evidence.control.ranges != evidence.source.ranges {
+        let control = assess(&evidence.control)?;
+        for (row, other) in report.characters.iter_mut().zip(control.characters) {
+            row.check_stability(&other);
+        }
+    }
+    // Test surviving positive findings against a one-frame timing error.
+    for later in [false, true] {
+        if report.characters.iter().all(|c| c.findings.is_empty()) {
+            break;
+        }
+        if let Some(shifted) = evidence.shifted(later) {
+            for (row, other) in report
+                .characters
+                .iter_mut()
+                .zip(assess(&shifted)?.characters)
+            {
+                if !row.findings.is_empty() {
+                    row.check_stability(&other);
+                }
+            }
+        }
+    }
+    Ok(report)
 }
 
 /// Compare exact text and v1 character spans, including ground truth.
@@ -47,27 +73,30 @@ pub fn compare(
     hand: FrenchHand,
     seed: u64,
 ) -> Result<Report, &'static str> {
-    compare_layout(ink, text, spans, hand, seed, layout(text, hand, seed)?)
+    let reference = layout(text, hand, seed)?;
+    let source = Alignment::new(ink, text, spans)?;
+    compare_layout(ink, &source, &reference, &[])
 }
 
 fn compare_layout(
     ink: &Ink,
-    text: &str,
-    spans: &[Span],
-    hand: FrenchHand,
-    seed: u64,
-    (model, reference): (Ink, Vec<Vec<InkRange>>),
+    source: &Alignment,
+    reference: &Layout<'_>,
+    decisions: &[Status],
 ) -> Result<Report, &'static str> {
-    let source = Alignment::new(ink, text, spans)?;
     let mut letters = Vec::new();
     let mut anchors = Vec::new();
     let mut fallback = Vec::new();
     let mut shears = Vec::new();
-    for (index, ((character, merged), target)) in
-        text.chars().zip(source.ranges).zip(reference).enumerate()
+    for (index, ((character, merged), target)) in reference
+        .text
+        .chars()
+        .zip(&source.ranges)
+        .zip(&reference.ranges)
+        .enumerate()
     {
-        let written = Paths::from_ranges(ink, &merged)?;
-        let expected = Paths::from_ranges(&model, &target)?;
+        let written = Paths::from_ranges(ink, merged)?;
+        let expected = Paths::from_ranges(&reference.ink, target)?;
         let a = written.body();
         let b = expected.body();
         let status = if target.is_empty() {
@@ -81,14 +110,14 @@ fn compare_layout(
         } else if merged.iter().any(|r| !source.complete.contains(&r.stroke)) {
             Status::PartialTrace
         } else {
-            Status::Compared
+            decisions.get(index).copied().unwrap_or(Status::Compared)
         };
         let mut row = Character {
             index: index as u32,
             character,
             status,
-            source: merged,
-            model: target,
+            source: merged.clone(),
+            model: target.clone(),
             height_ratio: None,
             slant_delta: None,
             shape_distance: None,
@@ -133,9 +162,9 @@ fn compare_layout(
     }
     Ok(Report {
         version: REPORT_VERSION,
-        text: text.into(),
-        hand: hand.name(),
-        seed: seed.to_string(),
+        text: reference.text.into(),
+        hand: reference.hand.name(),
+        seed: reference.seed.to_string(),
         scale,
         slant_delta,
         characters,
@@ -149,6 +178,19 @@ fn median(mut values: Vec<f64>) -> Option<f64> {
 }
 
 impl Character {
+    fn check_stability(&mut self, other: &Self) {
+        if self.status == Status::Compared
+            && (other.status != Status::Compared || self.findings != other.findings)
+        {
+            self.status = Status::BoundarySensitive;
+            self.height_ratio = None;
+            self.slant_delta = None;
+            self.shape_distance = None;
+            self.matches.clear();
+            self.findings.clear();
+        }
+    }
+
     fn flag(&mut self, kind: Kind, major: bool, stroke: Option<u32>) {
         self.findings.push(Finding {
             kind,

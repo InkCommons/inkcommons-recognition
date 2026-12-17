@@ -1,4 +1,4 @@
-# Gesture report v1
+# Gesture report v2
 
 [ADR 0014](../adr/0014-gesture-comparison.md) proposes this standalone
 local comparison for one horizontal line. Keep the report with the input
@@ -23,7 +23,9 @@ Cursive hand name such as `ecole`, `traditionnelle`, `anglaise-1900`,
   local default line recogniser with `model.safetensors` and
   `model.alphabet.txt` from that directory and compares its first
   candidate using seed 7. It ignores stored readings and truth.
-- `dense MODEL_DIR` uses the same search and seed with dense spans for the winner.
+- `dense MODEL_DIR` takes the same winner and seed, then runs
+  `compare_text` to check the estimated alignment. This example encodes
+  the line twice.
 - `align MODEL_DIR "Hello world"` aligns the supplied text directly to the
   line with the local model, ignoring stored readings and truth. It uses
   seed 7 for the reference. Pass a single line in capture order.
@@ -40,11 +42,12 @@ let reference = compare(&ink, text, truth_spans, hand, 7)?;
 let estimated = compare_text(&ink, text, &recognizer, hand, 7)?;
 ```
 
-Prefer existing truth spans when available. `compare_text` uses
-[forced alignment](../architecture.md#forced-alignment) and returns an
-error if the exact text cannot be aligned. All comparison thresholds
-and abstention rules still apply. Dense spans can introduce
-[spurious findings](../../eval/reports/forced-alignment.md).
+Prefer existing truth spans when available. `compare` and
+`compare_candidate` trust the supplied alignment after the structural
+checks below. A v1 recognition snapshot cannot say how the links were
+estimated. For feedback based on an estimated reading, verify the text
+and pass it with the original line to `compare_text`. Passing dense CTC
+links directly to `compare_candidate` bypasses the uncertainty checks.
 
 Validate the snapshot for the original ink, check the revision and select
 the desired reading on the host. A page candidate references the full
@@ -62,7 +65,7 @@ about the quality of the handwriting.
 
 ```json
 {
-  "version": 1, "text": "b", "hand": "ecole", "seed": "7",
+  "version": 2, "text": "b", "hand": "ecole", "seed": "7",
   "scale": null, "slantDelta": null,
   "characters": [{
     "index": 0, "character": "b", "status": "unaligned",
@@ -73,7 +76,9 @@ about the quality of the handwriting.
 }
 ```
 
-- `version` is integer 1. `text` is unchanged. `hand` is the preset
+- `version` is integer 2. Version 2 extends the status vocabulary with
+  four reasons for abstaining on estimated links. The recognition
+  result and InkML profile stay at v1. `text` is unchanged. `hand` is the preset
   name and `seed` is a decimal u64 string. Replay with
   [Cursive 9bc97a1](https://github.com/InkCommons/inkcommons-cursive/tree/9bc97a189994a275aac14e375d14781eeaebfa84),
   `layout_french_hand`, the preset pen and default French style.
@@ -106,7 +111,53 @@ about the quality of the handwriting.
 | `fragmented` | Disjoint ranges for this scalar within one stroke |
 | `insufficientInk` | No moving source stroke, or no usable line scale |
 | `partialTrace` | Character spans together leave gaps on a referenced trace |
+| `weakEmission` | No frame in the forced run gives the scalar a majority of class probability |
+| `unconfirmedMark` | Stroke ownership or mark count lacks support from page analysis |
+| `uncertainBoundary` | A join is missing, overlaps, crosses an emission or disagrees by more than one frame |
+| `boundarySensitive` | The assessment changes under a plausible alternative split |
 | `compared` | At least stroke count was compared |
+
+## Text-only comparison
+
+`compare_text` applies [forced alignment](../architecture.md#forced-alignment)
+once to a single line and returns an error for an impossible transcript.
+The host provides the text. A forced path alone cannot confirm a reading.
+The four new statuses apply only to this mode. Withheld rows retain
+their original links, with null measurements, empty matches and no findings.
+
+1. For a multi-scalar transcript, require at least one frame in each
+   scalar's Viterbi run with encoder probability above 0.5 for that
+   scalar. The competition includes blank. This checks local emission
+   support. It gives no probability that a join is correct. A single
+   supplied scalar owns the entire line regardless of emission timing.
+2. Check multi-stroke letters with M5.2 page analysis on the line, with
+   ruling off. Require a single body and the expected number of marks.
+   Each mark must be unresolved with attachment disabled and assigned
+   to the body's word with attachment enabled. Abstain on search
+   overflow. Word membership cannot prove which letter owns a mark.
+   On a single-scalar line, a single written stroke can still reveal a
+   missing dot or lift. Multiple body strokes in one word with no marks
+   can reveal an extra lift on a single-stroke reference.
+3. Check each shared trace against the reference joins for the same
+   ordered pairs of scalars. Ignore characters without model ink.
+   Project each reference cut to the same fraction of travelled arc
+   length in the written stroke, choosing the nearest gap between
+   original points. Require adjacent ranges, non-empty sides and a cut
+   between the two emission runs, within one resampled frame of the
+   estimated cut. Count frames strictly before each point offset in the
+   index map. Withhold both neighbours on failure.
+4. Exclude these initial abstentions from line fitting. Compare again
+   with all accepted projected cuts, refitting scale and shear. Withhold
+   a letter if it loses eligibility or its findings change, including
+   severity or stroke. For surviving positive findings, repeat this
+   stability check with all movable original cuts one frame earlier,
+   then one frame later. Transfer only one frame at a time without
+   crossing emissions or emptying a range. These checks can suppress
+   feedback only. The reported links and fit remain those of the first
+   assessment.
+
+The [fixture study](../../eval/reports/forced-alignment.md) gives
+coverage and missed edits. Treat abstention as unavailable evidence.
 
 ## Measurements and findings
 

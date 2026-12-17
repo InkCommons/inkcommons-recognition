@@ -1,7 +1,7 @@
 use inkcommons_recognizer::InkRange;
 
 /// Version of the standalone format in docs/spec/gesture-report.md.
-pub const REPORT_VERSION: u32 = 1;
+pub const REPORT_VERSION: u32 = 2;
 
 #[derive(Clone, Debug, PartialEq)]
 #[cfg_attr(
@@ -59,6 +59,14 @@ pub enum Status {
     Fragmented,
     PartialTrace,
     InsufficientInk,
+    /// No emission frame gives this scalar a majority of the class mass.
+    WeakEmission,
+    /// A detached stroke lacks independent support from page analysis.
+    UnconfirmedMark,
+    /// The reference and observed joins disagree on ownership or location.
+    UncertainBoundary,
+    /// Findings change when a plausible alternative split is used.
+    BoundarySensitive,
 }
 
 #[derive(Clone, Debug, PartialEq)]
