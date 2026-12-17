@@ -295,7 +295,8 @@ name = "PluColl (UNIPEN/NICI/HP, 1994 collection)"
 url = "https://zenodo.org/records/7894283"
 mode = "both"
 languages = ["nl", "en"]
-status = "reviewing"
+status = "approved"
+reviewer = "Sébastien Celles"
 licence = "CC-BY-4.0"
 licence_url = "https://creativecommons.org/licenses/by/4.0/legalcode.en"
 checked = "2026-12-17"
@@ -308,6 +309,9 @@ Attribute, link the licence and mark changes. Applies to this deposit. Check ove
 with UNIPEN before splitting and remove name-like path components from reports.
 The collection report explains the shared Dutch and English word list
 https://zenodo.org/records/7894283/files/plucoll-1994-2023.pdf
+Approved by the maintainer on 2026-12-17 for training and evaluation (CC BY 4.0:
+credit "PluColl, L. Schomaker et al., NICI/HP 1994, Zenodo 7894283", link the licence,
+indicate changes in any redistributed derivative).
 """
 
 [[dataset]]
