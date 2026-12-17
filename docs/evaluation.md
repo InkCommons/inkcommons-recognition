@@ -108,6 +108,12 @@ SHA-256, keeps only lowercase ASCII training words outside this list and
 omits lines in both languages. Check the output manifest's `filter` field
 before decoding. The original M2.4 LM contains incidental prompt matches.
 
+For [M2.4c](../eval/reports/m2.4c-full-model.md), pass
+`--exclude-nluk-tokens FILE` to both `inksynth` and `inkrec build-lm`
+with that same list. Both discard entire training and validation prompts
+containing any Appendix A spelling among lowercased Unicode letter runs.
+The synthetic test pool stays fixed. Only training prompts enter LM counts.
+
 ### Comparing decoders
 
 Build both languages from the same checked register used for synthesis.
@@ -141,7 +147,8 @@ fallback score for out-of-alphabet inputs. Scale all known probabilities
 by `M / (M + 1)` and write natural logs.
 
 Beam width must be at least two. The LM arguments after the directory are
-order, weight and bonus per word start. The lexicon takes a nonnegative
+order, weight, bonus per word start and an optional bonus per collapsed
+scalar (default zero). The lexicon takes a nonnegative
 penalty per unknown word. Batch checks the training split marker, register
 hash and resource digests, chooses the sample language and returns at most
 one candidate. Each run records the flags and hashes in `run.json` and

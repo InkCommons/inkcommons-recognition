@@ -273,11 +273,13 @@ the following score, breaking ties in Unicode scalar order.
 
 ```text
 S = log P_CTC + lm_weight × sum(log P_LM) + word_bonus × words
-    − unknown_word_penalty × unknown_words
+    + char_bonus × scalars − unknown_word_penalty × unknown_words
 ```
 
 Missing terms contribute zero. A word starts at the first non-whitespace
-scalar of a run. Language scores apply only to new scalars. An empty winning
+scalar of a run. The character bonus defaults to zero and counts Unicode
+scalars including spaces after CTC collapse. Language scores apply only to
+new scalars. An empty winning
 text, no valid path or zero requested candidates gives an empty list.
 Otherwise retain up to `max_candidates` non-empty texts and apply softmax
 `exp(S − max S) / sum(exp(S − max S))` over that list. A singleton scores 1.

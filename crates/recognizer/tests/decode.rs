@@ -309,6 +309,21 @@ fn lm_uses_longest_suffix_and_charges_once_per_collapsed_scalar() {
 }
 
 #[test]
+fn character_bonus_rewards_collapsed_scalars_once() {
+    // Both paths start with éé (one scalar). Only the longer reading
+    // emits a second é after the blank.
+    let rows = [1., 0., 1., 0., 0., 1., 0.4, 0.6, 0., 1.].map(f32::ln);
+    let options = BeamOptions {
+        char_bonus: 1.,
+        ..Default::default()
+    };
+    let result = beam("é\n<blank>", &rows, options);
+    assert_eq!(result.best().unwrap().text, "éé");
+    assert_eq!(result.candidates[1].text, "é");
+    assert!((result.best().unwrap().score - 0.4 / (0.4 + 0.6 / 1_f64.exp())).abs() < 1e-6);
+}
+
+#[test]
 fn insertion_bonus_counts_words_instead_of_frames() {
     let logp = [
         0.,
@@ -416,6 +431,10 @@ fn rejects_bad_matrix_map_metadata_and_options() {
         },
         BeamOptions {
             word_bonus: f32::INFINITY,
+            ..Default::default()
+        },
+        BeamOptions {
+            char_bonus: f32::NAN,
             ..Default::default()
         },
         BeamOptions {

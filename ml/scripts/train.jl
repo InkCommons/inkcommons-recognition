@@ -129,7 +129,8 @@ function fit_samples!(model, settings, training, valid, chars, config, model_id)
         loss = train_epoch!(model, opt, training, batch_size, rng)
         predictions(model, valid, chars, hyps)
         cer = validation_cer(INKREC, refs, hyps)
-        if cer < best_cer
+        # Matched-budget experiments always use the last update.
+        if get(settings, :fixed_epochs, false) || cer < best_cer
             best_cer, best_epoch = cer, epoch
             best_model = deepcopy(model)
             params = reduce(vcat, vec.(Flux.trainables(model)))

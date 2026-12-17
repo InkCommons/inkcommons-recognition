@@ -99,7 +99,12 @@ fn isolated(pool: &mut Prompts, excluded: &BTreeSet<&str>) {
         .retain(|w| w.bytes().all(|b| b.is_ascii_lowercase()) && !excluded.contains(w.as_str()));
 }
 
-pub fn run(register: &Path, out: &Path, nluk: Option<&Path>) -> Result<()> {
+pub enum Filter<'a> {
+    Isolated(&'a Path),
+    Tokens(&'a Path),
+}
+
+pub fn run(register: &Path, out: &Path, nluk: Option<Filter<'_>>) -> Result<()> {
     let input = fs::read_to_string(register)?;
     let mut lists = texts::check_in(
         &input,
@@ -107,10 +112,13 @@ pub fn run(register: &Path, out: &Path, nluk: Option<&Path>) -> Result<()> {
     )
     .map_err(|e| e.join("\n"))?;
     let mut filter = None;
-    if let Some(path) = nluk {
+    if let Some(Filter::Tokens(path)) = nluk {
+        texts::exclude_nluk_tokens(&mut lists, &fs::read_to_string(path)?)?;
+        filter = Some(json!({"exclude_nluk_tokens": path, "sha256": texts::NLUK_SHA256}));
+    } else if let Some(Filter::Isolated(path)) = nluk {
         let list = fs::read_to_string(path)?;
         let hash = sha256(list.as_bytes());
-        if hash != "dd3c4cf00b9ae2b690b246238faf87e34eeb34a8906f3bdfd2475f923c7c38a1" {
+        if hash != texts::NLUK_SHA256 {
             return Err("expected complete NLUK Appendix A".into());
         }
         let excluded = list.lines().collect();
@@ -218,7 +226,8 @@ mod tests {
         let input = toml::to_string(&lists).unwrap();
         fs::write(&register, &input).unwrap();
         let dir = root.join("first");
-        assert!(run(&register, &dir, Some(&register)).is_err());
+        assert!(run(&register, &dir, Some(Filter::Isolated(&register))).is_err());
+        assert!(run(&register, &dir, Some(Filter::Tokens(&register))).is_err());
         run(&register, &dir, None).unwrap();
         assert!(run(&register, &dir, None).is_err());
         let texts = json!(sha256(input.as_bytes()));

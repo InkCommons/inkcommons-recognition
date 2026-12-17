@@ -93,13 +93,16 @@ pub fn run(weights: &Path, corpus: &Path, split: &str, out: &Path, flags: &[&str
         let lexicon;
         match extras {
             [] => (),
-            ["--lm", dir, order, weight, bonus] => {
+            ["--lm", dir, order, weight, bonus, rest @ ..] if rest.len() <= 1 => {
                 let (text, hash) = lm::resource(dir, decoder_lang, Some(order.parse()?), &texts)?;
                 resources.insert(lang, hash);
                 lm = LanguageModel::from_bytes(text.as_bytes())?;
                 beam.lm = Some(&lm);
                 beam.lm_weight = weight.parse()?;
                 beam.word_bonus = bonus.parse()?;
+                if let [value] = rest {
+                    beam.char_bonus = value.parse()?;
+                }
             }
             ["--lexicon", dir, cost] => {
                 let (text, hash) = lm::resource(dir, decoder_lang, None, &texts)?;
@@ -108,7 +111,12 @@ pub fn run(weights: &Path, corpus: &Path, split: &str, out: &Path, flags: &[&str
                 beam.lexicon = Some(&lexicon);
                 beam.unknown_word_penalty = Some(cost.parse()?);
             }
-            _ => return Err("expected --lm DIR ORDER WEIGHT BONUS or --lexicon DIR COST".into()),
+            _ => {
+                return Err(
+                    "expected --lm DIR ORDER WEIGHT WORD_BONUS [CHAR_BONUS] or --lexicon DIR COST"
+                        .into(),
+                )
+            }
         }
         let options = Options {
             languages: vec![decoder_lang.into()],
