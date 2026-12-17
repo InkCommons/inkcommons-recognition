@@ -2,9 +2,8 @@
 
 The local generator produces labelled, single-line online handwriting for
 French and English. The [dataset register](../../data/datasets.toml) lists
-`inkcommons-synthetic` as **reviewing**. Only a maintainer can approve it.
-Generation checks use synthetic examples. Wait for approval before training,
-evaluation or publication. There is no published release or fixed benchmark yet.
+`inkcommons-synthetic` as **approved** as of 2026-12-17. Check the register
+before use and retain the licence evidence for the selected prompts.
 
 ## Reproduce a run
 
@@ -166,6 +165,28 @@ transcripts out of training and tuning. See [evaluation](../evaluation.md).
   and random interior drops make intervals irregular. Rotation, shear, scale
   and spatial noise act on the resulting points. The engine builds spans
   from the final labels, retaining delayed marks and pen lifts.
+
+## Tablet simulation for isolated words
+
+[M2.4b](../../eval/reports/m2.4b-gap.md) uses the optional
+[tablet config](../../data/synth/tablet.toml). It samples only words, with
+32 writer seeds per base hand. The manifest stores the effective bounds and
+probabilities in `config.tablet`. Omitting the section preserves the original
+generator and RNG sequence.
+
+- A separate RNG seeded with the bitwise complement of the writer seed
+  chooses whether to lift before rounds, whether to write marks immediately,
+  and a horizontal stretch. The engine resolves the resulting stroke order.
+- After drawing the ordinary augmentation parameters, the augmentation RNG
+  draws a displacement amplitude and two phases for a smooth sinusoidal
+  deformation in engine coordinates. The same field applies to all strokes
+  in a sample. The provenance JSON records the width, amplitude and engine
+  switches under `tablet`. The augmentation seed reproduces phases and gaps.
+- Warp and interpolate as above, retaining run endpoints. The tablet clock
+  then assigns one tick per contact step and rounds each independently
+  sampled hover interval to the nearest tick (minimum one). This profile
+  uses 100 Hz and disables interior drops. The synthetic dynamics determine
+  sample density. A real device need not keep every letter endpoint.
 
 ## Limitations
 

@@ -16,6 +16,8 @@ pub struct Config {
     pub prompts: Option<PromptConfig>,
     pub writer: Writer<Bounds>,
     pub augmentation: Augmentation<Bounds>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tablet: Option<Tablet>,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -48,6 +50,16 @@ pub struct Augmentation<T> {
     pub drop_probability: T,
 }
 
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Tablet {
+    pub width: Bounds,
+    pub lift_before_rounds: f64,
+    pub immediate_marks: f64,
+    pub elastic: Bounds,
+    pub hover_ms: Bounds,
+}
+
 impl Config {
     pub fn validate(&self) -> Result<(), String> {
         if self.samples == 0
@@ -75,6 +87,23 @@ impl Config {
         ] {
             if lo > hi || !allowed.contains(&lo) || !allowed.contains(&hi) {
                 return Err(format!("{key}: expected ordered bounds within {allowed:?}"));
+            }
+        }
+        if let Some(t) = &self.tablet {
+            for (key, [lo, hi], allowed) in [
+                ("width", t.width, 0.5..=2.0),
+                ("elastic", t.elastic, 0.0..=0.25),
+                ("hover_ms", t.hover_ms, 0.0..=1000.0),
+            ] {
+                if lo > hi || !allowed.contains(&lo) || !allowed.contains(&hi) {
+                    return Err(format!("invalid tablet {key} bounds"));
+                }
+            }
+            if !(0.0..=1.0).contains(&t.lift_before_rounds)
+                || !(0.0..=1.0).contains(&t.immediate_marks)
+                || a.drop_probability != [0.0; 2]
+            {
+                return Err("tablet requires probabilities in [0,1] and no dropped ticks".into());
             }
         }
         Ok(())

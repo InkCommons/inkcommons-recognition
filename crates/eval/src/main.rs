@@ -3,7 +3,7 @@
 //! ```text
 //! inkrec check-datasets data/datasets.toml
 //! inkrec check-texts data/texts.toml [--training-chars]
-//! inkrec build-lm data/texts.toml out
+//! inkrec build-lm data/texts.toml out [--exclude-nluk FILE]
 //! inkrec batch model.safetensors corpus valid out [--beam WIDTH [--lm DIR ORDER WEIGHT BONUS | --lexicon DIR COST]]
 //! inkrec score references.tsv hypotheses.tsv [--per-sample]
 //! ```
@@ -33,7 +33,11 @@ fn main() -> ExitCode {
         ["check-texts", path] => check_texts(path, false),
         ["check-texts", path, "--training-chars"] => check_texts(path, true),
         ["build-lm", register, out] => {
-            lm::run(register.as_ref(), out.as_ref()).map_err(|e| format!("build-lm: {e}"))
+            lm::run(register.as_ref(), out.as_ref(), None).map_err(|e| format!("build-lm: {e}"))
+        }
+        ["build-lm", register, out, "--exclude-nluk", path] => {
+            lm::run(register.as_ref(), out.as_ref(), Some(path.as_ref()))
+                .map_err(|e| format!("build-lm: {e}"))
         }
         ["batch", model, corpus, split, out, ref flags @ ..] => {
             batch::run(model.as_ref(), corpus.as_ref(), split, out.as_ref(), flags)
@@ -43,7 +47,7 @@ fn main() -> ExitCode {
         ["score", references, hypotheses, "--per-sample"] => score(references, hypotheses, true),
         _ => Err("usage: inkrec check-datasets <file>\n\
              inkrec check-texts <file> [--training-chars]\n\
-             inkrec build-lm <texts.toml> <out>\n\
+             inkrec build-lm <texts.toml> <out> [--exclude-nluk FILE]\n\
              inkrec batch <model.safetensors> <corpus> <split> <out> \
              [--beam WIDTH [--lm DIR ORDER WEIGHT BONUS | --lexicon DIR COST]]\n\
              inkrec score <references.tsv> <hypotheses.tsv> [--per-sample]"

@@ -218,25 +218,41 @@ fn sample(
     let writer_id = format!("{}-{writer_seed}", hand.name());
     let writer = cfg.writer(writer_seed);
     let seed = rng.u64(..);
-    let points = layout_french_hand(text, seed, &writer.pen(hand), &FrenchStyle::default(), hand)
+    let (style, width) = cfg
+        .tablet
+        .as_ref()
+        .map(|t| augment::style(t, writer_seed))
+        .unwrap_or((FrenchStyle::default(), 1.0));
+    let mut points = layout_french_hand(text, seed, &writer.pen(hand), &style, hand)
         .map_err(|e| format!("{text:?}: {e:?}"))?;
     let aug_seed = rng.u64(..);
     let mut noise = Rng::with_seed(aug_seed);
     let aug = cfg.augmentation(&mut noise);
-    let points = augment::augment(points, writer.size, &aug, &mut noise);
+    let elastic = cfg
+        .tablet
+        .as_ref()
+        .map(|t| augment::deform(&mut points, width, t, &mut noise));
+    let mut points = augment::augment(points, writer.size, &aug, &mut noise);
+    if let Some(t) = &cfg.tablet {
+        augment::clock(&mut points, aug.rate_hz, t, &mut noise);
+    }
     let xml = export_inkml(text, &points, hand.name(), seed, &source.language)
         .map_err(|e| format!("{text:?}: {e:?}"))?;
     // The profile API validates the engine's spans and changes provenance
     // only. It never re-encodes the trace data.
     let xml = profile::update(&xml, |p| {
-        p.source = Some(
-            json!({
-                "engine": p.source, "text_source": source.id, "unit": unit,
-                "writer": writer_id, "writer_seed": writer_seed, "parameters": writer,
-                "augmentation_seed": aug_seed, "augmentation": aug
-            })
-            .to_string(),
-        );
+        let mut source = json!({
+            "engine": p.source, "text_source": source.id, "unit": unit,
+            "writer": writer_id, "writer_seed": writer_seed, "parameters": writer,
+            "augmentation_seed": aug_seed, "augmentation": aug
+        });
+        if let Some(elastic) = elastic {
+            source["tablet"] = json!({
+                "width": width, "elastic": elastic, "defer_marks": style.defer_marks,
+                "lift_before_rounds": style.lift_before_rounds
+            });
+        }
+        p.source = Some(source.to_string());
     })?;
     Ok((xml, writer_id, unit))
 }

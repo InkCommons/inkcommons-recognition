@@ -101,6 +101,13 @@ is present in adaptation and validation. Language resources must match the
 synthetic training register embedded at build time. Keep the paired tables
 private and score each view separately.
 
+For the [M2.4b isolated-word comparison](../eval/reports/m2.4b-gap.md),
+use `inkrec build-lm data/texts.toml OUT --exclude-nluk FILE`. Supply the
+complete, ordered Appendix A list with LF endings. The builder checks its
+SHA-256, keeps only lowercase ASCII training words outside this list and
+omits lines in both languages. Check the output manifest's `filter` field
+before decoding. The original M2.4 LM contains incidental prompt matches.
+
 ### Comparing decoders
 
 Build both languages from the same checked register used for synthesis.

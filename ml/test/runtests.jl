@@ -77,3 +77,40 @@ end
 include("model.jl")
 include("export.jl")
 include("training.jl")
+
+module GapTests
+using Test
+include("../scripts/gap.jl")
+
+@testset "Isolated word eligibility and nested adaptation" begin
+    excluded = Set(["hold"])
+    @test eligible("ok", excluded)
+    @test !any(w -> eligible(w, excluded), ["hold", "Hold", "hold!", "a hold", "", "é"])
+    @test_throws ErrorException exclusions(@__FILE__)
+    samples = [(; id=i, truth=word) for (i,word) in enumerate(repeat(["a", "b", "c"], 2))]
+    writers = repeat(["left", "right"]; inner=3)
+    order = balanced_order(samples, writers, 7)
+    @test order == balanced_order(samples, writers, 7)
+    @test sort(getfield.(order, :id)) == 1:6
+    @test Set(s.truth for s in order[1:3]) == Set(["a", "b", "c"])
+    @test length(unique(writers[s.id] for s in order[1:3])) == 2
+    @test_throws ErrorException balanced_order(samples[1:5], writers[1:5], 7)
+    words = Set(string(i) for i in 1:210)
+    ranked = [(; truth=w) for w in sort!(collect(words); by=w -> SHA.sha256("1729:$w"))]
+    @test check_pools(ranked[1:70], ranked[71:105], words)
+    @test_throws ErrorException check_pools(ranked[1:70], ranked[72:106], words)
+end
+
+@testset "Contact and lift statistics" begin
+    xml = """<trace xml:id="t0">0 0 0 0, 0 1 10 1</trace><trace>1 1 120, 1 0 130</trace>"""
+    @test ticks(xml) == [0, 10, 120, 130]
+    if isfile(InkCommonsML.preprocess_library())
+        doc = (; truth="ab", offsets=[0,2,4], xy=Float32[0 0 1 1; 0 1 1 0])
+        m = measures(doc, ticks(xml), FeatureConfig(step=0.5f0), true)
+        @test m.strokes == 2 && m.frames == 3 && m.width == 0.5
+        @test m.interval == 10 && m.speed == 100 && m.gap == 110
+        @test m.spacing == 0.5 && m.jump == 1 && m.lifts == 0.5 && m.backward == 0
+        @test doc.xy[2,2] == 1
+    end
+end
+end
