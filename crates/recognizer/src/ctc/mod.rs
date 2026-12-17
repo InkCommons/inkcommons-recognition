@@ -2,10 +2,8 @@
 mod encoder;
 mod incremental;
 mod load;
-#[cfg(any(test, feature = "writer-probe"))]
 mod writer;
-#[cfg(any(test, feature = "writer-probe"))]
-pub use writer::WriterProbe;
+pub use writer::{WriterAdapter, WriterStep};
 
 use crate::decode::{Alphabet, BeamOptions, Decoder, ForcedAlignment};
 use crate::preprocess::{preprocess, FeatureConfig};
@@ -14,7 +12,9 @@ use encoder::Encoder;
 pub use incremental::IncrementalRecognizer;
 
 /// An owned BiLSTM-CTC model. See docs/spec/model-format.md for the two files.
+#[derive(Clone)]
 pub struct CtcRecognizer {
+    base_hash: [u8; 32],
     encoder: Encoder,
     alphabet: Alphabet,
     config: FeatureConfig,

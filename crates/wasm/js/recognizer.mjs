@@ -15,8 +15,9 @@ function send(api, parts) {
     }
 }
 
-function receive(api, status) {
+function receive(api, status, binary = false) {
     const bytes = new Uint8Array(api.memory.buffer, api.output_ptr() >>> 0, api.output_len());
+    if (binary && !status) return bytes.slice();
     const text = decoder.decode(bytes);
     if (status) throw new Error(text);
     if (text) return JSON.parse(text);
@@ -41,9 +42,10 @@ function channels({ x, y, t, pressure }) {
     };
 }
 
-function flatten(strokes) {
+function flatten(strokes, limit = Infinity) {
     const flat = { x: [], y: [], t: [], pressure: [], offsets: [0] };
     for (const stroke of strokes) {
+        if (flat.x.length + stroke.length > limit) throw new RangeError('too many points');
         for (const p of stroke) {
             flat.x.push(p.x);
             flat.y.push(p.y);
@@ -53,6 +55,27 @@ function flatten(strokes) {
         flat.offsets.push(flat.x.length);
     }
     return flat;
+}
+
+function confirmed(ink, text) {
+    if (typeof text !== 'string' || text.length > 128) throw new TypeError('invalid target');
+    let input;
+    if (typeof ink === 'string') {
+        if (ink.length > 524288) throw new RangeError('writer request too large');
+        input = { inkml: ink };
+    } else {
+        if (Array.isArray(ink)) {
+            if (ink.length > 256) throw new RangeError('too many strokes');
+            ink = flatten(ink, 8192);
+        }
+        if (ink.offsets.length > 257 || [ink.x, ink.y, ink.t, ink.pressure].some(a => a?.length > 8192)) {
+            throw new RangeError('writer sample too large');
+        }
+        input = { flat: { ...channels(ink), offsets: numbers(ink.offsets) } };
+    }
+    const bytes = encoder.encode(JSON.stringify({ ink: input, text }));
+    if (bytes.length > 524288) throw new RangeError('writer request too large');
+    return bytes;
 }
 
 /** Instantiate an independent, local recognizer from caller-owned bytes. */
@@ -73,19 +96,55 @@ export async function createRecognizer(wasm, { weights, alphabet, lexicon, lm })
         return receive(api, method(id));
     }
 
-    async function request(ink, { languages, maxCandidates, greedy, signal } = {}) {
-        signal?.throwIfAborted();
-        const result = call(api.recognize, 0, { ink, languages, maxCandidates, greedy });
-        signal?.throwIfAborted();
-        return result;
-    }
-
-    async function recognizeFlat(ink, options) {
-        const flat = { ...channels(ink), offsets: numbers(ink.offsets) };
-        return request({ flat }, options);
+    function batch(method, handle) {
+        async function request(ink, { languages, maxCandidates, greedy, signal } = {}) {
+            signal?.throwIfAborted();
+            const result = call(method, handle(), { ink, languages, maxCandidates, greedy });
+            signal?.throwIfAborted();
+            return result;
+        }
+        async function recognizeFlat(ink, options) {
+            const flat = { ...channels(ink), offsets: numbers(ink.offsets) };
+            return request({ flat }, options);
+        }
+        return {
+            async recognize(strokes, options) {
+                options?.signal?.throwIfAborted();
+                return recognizeFlat(flatten(strokes), options);
+            },
+            recognizeFlat,
+            recognizeInkML(xml, options) { return request({ inkml: xml }, options); },
+        };
     }
 
     return {
+        ...batch(api.recognize, () => 0),
+        async createAdapter({ seed = 1729 } = {}) {
+            if (!Number.isInteger(seed) || seed < 0 || seed > 0xffffffff) throw new RangeError('invalid seed');
+            let id = call(api.writer_create, seed);
+            return {
+                ...batch(api.writer_recognize, () => id),
+                async addConfirmed(ink, text) {
+                    send(api, [confirmed(ink, text)]);
+                    call(api.writer_add, id);
+                },
+                async update() { return call(api.writer_update, id); },
+                async undo() { return call(api.writer_undo, id); },
+                async reset() { id = call(api.writer_reset, id); },
+                async exportBytes() { return receive(api, api.writer_export(id), true); },
+                async importBytes(bytes) {
+                    if (!(bytes instanceof Uint8Array) || bytes.length > 65096) {
+                        throw new TypeError('expected writer adapter bytes');
+                    }
+                    send(api, [bytes]);
+                    id = call(api.writer_import, id);
+                },
+                dispose() {
+                    if (id) call(api.writer_dispose, id);
+                    id = 0;
+                },
+            };
+        },
         async createSession({ languages, maxCandidates, greedy } = {}) {
             let id = call(api.session_create, 0, { languages, maxCandidates, greedy });
             return {
@@ -106,12 +165,6 @@ export async function createRecognizer(wasm, { weights, alphabet, lexicon, lm })
                 },
             };
         },
-        async recognize(strokes, options) {
-            options?.signal?.throwIfAborted();
-            return recognizeFlat(flatten(strokes), options);
-        },
-        recognizeFlat,
-        recognizeInkML(xml, options) { return request({ inkml: xml }, options); },
         get memoryBytes() { return api.memory.buffer.byteLength; },
     };
 }

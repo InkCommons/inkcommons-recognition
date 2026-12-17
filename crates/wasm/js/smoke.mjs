@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { compare } from './parity.mjs';
+import { testAdapters } from './writer.mjs';
 import { testSessions, testHandles, testMemory, testDebounce } from './incremental.mjs';
 
 const dir = process.argv[2];
@@ -61,6 +62,8 @@ await assert.rejects(constrained.recognize(strokes, { greedy: true }), /greedy/)
 testDebounce(debouncePreview);
 testHandles(module, files);
 await testSessions(reader, constrained);
+await testAdapters(reader, constrained, { strokes, flat, xml });
+assert.deepEqual({ flat, strokes }, original);
 await testMemory(reader);
 
 // Force growth and verify the host neither reuses a detached view nor reads truth.

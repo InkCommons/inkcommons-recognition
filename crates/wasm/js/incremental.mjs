@@ -102,6 +102,31 @@ export function testHandles(module, { weights, alphabet }) {
     assert.match(read(), /no points/);
     assert.equal(api.session_dispose(current), 1);
     assert.match(read(), /disposed/);
+
+    assert.equal(api.writer_create(7), 0);
+    const first = JSON.parse(read());
+    assert.equal(api.writer_reset(first), 0);
+    const reset = JSON.parse(read());
+    assert.notEqual(reset, first);
+    assert.equal(api.writer_update(first), 1);
+    assert.match(read(), /disposed/);
+    assert.equal(api.writer_export(reset), 0);
+    const saved = new Uint8Array(api.memory.buffer, api.output_ptr(), api.output_len()).slice();
+    write(saved);
+    assert.equal(api.writer_import(reset), 0);
+    const imported = JSON.parse(read());
+    assert.notEqual(imported, reset);
+    assert.equal(api.writer_export(reset), 1);
+    assert.match(read(), /disposed/);
+    assert.equal(api.writer_dispose(imported), 0);
+    for (let i = 0; i < 4; i++) assert.equal(api.writer_create(7), 0);
+    assert.equal(api.writer_create(7), 1);
+    for (const id of [first, reset, imported, 0, 0xffffffff]) {
+        for (const op of ['add', 'update', 'recognize', 'undo', 'reset', 'import', 'export', 'dispose']) {
+            assert.equal(api['writer_' + op](id), 1);
+            assert.match(read(), /disposed/);
+        }
+    }
 }
 
 export async function testMemory(reader) {

@@ -1,6 +1,7 @@
-//! Private M5.1a timing probe. One word per update, no decoder or persistence.
+//! Local adaptation of the output projection with a frozen encoder.
 use super::CtcRecognizer;
-use crate::{preprocess::preprocess, Ink};
+use crate::{preprocess::preprocess_bounded, Ink};
+use sha2::{Digest, Sha256};
 
 fn add(a: f64, b: f64) -> f64 {
     if a == f64::NEG_INFINITY {
@@ -120,31 +121,114 @@ fn head_gradient(hidden: &[f32], scores: &[f32], width: usize, classes: usize) -
     grad
 }
 
-/// Private timing harness for the preview only. Never used for recognition.
-pub struct WriterProbe {
-    model: CtcRecognizer,
-    moments: Vec<[f32; 2]>,
-    step: i32,
+const MAX_STEPS: usize = 100;
+const MAX_PENDING: usize = 28;
+const MAGIC: &[u8; 8] = b"ICHEAD01";
+const HEADER: usize = MAGIC.len() + 32 + 4 + 4;
+
+struct Sample {
+    rows: Vec<[f32; 3]>,
+    target: Vec<usize>,
 }
 
-impl WriterProbe {
-    pub fn new(model: CtcRecognizer) -> Result<Self, &'static str> {
-        let enc = &model.encoder;
-        if enc.hidden != 64 || enc.bias.len() != 126 || enc.layers.len() != 3 {
-            return Err("expected preview dimensions");
+/// One committed Adam step. Loss is measured before the update.
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
+pub struct WriterStep {
+    pub step: usize,
+    /// Zero-based index in the pending list before removal.
+    pub index: usize,
+    pub frames: usize,
+    pub loss: f64,
+}
+
+#[derive(Clone)]
+struct State {
+    reader: CtcRecognizer,
+    moments: Vec<[f32; 2]>,
+    step: usize,
+}
+
+impl State {
+    fn new(base: &CtcRecognizer) -> Self {
+        Self {
+            reader: base.clone(), // The recurrent layers are shared and immutable.
+            moments: vec![[0.; 2]; base.encoder.weight.len() + base.encoder.bias.len()],
+            step: 0,
+        }
+    }
+
+    fn train(&mut self, sample: &Sample) -> Result<f64, &'static str> {
+        let enc = &mut self.reader.encoder;
+        let (mut scores, hidden) = enc.forward(&sample.rows)?;
+        let classes = enc.bias.len();
+        let loss = ctc(
+            &mut scores,
+            classes,
+            self.reader.alphabet.blank(),
+            &sample.target,
+        )?;
+        let grad = head_gradient(&hidden, &scores, 2 * enc.hidden, classes);
+        self.step += 1;
+        let b1 = 1. - 0.9f32.powi(self.step as i32);
+        let b2 = 1. - 0.999f32.powi(self.step as i32);
+        let params = enc.weight.iter_mut().chain(&mut enc.bias);
+        for ((p, [m, v]), g) in params.zip(&mut self.moments).zip(grad) {
+            *m = 0.9 * *m + 0.1 * g;
+            *v = 0.999 * *v + 0.001 * g * g;
+            *p -= 0.003 * (*m / b1) / ((*v / b2).sqrt() + 1e-8);
+            if !m.is_finite() || !v.is_finite() {
+                return Err("non-finite writer update");
+            }
+        }
+        Ok(loss)
+    }
+}
+
+/// Opt-in, in-memory head adaptation for a single writer. Only confirmed
+/// samples belong here. Keep original ink separately. See crates/wasm/README.md.
+pub struct WriterAdapter<'a> {
+    base: &'a CtcRecognizer,
+    seed: u32,
+    current: State,
+    previous: Option<State>,
+    pending: Vec<Sample>,
+}
+
+impl<'a> WriterAdapter<'a> {
+    /// Limit work and storage to preview dimensions or smaller.
+    pub fn new(base: &'a CtcRecognizer, seed: u32) -> Result<Self, &'static str> {
+        let enc = &base.encoder;
+        if enc.hidden > 64 || enc.bias.len() > 126 || enc.layers.len() > 3 {
+            return Err("model exceeds writer limits");
         }
         Ok(Self {
-            moments: vec![[0.; 2]; enc.weight.len() + enc.bias.len()],
-            model,
-            step: 0,
+            base,
+            seed,
+            current: State::new(base),
+            previous: None,
+            pending: Vec::new(),
         })
     }
 
-    pub fn step(&mut self, ink: &Ink, text: &str) -> Result<(usize, f64), &'static str> {
-        if text.is_empty() || text.chars().count() > 64 || self.step >= 100 {
-            return Err("outside word probe limits");
+    /// The personalised model supports all the usual recognition methods.
+    pub fn reader(&self) -> &CtcRecognizer {
+        &self.current.reader
+    }
+
+    /// Validate and queue features and exact Unicode labels without training.
+    pub fn add_confirmed(&mut self, ink: &Ink, text: &str) -> Result<(), &'static str> {
+        if self.pending.len() >= MAX_PENDING || self.current.step + self.pending.len() >= MAX_STEPS
+        {
+            return Err("writer sample or step limit reached");
         }
-        let alphabet = &self.model.alphabet;
+        if text.is_empty() || text.len() > 256 || text.chars().count() > 64 {
+            return Err("expected 1 to 64 target scalars");
+        }
+        if ink.strokes.len() > 256 || !(1..=8192).contains(&ink.point_count()) {
+            return Err("invalid writer ink size");
+        }
+        let alphabet = &self.base.alphabet;
         let target = text
             .chars()
             .map(|c| {
@@ -155,27 +239,135 @@ impl WriterProbe {
                     .ok_or("unknown character")
             })
             .collect::<Result<Vec<_>, _>>()?;
-        let rows = preprocess(ink, self.model.config)
-            .map_err(|_| "invalid ink")?
+        let rows = preprocess_bounded(ink, self.base.config, 512)
+            .map_err(|_| "invalid ink or too many frames")?
             .rows;
-        if rows.len() > 512 {
-            return Err("too many frames");
+        let repeats = target.windows(2).filter(|pair| pair[0] == pair[1]).count();
+        if target.len() + repeats > rows.len() {
+            return Err("impossible CTC target");
         }
-        let enc = &mut self.model.encoder;
-        let (mut scores, hidden) = enc.forward(&rows)?;
-        let classes = enc.bias.len();
-        let loss = ctc(&mut scores, classes, alphabet.blank(), &target)?;
-        let grad = head_gradient(&hidden, &scores, 2 * enc.hidden, classes);
-        self.step += 1;
-        let b1 = 1. - 0.9f32.powi(self.step);
-        let b2 = 1. - 0.999f32.powi(self.step);
-        let params = enc.weight.iter_mut().chain(&mut enc.bias);
-        for ((p, [m, v]), g) in params.zip(&mut self.moments).zip(grad) {
-            *m = 0.9 * *m + 0.1 * g;
-            *v = 0.999 * *v + 0.001 * g * g;
-            *p -= 0.003 * (*m / b1) / ((*v / b2).sqrt() + 1e-8);
+        self.pending.push(Sample { rows, target });
+        Ok(())
+    }
+
+    /// Consume one sample without replacement. Queue one at a time for
+    /// presentation order, or several for a reproducible seeded draw.
+    pub fn update(&mut self) -> Result<WriterStep, &'static str> {
+        if self.pending.is_empty() {
+            return Err("no confirmed samples");
         }
-        Ok((rows.len(), loss))
+        // Counter-based selection makes rollback and reset deterministic.
+        let mut hash = Sha256::new();
+        hash.update(self.seed.to_le_bytes());
+        hash.update((self.current.step as u32).to_le_bytes());
+        let draw = u32::from_le_bytes(*hash.finalize().first_chunk().unwrap());
+        let index = draw as usize % self.pending.len();
+        let sample = &self.pending[index];
+        let mut next = self.current.clone();
+        let loss = next.train(sample)?;
+        let result = WriterStep {
+            step: next.step,
+            index,
+            frames: sample.rows.len(),
+            loss,
+        };
+        self.validate_head(&mut next.reader)?;
+        self.previous = Some(std::mem::replace(&mut self.current, next));
+        self.pending.remove(index);
+        Ok(result)
+    }
+
+    /// Restore the previous reader, Adam moments and step once. Consumed
+    /// samples are discarded, never silently submitted for training again.
+    pub fn undo(&mut self) -> bool {
+        if let Some(previous) = self.previous.take() {
+            self.current = previous;
+            true
+        } else {
+            false
+        }
+    }
+
+    /// Forget the head, optimiser, pending samples and undo history.
+    pub fn reset(&mut self) {
+        self.current = State::new(self.base);
+        self.previous = None;
+        self.pending.clear();
+    }
+
+    // The exact safetensors digest covers the verified alphabet hash, feature
+    // configuration, revision and tensor shapes as well as all parameters.
+    fn payload(&self, reader: &CtcRecognizer) -> Vec<u8> {
+        let enc = &reader.encoder;
+        let mut bytes = Vec::with_capacity(HEADER + 32 + 4 * (enc.weight.len() + enc.bias.len()));
+        bytes.extend(MAGIC);
+        bytes.extend(self.base.base_hash);
+        bytes.extend((2 * enc.hidden as u32).to_le_bytes());
+        bytes.extend((enc.bias.len() as u32).to_le_bytes());
+        for v in enc.weight.iter().chain(&enc.bias) {
+            bytes.extend(v.to_le_bytes());
+        }
+        bytes
+    }
+
+    fn validate_head(&self, reader: &mut CtcRecognizer) -> Result<(), &'static str> {
+        let base = &self.base.encoder;
+        let enc = &reader.encoder;
+        let mut changed = false;
+        for (&value, &original) in enc
+            .weight
+            .iter()
+            .chain(&enc.bias)
+            .zip(base.weight.iter().chain(&base.bias))
+        {
+            if !value.is_finite() || (value - original).abs() > 4.0 {
+                return Err("invalid writer parameter");
+            }
+            changed |= value.to_bits() != original.to_bits();
+        }
+        reader.model.version = if changed {
+            let digest = Sha256::digest(self.payload(reader));
+            format!("{}+writer.{digest:x}", self.base.model.version)
+        } else {
+            self.base.model.version.clone()
+        };
+        Ok(())
+    }
+
+    /// Unstable until M5.1d. Contains sensitive head weights, no samples or Adam state.
+    pub fn export_bytes(&self) -> Vec<u8> {
+        let mut bytes = self.payload(self.reader());
+        let checksum = Sha256::digest(&bytes);
+        bytes.extend(checksum);
+        bytes
+    }
+
+    /// Validate before replacing the reader. A successful import starts fresh
+    /// optimiser and sample state. A checksum does not authenticate the file.
+    pub fn import_bytes(&mut self, bytes: &[u8]) -> Result<(), &'static str> {
+        let base = self.payload(self.base);
+        if bytes.len() != base.len() + 32 || bytes[..HEADER] != base[..HEADER] {
+            return Err("incompatible writer adapter");
+        }
+        let (payload, checksum) = bytes.split_at(base.len());
+        if Sha256::digest(payload)[..] != *checksum {
+            return Err("invalid writer checksum");
+        }
+        let mut next = State::new(self.base);
+        let enc = &mut next.reader.encoder;
+        for (p, word) in enc
+            .weight
+            .iter_mut()
+            .chain(&mut enc.bias)
+            .zip(payload[HEADER..].chunks_exact(4))
+        {
+            *p = f32::from_le_bytes(word.try_into().unwrap());
+        }
+        self.validate_head(&mut next.reader)?;
+        self.current = next;
+        self.previous = None;
+        self.pending.clear();
+        Ok(())
     }
 }
 
