@@ -68,6 +68,11 @@ const fromXml = await reader.recognizeInkML(
   and cannot be interrupted mid-call. Use a worker to keep editors responsive
   and discard stale results by input revision.
 
+Exposing the [incremental Rust session](../../docs/architecture.md#incremental-recognition)
+is a follow-up. It borrows the model and request options across edits. A JS
+binding needs to keep both alive until finish or cancellation and define how
+the final search uses optional language resources.
+
 ## Private ABI
 
 Each instance owns one model and one byte buffer. Call `reserve(n)` to

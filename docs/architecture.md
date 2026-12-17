@@ -95,8 +95,11 @@ case-insensitively. It applies the stored feature configuration and runs
 the full line through both directions of each layer. It uses width 16 with
 no lexicon, language model or bonus, and honours `Options.max_candidates`.
 Use `recognizer.recognize_greedy(&ink, &options)` for the width-one baseline.
-For custom search, pass the output of `recognizer.log_probs(&line.rows)`
-and `recognizer.alphabet()` to the decoder below.
+For custom search, use `recognizer.recognize_with_beam(&ink, &options, beam)`.
+It shares the encoder with batch and incremental recognition and uses
+`options.max_candidates` for the result limit. For direct access to frame
+scores, pass `recognizer.log_probs(&line.rows)` and `recognizer.alphabet()`
+to the decoder below.
 
 ### Incremental recognition
 
