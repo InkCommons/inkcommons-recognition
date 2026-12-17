@@ -7,7 +7,7 @@ This roadmap is the shared plan for people and agents. Each task has an ID. Use 
 ## Principles
 
 1. **Ink first.** Never modify or drop the original InkML. Recognition writes annotations that reference strokes.
-2. **Online recognition.** Use the pen trajectory: points, order, timing and pressure. Image-based recognition is out of the core path and may only serve imported scans later.
+2. **Online recognition.** Use the pen trajectory: points, order, timing and pressure. Image-based (offline) recognition is a separate, later track for photos and scans: see M7 and [ADR 0015](docs/adr/0015-offline-recognition-scope.md).
 3. **Rust engine, compiled to WebAssembly.** Preprocessing, inference and decoding are written in Rust and build for `wasm32-unknown-unknown` from the first commit, so the same engine runs natively and in a browser. CI checks the WebAssembly build. Training and experiments use Julia; there is no Python in this repository. See [ADR 0002](docs/adr/0002-online-recognition-rust-wasm.md).
 4. **Local by default.** The default recogniser runs on the user's device. Cloud or proprietary engines are optional backends that the user enables explicitly.
 5. **Open and reproducible.** Code is MIT licensed. Every model lists its training data, licences and metrics in a model card. Training and evaluation are scripted and seeded.
@@ -108,6 +108,19 @@ Make the project workable for several contributors.
 | M6.3 | Devanagari and other Brahmic scripts | here | M2.5 | todo |
 | M6.4 | Japanese kana and vertical writing | here | M2.5 | todo |
 
+### M7 · Offline recognition (images)
+
+Recognise handwriting that exists only as images: photos, scans, PDFs. See [ADR 0015](docs/adr/0015-offline-recognition-scope.md). Starts after the online pipeline is validated on real handwriting.
+
+| ID | Task | Where | Depends on | Status |
+| --- | --- | --- | --- | --- |
+| M7.1 | Survey of offline handwriting recognition: line and page models, segmentation, datasets and licences, Rust and WebAssembly feasibility | here `docs/research/` | | in progress |
+| M7.2 | Result contract v2: link characters to image regions as well as strokes | here `docs/spec/`, `schema/` | M7.1 | todo |
+| M7.3 | Synthetic line and page images rendered from engine ink: pen width, ruling, noise, blur, perspective | here `crates/` | M7.1 | todo |
+| M7.4 | Baseline offline line recogniser (convolutional encoder with CTC), trained in Julia, Rust runtime, shared decoder | here `ml/`, `crates/` | M7.2, M7.3 | todo |
+| M7.5 | Page to line segmentation for images | here `crates/` | M7.4 | todo |
+| M7.6 | Feasibility study: recover pen trajectories from images to reuse the online and gesture pipelines | here `docs/research/` | M7.1 | todo |
+
 ## Research questions
 
 | ID | Question |
@@ -117,6 +130,7 @@ Make the project workable for several contributors.
 | RQ3 | How quickly does on-device adaptation from a user's corrections reduce errors, and how is overfitting avoided? |
 | RQ4 | Can recognition and synthesis reinforce each other, for example to explain errors or to beautify notes? |
 | RQ5 | What helps recognise children's handwriting taught with French school models? |
+| RQ6 | How far do images rendered from synthetic ink carry an offline recogniser, and can trajectories recovered from images reuse the online pipeline? |
 
 ## Out of scope for now
 
