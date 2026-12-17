@@ -3,7 +3,10 @@ mod encoder;
 mod incremental;
 mod load;
 mod writer;
-pub use writer::{WriterAdapter, WriterStep};
+pub use writer::{
+    RebuildOptions, RebuildProgress, RebuildReport, WriterAdapter, WriterRebuild, WriterScore,
+    WriterStep,
+};
 
 use crate::decode::{Alphabet, BeamOptions, Decoder, ForcedAlignment};
 use crate::preprocess::{preprocess, FeatureConfig};

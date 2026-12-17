@@ -86,3 +86,71 @@ export async function testAdapters(reader, constrained, { strokes, flat, xml, we
     await assert.rejects(other.addConfirmed(strokes, 'é'), /limit/);
     other.dispose();
 }
+
+export async function testRebuild(reader, { flat, strokes, xml }) {
+    const samples = Array.from({ length: 24 }, (_, i) => ({
+        ink: xml.replace('1 1', (1 + i/100) + ' 1'), text: 'éé',
+    }));
+    const settings = { epochs: 5, learningRate: 0.01 };
+    const before = await reader.recognize(strokes);
+    const progress = [];
+    const result = await reader.rebuildAdapter(samples, { ...settings, onProgress: p => progress.push(p) });
+    assert.equal('adapter' in result, false);
+    assert.equal(result.training, 19);
+    assert.equal(result.updates, 95);
+    assert.deepEqual(result.holdout, [1, 3, 5, 13, 21]);
+    assert.deepEqual(result.base, { exactMatches: 0, exactMatchRate: 0, characters: 10, edits: 10, cer: 1 });
+    assert.deepEqual(result.rebuilt, { ...result.base, edits: 5, cer: 0.5 });
+    assert.equal(progress.length, 100);
+    for (const [i, step] of progress.entries()) {
+        assert.equal(step.completed, i+1);
+        assert.equal(step.total, 100);
+        assert.equal(step.evaluating, i >= 95);
+        assert.equal(step.evaluating, result.holdout.includes(step.index));
+    }
+
+    const run = (list, options = {}) => reader.rebuildAdapter(list,
+        { ...settings, returnAdapter: true, ...options });
+    const { adapter, ...report } = await run(samples);
+    assert.deepEqual(report, result);
+    assert.ok(adapter instanceof Uint8Array);
+    const changed = samples.map((s, i) => result.holdout.includes(i) ? { ...s, text: 'a' } : s);
+    const excluded = await run([{ ink: [], text: '?', excluded: true }, ...changed]);
+    assert.deepEqual(excluded.adapter, adapter);
+    assert.deepEqual(excluded.holdout, result.holdout.map(i => i + 1));
+    assert.equal(excluded.base.exactMatchRate, 1);
+    assert.notDeepEqual((await run(samples, { seed: 27 })).holdout, result.holdout);
+    assert.notDeepEqual((await run(samples, { learningRate: 0.001 })).adapter, adapter);
+    const writer = await reader.createAdapter();
+    await writer.importBytes(adapter);
+    const saved = await writer.exportBytes();
+    assert.deepEqual(saved, adapter);
+
+    const small = [{ ink: flat, text: 'a' }, ...samples.slice(1, 6)];
+    const all = await run(small, { epochs: 1, learningRate: 0.003, holdout: 0 });
+    assert.deepEqual([all.holdout, all.base, all.rebuilt], [[], null, null]);
+    const online = await reader.createAdapter();
+    for (const { ink, text } of small) await online.addConfirmed(ink, text);
+    for (const _ of small) await online.update();
+    assert.deepEqual(all.adapter, await online.exportBytes());
+    online.dispose();
+
+    for (const options of [{ seed: -1 }, { holdout: 24 }, { holdout: NaN }, { epochs: 0 },
+        { epochs: 6 }, { learningRate: -1 }, { learningRate: Infinity }, { returnAdapter: 'yes' }]) {
+        await assert.rejects(run(samples, options));
+    }
+    for (const list of [[], [small[0]], Array(257).fill(small[0]), [small[0], { ink: xml, text: 'a' }],
+        [small[0], { ink: strokes, text: 'é' }], [...small, { ink: xml, text: '?' }]]) {
+        await assert.rejects(run(list));
+    }
+    await assert.rejects(run(samples, { signal: AbortSignal.abort() }), { name: 'AbortError' });
+    const controller = new AbortController();
+    await assert.rejects(run(samples, { signal: controller.signal, onProgress(step) {
+        if (step.evaluating) controller.abort();
+    } }), { name: 'AbortError' });
+    await assert.rejects(run(samples, { onProgress() { throw Error('stop'); } }), /stop/);
+    assert.deepEqual((await run(samples)).adapter, adapter);
+    assert.deepEqual(await reader.recognize(strokes), before);
+    assert.deepEqual(await writer.exportBytes(), saved);
+    writer.dispose();
+}

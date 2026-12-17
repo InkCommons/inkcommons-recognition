@@ -84,7 +84,41 @@ export interface WriterAdapter extends BatchReader {
     dispose(): void;
 }
 
+export interface WriterSample {
+    ink: RecognitionInk | FlatInk | string;
+    text: string;
+    excluded?: boolean;
+}
+
+export interface RebuildOptions {
+    seed?: number;
+    epochs?: number;
+    learningRate?: number;
+    holdout?: number;
+    returnAdapter?: boolean;
+    signal?: AbortSignal;
+    onProgress?: (step: { completed: number; total: number; index: number; evaluating: boolean }) => void;
+}
+
+export interface WriterScore {
+    exactMatches: number;
+    exactMatchRate: number;
+    edits: number;
+    characters: number;
+    cer: number;
+}
+
+export interface RebuildReport {
+    training: number;
+    updates: number;
+    holdout: number[];
+    base: WriterScore | null;
+    rebuilt: WriterScore | null;
+    adapter?: Uint8Array;
+}
+
 export interface Recognizer extends BatchReader {
+    rebuildAdapter(samples: readonly WriterSample[], options?: RebuildOptions): Promise<RebuildReport>;
     createSession(options?: SessionOptions): Promise<RecognitionSession>;
     createAdapter(options?: { seed?: number }): Promise<WriterAdapter>;
     readonly memoryBytes: number;

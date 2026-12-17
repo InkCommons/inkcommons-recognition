@@ -133,6 +133,49 @@ export async function createRecognizer(wasm, { weights, alphabet, lexicon, lm })
 
     return {
         ...batch(api.recognize, () => 0),
+        async rebuildAdapter(samples, {
+            seed = 1729, epochs = 1, learningRate = 0.003, holdout,
+            returnAdapter = false, onProgress, signal,
+        } = {}) {
+            signal?.throwIfAborted();
+            if (!Array.isArray(samples) || samples.length > 256 ||
+                !Number.isInteger(seed) || !Number.isInteger(epochs) ||
+                !Number.isFinite(learningRate) || (holdout !== undefined && !Number.isInteger(holdout)) ||
+                typeof returnAdapter !== 'boolean') throw new TypeError('invalid rebuild options or list');
+            const indices = [];
+            for (let i = 0; i < samples.length; i++) {
+                if (!samples[i].excluded) indices.push(i);
+            }
+            const id = call(api.rebuild_create, indices.length, { seed, epochs, learningRate, holdout });
+            try {
+                // Snapshot the collection before progress callbacks or yielding.
+                for (const i of indices) {
+                    const { ink, text } = samples[i];
+                    send(api, [confirmed(ink, text)]);
+                    call(api.rebuild_add, id);
+                }
+                let lastYield = performance.now();
+                for (;;) {
+                    signal?.throwIfAborted();
+                    const step = call(api.rebuild_step, id);
+                    onProgress?.({ ...step, index: indices[step.index] });
+                    signal?.throwIfAborted();
+                    // Yield a task so worker messages and timers can abort a run.
+                    if (performance.now() - lastYield >= 25) {
+                        await new Promise(resolve => setTimeout(resolve, 0));
+                        lastYield = performance.now();
+                        signal?.throwIfAborted();
+                    }
+                    if (step.completed === step.total) break;
+                }
+                const report = call(api.rebuild_report, id);
+                report.holdout = report.holdout.map(i => indices[i]);
+                if (returnAdapter) report.adapter = receive(api, api.rebuild_export(id), true);
+                return report;
+            } finally {
+                call(api.rebuild_dispose, id);
+            }
+        },
         async createAdapter({ seed = 1729 } = {}) {
             if (!Number.isInteger(seed) || seed < 0 || seed > 0xffffffff) throw new RangeError('invalid seed');
             let id = call(api.writer_create, seed);

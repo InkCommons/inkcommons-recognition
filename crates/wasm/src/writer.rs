@@ -1,9 +1,10 @@
 //! Writer sessions share the loaded base and the batch decoder.
 use super::*;
-use inkcommons_recognizer::WriterAdapter;
+use inkcommons_recognizer::{WriterAdapter, WriterRebuild};
 
 thread_local! {
     static WRITERS: RefCell<Sessions<WriterAdapter<'static>>> = const { RefCell::new(Sessions::new()) };
+    static REBUILDS: RefCell<Sessions<WriterRebuild<'static>>> = const { RefCell::new(Sessions::new()) };
 }
 
 #[no_mangle]
@@ -31,14 +32,19 @@ struct Confirmed {
     text: String,
 }
 
+fn confirmed() -> Result<(Ink, String), String> {
+    if BUFFER.with_borrow(Vec::len) > 512 * 1024 {
+        return Err("writer request too large".into());
+    }
+    let sample: Confirmed = read_request()?;
+    Ok((sample.ink.ink()?, sample.text))
+}
+
 #[no_mangle]
 pub extern "C" fn writer_add(id: u32) -> u32 {
     with_writer(id, |writer| {
-        if BUFFER.with_borrow(Vec::len) > 512 * 1024 {
-            return Err("writer request too large".into());
-        }
-        let sample: Confirmed = read_request()?;
-        writer.add_confirmed(&sample.ink.ink()?, &sample.text)?;
+        let (ink, text) = confirmed()?;
+        writer.add_confirmed(&ink, &text)?;
         Ok(Vec::new())
     })
 }
@@ -99,6 +105,60 @@ pub extern "C" fn writer_import(id: u32) -> u32 {
 pub extern "C" fn writer_dispose(id: u32) -> u32 {
     reply(WRITERS.with_borrow_mut(|writers| {
         writers.take(id)?;
+        Ok(Vec::new())
+    }))
+}
+
+#[no_mangle]
+pub extern "C" fn rebuild_create(count: usize) -> u32 {
+    reply(REBUILDS.with_borrow_mut(|jobs| {
+        if !jobs.open.is_empty() {
+            return Err("rebuild already running".into());
+        }
+        let job = WriterRebuild::new(&engine()?.model, count, read_request()?)?;
+        Ok(jobs.insert(job)?.to_string().into_bytes())
+    }))
+}
+
+fn with_rebuild(id: u32, f: impl FnOnce(&mut WriterRebuild) -> Result<Vec<u8>, String>) -> u32 {
+    reply(REBUILDS.with_borrow_mut(|jobs| {
+        let index = jobs.index(id)?;
+        f(&mut jobs.open[index].1)
+    }))
+}
+
+#[no_mangle]
+pub extern "C" fn rebuild_add(id: u32) -> u32 {
+    with_rebuild(id, |job| {
+        let (ink, text) = confirmed()?;
+        job.add_confirmed(&ink, &text)?;
+        Ok(Vec::new())
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn rebuild_step(id: u32) -> u32 {
+    with_rebuild(id, |job| {
+        serde_json::to_vec(&job.step()?).map_err(|e| e.to_string())
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn rebuild_report(id: u32) -> u32 {
+    with_rebuild(id, |job| {
+        serde_json::to_vec(job.report()?).map_err(|e| e.to_string())
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn rebuild_export(id: u32) -> u32 {
+    with_rebuild(id, |job| Ok(job.export_bytes()?))
+}
+
+#[no_mangle]
+pub extern "C" fn rebuild_dispose(id: u32) -> u32 {
+    reply(REBUILDS.with_borrow_mut(|jobs| {
+        jobs.take(id)?;
         Ok(Vec::new())
     }))
 }

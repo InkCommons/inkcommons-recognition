@@ -509,3 +509,103 @@ fn writer_rejects_bad_samples_and_limits_work() {
     w.reset();
     w.add_confirmed(&ink, "é").unwrap();
 }
+
+#[test]
+fn rebuild_keeps_holdout_separate_and_matches_ordered_updates() {
+    use inkcommons_recognizer::{RebuildOptions, WriterRebuild, WriterScore};
+    let base = CtcRecognizer::from_bytes(&weights(|_| {}), ALPHABET).unwrap();
+    let ink = |i: usize| Ink {
+        strokes: vec![Stroke {
+            points: vec![Point::new(0., 0.), Point::new(i as f32, 1.)],
+        }],
+    };
+    let labels = ["a", "é", "éa", "a", "aa", "a"];
+    let opts = RebuildOptions {
+        epochs: 2,
+        ..Default::default()
+    };
+    let mut job = WriterRebuild::new(&base, labels.len(), opts).unwrap();
+    assert!(job.step().is_err());
+    for (i, label) in labels.iter().enumerate() {
+        job.add_confirmed(&ink(i), label).unwrap();
+    }
+    assert!(job.add_confirmed(&ink(9), "a").is_err());
+    let mut online = WriterAdapter::new(&base, opts.seed).unwrap();
+    for (i, index) in [0, 3, 2, 5, 2, 5, 0, 3, 1, 4].into_iter().enumerate() {
+        assert!(job.export_bytes().is_err());
+        let step = job.step().unwrap();
+        assert_eq!(
+            (step.completed, step.total, step.index, step.evaluating),
+            (i + 1, 10, index, i >= 8)
+        );
+        if !step.evaluating {
+            online.add_confirmed(&ink(index), labels[index]).unwrap();
+            online.update().unwrap();
+        }
+    }
+    assert!(job.step().is_err());
+    assert_eq!(job.export_bytes().unwrap(), online.export_bytes());
+    let report = job.report().unwrap();
+    assert_eq!(report.training, 4);
+    assert_eq!(report.updates, 8);
+    assert_eq!(report.holdout, [1, 4]);
+    // The biased model reads é on both, scoring 0 + 2 edits over 1 + 2 scalars.
+    assert_eq!(
+        report.base,
+        Some(WriterScore {
+            exact_matches: 1,
+            exact_match_rate: 0.5,
+            edits: 2,
+            characters: 3,
+            cer: 2. / 3.
+        })
+    );
+    assert_eq!(report.base, report.rebuilt);
+}
+
+#[test]
+fn rebuild_bounds_and_duplicate_protection() {
+    use inkcommons_recognizer::{RebuildOptions, WriterRebuild};
+    let (base, ink) = writer_fixture();
+    let opts = RebuildOptions::default();
+    for n in [0, 1, 257, usize::MAX] {
+        assert!(WriterRebuild::new(&base, n, opts).is_err());
+    }
+    for bad in [
+        RebuildOptions { epochs: 6, ..opts },
+        RebuildOptions { epochs: 0, ..opts },
+        RebuildOptions {
+            learning_rate: 0.,
+            ..opts
+        },
+        RebuildOptions {
+            learning_rate: f32::NAN,
+            ..opts
+        },
+        RebuildOptions {
+            learning_rate: 0.1,
+            ..opts
+        },
+        RebuildOptions {
+            holdout: Some(65),
+            ..opts
+        },
+    ] {
+        assert!(WriterRebuild::new(&base, 200, bad).is_err());
+    }
+    let mut job = WriterRebuild::new(&base, 2, opts).unwrap();
+    job.add_confirmed(&ink, "a").unwrap();
+    let mut shifted = ink.clone();
+    for p in &mut shifted.strokes[0].points {
+        p.x += 2.;
+        p.y *= 5.;
+        p.pressure = Some(0.7);
+    }
+    assert_eq!(job.add_confirmed(&shifted, "a"), Err("duplicate sample"));
+    assert_eq!(
+        job.add_confirmed(&ink, "é"),
+        Err("conflicting reference for same ink")
+    );
+    assert!(job.report().is_err());
+    assert!(job.step().is_err());
+}
