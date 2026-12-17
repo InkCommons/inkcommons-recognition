@@ -1,0 +1,188 @@
+//! Convert a local, approved release. No network access or archive extraction.
+mod iam;
+mod input;
+mod output;
+mod unipen;
+
+use inkcommons_eval::manifest;
+use input::Inputs;
+use output::{Corpus, Point, Sample};
+use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
+use std::fs;
+use std::path::Path;
+
+type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
+const USAGE: &str =
+    "inkcorpus convert --format unipen|iam-ondb --input DIR --dataset ID --out NEW_DIR
+    [--official-splits] [--language TAG] [--y-axis up|down] [--test-fixtures]";
+
+fn hash(bytes: impl AsRef<[u8]>) -> String {
+    format!("{:x}", Sha256::digest(bytes))
+}
+
+fn approval(register: &str, id: &str, format: &str) -> Result<Value> {
+    let checked = manifest::check(register).map_err(|errors| errors.join("\n"))?;
+    let entry = checked
+        .dataset
+        .iter()
+        .find(|d| d.id == id && d.status == "approved")
+        .ok_or_else(|| format!("{id} is not approved in data/datasets.toml"))?;
+    if !matches!(
+        (id, format),
+        ("unipen" | "plucoll", "unipen") | ("iam-ondb", "iam-ondb")
+    ) {
+        return Err("unsupported dataset/format combination".into());
+    }
+    Ok(json!({"id": id, "url": entry.url, "licence": entry.licence,
+              "licence_url": entry.licence_url, "checked": entry.checked,
+              "register_sha256": hash(register)}))
+}
+
+fn main() -> Result<()> {
+    let mut args = std::env::args().skip(1);
+    match args.next().as_deref() {
+        Some("convert") => (),
+        Some("--help" | "-h") => {
+            println!("{USAGE}");
+            return Ok(());
+        }
+        _ => return Err(USAGE.into()),
+    }
+    let (mut format, mut input, mut dataset, mut out) = (None, None, None, None);
+    let (mut language, mut axis) = (None, None);
+    let (mut fixtures, mut official) = (false, false);
+    while let Some(flag) = args.next() {
+        let mut value = || args.next().ok_or(USAGE);
+        match flag.as_str() {
+            "--format" => format = Some(value()?),
+            "--input" => input = Some(value()?),
+            "--dataset" => dataset = Some(value()?),
+            "--out" => out = Some(value()?),
+            "--language" => language = Some(value()?),
+            "--y-axis" => axis = Some(value()?),
+            "--test-fixtures" => fixtures = true,
+            "--official-splits" => official = true,
+            _ => return Err(USAGE.into()),
+        }
+    }
+    let id = dataset.as_deref().ok_or(USAGE)?;
+    let format = format.as_deref().ok_or(USAGE)?;
+    let input = Path::new(input.as_deref().ok_or(USAGE)?);
+    let out = Path::new(out.as_deref().ok_or(USAGE)?);
+    let (default_language, default_axis) = match format {
+        "unipen" => ("und", "up"),
+        "iam-ondb" => ("en", "down"),
+        _ => return Err(USAGE.into()),
+    };
+    let axis = axis.as_deref().unwrap_or(default_axis);
+    if !matches!(axis, "up" | "down") {
+        return Err(USAGE.into());
+    }
+    let language = language.as_deref().unwrap_or(default_language);
+    // Resolve the current register in the build checkout, independent of cwd.
+    let package = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let (source, mut inputs) = if fixtures {
+        if id != format!("fixture-{format}")
+            || input.canonicalize()? != package.join("tests/data").join(format).canonicalize()?
+        {
+            return Err(
+                "--test-fixtures requires the matching bundled fixture id and directory".into(),
+            );
+        }
+        (
+            json!({"id":id,"licence":"MIT","synthetic":true}),
+            Inputs::fixtures(format),
+        )
+    } else {
+        let register = fs::read_to_string(package.join("../../data/datasets.toml"))?;
+        let source = approval(&register, id, format)?;
+        (source, Inputs::open(input)?)
+    };
+
+    let mut corpus = Corpus::new(out, id, format, language, axis, official, &mut inputs)?;
+    let result = match format {
+        "unipen" => unipen::convert(&mut inputs, &mut corpus),
+        _ => iam::convert(&mut inputs, &mut corpus),
+    }
+    .and_then(|()| corpus.finish(source, &inputs));
+    match result {
+        Ok(n) => println!("{n} samples in {}", out.display()),
+        Err(e) => {
+            // Only a directory newly reserved by this invocation can reach here.
+            fs::remove_dir_all(out)?;
+            return Err(e);
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn approval_requires_a_valid_review_and_matching_format() {
+        // An in-memory policy example only. Never edit the repository register.
+        let register = r#"
+            [[dataset]]
+            id = "unipen"
+            name = "Synthetic policy example"
+            url = "https://example.org"
+            mode = "online"
+            languages = ["und"]
+            status = "approved"
+            licence = "MIT"
+            licence_url = "https://example.org/license"
+            checked = "2026-12-17"
+            access = "local"
+            writers = "2"
+            samples = "2"
+            uses = {training="allowed", evaluation="allowed", commercial="allowed"}
+            reviewer = "example"
+        "#;
+        assert!(approval(register, "unipen", "unipen").is_ok());
+        assert!(approval(register, "unipen", "iam-ondb").is_err());
+        for status in ["candidate", "reviewing", "rejected"] {
+            assert!(approval(&register.replace("approved", status), "unipen", "unipen").is_err());
+        }
+        assert!(approval(
+            &register.replace("reviewer = \"example\"", ""),
+            "unipen",
+            "unipen"
+        )
+        .is_err());
+    }
+
+    #[test]
+    fn linked_writers_cannot_cross_official_splits() {
+        let base =
+            Path::new("../../data/generated").join(format!("corpora-link-{}", std::process::id()));
+        fs::create_dir_all(&base).unwrap();
+        fs::write(
+            base.join("writer-keys.tsv"),
+            "invented-1 same\ninvented-2 same\n",
+        )
+        .unwrap();
+        for file in ["one.dat", "two.dat", "device.inc", "splits.tsv"] {
+            fs::copy(Path::new("tests/data/unipen").join(file), base.join(file)).unwrap();
+        }
+        let mut inputs = Inputs::open(&base).unwrap();
+        assert!(inputs.read("../outside.inc").is_err());
+        let out = base.join("out");
+        let mut corpus = Corpus::new(
+            &out,
+            "fixture-unipen",
+            "unipen",
+            "und",
+            "up",
+            true,
+            &mut inputs,
+        )
+        .unwrap();
+        let err = unipen::convert(&mut inputs, &mut corpus).unwrap_err();
+        assert!(err.to_string().contains("writer overlap"));
+        assert!(!out.join("manifest.json").exists());
+        fs::remove_dir_all(base).unwrap();
+    }
+}

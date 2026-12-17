@@ -1,0 +1,29 @@
+<?xml version="1.0"?>
+<!DOCTYPE WhiteboardCaptureSession SYSTEM "xml-format.dtd">
+<WhiteboardCaptureSession>
+  <General>
+    <Form id="z99-888x" writerID="imagined-8" saveTime="12"/>
+    <CaptureTime time="12" year="2000" month="1" dayOfMonth="1" dayOfWeek="6"/>
+    <Setting location="synthetic" producer="synthetic" system="synthetic"/>
+  </General>
+  <Transcription>
+    <Text>A &lt; B</Text>
+    <TextLine id="z99-888x-01" text="A &lt; B">
+      <Word id="w1" text="A"><Char id="c1" text="A"/></Word>
+      <Word id="w2" text="&lt;"><Char id="c2" text="&lt;"/></Word>
+      <Word id="w3" text="B"><Char id="c3" text="B"/></Word>
+    </TextLine>
+  </Transcription>
+  <WhiteboardDescription>
+    <SensorLocation corner="top_left"/>
+    <DiagonallyOppositeCoords x="100" y="100"/>
+    <VerticallyOppositeCoords x="0" y="100"/>
+    <HorizontallyOppositeCoords x="100" y="0"/>
+  </WhiteboardDescription>
+  <StrokeSet>
+    <Stroke colour="black" start_time="10" end_time="10.5">
+      <Point x="8" y="4" time="10"/>
+      <Point x="8" y="9" time="10.5"/>
+    </Stroke>
+  </StrokeSet>
+</WhiteboardCaptureSession>

@@ -1,0 +1,8 @@
+<WhiteboardCaptureSession>
+  <StrokeSet>
+    <Stroke colour="black" start_time="10" end_time="10.5">
+      <Point x="8" y="4" time="10" pressure="0.375"/>
+      <Point x="8" y="9" time="10.5" pressure="0.25"/>
+    </Stroke>
+  </StrokeSet>
+</WhiteboardCaptureSession>
