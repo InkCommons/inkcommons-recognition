@@ -319,3 +319,24 @@ pub extern "C" fn output_ptr() -> *const u8 {
 pub extern "C" fn output_len() -> usize {
     BUFFER.with_borrow(|b| b.len())
 }
+
+// Exercise the Rust analyser from the browser without changing the shipped
+// line package. See js/pages.mjs and the M5.2 report.
+#[cfg(feature = "page-probe")]
+#[no_mangle]
+pub extern "C" fn analyze_page() -> u32 {
+    use inkcommons_recognizer::page::{self, PageOptions, Ruling};
+    #[derive(Deserialize)]
+    struct Page {
+        flat: Flat,
+        ruling: Option<Ruling>,
+    }
+    reply(read_request::<Page>().and_then(|input| {
+        let options = PageOptions {
+            ruling: input.ruling,
+            ..Default::default()
+        };
+        let layout = page::analyze_page(&input.flat.ink()?, options).map_err(|e| e.to_string())?;
+        serde_json::to_vec(&layout).map_err(|e| e.to_string())
+    }))
+}

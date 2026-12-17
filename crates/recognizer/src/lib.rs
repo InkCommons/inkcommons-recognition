@@ -9,6 +9,7 @@
 mod ctc;
 pub mod decode;
 mod ink;
+pub mod page;
 pub mod preprocess;
 mod recognizer;
 mod result;

@@ -266,3 +266,49 @@ fn incremental_custom_search_keeps_the_original_request_settings() {
     assert_eq!(session.partial().unwrap().language, "EN");
     assert_eq!(session.finish_with_beam(beam).unwrap(), expected);
 }
+
+#[test]
+fn page_finals_equal_full_line_batch_after_a_late_french_accent() {
+    use inkcommons_recognizer::page::{PageOptions, PageRecognizer};
+    let model = CtcRecognizer::from_bytes(&weights(|_| {}), ALPHABET).unwrap();
+    let options = Options::default();
+    let mut reader = PageRecognizer::new(&model, &options);
+    let mut ink =
+        inkcommons_inkml::read(include_str!("../../../eval/fixtures/connected-ete.inkml"))
+            .unwrap()
+            .ink;
+    let accent = ink.strokes.pop().unwrap();
+    ink.strokes.push(Stroke {
+        points: vec![Point::new(0., 2.), Point::new(0.5, 3.), Point::new(1., 2.)],
+    });
+    let before = reader
+        .update(1, &ink, &[0, 1, 2, 3], PageOptions::default())
+        .unwrap();
+    assert_eq!(before.layout.lines[0].strokes, [0, 1, 2]);
+    ink.strokes.push(accent);
+    let after = reader
+        .update(2, &ink, &[0, 1, 2, 3, 4], PageOptions::default())
+        .unwrap();
+    assert_eq!(after.layout.lines[0].strokes, [0, 1, 2, 4]);
+    assert_eq!(after.results.len(), 2);
+    assert_eq!(before.results[1], after.results[1]);
+    for (line, result) in after.layout.lines.iter().zip(after.results) {
+        let local = Ink {
+            strokes: line
+                .strokes
+                .iter()
+                .map(|&i| ink.strokes[i as usize].clone())
+                .collect(),
+        };
+        let mut batch = model.recognize(&local, &options).unwrap();
+        for c in &mut batch.candidates {
+            for span in &mut c.spans {
+                for range in &mut span.ink {
+                    range.stroke = line.strokes[range.stroke as usize];
+                }
+            }
+        }
+        assert_eq!(result, batch);
+        result.validate_for(&ink).unwrap();
+    }
+}
