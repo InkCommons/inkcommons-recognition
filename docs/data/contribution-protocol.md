@@ -1,0 +1,270 @@
+# M1.5 · Volunteer handwriting for recognition tests
+
+**Draft for maintainer and legal review. Do not recruit, collect or upload
+handwriting under this draft.** This proposal does not provide legal advice.
+The participant notices and consent forms are part of it. Show the complete
+[English](consent-en.md) or [French](consent-fr.md) version before capture.
+
+## Scope and responsibility
+
+Build a private, fixed test set of real French and English handwriting to
+measure how accurately a recogniser transcribes words and lines. Publish only
+aggregates that pass an anonymity review. Exclude commercial processing of
+personal data, training, tuning, writer identification, imitation, profiling,
+decisions about people and public ink release. A new purpose needs a new
+review, notice and separate consent before use. Keep ordinary recognition
+local and independent of participation.
+
+Accept only adults aged 18 or over, of legal age where they live, copying
+prompts in their own hand. Use voluntary self-declaration. Avoid recruitment
+through anyone who can penalise refusal. Stop if age or freedom to choose is
+in doubt. Exclude children's ink even with parental permission. M5.4 needs
+its own protocol, academic partner and ethics review.
+
+Before launch, record the following decisions with owners, dates and versions.
+
+- **Maintainer** — fill in [controller legal name, address and private
+  contact], [representative and data protection officer (DPO) contacts if
+  applicable], [withdrawal page], [processors, support locations and storage
+  countries] and [notice version/date] in both languages. The controller is
+  whoever actually determines purposes and means. Confirm any joint roles,
+  responsibilities and processor contracts (GDPR Arts. 4(7), 26–28, 37).
+- **Controller and legal reviewer** — check applicable jurisdictions, age
+  assurance, consent and licence choices, biometric risks, the necessity of
+  each field, prompt rights, retention, lawful bases, transfers and the two
+  notices against the actual system. Complete the DPIA screening below.
+  Confirm that restricting pseudonymous ink and anonymising only the
+  published results meets the [data policy](../data-policy.md). If the
+  policy requires anonymous source traces, keep collection closed.
+- **Operator** — test refusal, receipt recovery, withdrawal, deletion after
+  restore, split checks and report disclosure controls with synthetic data.
+  Document the processing and incident response plan. Obtain controller
+  sign-off and maintainer dataset approval before any real pilot.
+
+## Permission to process and rights in contributions
+
+Use consent under [GDPR][gdpr] Arts. 4(11), 6(1)(a) and 7 for collection,
+quality checks, restricted evaluation and anonymising the results. Follow
+[CNIL guidance on consent][consent] and [transparency][notice]. Refusal
+only prevents contribution. Do not collect optional fields by default.
+Record evidence of the choice and make withdrawal equally easy.
+For proof of consent and handling rights requests, document the specific
+legal duties under Arts. 7(1) and 12–20 and confirm Art. 6(1)(c) applies
+only to the extent necessary. Review any network or security processing
+separately before deployment. Consent cannot cover earlier collection.
+
+Handwriting can identify a person. A pseudonymous writer key lets us link
+sessions without names. An outsider could still recognise the strokes or
+match them to another sample. Treat traces, labels, keys and metadata as
+personal data (Arts. 4(1), 4(5), 5 and 25). Under Art. 4(14), check whether
+specific technical processing of behavioural characteristics allows or
+confirms unique identification. Art. 9(1) specifically covers biometric data
+processed to uniquely identify someone. Recognising text alone does not
+settle the classification. Never match writers by pen dynamics or infer
+health or other sensitive traits. If special categories may be involved,
+halt and obtain legal assessment of Art. 9, any applicable exception and
+national rules. These forms do not seek an Art. 9 exception.
+
+**Proposed licence for the writer's own contribution** — [CC BY 4.0][by].
+It preserves credit and provenance through the shared pseudonym “InkCommons
+volunteers” without publishing names or writer keys. Where rights exist,
+it permits copying, adaptation and sharing, including commercially. When
+sharing, retain required credits and notices, link the licence and source
+where applicable, mark changes and honour applicable credit removal requests
+(§§2–3). Keep the prompt terms separate.
+
+The grant is irrevocable for compliant users. It supplies no GDPR basis or
+access entitlement. Our purpose and controls limit evaluation. CC BY itself
+allows wider reuse. Explain this before a separate licence choice.
+Counsel must check authorship, third-party and database rights, the limited
+waiver or non-assertion in §2(b)(1), collective credit and whether requiring
+this grant for entry is proportionate and compatible with free consent. If
+unresolved, keep intake closed and reconsider a narrower grant.
+
+## Register the proposed cohort
+
+Use the existing [dataset register](../../data/datasets.toml). This draft
+creates no entry or approval.
+
+1. Add a `[[dataset]]` with a unique versioned `id` such as
+   `inkcommons-volunteers-v1`, name, HTTPS protocol URL, `mode = "online"`,
+   `languages = ["fr", "en"]` and `status = "candidate"`. Use
+   `licence = "unknown"` until terms are verified.
+2. For `reviewing`, record the agreed licence, HTTPS `licence_url`, actual
+   `checked` date, restricted `access`, `writers` and `samples` (“pending
+   collection” initially). Document the combined scope in `uses` and
+   `notes`. For this proposal use `evaluation = "conditional"`,
+   `training = "prohibited"` and `commercial = "prohibited"` for this
+   project’s processing of personal data. Explain the separate CC BY grant,
+   consent version, prompt terms, retention and prohibition on publication
+   of samples. Never include receipts or individual records.
+3. Only a maintainer supplies `reviewer` and sets `status = "approved"`.
+   Run `cargo run -p inkcommons-eval -- check-datasets data/datasets.toml`.
+   No collection, download or use before approval. Recheck status, consent
+   and expiry before every run. Update safe counts and the
+   [dataset card](../templates/dataset-card.md) at each freeze. Include
+   channels, sampling, label unit, recruitment bias and split limitations.
+
+## Collection and evaluation
+
+1. **Prepare prompts.** Pin the revision of [data/texts.toml](../../data/texts.toml)
+   and run `cargo run -p inkcommons-eval -- check-texts data/texts.toml`.
+   Review the source and underlying book rights for the intended territories.
+   The US public-domain label and synthetic training flags alone do not
+   clear this use. Preserve MIT notices. For `inkcommons-fr` and
+   `inkcommons-en`, take only the final `test` rows of each words or lines
+   file after `train` and `valid`. Screen out names, personal, sensitive or
+   unsuitable text. Record the approved row list, hashes, selection algorithm,
+   seed and versions. Check strict-normalised overlap with training and
+   validation prompts across versions before use.
+2. **Ask first.** Offer the chosen notice offline with empty boxes and
+   equally visible decline and continue actions. Require adult confirmation,
+   consent and the distinct licence agreement for this cohort. If declined,
+   discard locally. Let the writer choose French or English, skip, redo,
+   preview and cancel. Send only confirmed samples on explicit submission
+   over an encrypted connection. No free writing, signatures, imported
+   notes, third-party ink, telemetry or external recognition services.
+3. **Minimise capture.** Record stroke order, X/Y coordinates and relative
+   time T, with pressure F only where available and enabled. Keep units,
+   sampling information, language, word or line label, prompt ID and
+   reference text.
+   Offer optional broad device class (tablet, phone, pen display, other),
+   handedness, age band (18–29, 30–49, 50+) and writing system or school
+   handwriting model if known, to check test coverage. Use fixed choices
+   with a skip option. Never request names, school names, dates of birth,
+   location, device IDs or contact details in the dataset. Disable IP,
+   header and payload logging, including at the host.
+4. **Issue a private receipt.** Generate a random writer key and an independent
+   high-entropy secret using a cryptographic random generator. Never derive
+   them from identity, handwriting or experiment seeds. Give the writer the
+   secret, submission reference, notice, choices, date and withdrawal
+   instructions. Store only a verifier for the secret in a separate
+   restricted register linked to the key. Include the adult declaration,
+   notice, consent and licence versions, language, optional field choices,
+   affirmative actions, timestamp, expiry and sample IDs. Reuse the key via
+   the receipt across sessions, devices and languages. Never put secrets in
+   URLs, logs or public issues.
+5. **Check each submission.** Reject and erase the whole affected sample on
+   unexpected identifiers, personal content, invalid traces or a copying
+   mismatch. Reject the submission if permission or eligibility is missing.
+   Preserve accepted InkML exactly. Store references, corrections and
+   recognition annotations separately. Never silently edit or drop strokes.
+6. **Freeze the test set.** Follow [evaluation.md](../evaluation.md).
+   Assign every eligible writer to test (train/valid/test 0/0/100, constant
+   assignment, no split seed). Enforce one split for all sessions, languages,
+   derivatives and lawfully linked corpora. Check writer and transcript
+   overlap before freezing and before training any system being compared.
+   Exclude conflicts. If a returning writer lacks a receipt or links cannot
+   be verified, keep results exploratory and outside the fixed benchmark.
+   Never train or tune on these samples or their transcripts.
+7. **Score privately.** Freeze a restricted, versioned real test manifest
+   per language, corpus and unit with sample IDs, writer keys, reference
+   version, prompt provenance and exclusions. Keep per-sample outputs private.
+   Report strict and lenient CER and WER separately by language and unit,
+   apart from synthetic results. Version corrections and deletions and
+   rescore all systems compared against the revised manifest.
+
+## Storage, expiry and publication
+
+Proposed location for all processing, including backups and support, is the
+European Economic Area (EEA). Specify the actual host and countries before
+use. Block access from elsewhere pending a fresh review under GDPR Chapter V
+and updated notices. Use encrypted, access-controlled storage under ignored
+`data/raw/` and `data/generated/` on managed systems. Separate encryption
+keys and the consent register from evaluation access. Limit access to authorised staff
+and contracted processors, review permissions and audit access. No personal
+data in Git, issues, CI, public reports or the Hub. Escalate suspected leaks
+immediately to the controller for containment, documentation and notification
+assessment under Arts. 32–34.
+
+The controller must justify these proposed limits, automate expiry and
+check completion (Art. 5(1)(e)).
+
+| Record | Limit and reason |
+| --- | --- |
+| Cancelled or rejected input | Discard immediately on cancellation or rejection. Keep no backup. |
+| Accepted ink, metadata, keys, references, manifests, scores and consent proof | Up to 12 months from first submission for repeat comparisons and consent checks. Later sessions do not reset expiry. Delete sooner when no longer needed or on withdrawal. |
+| Rights correspondence and minimal action log | Keep separately until closure plus at most 30 days to verify completion. |
+| Encrypted backups and minimal deletion markers | Expire within 30 days of deletion. Block routine use and reapply deletions before restoring access. |
+
+Before each publication, assess singling out, linkage and inference using
+reasonably available information, including differences between releases
+([GDPR recital 26][gdpr], [CNIL on anonymisation][anon]). Suppress small
+groups, rare combinations and revealing counts. Document the assessment
+and withhold results if identification remains plausible. Only genuinely
+anonymous aggregate statistics may remain public indefinitely.
+
+## Withdrawal, deletion and other rights
+
+1. Offer a free online withdrawal action using the receipt, as easy as
+   submission, and a private contact for help or other requests. Allow
+   removal of optional details alone. If the receipt is lost, seek only
+   proportionate additional evidence, such as a saved submission reference.
+   Verify control of the receipt or equivalent evidence before disclosing
+   data. A reference alone only locates a record. Never request new
+   handwriting for matching. Explain if identification remains impossible
+   and allow further evidence (Arts. 11–12).
+2. On withdrawal stop consent-based processing immediately. Block pending
+   jobs and releases. Locate all sessions via the writer key. Erase without
+   undue delay across active stores, derivatives, indexes, caches, exports,
+   per-sample reports, consent links and processor copies. Apply the same
+   purge at expiry. Verify backup suppression, confirm completion to the
+   writer and record the outcome.
+   Document and explain any narrow legal retention exception after review.
+   Never assume a research exemption (Art. 17).
+3. Notify recipients of correction, restriction or erasure unless impossible
+   or disproportionate and identify recipients on request (Art. 19).
+   Withdrawal leaves earlier lawful processing intact. Published anonymous
+   totals cannot be separated by writer or recalled from others. If personal
+   data became public, remove controlled copies and take reasonable steps
+   under Art. 17(2) where applicable to notify other controllers about links
+   and copies. Recovery of all third-party copies cannot be guaranteed.
+4. Provide secure access, correction, restriction, erasure and portability
+   where applicable (Arts. 15–20). Answer without undue delay and within
+   one month of receipt. If complexity or volume requires up to two further
+   months, explain the extension within the first month. Explain refusals,
+   complaint and judicial remedies within one month. The Art. 21 objection
+   to processing under Art. 6(1)(e) or (f) is distinct from withdrawal here.
+
+## Data protection impact assessment (DPIA) screening
+
+Complete before collection and revisit on changes in scale, purpose,
+technology, recipients or risk. Record evidence, date, reviewer and reasons
+for each answer. This checklist is not a completed DPIA.
+
+- [ ] Map purposes, flows, population, volume, duration and jurisdictions.
+      Check Art. 35(3) and the competent authority's mandatory and exemption
+      lists. Consult the DPO if designated.
+- [ ] Assess each [CNIL criterion][dpia] separately. Check scoring of people,
+      significant automated decisions, systematic monitoring, sensitive or
+      highly personal data, large scale, dataset matching, vulnerable people,
+      innovative technology and exclusion from rights or contracts.
+- [ ] In particular assess distinctive pen dynamics, cross-corpus linkage,
+      imitation, leaks, rare groups and ability to withdraw. Scoring a
+      recogniser differs from scoring a person. Adults can still be vulnerable.
+- [ ] Conduct a DPIA before processing if required by a list or likely high
+      risk, even with one criterion. Follow the CNIL two-criterion trigger
+      where applicable. Document any decision to proceed without a DPIA.
+- [ ] For a DPIA describe processing, purposes, necessity, proportionality,
+      risks to people, mitigations and residual risk. Seek participants' views where
+      appropriate. If high risk persists, consult the competent supervisory
+      authority before processing (Arts. 35–36). Keep collection paused
+      until the controller resolves outstanding risks and records its decision.
+
+## Primary sources
+
+All sources accessed **2026-12-17**.
+
+- [EUR-Lex, Regulation (EU) 2016/679][gdpr], particularly recital 26,
+  Arts. 4–7, 9, 11–13, 15–22, 25–28, 32–37, 44–49 and 77.
+- CNIL guidance on [consent][consent], [information and transparency][notice],
+  [anonymisation][anon], [impact assessments and screening lists][dpia]
+  and [complaints](https://www.cnil.fr/fr/plaintes).
+- [Creative Commons Attribution 4.0 International, legal code][by], §§2–4 and 6.
+
+[gdpr]: https://eur-lex.europa.eu/eli/reg/2016/679/oj/eng
+[consent]: https://www.cnil.fr/fr/les-bases-legales/consentement
+[notice]: https://www.cnil.fr/fr/conformite-rgpd-information-des-personnes-et-transparence
+[anon]: https://www.cnil.fr/fr/technologies/lanonymisation-de-donnees-personnelles
+[dpia]: https://www.cnil.fr/fr/ce-quil-faut-savoir-sur-lanalyse-dimpact-relative-la-protection-des-donnees-aipd
+[by]: https://creativecommons.org/licenses/by/4.0/legalcode.en
