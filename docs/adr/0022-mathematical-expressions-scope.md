@@ -53,7 +53,7 @@ The initial scope is secondary-school and first-year university mathematics:
 | Delimiters | `( ) [ ] { } \|` |
 | Large operators | `√` with optional index, `∑ ∏ ∫` with limits, `lim` with a subscript, `∞` |
 | Punctuation | `,` `.` |
-| Named functions | `sin cos tan log ln exp` as letter sequences, merged by the canonical LaTeX of M8.3 |
+| Named functions | `sin cos tan log ln exp` and `lim`, each one symbol: written cursive, a name is often a single stroke, and a stroke belongs to one symbol |
 
 | Structure | Relation in the symbol label graph |
 | --- | --- |
