@@ -276,7 +276,9 @@ endings. A final newline is optional. Preserve spaces and scalar sequences.
   ```
 
   At each new scalar, use the longest matching suffix of the text so far,
-  including spaces. Use the fallback when no suffix matches. There are no
+  including spaces. `BeamOptions.lm_order` caps the length in Unicode scalars.
+  Native Rust defaults to all available orders. The [WebAssembly wrapper](../crates/wasm/README.md#decoding-options)
+  defaults to four. Use the fallback when no suffix matches. There are no
   implicit start or end symbols.
 - **Optional lexicon** — Pass an iterator of words to `Lexicon::new`, for
   example `["été", "chat"]`. The trie matches exact case and punctuation.

@@ -43,6 +43,18 @@ function channels({ x, y, t, pressure }) {
     };
 }
 
+function sessionOptions({
+    languages, maxCandidates, greedy, beamWidth, lmOrder, lmWeight, wordBonus, charBonus,
+} = {}) {
+    const numeric = { maxCandidates, beamWidth, lmOrder, lmWeight, wordBonus, charBonus };
+    // JSON.stringify would turn NaN and infinities into null (an omitted option in Rust).
+    for (const [key, value] of Object.entries(numeric)) {
+        if (value !== undefined && !Number.isFinite(value)) throw new TypeError(`${key} must be finite`);
+    }
+    if (lmWeight < 0) throw new RangeError('lmWeight must be nonnegative');
+    return { languages, greedy, ...numeric };
+}
+
 function flatten(strokes, limit = Infinity) {
     const flat = { x: [], y: [], t: [], pressure: [], offsets: [0] };
     for (const stroke of strokes) {
@@ -98,9 +110,10 @@ export async function createRecognizer(wasm, { weights, alphabet, lexicon, lm })
     }
 
     function batch(method, handle) {
-        async function request(ink, { languages, maxCandidates, greedy, signal } = {}) {
+        async function request(ink, options = {}) {
+            const { signal } = options;
             signal?.throwIfAborted();
-            const result = call(method, handle(), { ink, languages, maxCandidates, greedy });
+            const result = call(method, handle(), { ink, ...sessionOptions(options) });
             signal?.throwIfAborted();
             return result;
         }
@@ -149,8 +162,8 @@ export async function createRecognizer(wasm, { weights, alphabet, lexicon, lm })
                 },
             };
         },
-        async createSession({ languages, maxCandidates, greedy } = {}) {
-            let id = call(api.session_create, 0, { languages, maxCandidates, greedy });
+        async createSession(options) {
+            let id = call(api.session_create, 0, sessionOptions(options));
             return {
                 async addStroke(stroke) {
                     const flat = channels(stroke);

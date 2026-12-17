@@ -88,6 +88,11 @@ struct Request {
     max_candidates: Option<usize>,
     #[serde(default)]
     greedy: bool,
+    beam_width: Option<usize>,
+    lm_order: Option<usize>,
+    lm_weight: Option<f32>,
+    word_bonus: Option<f32>,
+    char_bonus: Option<f32>,
 }
 
 struct Engine {
@@ -126,25 +131,69 @@ impl Engine {
         })
     }
 
+    fn beam(&self, settings: &Request) -> Result<BeamOptions<'_>, &'static str> {
+        let lm_options = settings.lm_order.is_some() || settings.lm_weight.is_some();
+        if settings.greedy {
+            if self.lexicon.is_some() || self.lm.is_some() {
+                return Err("greedy decoding requires a model without language resources");
+            }
+            if lm_options
+                || settings.beam_width.is_some()
+                || settings.word_bonus.is_some()
+                || settings.char_bonus.is_some()
+            {
+                return Err("greedy decoding cannot be combined with beam options");
+            }
+            return Ok(BeamOptions {
+                width: 1,
+                ..Default::default()
+            });
+        }
+        // Use the research preview settings only with a character LM.
+        let defaults = if self.lm.is_some() {
+            BeamOptions {
+                width: 4,
+                lm_order: 4,
+                lm_weight: 0.35,
+                word_bonus: 1.5,
+                char_bonus: 1.0,
+                ..Default::default()
+            }
+        } else {
+            if lm_options {
+                return Err("lmOrder and lmWeight require a loaded LM");
+            }
+            BeamOptions::default()
+        };
+        let beam = BeamOptions {
+            lexicon: self.lexicon.as_ref(),
+            lm: self.lm.as_ref(),
+            width: settings.beam_width.unwrap_or(defaults.width),
+            lm_order: settings.lm_order.unwrap_or(defaults.lm_order),
+            lm_weight: settings.lm_weight.unwrap_or(defaults.lm_weight),
+            word_bonus: settings.word_bonus.unwrap_or(defaults.word_bonus),
+            char_bonus: settings.char_bonus.unwrap_or(defaults.char_bonus),
+            ..defaults
+        };
+        if !(2..=256).contains(&beam.width) {
+            return Err("beamWidth must be between 2 and 256");
+        }
+        if self.lm.is_some() && !(1..=6).contains(&beam.lm_order) {
+            return Err("lmOrder must be between 1 and 6");
+        }
+        beam.validate()?;
+        Ok(beam)
+    }
+
     fn request(&self) -> Result<(Option<Input>, Options, BeamOptions<'_>), String> {
         let settings: Request = read_request()?;
+        let beam = self.beam(&settings)?;
         let mut options = Options::default();
         if let Some(tags) = settings.languages {
             options.languages = tags;
         }
         if let Some(limit) = settings.max_candidates {
             options.max_candidates = limit;
-        }
-        let mut beam = BeamOptions {
-            lexicon: self.lexicon.as_ref(),
-            lm: self.lm.as_ref(),
-            ..Default::default()
-        };
-        if settings.greedy {
-            if self.lexicon.is_some() || self.lm.is_some() {
-                return Err("greedy decoding requires a model without language resources".into());
-            }
-            beam.width = 1;
         }
         Ok((settings.ink, options, beam))
     }

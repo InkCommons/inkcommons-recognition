@@ -301,6 +301,11 @@ fn lm_uses_longest_suffix_and_charges_once_per_collapsed_scalar() {
     assert_eq!(result.best().unwrap().text, "cé");
     let expected = 0.4 / (0.4 + 0.6 * (-0.9_f64).exp());
     assert!((result.best().unwrap().score - expected).abs() < 1e-6);
+    let unigram = BeamOptions {
+        lm_order: 1,
+        ..options
+    };
+    assert_eq!(beam(symbols, &logp, unigram).best().unwrap().text, "ce");
     let off = BeamOptions {
         lm_weight: 0.,
         ..options
@@ -423,6 +428,10 @@ fn rejects_bad_matrix_map_metadata_and_options() {
     for opts in [
         BeamOptions {
             width: 0,
+            ..Default::default()
+        },
+        BeamOptions {
+            lm_order: 0,
             ..Default::default()
         },
         BeamOptions {

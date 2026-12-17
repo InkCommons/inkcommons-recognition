@@ -1,4 +1,5 @@
 //! Emit an in-memory Node fixture and independent native Rust answers.
+use inkcommons_recognizer::decode::{BeamOptions, LanguageModel};
 use inkcommons_recognizer::{CtcRecognizer, Options, Recognizer};
 use serde_json::json;
 use sha2::{Digest, Sha256};
@@ -41,10 +42,33 @@ fn main() {
     let options = Options::default();
     let beam = model.recognize(&ink, &options).unwrap();
     let greedy = model.recognize_greedy(&ink, &options).unwrap();
+    let unigrams = "inkcommons-char-lm-v1\t-10\n-1\ta\n-1\té\n";
+    let lm = format!("{unigrams}-10\taé\n0\téa\n");
+    let language = LanguageModel::from_bytes(lm.as_bytes()).unwrap();
+    let decode = |beam| model.recognize_with_beam(&ink, &options, beam).unwrap();
+    let tuned = decode(BeamOptions {
+        width: 4,
+        lm: Some(&language),
+        lm_weight: 0.35,
+        word_bonus: 1.5,
+        char_bonus: 1.0,
+        ..Default::default()
+    });
+    // Load only the unigrams to independently check the Wasm suffix limit.
+    let unigram = LanguageModel::from_bytes(unigrams.as_bytes()).unwrap();
+    let custom = decode(BeamOptions {
+        width: 2,
+        lm: Some(&unigram),
+        lm_weight: 0.65,
+        word_bonus: -0.5,
+        char_bonus: -0.25,
+        ..Default::default()
+    });
     println!(
         "{}",
         json!({
-            "weights": weights, "alphabet": alphabet, "xml": xml, "beam": beam, "greedy": greedy
+            "weights": weights, "alphabet": alphabet, "xml": xml, "beam": beam, "greedy": greedy,
+            "lm": lm, "tuned": tuned, "custom": custom
         })
     );
 }

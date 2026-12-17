@@ -59,14 +59,63 @@ const fromXml = await reader.recognizeInkML(
 - Batch methods return a promise of a parsed [result v1](../../docs/spec/recognition-result.md).
   Errors reject the promise. An empty candidate list is a valid result.
   The first case-insensitive language match wins (default order fr, en).
-  Beam width is 16 with up to five candidates by default, hard lexicon
-  constraints if present, LM weight 1 and zero word bonus. Set `greedy: true`
-  without sidecars for the M2.2 baseline. A zero candidate limit returns
-  no readings. Track decoder and sidecar settings with the model revision.
+  The candidate limit defaults to five. A zero limit returns no readings.
+  A lexicon, if supplied, constrains the search to complete words.
 - Batch calls emit final snapshots only, so `onPartial` is never called.
   An already aborted `signal` rejects the request. Wasm runs synchronously
   and cannot be interrupted mid-call. Use a worker to keep editors responsive
   and discard stale results by input revision.
+
+## Decoding options
+
+Pass these options to any batch method on the reader or writer adapter,
+or to `createSession` for the final reading. With a character LM, the
+defaults match the [research preview](../../docs/models/m2.5-research-preview.md).
+Load the matching language file (e.g. `lm/en-4.lm` for English).
+
+```js
+const english = await createRecognizer(wasmBytes, { weights, alphabet, lm });
+const options = {
+    languages: ['en'], maxCandidates: 1,
+    beamWidth: 4, lmOrder: 4, lmWeight: 0.35, wordBonus: 1.5, charBonus: 1,
+};
+const result = await english.recognize(strokes, options);
+```
+
+| Option | Meaning | With LM | Without LM |
+| --- | --- | ---: | ---: |
+| `beamWidth` | Prefixes retained per frame, integer 2–256 | 4 | 16 |
+| `lmOrder` | Maximum suffix length in Unicode scalars, integer 1–6 | 4 | Unavailable |
+| `lmWeight` | Nonnegative multiplier for LM log probabilities | 0.35 | Unavailable |
+| `wordBonus` | Added at the start of each non-whitespace run | 1.5 | 0 |
+| `charBonus` | Added per collapsed Unicode scalar, including spaces | 1 | 0 |
+
+Weights and bonuses must be finite float32 values. Negative bonuses are
+penalties. Each override is independent. A zero LM weight leaves the bonuses
+in effect. The decoder uses the longest matching suffix up to `lmOrder`
+in the loaded file. Increasing the cap cannot supply missing n-grams.
+For the M2.2 baseline, use `greedy: true` without sidecars or beam options.
+
+The beam bounds the number of alternatives even when `maxCandidates` is
+larger. Use `maxCandidates: 1` for the preview's single transcript.
+[Scores](../../docs/architecture.md#search-confidence-and-alignment) are
+normalised over the returned candidates. Record decoder and sidecar settings
+with the model revision.
+
+### Optional comparison with inkrec
+
+After building the package, run from the repository root with the downloaded
+preview bundle and fresh output directories. This checks the bundle hashes
+and compares default and explicit decoding with native top readings on the
+three InkML fixtures and the synthetic test split.
+
+```sh
+cargo build --locked --release -p inkcommons-eval -p inkcommons-synth
+target/release/inksynth --config data/synth/default.toml --texts data/texts.toml \
+  --seed 42 --limit 80 --out data/generated/preview-samples
+node crates/wasm/js/preview.mjs target/wasm models/preview eval/fixtures \
+  data/generated/preview-samples data/generated/preview-parity
+```
 
 ## Writer adaptation
 
@@ -210,7 +259,8 @@ try {
 }
 ```
 
-- `createSession` snapshots `languages`, `maxCandidates` and `greedy`.
+- `createSession` snapshots `languages`, `maxCandidates`, `greedy` and the
+  [decoding options](#decoding-options).
   Several lines can share one reader. Edits run no inference. `undo()`
   resolves to false on an empty line.
 - `preview()` returns a replacement snapshot with at most one greedy
