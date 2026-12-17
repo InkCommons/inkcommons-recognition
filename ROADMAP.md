@@ -52,7 +52,7 @@ Make the project workable for several contributors.
 | --- | --- | --- | --- | --- |
 | M1.1 | Export labelled synthetic ink as InkML: text, per-character stroke spans, hand, seed, writer settings | `inkcommons-cursive` | M0.5 | done |
 | M1.2 | Synthetic corpus generator: text sources with licences, hand and parameter sampling, augmentation, sharding. Rust, reusing the engine directly | here `crates/` | M1.1 | done |
-| M1.3 | Loaders for approved real corpora into one internal format, with deterministic splits. Rust, through `crates/inkml` | here `crates/` | M0.3 | todo |
+| M1.3 | Loaders for approved real corpora into one internal format, with deterministic splits. Rust, through `crates/inkml` | here `crates/` | M0.3 | done |
 | M1.4 | Dataset cards and publication of approved synthetic sets on the Hugging Face Hub | here `docs/`, Hub | M1.2 | todo |
 | M1.5 | Contribution protocol for volunteer handwriting: consent, anonymisation, licence, withdrawal | here `docs/` | M0.3 | review |
 
