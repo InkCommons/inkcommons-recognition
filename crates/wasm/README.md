@@ -484,7 +484,7 @@ async function readLine(strokes, show, handleError) {
 
 `math.wasm` and `math.mjs` read handwritten formulas into
 [maths result v1](../../docs/spec/math-result.md) objects: symbols with
-their strokes, relations, canonical LaTeX and MathML ([ADR 0027](../../docs/adr/0027-wasm-math-module.md)).
+their strokes, relations, canonical LaTeX and MathML ([ADR 0033](../../docs/adr/0033-wasm-math-module.md)).
 They need the pair and context models of the M8.8 stroke model. Check them
 against native Rust with
 
