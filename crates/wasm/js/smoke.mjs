@@ -13,7 +13,9 @@ const persistence = await import(pathToFileURL(dir + '/persistence.mjs'));
 const wasm = readFileSync(dir + '/recognizer.wasm');
 const module = new WebAssembly.Module(wasm);
 assert.deepEqual(WebAssembly.Module.imports(module), []);
-const { xml, weights, alphabet, beam, greedy, lm, tuned, custom, marks, outputs, debug } = JSON.parse(readFileSync(0));
+const {
+    xml, weights, alphabet, beam, greedy, lm, tuned, custom, marks, outputs, debug, mathLm, math,
+} = JSON.parse(readFileSync(0));
 const files = { weights: Uint8Array.from(weights), alphabet: Buffer.from(alphabet) };
 const reader = await createRecognizer(wasm, files);
 await testCollection(await import(pathToFileURL(dir + '/collection.mjs')), reader);
@@ -129,6 +131,39 @@ for (const bad of ['Number', 'digits', '', 1]) {
     await assert.rejects(reader.recognize(strokes, { outputType: bad }), /outputType/);
     await assert.rejects(reader.createSession({ outputType: bad }), /outputType/);
 }
+
+// The maths LM (ADR 0032): inline-math and alphanumeric use it, number and
+// the types with words do not, and it loads next to the prose LM.
+const mathFiles = { ...files, mathLm: Buffer.from(mathLm) };
+const maths = await createRecognizer(module, mathFiles);
+const both = await createRecognizer(module, { ...mathFiles, lm: Buffer.from(lm) });
+for (const outputType of OUTPUT_TYPES) {
+    const plain = await reader.recognize(strokes, { outputType });
+    const read = await maths.recognize(strokes, { outputType });
+    if (outputType in math) {
+        delta = Math.max(delta, compare(read, math[outputType]));
+        assert.notDeepEqual(read, plain);
+        assert.deepEqual(await both.recognize(strokes, { outputType }), read);
+        await assert.rejects(maths.recognize(strokes, { outputType, greedy: true }), /greedy/);
+        // Zero weight and bonuses give the reading without an LM.
+        assert.deepEqual(await maths.recognize(strokes, { outputType, lmWeight: 0, charBonus: 0 }), plain);
+        const session = await maths.createSession({ outputType });
+        for (const stroke of strokes) {
+            await session.addStroke({ x: stroke.map(p => p.x), y: stroke.map(p => p.y) });
+        }
+        assert.deepEqual(await session.finish(), read);
+    } else {
+        assert.deepEqual(read, plain);
+        assert.deepEqual(await both.recognize(strokes, { outputType }),
+            await scoring.recognize(strokes, { outputType }));
+    }
+}
+assert.deepEqual(Object.keys(math).sort(), ['alphanumeric', 'inline-math']);
+await assert.rejects(maths.recognize(strokes, { outputType: 'number', lmWeight: 1 }), /LM/);
+await assert.rejects(maths.recognize(strokes, { lmOrder: 4 }), /LM/);
+await assert.rejects(maths.recognize(strokes, { outputType: 'inline-math', lmOrder: 7 }), /lmOrder/);
+await assert.rejects(createRecognizer(module, { ...files, mathLm: Buffer.from('bad') }));
+await assert.rejects(createRecognizer(module, { ...files, mathLm: new Uint8Array() }), /nonempty/);
 delta = Math.max(delta, await testDebug(reader, scoring, writer, strokes, late, debug));
 writer.dispose();
 await assert.rejects(reader.createSession({ lmOrder: 4 }), /LM/);

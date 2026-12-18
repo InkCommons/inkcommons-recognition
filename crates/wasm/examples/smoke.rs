@@ -1,5 +1,5 @@
 //! Emit an in-memory Node fixture and independent native Rust answers.
-use inkcommons_recognizer::decode::{BeamOptions, LanguageModel, OutputType};
+use inkcommons_recognizer::decode::{BeamOptions, LanguageModel, OutputType, SymbolLm};
 use inkcommons_recognizer::marks::MarkOrder;
 use inkcommons_recognizer::{CtcRecognizer, Ink, Options, Point, Recognizer, Stroke};
 use serde_json::json;
@@ -104,6 +104,30 @@ fn main() {
         let read = json!({"beam": model.recognize(&ink, &options).unwrap(), "greedy": greedy});
         outputs.insert(output_type.name().into(), read);
     }
+    // The maths LM (ADR 0032): inline-math and alphanumeric use it with the
+    // M2.7g defaults, every scalar scored by its own n-grams.
+    let math_lm = "inkcommons-char-lm-v1\t-8\n-0.5\ta\n-3\taa\n";
+    let maths = LanguageModel::from_bytes(math_lm.as_bytes()).unwrap();
+    let mut math = serde_json::Map::new();
+    for output_type in [OutputType::InlineMath, OutputType::Alphanumeric] {
+        let options = Options {
+            output_type,
+            ..Default::default()
+        };
+        let beam = BeamOptions {
+            symbol_lm: Some(SymbolLm {
+                lm: &maths,
+                order: 5,
+                weight: 0.35,
+                word_bonus: 0.0,
+                char_bonus: 0.5,
+                numeric_class: false,
+            }),
+            ..Default::default()
+        };
+        let read = model.recognize_with_beam(&ink, &options, beam).unwrap();
+        math.insert(output_type.name().into(), json!(read));
+    }
     // Debug runs (ADR 0029): the plain beam, the preview LM settings and
     // the school-order line, whose marks move.
     let traced = |ink: &Ink, options: &Options, beam| {
@@ -128,6 +152,7 @@ fn main() {
         json!({
             "weights": weights, "alphabet": alphabet, "xml": xml, "beam": beam, "greedy": greedy,
             "lm": lm, "tuned": tuned, "custom": custom, "marks": marks, "outputs": outputs,
+            "mathLm": math_lm, "math": math,
             "debug": debug
         })
     );

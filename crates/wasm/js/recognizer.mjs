@@ -108,9 +108,11 @@ function confirmed(ink, text) {
 }
 
 /** Instantiate an independent, local recognizer from caller-owned bytes. */
-export async function createRecognizer(wasm, { weights, alphabet, lexicon, lm }) {
+export async function createRecognizer(wasm, { weights, alphabet, lexicon, lm, mathLm }) {
+    // Memory layout: weights, alphabet, lexicon, maths LM, then the LM.
     const parts = [weights, alphabet];
     if (lexicon !== undefined) parts.push(lexicon);
+    if (mathLm !== undefined) parts.push(mathLm);
     if (lm !== undefined) parts.push(lm);
     if (parts.some(p => !(p instanceof Uint8Array) || !p.byteLength)) {
         throw new TypeError('expected nonempty Uint8Array model files');
@@ -118,7 +120,7 @@ export async function createRecognizer(wasm, { weights, alphabet, lexicon, lm })
     const module = wasm instanceof WebAssembly.Module ? wasm : await WebAssembly.compile(wasm);
     const api = new WebAssembly.Instance(module).exports;
     send(api, parts);
-    receive(api, api.load(weights.length, alphabet.length, lexicon?.length ?? 0));
+    receive(api, api.load(weights.length, alphabet.length, lexicon?.length ?? 0, mathLm?.length ?? 0));
 
     function call(method, id, input) {
         if (input) send(api, [encoder.encode(JSON.stringify(input))]);

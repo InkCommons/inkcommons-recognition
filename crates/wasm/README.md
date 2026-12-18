@@ -112,22 +112,45 @@ original stroke indices. Use `off` to read the ink in writing order.
 | `auto` (default) | Everything in the alphabet | Yes. Digits and operators are scored as one class, so the LM does not turn « 10 » into « lo » |
 | `text` | Letters, spaces and word punctuation | Yes |
 | `number` | Digits, space and `, . - − +` | Ignored |
-| `alphanumeric` | ASCII letters, digits, space and `- / .` | Ignored |
-| `inline-math` | Digits, ASCII letters, operators, relations, brackets and unit signs, in one line | Ignored |
+| `alphanumeric` | ASCII letters, digits, space and `- / .` | Ignored. Uses the [maths LM](#maths-lm) if loaded |
+| `inline-math` | Digits, ASCII letters, operators, relations, brackets and unit signs, in one line | Ignored. Uses the [maths LM](#maths-lm) if loaded |
 
 ```js
 const amount = await reader.recognize(strokes, { outputType: 'number' });
 amount.outputType; // 'number', not serialised: JSON.stringify(amount) is a result v1
 ```
 
-Types that ignore the lexicon and LM also use the defaults without an LM
-(beam 16, no bonuses), and reject `lmOrder` and `lmWeight`. They allow
-`greedy: true` even when an LM is loaded. Each result carries the type used
+Without a maths LM, types that ignore the lexicon and LM use the defaults
+without an LM (beam 16, no bonuses), and reject `lmOrder` and `lmWeight`.
+They allow `greedy: true` even when an LM is loaded. Each result carries the type used
 as a non-enumerable `outputType`. Store it with the other decoder settings:
 result v1 has no field for it. `OUTPUT_TYPES` lists the accepted names.
 A type only removes characters. It cannot read a digit the model never
 learned: see the [M2.7 baseline](../../eval/reports/m2.7-digits-baseline.md).
 Two-dimensional formulas belong to the separate maths recogniser.
+
+### Maths LM
+
+An optional character LM for `inline-math` and `alphanumeric`
+([ADR 0032](../../docs/adr/0032-per-type-lm.md)), trained on the
+generated numeric and mixed register. Load it as `mathLm`, next to or
+instead of the prose LM:
+
+```js
+const reader = await createRecognizer(wasmBytes, { weights, alphabet, lm, mathLm });
+const formula = await reader.recognize(strokes, { outputType: 'inline-math' });
+```
+
+- Without `mathLm`, nothing changes: these types read without an LM.
+- With it, `inline-math` and `alphanumeric` default to beam 16, `lmOrder` 5,
+  `lmWeight` 0.35, `wordBonus` 0 and `charBonus` 0.5. The LM scores every
+  scalar with its own n-grams (no numeric class). The options override
+  these defaults, and `greedy: true` is rejected as with any LM.
+- `number` never uses it: the LM joins digit groups (`735 667` →
+  `735667`, [M2.7f](../../eval/reports/m2.7f-inline-math-prior.md)).
+  `auto` and `text` keep the prose LM.
+- The file is `lm/math-5.lm` (2,810,225 bytes); see the
+  [M2.7g report](../../eval/reports/m2.7g-per-type-lm.md) for its hash.
 
 Weights and bonuses must be finite float32 values. Negative bonuses are
 penalties. Each override is independent. A zero LM weight leaves the bonuses
@@ -503,9 +526,10 @@ for (const { strokes, result } of page.math) {
 
 Each instance owns one model and one byte buffer. Call `reserve(n)` to
 obtain a writable offset for exactly n bytes (zero on allocation failure).
-Write either the concatenated weights, alphabet, lexicon and LM, then call
-`load(weightsLen, alphabetLen, lexiconLen)` once (absent files have length
-zero, LM occupies the remainder), or write the wrapper's UTF-8 request
+Write either the concatenated weights, alphabet, lexicon, maths LM and LM,
+then call `load(weightsLen, alphabetLen, lexiconLen, mathLmLen)` once (absent
+files have length zero, LM occupies the remainder; a host that passes only
+the first three lengths gets 0 for `mathLmLen`), or write the wrapper's UTF-8 request
 and call `recognize()`. Both calls return 0 for success or 1 for an error.
 Copy `output_len()` bytes from `output_ptr()` before the next request.
 Success returns empty bytes for load and UTF-8 JSON for recognition.

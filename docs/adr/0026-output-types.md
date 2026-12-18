@@ -72,9 +72,13 @@ of the decoding language, and a prose LM can only harm them.
 > **Note (M2.7f, [ADR 0031](0031-symbol-lm-for-types-without-words.md)).**
 > A character LM trained on the numeric register (and the prose LM with the
 > numeric class) was measured for these types. Under the rule frozen
-> before scoring, neither replaced "no LM", because both made `number`
-> worse. This paragraph still holds; the decoder now has a research option
-> (`BeamOptions::symbol_lm`) that is off by default.
+> before scoring, neither replaced "no LM": the maths LM made `number`
+> worse and the prose LM helped no view. The decoder gained an option
+> (`BeamOptions::symbol_lm`).
+>
+> **Note (M2.7g, [ADR 0032](0032-per-type-lm.md)).** `inline-math` and
+> `alphanumeric` now use a maths LM when the host loads one (`mathLm`).
+> `number` still reads without an LM.
 
 The mask runs in `crates/recognizer` (`decode::OutputType`,
 `Options::output_type`, `BeamOptions::output_type`) for batch, dense,

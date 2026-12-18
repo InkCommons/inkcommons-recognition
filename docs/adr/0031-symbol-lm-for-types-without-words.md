@@ -4,6 +4,7 @@
 - Date: 2026-12-18
 - Task: M2.7f
 - Amends: [ADR 0026](0026-output-types.md) §2 (adds an option, keeps the default)
+- Amended by: [ADR 0032](0032-per-type-lm.md) (the maths LM for `inline-math` and `alphanumeric`)
 
 ## Context
 

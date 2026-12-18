@@ -40,7 +40,8 @@ export interface RecognitionResult {
  * Classes the decoder may emit (ADR 0026). `auto` reads everything and, with
  * an LM, scores digits and operators as one class. `text` keeps letters and
  * word punctuation with the lexicon and LM. `number`, `alphanumeric` and
- * `inline-math` read characters without the lexicon or LM.
+ * `inline-math` read characters without the lexicon or LM; `inline-math` and
+ * `alphanumeric` use the maths LM if one is loaded (ADR 0032).
  */
 export type OutputType = 'auto' | 'text' | 'number' | 'alphanumeric' | 'inline-math';
 
@@ -196,15 +197,15 @@ export interface SessionOptions {
     languages?: readonly string[];
     maxCandidates?: number;
     greedy?: boolean;
-    /** Integer 2–256. Defaults to 4 with an LM, 16 otherwise. */
+    /** Integer 2–256. Defaults to 4 with an LM, 16 otherwise (also with the maths LM). */
     beamWidth?: number;
-    /** Maximum suffix length in Unicode scalars, 1–6. Requires an LM. Default 4. */
+    /** Maximum suffix length in Unicode scalars, 1–6. Requires an LM. Default 4, or 5 with the maths LM. */
     lmOrder?: number;
     /** Nonnegative multiplier for LM log probabilities. Requires an LM. Default 0.35. */
     lmWeight?: number;
-    /** Per non-whitespace run. Defaults to 1.5 with an LM, 0 otherwise. */
+    /** Per non-whitespace run. Defaults to 1.5 with an LM, 0 otherwise (also with the maths LM). */
     wordBonus?: number;
-    /** Per collapsed scalar including spaces. Defaults to 1 with an LM, 0 otherwise. */
+    /** Per collapsed scalar including spaces. Defaults to 1 with an LM, 0.5 with the maths LM, 0 otherwise. */
     charBonus?: number;
     /**
      * Delayed accents, dots and bars: `strokes` (default) moves each one after
@@ -213,7 +214,10 @@ export interface SessionOptions {
      * Spans always refer to the original strokes.
      */
     markOrder?: 'off' | 'strokes' | 'split';
-    /** Defaults to `auto`. Types other than `auto` and `text` ignore the lexicon and LM. */
+    /**
+     * Defaults to `auto`. Types other than `auto` and `text` ignore the lexicon and LM.
+     * `inline-math` and `alphanumeric` use the maths LM if one is loaded; `number` never does.
+     */
     outputType?: OutputType;
 }
 
@@ -315,4 +319,9 @@ export function createRecognizer(wasm: BufferSource | WebAssembly.Module, files:
     alphabet: Uint8Array;
     lexicon?: Uint8Array;
     lm?: Uint8Array;
+    /**
+     * Optional maths character LM (`lm/math-5.lm`) for `inline-math` and
+     * `alphanumeric` (ADR 0032). Absent: those types read without an LM.
+     */
+    mathLm?: Uint8Array;
 }): Promise<Recognizer>;
