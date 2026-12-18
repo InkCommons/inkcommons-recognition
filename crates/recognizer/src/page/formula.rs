@@ -37,6 +37,9 @@ struct Unit {
     /// Vertical centre of the row the unit sits on.
     row: f64,
     seed: bool,
+    /// A stacked fraction. Alone, it may be inline in prose: it grows only
+    /// in a row with another seed.
+    fraction: bool,
     word: bool,
     /// Reaches symbols stacked on it: limits, numerators, denominators.
     stack: bool,
@@ -59,6 +62,7 @@ impl Unit {
             bottom: a.bottom,
             row: a.y(),
             seed: false,
+            fraction: false,
             // A long cursive run: a word longer than a function name.
             word: !a.flat() && a.w() > 4. * h && a.w() > 2.5 * a.h() && a.length > 2.2 * a.w(),
             // Large operators, and function names such as `lim`.
@@ -244,6 +248,7 @@ pub(super) fn formulas(ink: &Ink, g: &Graph, kinds: &mut [Kind], page: &mut Page
             .unwrap_or(g.nodes[region[0] as usize]);
         unit.row = bar.y();
         unit.seed = true;
+        unit.fraction = true;
         unit.word = false;
         unit.stack = true;
         unit.op = false;
@@ -317,18 +322,24 @@ pub(super) fn formulas(ink: &Ink, g: &Graph, kinds: &mut [Kind], page: &mut Page
     }
     // 1. The core of each row: seeds and the symbols on their row, found
     // from member to member. Two seeds on one row share a region.
+    // A row grows from a sign other than a fraction (`grows`, by root).
     let mut core = vec![false; units.len()];
+    let mut grows: Vec<bool> = Vec::new();
     for s in 0..units.len() {
         if !units[s].seed || region[s].is_some() {
             continue;
         }
         let r = parent.len();
         parent.push(r);
+        grows.push(!units[s].fraction);
         region[s] = Some(r);
         core[s] = true;
         let mut stack = vec![s];
         while let Some(m) = stack.pop() {
             let a = units[m];
+            if a.fraction && !grows[r] {
+                continue;
+            }
             // Large symbols tolerate a larger offset, in proportion.
             let size = |u: &Unit| {
                 if u.seed || u.bar {
@@ -353,7 +364,15 @@ pub(super) fn formulas(ink: &Ink, g: &Graph, kinds: &mut [Kind], page: &mut Page
                 match region[u] {
                     Some(other) => {
                         let (x, y) = (root(&mut parent, other), root(&mut parent, r));
-                        parent[x] = y;
+                        if x != y {
+                            // A lone fraction met by a growing row grows with it.
+                            let reached = grows[y] && !grows[x];
+                            parent[x] = y;
+                            grows[y] |= grows[x];
+                            if reached {
+                                stack.push(u);
+                            }
+                        }
                     }
                     None => {
                         region[u] = Some(r);
@@ -413,6 +432,7 @@ pub(super) fn formulas(ink: &Ink, g: &Graph, kinds: &mut [Kind], page: &mut Page
             {
                 let x = root(&mut parent, r);
                 parent[x] = other;
+                grows[other] |= grows[x];
                 break;
             }
         }
@@ -460,6 +480,10 @@ pub(super) fn formulas(ink: &Ink, g: &Graph, kinds: &mut [Kind], page: &mut Page
                     continue;
                 }
                 let r = root(&mut parent, region[m].expect("members have a region"));
+                // A lone fraction takes nothing: it may be inline in prose.
+                if !grows[r] {
+                    continue;
+                }
                 let s = scale.get(&r).copied().unwrap_or(h);
                 if let Some(cost) = reach(&units[m], &b, wide, s) {
                     if best.is_none_or(|(c, _)| cost < c) {
