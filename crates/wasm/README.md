@@ -74,7 +74,7 @@ const fromXml = await reader.recognizeInkML(
 
 Pass these options to any batch method on the reader or writer adapter,
 or to `createSession` for the final reading. With a character LM, the
-defaults match the [research preview](../../docs/models/m2.5-research-preview.md).
+defaults match the [research preview](../../docs/models/m2.7b-preview.md).
 Load the matching language file (e.g. `lm/en-4.lm` for English).
 
 ```js
@@ -155,7 +155,7 @@ node crates/wasm/js/preview.mjs target/wasm models/preview eval/fixtures \
 
 ## Writer adaptation
 
-Use the [research preview](../../docs/models/m2.5-research-preview.md)
+Use the [research preview](../../docs/models/m2.7b-preview.md)
 in a dedicated worker. Ask for explicit, revocable consent before
 training. Keep the original ink, confirmed text, derived features,
 adapter bytes and personalised revision private. This package runs
