@@ -21,6 +21,7 @@ serde_json = { version = "1", features = ["float_roundtrip"] }
 inkcommons-gesture = { path = "../gesture", features = ["serde"] }
 sha2 = "0.10"
 inkcommons-inkml = { path = "../inkml", features = ["profile"] }
+inkcommons-math = { path = "../math" }
 
 [features]
 # Private M5.2 parity and timing probe, excluded from the line package.
@@ -34,4 +35,9 @@ crate-type = ["cdylib"]
 # Separate optional player. The line recognizer never links Cursive.
 [[example]]
 name = "school_replay"
+crate-type = ["cdylib"]
+
+# Separate optional maths module (M8.10). The line recognizer never links it.
+[[example]]
+name = "math"
 crate-type = ["cdylib"]

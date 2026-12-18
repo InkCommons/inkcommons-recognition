@@ -283,6 +283,7 @@ version = "0.1.0"
 dependencies = [
  "inkcommons-gesture",
  "inkcommons-inkml",
+ "inkcommons-math",
  "inkcommons-recognizer",
  "serde",
  "serde_json",

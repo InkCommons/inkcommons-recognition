@@ -2,10 +2,12 @@
 //! Every source ordinal belongs to one text line, drawing, formula or the
 //! unresolved list. Layout order never changes capture order within a group.
 mod graph;
+mod math;
 mod read;
 
 use crate::{Error, Ink};
 use graph::{median, Graph, Node};
+pub use math::{recognize_math_page, recognize_math_region, region_ink, MathPage};
 pub use read::{recognize_page, PageRecognition, PageRecognizer};
 use std::collections::BTreeMap;
 
