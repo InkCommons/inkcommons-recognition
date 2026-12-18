@@ -115,11 +115,36 @@ Recognise handwriting that exists only as images: photos, scans, PDFs. See [ADR 
 | ID | Task | Where | Depends on | Status |
 | --- | --- | --- | --- | --- |
 | M7.1 | Survey of offline handwriting recognition: line and page models, segmentation, datasets and licences, Rust and WebAssembly feasibility | here `docs/research/` | | done |
-| M7.2 | Result contract v2: link characters to image regions as well as strokes | here `docs/spec/`, `schema/` | M7.1 | todo |
-| M7.3 | Synthetic line and page images rendered from engine ink: pen width, ruling, noise, blur, perspective | here `crates/` | M7.1 | todo |
-| M7.4 | Baseline offline line recogniser (convolutional encoder with CTC), trained in Julia, Rust runtime, shared decoder | here `ml/`, `crates/` | M7.2, M7.3 | todo |
+| M7.2 | Result contract v2: link characters to image regions as well as strokes | here `docs/spec/`, `schema/` | M7.1 | review |
+| M7.3 | Synthetic line and page images rendered from engine ink: pen width, ruling, noise, blur, perspective | here `crates/` | M7.1 | done |
+| M7.4 | Baseline offline line recogniser (convolutional encoder with CTC), trained in Julia, Rust runtime, shared decoder | here `ml/`, `crates/` | M7.2, M7.3 | review |
 | M7.5 | Page to line segmentation for images | here `crates/` | M7.4 | todo |
 | M7.6 | Feasibility study: recover pen trajectories from images to reuse the online and gesture pipelines | here `docs/research/` | M7.1 | todo |
+
+### M8 · Mathematics
+
+Recognise handwritten mathematical expressions in maths regions, with every symbol linked to its strokes. Generation of handwritten formulas comes first. Models must allow commercial use. See [ADR 0022](docs/adr/0022-mathematical-expressions-scope.md).
+
+| ID | Task | Where | Depends on | Status |
+| --- | --- | --- | --- | --- |
+| M8.0 | Scope ADR: initial symbols and structures, architecture direction, data rules, milestone | here `docs/adr/` | | todo |
+| M8.1 | Survey of online mathematical expression recognition: structural and encoder-decoder approaches, published sizes and accuracies on CROHME 2014, 2016, 2019 and 2023 and on MathWriting, Rust and WebAssembly feasibility, open engines and their licences, licence audit of real maths ink corpora for commercial use, output formats (LaTeX, Presentation and Content MathML, OpenMath Content Dictionaries, MathJSON) | here `docs/research/` | M8.0 | todo |
+| M8.2 | Maths result contract: symbols with stroke spans, relations, label graph, LaTeX, Presentation MathML, scored hypotheses, place of an optional semantic export. ADR, JSON schema, Rust and Julia types, examples, InkML profile extension, shared with `inkcommons-core` | here `docs/spec/`, `schema/`, `crates/`, `ml/` | M8.0 | todo |
+| M8.3 | Symbol and relation vocabulary, LaTeX subset accepted as input and its canonical form (one spelling per formula), ground truth label graph format compatible with CROHME `.lg` files. Internal formats only, no shared contract | here `docs/spec/`, `crates/` | M8.0 | todo |
+| M8.4 | Metrics in Rust: expression rate exact and within one or two errors, segmentation, symbol and relation scores on label graphs, checked by hand against the lgeval definitions | here `crates/eval`, `docs/` | M8.2, M8.3 | todo |
+| M8.5a | Handwritten formulas in the engine: paths for every M8.3 symbol with several stroke orders, 2D layout from the M8.3 LaTeX subset (exponents, indices, fractions, limits, radicands), per-symbol stroke indices and relations, seeded variation | `inkcommons-cursive` | M8.3 | todo |
+| M8.5b | Synthetic maths corpus: formula sampling with licences, engine calls, augmentation (size, slant, spacing, baseline drift, stroke order), sharding, InkML with label graphs and manifests | here `crates/synth` | M8.5a | todo |
+| M8.6 | Loaders for approved real maths ink that allows commercial use (corpora from the M8.1 audit, volunteer maths ink), with deterministic splits and label graphs where available | here `crates/corpora` | M8.3, approval of at least one such source | todo |
+| M8.7 | Isolated symbol classifier trained on synthetic ink | here `ml/` | M8.5b | todo |
+| M8.8 | Stroke model for segmentation, symbol and relation classes, safetensors export, Rust parity tests | here `ml/`, `crates/` | M8.7 | todo |
+| M8.9 | Global parsing in Rust from candidate graph to label graph, LaTeX and MathML, n best | here `crates/` | M8.8 | todo |
+| M8.10 | WebAssembly build, size and latency budget per formula, connection to M5.2 maths regions | here `crates/` | M8.9 | todo |
+| M8.11 | Experiments: synthetic only, real only, mixed, on commercially usable real ink, with M8.4 metrics per corpus | here `eval/` | M8.6, M8.9 | todo |
+| M8.12 | Model card with licences and evidence that every training and evaluation source allows commercial use, integration issues for `inkcommons-core`, `inkcommons-plugin` and `inkcommons-obsidian` (MathJax rendering next to the ink, per-symbol correction, opening a hypothesis in the MathLive equation dialog) | here `docs/models/`, issues | M8.11 | todo |
+| M8.13 | Semantic export from the label graph: Strict Content MathML with OpenMath Content Dictionary symbols and MathJSON, several interpretations or abstention on ambiguity, tested on hand-built cases | here `crates/`, `docs/spec/` | M8.2, M8.9 | todo |
+| M8.14 | Maths prompts for volunteer contributions under the M1.5 protocol, with a licence that allows commercial use and per-symbol confirmation by the writer | here `docs/`, capture page | M1.5, M8.3 | todo |
+
+**Exit criteria:** a synthetic-only maths model runs in a browser on M5.2 regions with known label graph and expression rates, and the same metrics on at least one approved real maths test set that allows commercial use.
 
 ## Research questions
 
@@ -131,9 +156,13 @@ Recognise handwriting that exists only as images: photos, scans, PDFs. See [ADR 
 | RQ4 | Can recognition and synthesis reinforce each other, for example to explain errors or to beautify notes? |
 | RQ5 | What helps recognise children's handwriting taught with French school models? |
 | RQ6 | How far do images rendered from synthetic ink carry an offline recogniser, and can trajectories recovered from images reuse the online pipeline? |
+| RQ7 | How far does a model trained only on synthetic maths ink carry on real maths ink that allows commercial use, measured by expression rate and label graph scores? |
+| RQ8 | How much commercially usable real maths ink, such as isolated symbols or volunteer formulas, closes the gap to a model trained on real data only, and does symbol or structure error dominate what remains? |
+| RQ9 | Does writer adaptation (M5.1) also reduce errors on mathematical symbols, and can a confirmed text sample adapt the symbol classifier? |
+| RQ10 | Under a browser budget, how close can a structural recogniser come to published encoder-decoder results while keeping symbol to stroke links? |
 
 ## Out of scope for now
 
-- Handwritten mathematics beyond detecting that a region is mathematical.
+- Handwritten mathematics beyond the M8 initial scope: matrices, systems, arrays and diagrams.
 - Historical documents. Projects such as Kraken and eScriptorium already address them.
 - Training on user data without explicit, revocable consent.

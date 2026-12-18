@@ -1,0 +1,15 @@
+[package]
+name = "inkcommons-math"
+description = "Maths symbol vocabulary, LaTeX subset and symbol label graphs for InkCommons Recognition"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[lib]
+name = "inkcommons_math"
+
+# No dependencies: this crate builds for wasm32-unknown-unknown and does not
+# depend on the recogniser, so the formats can be shared without a model.
+[dependencies]
