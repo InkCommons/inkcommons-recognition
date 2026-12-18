@@ -142,3 +142,67 @@ fn save(path: &Path, view: &raster::View, color: png::ColorType, bytes: &[u8]) -
     writer.finish()?;
     Ok(())
 }
+
+/// M7.6: can a reader tell how the writer crossed a t, even given the text?
+#[test]
+fn four_gestures_share_one_image() {
+    use inkcommons_cursive::{export_inkml, layout_french_hand, FrenchHand::Ecole, FrenchStyle};
+    use inkcommons_gesture::{compare, Kind, Status};
+
+    let original =
+        layout_french_hand("t", 7, &Ecole.pen(), &FrenchStyle::default(), Ecole).unwrap();
+    let bar = original.iter().rposition(|p| p.pen_down == 0).unwrap();
+    let view = raster::View::new([96., 110.], 0., [0., 0.]);
+    let mut reference = None;
+    for (bar_first, reversed) in [(false, false), (false, true), (true, false), (true, true)] {
+        let mut points = original.clone();
+        if reversed {
+            points[bar..].reverse();
+            points[bar].pen_down = 0;
+            points.last_mut().unwrap().pen_down = 1;
+        }
+        if bar_first {
+            points.rotate_left(bar);
+        }
+        for (i, p) in points.iter_mut().enumerate() {
+            p.time_ms = i as f64;
+        }
+        let xml = export_inkml("t", &points, Ecole.name(), 7, "fr").unwrap();
+        let (doc, ann) = profile::read(&xml).unwrap();
+        let report = compare(&doc.ink, "t", &ann.truth_spans, Ecole, 7).unwrap();
+        let row = &report.characters[0];
+        assert_eq!(row.status, Status::Compared);
+        assert!(row.shape_distance.unwrap() < 0.001);
+        let flagged = |kind| row.findings.iter().any(|f| f.kind == kind);
+        assert_eq!(flagged(Kind::StrokeOrder), bar_first);
+        assert_eq!(flagged(Kind::StrokeDirection), reversed);
+
+        let mut rng = Rng::with_seed(42);
+        let paper = Paper::sample(Some(Ruling::Plain), Some(Capture::Clean), &mut rng);
+        let mut mask = vec![0; view.width * view.height];
+        let boxes = raster::draw(
+            &doc,
+            &ann,
+            "t",
+            |x, y| {
+                [
+                    40. + 32. * f64::from(x),
+                    FIRST_BASELINE + 32. * f64::from(y),
+                ]
+            },
+            &view,
+            paper.pen_width,
+            &mut mask,
+        )
+        .unwrap();
+        let [left, top, right, bottom] = boxes[0].unwrap();
+        assert!(left > 0 && top > 0 && right < view.width && bottom < view.height);
+        assert!(mask.contains(&255));
+        let rgb = paper.expose(&view, &mask, &mut rng);
+        if let Some(first) = &reference {
+            assert!(first == &rgb, "bar_first={bar_first}, reversed={reversed}");
+        } else {
+            reference = Some(rgb);
+        }
+    }
+}
