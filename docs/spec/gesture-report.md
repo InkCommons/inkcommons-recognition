@@ -245,8 +245,9 @@ them as errors:
 - **t bar direction.** With `crossbar` `auto` or omitted, a reversed
   match on the bar of a lowercase t keeps `reversed: true` in `matches`
   but raises no `strokeDirection` finding. Official guidance gives no
-  direction for left-handers. An explicit `left-to-right` or
-  `right-to-left` crossbar flags the other direction.
+  direction for left-handers, so a left-hander's bar from the right is an
+  accepted variant. An explicit `left-to-right` or `right-to-left`
+  crossbar flags the other direction.
 
 Position, paper rotation and pen angle change only synthetic pressure,
 which plays no role in the comparison. Reversed body strokes, marks

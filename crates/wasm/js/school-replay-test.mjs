@@ -62,7 +62,7 @@ assert.deepEqual(await replay({ hand, text: 'été' }), demo);
 // Settings. Omitted fields resolve to the preset, without changing the InkML.
 const writer = { handedness: 'right', position: 'below', crossbar: 'auto', paperRotation: 0, penAngle: 0 };
 assert.deepEqual(demo.settings, { marks: { accents: 'word', dots: 'word', tBars: 'word' }, writer });
-assert.deepEqual(second.settings.marks, { accents: 'lift', dots: 'lift', tBars: 'lift' });
+assert.deepEqual(second.settings.marks, { accents: 'word', dots: 'word', tBars: 'word' });
 assert.equal(demo.gripAngle, 45);
 assert.ok(!inkml.includes('inkcommons-gesture-settings'));
 const traceStarts = ({ points }) => {
@@ -81,12 +81,14 @@ const bar = async request => {
     return Math.sign(arrowTo[0] - start[0]);
 };
 assert.equal(await bar({}), 1);
-assert.equal(await bar({ writer: { handedness: 'left' } }), -1);
-assert.equal(await bar({ writer: { handedness: 'left', crossbar: 'left-to-right' } }), 1);
-const lefty = await replay({ hand, text: 't', writer: { handedness: 'left' } });
-assert.equal(lefty.gripAngle, 135);
-assert.deepEqual(lefty.settings.writer, { ...writer, handedness: 'left' });
-// The paired report accepts a left-hander's bar under the automatic crossbar.
+// The same gesture for both hands, unless a direction is chosen.
+assert.equal(await bar({ writer: { handedness: 'left' } }), 1);
+assert.equal(await bar({ writer: { handedness: 'left', crossbar: 'right-to-left' } }), -1);
+const gaucher = await replay({ hand, text: 't', writer: { handedness: 'left' } });
+assert.equal(gaucher.gripAngle, 135);
+assert.deepEqual(gaucher.settings.writer, { ...writer, handedness: 'left' });
+const lefty = await replay({ hand, text: 't', writer: { handedness: 'left', crossbar: 'right-to-left' } });
+// The paired report accepts a right-to-left bar unless a direction is chosen.
 const leftSpans = lefty.characters.map(({ index, strokes }) => ({
     kind: 'character', chars: { start: index, end: index + 1 }, ink: strokes.map(s => s.model),
 }));

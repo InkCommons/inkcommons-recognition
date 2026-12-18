@@ -91,14 +91,15 @@ pub fn plan(
         &FrenchStyle::default(),
         hand,
         &settings.writer(),
-        settings.schedule(),
+        settings.schedule(hand),
     )
     .map(|mut gesture| {
         // After an immediate mark Cursive lands the pen back on the body
         // with a sample tagged by the marked letter, then continues into
         // the next letter. Give that landing to the letter it starts, so a
         // mark never leaves a one-sample stroke on its owner. Presets never
-        // schedule immediate marks, so their output is unchanged.
+        // schedule immediate marks, so their output is unchanged. See
+        // InkCommons/inkcommons-cursive#19.
         for stroke in gesture.points.chunk_by_mut(|_, q| q.pen_down != 0) {
             if let [first, second, ..] = stroke {
                 if first.letter != second.letter {

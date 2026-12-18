@@ -75,7 +75,11 @@ fn preset_points_lifts_and_truth_links_agree_for_every_school_hand() {
 
 #[test]
 fn delayed_marks_keep_their_owners_and_joined_bodies_share_a_trace() {
-    for (hand, timing) in [(Ecole, "word"), (FrenchHand::Eduscol2013B, "lift")] {
+    for (hand, timing) in [
+        (Ecole, "word"),
+        (FrenchHand::Eduscol2013B, "word"),
+        (FrenchHand::Traditionnelle, "lift"),
+    ] {
         let d = demo("été", hand);
         for row in d.characters {
             let [body, mark] = &row.strokes[..] else {

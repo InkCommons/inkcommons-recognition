@@ -57,7 +57,8 @@ the letter: H, p. 4, « les points, les barres et les accents se mettant
 en fin de lettre », and L, p. 203. D (2013) is silent in its text. Its
 ductus charts on pp. 22 and 31 show isolated letters only, so they cannot
 show timing within a word. We follow the newer and more explicit rule
-(A, I, K). Writing a mark right after its letter remains a legitimate
+(A, I, K) for every current school model, including the 2013 models A
+and B: the guidance concerns school teaching, whatever the letter model. Writing a mark right after its letter remains a legitimate
 choice, and the report never flags it (see below).
 
 ## Direction of the t bar
@@ -69,12 +70,14 @@ choice, and the report never flags it (see below).
   ou gauchers. La différenciation se porte sur l'orientation du support ».
 - No source we found recommends a right-to-left bar for left-handers.
 
-**Uncertain.** Cursive's `auto` crossbar draws the bar from right to left
-for a left-handed writer, because left-handers push the pen (E, p. 3:
-« doivent « pousser » leur outil »). This is an InkCommons adaptation, not
-an official recommendation. J suggests the same gesture for both hands.
-We keep `auto` and accept both directions in the report. A teacher who
-wants the 2013 ductus for every child can choose `left-to-right`.
+**InkCommons choice where sources are silent.** The default `auto`
+crosses the t from left to right for both hands, following J and the
+ductus of D. Left-handers push the pen (E, p. 3: « doivent « pousser »
+leur outil »), and some cross from the right. No source recommends or
+forbids this, so `right-to-left` stays an explicit option and the report
+accepts either direction unless a direction was chosen. Our `auto`
+differs from Cursive's `Crossbar::Auto`, which reverses the bar for a
+left hand.
 
 ## Left-handed writers
 
@@ -113,34 +116,35 @@ the slant of the letters, not the tilt of the paper.
 
 ## Defaults
 
-Omitted settings take these values. They reproduce each preset's existing
-output exactly. Cursive's `paperRotation` and `penAngle` are clockwise
+Omitted settings take these values. All presets except the two 2013
+models reproduce their earlier output exactly. Cursive's `paperRotation` and `penAngle` are clockwise
 degrees and change only the synthetic pressure and the schematic pen.
 
 | Preset | Accents | i and j dots | t bars | Basis |
 | --- | --- | --- | --- | --- |
 | `ecole` | word | word | word | A p. 3, I pp. 24–25, K p. 24 |
-| `eduscol-2013-a` | lift | lift | lift | D is silent. **Uncertain**, see below |
-| `eduscol-2013-b` | lift | lift | lift | D is silent. **Uncertain**, see below |
-| `traditionnelle` | lift | lift | lift | Historical model. No source consulted on timing |
-| `anglaise-1900` | lift | lift | lift | Historical model. No source consulted on timing |
+| `eduscol-2013-a` | word | word | word | D is silent. A, I and K apply to school teaching |
+| `eduscol-2013-b` | word | word | word | D is silent. A, I and K apply to school teaching |
+| `traditionnelle` | lift | lift | lift | Historical model. Period practice unknown, not researched |
+| `anglaise-1900` | lift | lift | lift | Historical model. Period practice unknown, not researched |
 | `connected`, `everyday`, `anglaise`, `ronde`, `manuscript` | lift | lift | lift | Not school models. No recommendation applies |
 
 | Writer setting | Right-handed (default) | Left-handed | Basis |
 | --- | --- | --- | --- |
 | `handedness` | `right` | `left` | Chosen by the user |
 | `position` | `below` | `below` | D p. 7, E p. 3, F p. 17 |
-| `crossbar` | `auto` (left to right) | `auto` (right to left) | D pp. 22, 31 for right-handers. **Uncertain** for left-handers, see above |
+| `crossbar` | `auto` (left to right) | `auto` (left to right) | D pp. 22, 31, J p. 28. Right to left is an explicit option, see above |
 | `paperRotation` | 0 | 0 | Direction only in A, E, G. **No angle in any source** |
 | `penAngle` | 0 | 0 | No source |
 
 `lift` means at the next pen lift. Within a word without lifts it equals
 `word`. They differ in Écriture A and `traditionnelle`, which lift before
 round letters (a, c, d, g, o, q) and x, and in Écriture B after f, g, j
-and y. Here a `lift` model adds the waiting marks mid-word, while the
-2020 guidance adds them after the word. We kept `lift` so that a request
-without settings stays byte-identical. Choosing `word` for these presets
-follows the current guidance more closely. This is a maintainer decision.
+and y. There a `lift` model adds the waiting marks mid-word. Cursive's own
+2013 presets still use `lift`. The replay and report pass `word`
+explicitly, so the engine and the synthetic training corpora, which call
+Cursive directly, are unchanged. The crossbars of F, Z, Æ and Œ cannot be
+rescheduled and keep the next lift in the 2013 models.
 
 The tilt directions translate to a negative `paperRotation` (counter-
 clockwise) for right-handers and a positive one for left-handers. The
@@ -158,9 +162,9 @@ The gesture report compares each letter separately, in capture order
 within the letter. Writing a mark after its letter, at the next lift or
 after the word therefore changes no letter's strokes, and raises no
 finding. A test checks this for every hand, every timing and both hands.
-Under the default `auto` crossbar a reversed t bar is accepted as well.
-Its match keeps `reversed: true` but produces no `strokeDirection`
-finding. An explicit `left-to-right` or `right-to-left` crossbar makes the
+Under the default `auto` crossbar a reversed t bar is an accepted
+variant, for either hand. Its match keeps `reversed: true` as information
+but produces no `strokeDirection` finding. An explicit `left-to-right` or `right-to-left` crossbar makes the
 other direction a finding again. The binding rule in D, p. 22 is the
 ductus of each letter: « La conformité au ductus doit être respectée. »
 The report still flags reversed body strokes and marks drawn before their

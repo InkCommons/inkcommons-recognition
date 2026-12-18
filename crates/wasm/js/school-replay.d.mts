@@ -21,7 +21,7 @@ export interface GestureSettings {
     writer?: {
         handedness?: 'right' | 'left';
         position?: 'below' | 'beside' | 'above';
-        /** `auto` draws the t bar by hand and accepts both directions in the report. */
+        /** `auto`: left to right for both hands, either direction accepted in the report. */
         crossbar?: 'auto' | 'left-to-right' | 'right-to-left';
         /** Clockwise degrees, -90 to 90. Changes pressure only. */
         paperRotation?: number;

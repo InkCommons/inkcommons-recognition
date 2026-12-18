@@ -66,14 +66,15 @@ Both APIs take optional settings. Rust passes a [`Settings`](../../crates/gestur
 value. JS adds `marks` and `writer` to the request. Omitted fields take
 the hand preset's defaults, listed with their sources in the
 [defaults note](../research/gesture-settings-defaults.md). Without any
-settings the replay is byte-identical to the preset. Unknown keys and
+settings the replay is byte-identical to the Cursive preset, except that
+`eduscol-2013-a` and `eduscol-2013-b` add their marks after the word. Unknown keys and
 values fail.
 
 | Field | Values | Effect |
 | --- | --- | --- |
 | `marks.accents`, `marks.dots`, `marks.tBars` | `letter`, `lift`, `word` | When to add the mark: right after its letter, at the next pen lift or after the word. `dots` covers i and j |
-| `writer.handedness` | `right`, `left` | Sets the automatic t bar direction and the schematic pen |
-| `writer.crossbar` | `auto`, `left-to-right`, `right-to-left` | `auto` crosses the t by hand: right-handers from the left, left-handers from the right |
+| `writer.handedness` | `right`, `left` | Sets the schematic pen. The t bar stays left to right unless `crossbar` is explicit |
+| `writer.crossbar` | `auto`, `left-to-right`, `right-to-left` | `auto` crosses the t from the left for both hands, as the 2013 ductus shows. Unlike Cursive's own `Auto`, it never reverses the bar by hand |
 | `writer.position` | `below`, `beside`, `above` | Schematic hand position relative to the line |
 | `writer.paperRotation` | −90 to 90 | Clockwise degrees of the paper on the desk |
 | `writer.penAngle` | −180 to 180 | Clockwise degrees of the pen relative to the posture |

@@ -1,6 +1,6 @@
 //! Writer and mark settings: defaults, replay and accepted variants.
 use inkcommons_cursive::{
-    export_inkml, layout_french_with_marks, FrenchStyle, MarkSchedule, PenPoint, Writer,
+    export_inkml, layout_french_with_marks, FrenchStyle, MarkSchedule, MarkTiming, PenPoint, Writer,
 };
 use inkcommons_gesture::{
     compare,
@@ -54,7 +54,8 @@ fn starts(points: &[PenPoint]) -> Vec<u32> {
 fn defaults_follow_each_preset() {
     for hand in FrenchHand::ALL {
         let r = Settings::default().resolve(hand);
-        let timing = if hand == Ecole {
+        let timing = if [Ecole, FrenchHand::Eduscol2013A, FrenchHand::Eduscol2013B].contains(&hand)
+        {
             Timing::Word
         } else {
             Timing::Lift
@@ -82,24 +83,41 @@ fn defaults_follow_each_preset() {
     }
 }
 
+/// Without settings, every hand except the two 2013 models is exactly the
+/// plain preset call. Those two follow the current guidance and add
+/// their marks after the word.
 #[test]
 fn unset_settings_are_the_plain_preset_call() {
+    let after_word = MarkSchedule {
+        accents: Some(MarkTiming::Word),
+        dots: Some(MarkTiming::Word),
+        t_bars: Some(MarkTiming::Word),
+    };
     for hand in FrenchHand::ALL {
-        let text = "Œuf, ça! île été";
-        let plain = layout_french_with_marks(
-            text,
-            7,
-            &hand.pen(),
-            &FrenchStyle::default(),
-            hand,
-            &Writer::default(),
-            MarkSchedule::default(),
-        )
-        .unwrap();
+        // "école" lifts before o in Écriture A, so lift and word differ.
+        let text = "Œuf, ça! île été, école";
+        let modern = [FrenchHand::Eduscol2013A, FrenchHand::Eduscol2013B].contains(&hand);
+        let plan = |schedule| {
+            layout_french_with_marks(
+                text,
+                7,
+                &hand.pen(),
+                &FrenchStyle::default(),
+                hand,
+                &Writer::default(),
+                schedule,
+            )
+            .unwrap()
+        };
+        let plain = plan(MarkSchedule::default());
+        let expected = if modern { plan(after_word) } else { plain };
         let d = demo(text, hand, &Settings::default());
-        assert_eq!(d.points, plain.points);
-        let inkml = export_inkml(text, &plain.points, hand.name(), 7, "und").unwrap();
+        assert_eq!(d.points, expected.points, "{hand:?}");
+        let inkml = export_inkml(text, &expected.points, hand.name(), 7, "und").unwrap();
         assert_eq!(d.inkml, inkml);
+        if hand == FrenchHand::Eduscol2013A {
+            assert_ne!(d.points, plan(MarkSchedule::default()).points);
+        }
     }
 }
 
@@ -148,24 +166,26 @@ fn bar(d: &Replay) -> [f64; 2] {
     [mark.start[0], mark.arrow_to.unwrap()[0]]
 }
 
+/// The gesture is the same for both hands unless a direction is chosen.
 #[test]
-fn left_hand_crosses_the_t_from_right_to_left() {
+fn both_hands_cross_the_t_from_the_left_by_default() {
     let right = bar(&demo("t", Ecole, &Settings::default()));
     assert!(right[1] > right[0]);
     let lefty = demo("t", Ecole, &left());
     let [from, to] = bar(&lefty);
-    assert!(to < from);
+    assert!(to > from);
     assert_eq!(lefty.settings.writer.handedness, Some(Side::Left));
     assert_eq!(lefty.settings.writer.crossbar, Some(Bar::Auto));
-    // An explicit direction wins over the hand.
     let mut s = left();
-    s.writer.crossbar = Some(Bar::LeftToRight);
-    let [from, to] = bar(&demo("t", Ecole, &s));
-    assert!(to > from);
-    let mut s = Settings::default();
-    s.writer.crossbar = Some(Bar::RightToLeft);
-    let [from, to] = bar(&demo("t", Ecole, &s));
-    assert!(to < from);
+    s.writer.crossbar = Some(Bar::Auto);
+    assert_eq!(demo("t", Ecole, &s).points, lefty.points);
+    // An explicit direction is drawn for either hand.
+    for base in [left(), Settings::default()] {
+        let mut s = base;
+        s.writer.crossbar = Some(Bar::RightToLeft);
+        let [from, to] = bar(&demo("t", Ecole, &s));
+        assert!(to < from);
+    }
 }
 
 #[test]
@@ -254,11 +274,13 @@ fn legitimate_mark_timing_and_bar_direction_are_not_errors() {
     let text = "il était petit";
     for hand in FrenchHand::ALL {
         for timing in ALL {
-            for side in [Side::Right, Side::Left] {
+            for (side, crossbar) in [(Side::Right, None), (Side::Left, Some(Bar::RightToLeft))] {
+                // A left-hander who crosses the t from the right.
                 let s = Settings {
                     marks: marks(timing),
                     writer: WriterSettings {
                         handedness: Some(side),
+                        crossbar,
                         ..Default::default()
                     },
                 };
@@ -288,7 +310,9 @@ fn legitimate_mark_timing_and_bar_direction_are_not_errors() {
 #[test]
 fn an_explicit_bar_direction_flags_the_other_one() {
     let text = "petit";
-    let learner = demo(text, Ecole, &left());
+    let mut lefty = left();
+    lefty.writer.crossbar = Some(Bar::RightToLeft);
+    let learner = demo(text, Ecole, &lefty);
     let (doc, ann) = profile::read(&learner.inkml).unwrap();
     let mut strict = Settings::default();
     strict.writer.crossbar = Some(Bar::LeftToRight);
@@ -301,9 +325,11 @@ fn an_explicit_bar_direction_flags_the_other_one() {
         .collect();
     assert_eq!(flagged, ['t', 't']);
     assert_eq!(r.settings.writer.crossbar, Some(Bar::LeftToRight));
-    // The same report under the learner's own settings is quiet.
-    let own = compare(&doc.ink, text, &ann.truth_spans, Ecole, 7, &left()).unwrap();
-    assert!(own.characters.iter().all(|c| c.findings.is_empty()));
+    // Without a chosen direction, or with the learner's own, it is quiet.
+    for settings in [left(), lefty] {
+        let r = compare(&doc.ink, text, &ann.truth_spans, Ecole, 7, &settings).unwrap();
+        assert!(r.characters.iter().all(|c| c.findings.is_empty()));
+    }
 }
 
 #[test]

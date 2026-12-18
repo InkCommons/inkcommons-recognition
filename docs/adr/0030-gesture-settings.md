@@ -18,10 +18,22 @@ still flagged every reversed bar.
 ## Decision
 
 Add optional `marks` and `writer` settings to the replay and to every
-comparison function. Omitted fields take the hand preset's defaults, so a
-request without settings is byte-identical to the previous output. The
-[defaults note](../research/gesture-settings-defaults.md) gives the
-defaults per preset and their sources.
+comparison function. Omitted fields take the hand preset's defaults, set by the maintainer to
+follow current guidance. The [defaults note](../research/gesture-settings-defaults.md)
+gives them with their sources:
+
+- The current school models `ecole`, `eduscol-2013-a` and `eduscol-2013-b`
+  add dots, t bars and accents after the word (Éduscol 2020, 2025). The
+  historical and other hands keep Cursive's next-lift timing. Only the
+  replay and report pass this schedule. Cursive and the training corpora
+  are unchanged.
+- Both hands cross the t from left to right, since the 2025 guidance
+  calls the gesture identical for both. `right-to-left` is an explicit
+  option. Our `auto` therefore never reverses the bar by hand, unlike
+  Cursive's `Crossbar::Auto`.
+
+Without settings, every preset except the two 2013 models is
+byte-identical to the previous output.
 
 The report generates its model with the same settings and records the
 resolved values. This makes it [version 3](../spec/gesture-report.md). It
@@ -30,7 +42,10 @@ does not treat legitimate choices as errors:
 - Mark timing changes the order of letters across the line, never within
   one. The per-letter comparison is unchanged and needs no exception.
 - Under the default `auto` crossbar either direction of a lowercase t bar
-  is accepted. An explicit direction restores the finding.
+  is accepted, so a left-hander's bar from the right is not an error. The
+  match still records `reversed`. An explicit direction restores the
+  finding. This separates the displayed direction from strictness
+  without another setting.
 
 When a request sets any field, the replay's InkML records the resolved
 settings in a plain `inkcommons-gesture-settings` annotation. Profile v1
@@ -46,7 +61,7 @@ a `Settings` value to `replay`, `compare`, `compare_candidate` and
 `compare_text`. Report consumers must accept version 3 and its `settings`
 key. The recognition result and InkML profile stay at v1.
 
-Official guidance prefers marks after the word, but the 2013 and
-historical presets keep their existing `lift` timing. Changing them would
-change their output. The note marks this and the t bar direction for
-left-handers as open questions for the maintainer.
+The 2013 replays change: words with internal lifts now get their marks
+at the end. Sources are silent on the t bar for left-handers and on the
+historical models' timing. These defaults are InkCommons choices and the
+note marks them as such.

@@ -46,7 +46,10 @@ pub enum Position {
     Above,
 }
 
-/// Direction of the t bar. `Auto` draws it by hand and accepts both.
+/// Direction of the t bar. `Auto` follows the recommended ductus, left to
+/// right for both hands, and the report accepts either direction. An
+/// explicit direction is drawn as chosen and the report flags the other.
+/// Unlike Cursive's `Crossbar::Auto`, it never reverses the bar by hand.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(
     feature = "serde",
@@ -117,20 +120,21 @@ impl Timing {
 }
 
 impl Settings {
-    /// True when no field is set, which reproduces the preset exactly.
+    /// True when no field is set. The replay then records no settings.
     pub fn is_default(&self) -> bool {
         *self == Self::default()
     }
 
-    /// Fill every omitted field with the preset's default. Cursive inherits
-    /// the preset's mark timing: after the word for `ecole`, otherwise at
-    /// the next lift. The writer is right-handed with the hand below the
-    /// line. A left-handed writer also keeps the hand below the line.
+    /// Fill every omitted field with the preset's default, following
+    /// docs/research/gesture-settings-defaults.md. Current school models
+    /// (`ecole`, `eduscol-2013-a`, `eduscol-2013-b`) add marks after the
+    /// word, as Éduscol 2020 and 2025 recommend. The historical and other
+    /// hands keep Cursive's next-lift timing. Both hands write with the
+    /// hand below the line and cross the t from left to right.
     pub fn resolve(&self, hand: FrenchHand) -> Self {
-        let inherited = if hand.school_features().is_some_and(|s| s.marks_after_word) {
-            Timing::Word
-        } else {
-            Timing::Lift
+        let inherited = match hand {
+            FrenchHand::Ecole | FrenchHand::Eduscol2013A | FrenchHand::Eduscol2013B => Timing::Word,
+            _ => Timing::Lift,
         };
         let m = self.marks;
         let w = self.writer;
@@ -150,13 +154,16 @@ impl Settings {
         }
     }
 
-    /// Unset categories inherit the preset inside Cursive. F, Z, Æ, Œ and
-    /// the first bar of an ornate A always keep the preset's timing.
-    pub(crate) fn schedule(&self) -> MarkSchedule {
+    /// Explicit timing for every category. Where it equals Cursive's own
+    /// preset timing the output is unchanged. The crossbars of F, Z, Æ and
+    /// Œ and the first bar of an ornate A always keep Cursive's preset
+    /// timing (the next lift for the 2013 models).
+    pub(crate) fn schedule(&self, hand: FrenchHand) -> MarkSchedule {
+        let m = self.resolve(hand).marks;
         MarkSchedule {
-            accents: self.marks.accents.map(Timing::cursive),
-            dots: self.marks.dots.map(Timing::cursive),
-            t_bars: self.marks.t_bars.map(Timing::cursive),
+            accents: m.accents.map(Timing::cursive),
+            dots: m.dots.map(Timing::cursive),
+            t_bars: m.t_bars.map(Timing::cursive),
         }
     }
 
@@ -176,9 +183,11 @@ impl Settings {
                 Position::Above => HandPosition::Above,
             };
         }
+        // Cursive's own Auto would reverse the bar for a left hand.
+        writer.crossbar = Crossbar::LeftToRight;
         if let Some(bar) = w.crossbar {
             writer.crossbar = match bar {
-                Bar::Auto => Crossbar::Auto,
+                Bar::Auto => Crossbar::LeftToRight,
                 Bar::LeftToRight => Crossbar::LeftToRight,
                 Bar::RightToLeft => Crossbar::RightToLeft,
             };
