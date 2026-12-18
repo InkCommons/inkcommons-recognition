@@ -88,9 +88,14 @@ whatever the mode. The result contract does not change.
 
 ## Training
 
-A model trained in one order should be read in the same order. The current
-checkpoints were trained in the original order. `strokes` changes none of
-the native synthetic test lines, so it is safe to use with them. To train
+A model trained in one order should be read in the same order. The M2.5
+preview was trained in the original order. M2.6b models are trained on the
+`strokes` order, with optional shares of synthetic ink rewritten from truth
+spans with marks after the word (`inkrec truth-order ... school`) or right
+after the letter (`letter`). See the
+[M2.6b report](../../eval/reports/m2.6b-retrain.md). `strokes` never moved
+a mark written right after its letter on the synthetic test hands, and
+changes none of the native synthetic test lines. To train
 with reordering, take the pieces from `mark_order` and the points from
 `reorder_ink` before `preprocess`, and record the mode with the model. See
 the cost estimate in the [M2.6 report](../../eval/reports/m2.6-delayed-marks.md#retraining).

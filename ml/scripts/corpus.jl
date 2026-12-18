@@ -66,7 +66,10 @@ struct Sample
     labels::Vector{Int}
 end
 
-function load_samples(entries, config, classes; y_up = false)
+# `reorder(entry, xy, offsets)` may return a new stroke order of the ink
+# (after the Y flip), for example school order or the delayed-mark order
+# that recognition reads.
+function load_samples(entries, config, classes; y_up = false, reorder = nothing)
     samples = Vector{Sample}(undef, length(entries))
     Threads.@threads for i in eachindex(entries)
         e = entries[i]
@@ -75,7 +78,8 @@ function load_samples(entries, config, classes; y_up = false)
             doc.hand == e.hand && doc.language == e.language || error("profile/index mismatch")
             isempty(doc.truth) && error("empty prompt")
             y_up && (doc.xy[2, :] .*= -1)
-            features = preprocess(doc.xy, doc.offsets; config).features
+            xy, offsets = isnothing(reorder) ? (doc.xy, doc.offsets) : reorder(e, doc.xy, doc.offsets)
+            features = preprocess(xy, offsets; config).features
             labels = [classes[c] for c in doc.truth]
             repeats = count(j -> labels[j] == labels[j-1], 2:length(labels))
             length(labels) + repeats <= size(features, 2) || error("infeasible CTC target")

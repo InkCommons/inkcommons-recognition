@@ -202,3 +202,34 @@ include("../scripts/writer.jl")
     @test initial == Flux.trainables(base)
 end
 end
+
+module M26bTests
+using Test
+include("../scripts/m26b.jl")
+
+@testset "M2.6b mark orders and special-word audit" begin
+    entries = [(; id) for id in 1:9]
+    shares = order_shares(entries, (1 / 3, 1 / 3), 7, 0)
+    @test shares == order_shares(entries, (1 / 3, 1 / 3), 7, 0)
+    @test count(==(:school), values(shares)) == 3 && count(==(:letter), values(shares)) == 3
+    @test isempty(order_shares(entries, (0.0, 0.0), 7, 0))
+    if isfile(InkCommonsML.preprocess_library())
+        # Body « ab » cut after a, the accent of a (stroke 1) inserted there.
+        xy = Float32[0 1 2 3 0.5 0.6; 1 0 1 0 -0.5 -0.3]
+        offsets = [0, 4, 6]
+        letter = UInt32[0 1 0; 0 0 2; 2 2 4]
+        orders = Dict(:letter => Dict(5 => letter))
+        moved, starts = arranger(orders, Dict(5 => :letter), :off)((; id = 5), xy, offsets)
+        @test starts == [0, 2, 4, 6] && moved == xy[:, [1, 2, 5, 6, 3, 4]]
+        same, _ = arranger(orders, Dict{Int,Symbol}(), :off)((; id = 5), xy, offsets)
+        @test same == xy
+    end
+    @test close_forms("Écoles") == ["ecoles", "ecol", "ecole"]
+    @test close_forms("CŒUR") == ["coeur"]
+    labels = [(; truth = t) for t in ("Forêt", "GARÇON", "Ève Arbre")]
+    @test audit_special(labels, ["Le chêne."], ["hold"]) == 0
+    @test_throws ErrorException audit_special(labels, ["Les forêts."], String[])
+    @test_throws ErrorException audit_special(labels, ["arbres"], String[])
+    @test_throws ErrorException audit_special([(; truth = "D'Holder")], String[], ["holder"])
+end
+end

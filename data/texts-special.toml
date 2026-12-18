@@ -1,0 +1,198 @@
+# Built by inksynth 0.1.0 build-special from texts.toml (sha256 554e57e8a2ba13f0b288cddc41421242250cecdb4d144736f943420e90612c21), seed 2606.
+# Respelled words with capitals, accented capitals, œ/æ and ç. Each split
+# draws only on the same split of that register, and train and validation
+# exclude close forms of held-out and PluColl NLUK words. See
+# crates/synth/src/special.rs. Original prompts and compilation under MIT.
+# See the book entries for source rights.
+
+[[source]]
+id = "inkcommons-special-fr"
+language = "fr"
+url = "https://github.com/InkCommons/inkcommons-recognition/blob/main/crates/synth/src/special.rs"
+licence = "MIT"
+licence_url = "https://github.com/InkCommons/inkcommons-recognition/blob/main/LICENSE"
+checked = "2026-12-17"
+training = true
+redistribute_derived = true
+
+[source.files.words]
+path = "texts/special-fr-words.txt"
+sha256 = "604563a5bb1ed1cd98ed39f7940936b2cab76d5eb8d9e7b340ed3b1ff5227d91"
+train = 3098
+valid = 396
+test = 419
+
+[source.files.lines]
+path = "texts/special-fr-lines.txt"
+sha256 = "c19e43ba408948e686655d503929e9d5197ceedefb3670c7c791af3a93086fc1"
+train = 516
+valid = 66
+test = 69
+
+[[source]]
+id = "inkcommons-special-en"
+language = "en"
+url = "https://github.com/InkCommons/inkcommons-recognition/blob/main/crates/synth/src/special.rs"
+licence = "MIT"
+licence_url = "https://github.com/InkCommons/inkcommons-recognition/blob/main/LICENSE"
+checked = "2026-12-17"
+training = true
+redistribute_derived = true
+
+[source.files.words]
+path = "texts/special-en-words.txt"
+sha256 = "07319048107764d667854fbbae7d7d4b52b10d1ef2a28a4a249d034426a26f87"
+train = 2600
+valid = 325
+test = 325
+
+[source.files.lines]
+path = "texts/special-en-lines.txt"
+sha256 = "017a7b56f6e6364b6ad4b3f24b877d38442d17ea7c769526f950b0e4f110aa43"
+train = 433
+valid = 54
+test = 54
+
+[[book]]
+title = "Victor Hugo, Les Misérables I"
+language = "fr"
+url = "https://mirror.csclub.uwaterloo.ca/gutenberg/1/7/4/8/17489/17489-8.txt"
+licence = "Public domain (USA)"
+licence_url = "https://www.gutenberg.org/ebooks/17489"
+checked = "2026-12-17"
+training = true
+redistribute_derived = true
+sha256 = "62e9ddecaac6e353bb1b69bd5a3a54a3ac6c6d93366df4d4aeafbc472f6c80e7"
+encoding = "ISO-8859-1"
+body = [
+    154,
+    14035,
+]
+
+[[book]]
+title = "Victor Hugo, Les Misérables II"
+language = "fr"
+url = "https://mirror.csclub.uwaterloo.ca/gutenberg/1/7/4/9/17493/17493-8.txt"
+licence = "Public domain (USA)"
+licence_url = "https://www.gutenberg.org/ebooks/17493"
+checked = "2026-12-17"
+training = true
+redistribute_derived = true
+sha256 = "112d6225ca21d931bb99d5aafaaa48a1f9a9c97ca25b6253c938b05aac1edde6"
+encoding = "ISO-8859-1"
+body = [
+    162,
+    12481,
+]
+
+[[book]]
+title = "Victor Hugo, Les Misérables III"
+language = "fr"
+url = "https://mirror.csclub.uwaterloo.ca/gutenberg/1/7/4/9/17494/17494-8.txt"
+licence = "Public domain (USA)"
+licence_url = "https://www.gutenberg.org/ebooks/17494"
+checked = "2026-12-17"
+training = true
+redistribute_derived = true
+sha256 = "2e5e0bfa7bcc32033c13bbbf7e222d9bd25afe8422651eb0f86ef60275cb287d"
+encoding = "ISO-8859-1"
+body = [
+    171,
+    11182,
+]
+
+[[book]]
+title = "Victor Hugo, Les Misérables IV"
+language = "fr"
+url = "https://mirror.csclub.uwaterloo.ca/gutenberg/1/7/5/1/17518/17518-8.txt"
+licence = "Public domain (USA)"
+licence_url = "https://www.gutenberg.org/ebooks/17518"
+checked = "2026-12-17"
+training = true
+redistribute_derived = true
+sha256 = "0cddcb209bb4219e248016c5ecbd543a5b5ef911ba142d9d5315b986db7c2992"
+encoding = "ISO-8859-1"
+body = [
+    194,
+    15905,
+]
+
+[[book]]
+title = "Victor Hugo, Les Misérables V"
+language = "fr"
+url = "https://mirror.csclub.uwaterloo.ca/gutenberg/1/7/5/1/17519/17519-8.txt"
+licence = "Public domain (USA)"
+licence_url = "https://www.gutenberg.org/ebooks/17519"
+checked = "2026-12-17"
+training = true
+redistribute_derived = true
+sha256 = "4bd73609321e602076aa763d062b33e36c3a3940a8fbfb3ffb2e2b04055752a8"
+encoding = "ISO-8859-1"
+body = [
+    165,
+    13172,
+]
+
+[[book]]
+title = "Charles Dickens, David Copperfield"
+language = "en"
+url = "https://mirror.csclub.uwaterloo.ca/gutenberg/7/6/766/766-0.txt"
+licence = "Public domain (USA)"
+licence_url = "https://www.gutenberg.org/ebooks/766"
+checked = "2026-12-17"
+training = true
+redistribute_derived = true
+sha256 = "cb0364984b922f4d72a3935a8eec0a77c37411b1d072123017787080ee88531d"
+encoding = "UTF-8"
+body = [
+    176,
+    38271,
+]
+
+[[book]]
+title = "Charles Dickens, Bleak House"
+language = "en"
+url = "https://mirror.csclub.uwaterloo.ca/gutenberg/1/0/2/1023/1023-0.txt"
+licence = "Public domain (USA)"
+licence_url = "https://www.gutenberg.org/ebooks/1023"
+checked = "2026-12-17"
+training = true
+redistribute_derived = true
+sha256 = "0313655355bf9f900c6dde9211d4cc2d48a8a71ea95477da4a3e88ffd45e7496"
+encoding = "UTF-8"
+body = [
+    189,
+    39842,
+]
+
+[[book]]
+title = "George Eliot, Middlemarch"
+language = "en"
+url = "https://mirror.csclub.uwaterloo.ca/gutenberg/1/4/145/145-0.txt"
+licence = "Public domain (USA)"
+licence_url = "https://www.gutenberg.org/ebooks/145"
+checked = "2026-12-17"
+training = true
+redistribute_derived = true
+sha256 = "23640c07fcad3eecf144073fab9f2452beb4735271becb179fdd2ac9f61eca75"
+encoding = "UTF-8"
+body = [
+    195,
+    33280,
+]
+
+[[book]]
+title = "William Makepeace Thackeray, Vanity Fair"
+language = "en"
+url = "https://mirror.csclub.uwaterloo.ca/gutenberg/5/9/599/599-0.txt"
+licence = "Public domain (USA)"
+licence_url = "https://www.gutenberg.org/ebooks/599"
+checked = "2026-12-17"
+training = true
+redistribute_derived = true
+sha256 = "ca7eed17fd4ccbc3f8deee8999c967115898081e32490dc83af00653d19ea741"
+encoding = "UTF-8"
+body = [
+    161,
+    30008,
+]

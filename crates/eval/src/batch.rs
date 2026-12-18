@@ -1,6 +1,6 @@
 //! Evaluate one frozen inksynth or PluColl NLUK split in index order.
+use crate::truth_order::TruthOrder;
 use crate::{images, lm, sha256, CliResult as Result};
-use inkcommons_eval::marks;
 use inkcommons_inkml::profile;
 use inkcommons_recognizer::decode::{BeamOptions, LanguageModel, Lexicon};
 use inkcommons_recognizer::marks::MarkOrder;
@@ -36,7 +36,7 @@ enum Reader {
 pub fn run(weights: &Path, corpus: &Path, split: &str, out: &Path, flags: &[&str]) -> Result<()> {
     // Stroke order switches come first and are recorded in run.json.
     let mut mark_order = MarkOrder::Off;
-    let mut school_order = false;
+    let mut truth_order = None;
     let mut flags = flags;
     loop {
         flags = match flags {
@@ -50,7 +50,11 @@ pub fn run(weights: &Path, corpus: &Path, split: &str, out: &Path, flags: &[&str
                 rest
             }
             ["--school-order", rest @ ..] => {
-                school_order = true;
+                truth_order = Some(TruthOrder::School);
+                rest
+            }
+            ["--letter-order", rest @ ..] => {
+                truth_order = Some(TruthOrder::Letter);
                 rest
             }
             _ => break,
@@ -93,7 +97,10 @@ pub fn run(weights: &Path, corpus: &Path, split: &str, out: &Path, flags: &[&str
     };
     // PluColl supplies no LM text. Bind external resources to the checked-in
     // synthetic training register, keeping the existing sidecar hash checks.
-    let texts = if nluk {
+    // The special-word register (M2.6b) only respells words of that register
+    // and records its hash, so it binds to the same resources.
+    let special = sha256(include_bytes!("../../../data/texts-special.toml"));
+    let texts = if nluk || manifest["texts_sha256"] == json!(special) {
         json!(sha256(include_bytes!("../../../data/texts.toml")))
     } else {
         manifest["texts_sha256"].clone()
@@ -218,9 +225,10 @@ pub fn run(weights: &Path, corpus: &Path, split: &str, out: &Path, flags: &[&str
                 return Err(format!("profile/index mismatch for {}", row.path).into());
             }
             let truth = annotations.truth.ok_or("missing truth annotation")?;
-            if school_order {
-                let order = marks::school_order(&truth, &annotations.truth_spans, &doc.ink)
-                    .ok_or_else(|| format!("no truth spans for school order in {}", row.path))?;
+            if let Some(kind) = truth_order {
+                let order = kind
+                    .order(&truth, &annotations.truth_spans, &doc.ink)
+                    .ok_or_else(|| format!("no truth spans for {kind:?} order in {}", row.path))?;
                 doc.ink = order.apply(&doc.ink);
             }
             if truth.contains(['\n', '\r']) {
@@ -255,7 +263,8 @@ pub fn run(weights: &Path, corpus: &Path, split: &str, out: &Path, flags: &[&str
         "index_sha256": hashes, "weights": weights, "model_sha256": sha256(&bytes),
         "alphabet_sha256": sha256(&alphabet), "flip_y": nluk,
         "decoder_languages": decoder_languages, "texts_sha256": texts,
-        "mark_order": format!("{mark_order:?}").to_lowercase(), "school_order": school_order
+        "mark_order": format!("{mark_order:?}").to_lowercase(), "school_order": truth_order == Some(TruthOrder::School),
+        "truth_order": truth_order.map(|k| format!("{k:?}").to_lowercase())
     });
     fs::write(out.join("run.json"), serde_json::to_vec_pretty(&run)?)?;
     Ok(())
