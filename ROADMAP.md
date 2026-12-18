@@ -28,7 +28,7 @@ Dependencies point one way: this repository depends on `inkcommons-cursive` for 
 
 ## Milestones
 
-Status: `todo`, `in progress`, `review` (merged, waiting for a maintainer decision such as accepting an ADR or approving datasets), `done`, `blocked`.
+Status: `todo`, `in progress`, `review` (merged, waiting for a maintainer decision such as accepting an ADR or approving datasets), `done`, `blocked`, `deferred` (postponed by the maintainer, not planned for now).
 
 ### M0 · Foundations
 
@@ -109,7 +109,7 @@ Make the project workable for several contributors.
 | M5.3 | Recognition and synthesis loop: rewrite recognised text in the user's style and compare | here, `inkcommons-cursive` | M2.4 | in progress |
 | M5.3b | [Replay confirmed text in school order](docs/spec/school-replay.md) and pair it with captured gestures | here | M5.3 comparison, M7.6 | in progress |
 | M5.3f | [Configurable model gesture](docs/research/gesture-settings-defaults.md): mark timing, handedness, t bar direction, with sourced defaults | here | M5.3b | in progress |
-| M5.4 | Children's handwriting on school ruling, with an academic partner | here | M1.5 | todo |
+| M5.4 | Children's handwriting on school ruling, with an academic partner | here | M1.5 | deferred |
 
 ### M6 · More languages and scripts
 
@@ -140,20 +140,22 @@ Recognise handwriting that exists only as images: photos, scans, PDFs. See [ADR 
 
 Recognise handwritten mathematical expressions in maths regions, with every symbol linked to its strokes. Generation of handwritten formulas comes first. Models must allow commercial use. See [ADR 0022](docs/adr/0022-mathematical-expressions-scope.md).
 
+Priority (maintainer, 2026-12-18): M8 is the priority track. Critical path to the exit criteria: whole-formula regions ([#145](https://github.com/InkCommons/inkcommons-recognition/issues/145)), a commercially usable real formula test set (M8.14 volunteer prompts), then M8.11, M8.12 and M8.15.
+
 | ID | Task | Where | Depends on | Status |
 | --- | --- | --- | --- | --- |
-| M8.0 | Scope ADR: initial symbols and structures, architecture direction, data rules, milestone | here `docs/adr/` | | todo |
-| M8.1 | Survey of online mathematical expression recognition: structural and encoder-decoder approaches, published sizes and accuracies on CROHME 2014, 2016, 2019 and 2023 and on MathWriting, Rust and WebAssembly feasibility, open engines and their licences, licence audit of real maths ink corpora for commercial use, output formats (LaTeX, Presentation and Content MathML, OpenMath Content Dictionaries, MathJSON) | here `docs/research/` | M8.0 | todo |
-| M8.2 | Maths result contract: symbols with stroke spans, relations, label graph, LaTeX, Presentation MathML, scored hypotheses, place of an optional semantic export. ADR, JSON schema, Rust and Julia types, examples, InkML profile extension, shared with `inkcommons-core` | here `docs/spec/`, `schema/`, `crates/`, `ml/` | M8.0 | todo |
-| M8.3 | Symbol and relation vocabulary, LaTeX subset accepted as input and its canonical form (one spelling per formula), ground truth label graph format compatible with CROHME `.lg` files. Internal formats only, no shared contract | here `docs/spec/`, `crates/` | M8.0 | todo |
-| M8.4 | Metrics in Rust: expression rate exact and within one or two errors, segmentation, symbol and relation scores on label graphs, checked by hand against the lgeval definitions | here `crates/eval`, `docs/` | M8.2, M8.3 | todo |
-| M8.5a | Handwritten formulas in the engine: paths for every M8.3 symbol with several stroke orders, 2D layout from the M8.3 LaTeX subset (exponents, indices, fractions, limits, radicands), per-symbol stroke indices and relations, seeded variation | `inkcommons-cursive` | M8.3 | todo |
-| M8.5b | Synthetic maths corpus: formula sampling with licences, engine calls, augmentation (size, slant, spacing, baseline drift, stroke order), sharding, InkML with label graphs and manifests | here `crates/synth` | M8.5a | todo |
-| M8.6 | Loaders for approved real maths ink that allows commercial use (corpora from the M8.1 audit, volunteer maths ink), with deterministic splits and label graphs where available | here `crates/corpora` | M8.3, approval of at least one such source | todo |
-| M8.7 | Isolated symbol classifier trained on synthetic ink | here `ml/` | M8.5b | todo |
-| M8.8 | Stroke model for segmentation, symbol and relation classes, safetensors export, Rust parity tests | here `ml/`, `crates/` | M8.7 | todo |
-| M8.9 | Global parsing in Rust from candidate graph to label graph, LaTeX and MathML, n best | here `crates/` | M8.8 | todo |
-| M8.10 | WebAssembly build, size and latency budget per formula, connection to M5.2 maths regions | here `crates/` | M8.9 | todo |
+| M8.0 | Scope ADR: initial symbols and structures, architecture direction, data rules, milestone | here `docs/adr/` | | done |
+| M8.1 | Survey of online mathematical expression recognition: structural and encoder-decoder approaches, published sizes and accuracies on CROHME 2014, 2016, 2019 and 2023 and on MathWriting, Rust and WebAssembly feasibility, open engines and their licences, licence audit of real maths ink corpora for commercial use, output formats (LaTeX, Presentation and Content MathML, OpenMath Content Dictionaries, MathJSON) | here `docs/research/` | M8.0 | done |
+| M8.2 | Maths result contract: symbols with stroke spans, relations, label graph, LaTeX, Presentation MathML, scored hypotheses, place of an optional semantic export. ADR, JSON schema, Rust and Julia types, examples, InkML profile extension, shared with `inkcommons-core` | here `docs/spec/`, `schema/`, `crates/`, `ml/` | M8.0 | done |
+| M8.3 | Symbol and relation vocabulary, LaTeX subset accepted as input and its canonical form (one spelling per formula), ground truth label graph format compatible with CROHME `.lg` files. Internal formats only, no shared contract | here `docs/spec/`, `crates/` | M8.0 | done |
+| M8.4 | Metrics in Rust: expression rate exact and within one or two errors, segmentation, symbol and relation scores on label graphs, checked by hand against the lgeval definitions | here `crates/eval`, `docs/` | M8.2, M8.3 | done |
+| M8.5a | Handwritten formulas in the engine: paths for every M8.3 symbol with several stroke orders, 2D layout from the M8.3 LaTeX subset (exponents, indices, fractions, limits, radicands), per-symbol stroke indices and relations, seeded variation | `inkcommons-cursive` | M8.3 | done |
+| M8.5b | Synthetic maths corpus: formula sampling with licences, engine calls, augmentation (size, slant, spacing, baseline drift, stroke order), sharding, InkML with label graphs and manifests | here `crates/synth` | M8.5a | done |
+| M8.6 | Loaders for approved real maths ink that allows commercial use (corpora from the M8.1 audit, volunteer maths ink), with deterministic splits and label graphs where available. [Report](eval/reports/m8.6-detexify.md) | here `crates/corpora` | M8.3, approval of at least one such source | done |
+| M8.7 | Isolated symbol classifier trained on synthetic ink. [Report](eval/reports/m8.7-symbol-classifier.md) | here `ml/` | M8.5b | done |
+| M8.8 | Stroke model for segmentation, symbol and relation classes, safetensors export, Rust parity tests. [Report](eval/reports/m8.8-stroke-model.md) | here `ml/`, `crates/` | M8.7 | done |
+| M8.9 | Global parsing in Rust from candidate graph to label graph, LaTeX and MathML, n best. Reports: [parser](eval/reports/m8.9-parser.md), [n best](eval/reports/m8.9-nbest.md) | here `crates/` | M8.8 | done |
+| M8.10 | WebAssembly build, size and latency budget per formula, connection to M5.2 maths regions. [Report](eval/reports/m8.10-math-wasm-budget.md), [ADR 0027](docs/adr/0027-wasm-math-module.md) proposed, whole-formula regions in [#145](https://github.com/InkCommons/inkcommons-recognition/issues/145) | here `crates/` | M8.9 | in progress |
 | M8.11 | Experiments: synthetic only, real only, mixed, on commercially usable real ink, with M8.4 metrics per corpus | here `eval/` | M8.6, M8.9 | todo |
 | M8.12 | Model card with licences and evidence that every training and evaluation source allows commercial use, integration issues for `inkcommons-core`, `inkcommons-plugin` and `inkcommons-obsidian` (MathJax rendering next to the ink, per-symbol correction, opening a hypothesis in the MathLive equation dialog) | here `docs/models/`, issues | M8.11 | todo |
 | M8.13 | Semantic export from the label graph: Strict Content MathML with OpenMath Content Dictionary symbols and MathJSON, several interpretations or abstention on ambiguity, tested on hand-built cases | here `crates/`, `docs/spec/` | M8.2, M8.9 | todo |
