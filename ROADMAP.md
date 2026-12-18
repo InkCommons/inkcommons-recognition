@@ -96,6 +96,8 @@ Make the project workable for several contributors.
 | M4.2 | Show, correct and search recognised text | `inkcommons-plugin`, `inkcommons-obsidian` | M4.1, M3.3 | todo |
 | M4.3 | Optional external backends with explicit consent: platform APIs, commercial SDKs, vision-language models | `inkcommons-core` | M4.1 | todo |
 | M4.4 | Public demo page | `inkcommons.github.io` | M3.3 | done |
+| M4.6 | Edit gestures: a small on-device classifier, separate from text recognition, for strike-through or scratch-out to delete, circling (lasso) to select and a caret to insert. It uses the stroke shape and its overlap with existing ink and recognised words, returns the target ink and word spans, and abstains (keeps the stroke as ink) when unsure. Trained on synthetic gestures over engine ink plus commercially usable captures. Rust runtime and WebAssembly, size and latency budget, false-trigger rate on ordinary writing as the main metric | here `crates/`, `ml/` | M4.1, M5.2 | todo |
+| M4.6b | Apply edit gestures in the `inkcommons-core` editor: delete, select and insert at the caret, with preview, undo and a setting to turn them off | `inkcommons-core` | M4.6 | todo |
 
 ### M5 · Quality
 
