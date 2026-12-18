@@ -156,6 +156,8 @@ version = "0.1.0"
 dependencies = [
  "inkcommons-eval",
  "inkcommons-inkml",
+ "inkcommons-math",
+ "inkcommons-recognizer",
  "roxmltree",
  "serde_json",
  "sha2",

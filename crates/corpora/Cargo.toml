@@ -1,6 +1,6 @@
 [package]
 name = "inkcommons-corpora"
-description = "Local UNIPEN and IAM-OnDB import into InkCommons InkML"
+description = "Local UNIPEN, IAM-OnDB and Detexify import into InkCommons InkML"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -15,6 +15,8 @@ path = "src/main.rs"
 [dependencies]
 inkcommons-eval = { path = "../eval" }
 inkcommons-inkml = { path = "../inkml", features = ["profile"] }
+inkcommons-math = { path = "../math" }
+inkcommons-recognizer = { path = "../recognizer", features = ["serde"] }
 roxmltree = "0.21"
 serde_json = "1"
 sha2 = "0.10"

@@ -11,8 +11,10 @@ using Random: AbstractRNG, Xoshiro, randperm
 const SYMBOLS_USAGE = """
 symbols.jl --features DIR --out NEW_DIR [--epochs 40] [--batch-size 256] [--hidden 256]
            [--seed 7] [--threads 1] [--patience 6] [--rate 0.001]
+symbols.jl evaluate --model FILE --features DIR --out NEW_FILE [--split test]
 DIR comes from inkrec math-symbols. Training uses train, early stopping valid,
-and the report test.
+and the report test. evaluate scores a saved model on one split of any
+feature directory with the same classes, for example real ink.
 """
 
 digest(path) = bytes2hex(open(SHA.sha256, path))
@@ -161,7 +163,74 @@ function save_symbols(path, model, classes; metadata)
     InkCommonsML.write_tensors(path, join(classes, "\n") * "\n", info, tensors)
 end
 
+"""
+    load_symbols(path)
+
+Model and classes saved by [`save_symbols`](@ref), in test mode.
+"""
+function load_symbols(path)
+    bytes = read(path)
+    n = Int(ltoh(reinterpret(UInt64, bytes[1:8])[1]))
+    header = JSON.parse(String(bytes[9:8 + n]))
+    info = header["__metadata__"]
+    info["architecture"] == "symbol-mlp-v1" || error("$path: expected symbol-mlp-v1")
+    data = bytes[9 + n:end]
+    function tensor(name)
+        t = header[name]
+        t["dtype"] == "F32" || error("$path: $name is not F32")
+        a, b = t["data_offsets"]
+        values = ltoh.(reinterpret(Float32, data[a + 1:b]))
+        shape = Int.(t["shape"])
+        # Row-major on disk: read the transpose, then swap back.
+        return length(shape) == 2 ? permutedims(reshape(values, reverse(shape)...)) : collect(values)
+    end
+    layers = parse(Int, info["layers"])
+    dense = [Flux.Dense(tensor("$(i - 1).weight"), tensor("$(i - 1).bias"),
+                        i < layers ? Flux.relu : identity) for i in 1:layers]
+    model = Flux.Chain(dense...)
+    Flux.testmode!(model)
+    classes = readlines(splitext(path)[1] * ".alphabet.txt")
+    length(classes) == parse(Int, info["classes"]) || error("$path: class count differs")
+    return model, classes
+end
+
+"""
+Evaluate a saved model on one split. Besides the scores over every class,
+`within` restricts the argmax to the classes present in the split, which
+separates confusions with absent classes (digits, letters) from the rest.
+"""
+function symbols_evaluate(args)
+    flags = Dict(zip(args[1:2:end], args[2:2:end]))
+    iseven(length(args)) && length(flags) * 2 == length(args) &&
+        issubset(keys(flags), ("--model", "--features", "--out", "--split")) &&
+        all(haskey.(Ref(flags), ("--model", "--features", "--out"))) || error(SYMBOLS_USAGE)
+    split = get(flags, "--split", "test")
+    ispath(flags["--out"]) && error("$(flags["--out"]) exists")
+    manifest_path = joinpath(flags["--features"], "manifest.json")
+    manifest = JSON.parsefile(manifest_path)
+    manifest["features"] == "inkcommons-symbol" && manifest["features_version"] == 1 ||
+        error("expected inkcommons-symbol v1 features")
+    model, classes = load_symbols(flags["--model"])
+    classes == String.(manifest["classes"]) || error("model and features differ in classes")
+    x, y = load_split(flags["--features"], split, classes, manifest["values"])
+    logits = scores(model, x)
+    present = falses(length(classes))
+    present[unique(y)] .= true
+    within = copy(logits)
+    within[.!present, :] .= -Inf32
+    result = (; split, model = flags["--model"], model_sha256 = digest(flags["--model"]),
+              features = flags["--features"], features_manifest_sha256 = digest(manifest_path),
+              features_sha256 = manifest["sha256"], classes_present = count(present),
+              all = evaluate(logits, y, classes), within = evaluate(within, y, classes))
+    write(flags["--out"], JSON.json(result))
+    a, w = result.all, result.within
+    println("$split: $(a.samples) symbols, top-1 $(round(a.top1; digits = 4)) ",
+            "top-3 $(round(a.top3; digits = 4)) macro top-1 $(round(a.macro_top1; digits = 4)); ",
+            "within present classes top-1 $(round(w.top1; digits = 4))")
+end
+
 function symbols_main(args)
+    !isempty(args) && args[1] == "evaluate" && return symbols_evaluate(args[2:end])
     o = symbol_options(args)
     BLAS.set_num_threads(o.threads)
     manifest_path = joinpath(o.features, "manifest.json")

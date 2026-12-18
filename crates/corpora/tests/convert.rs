@@ -183,3 +183,154 @@ fn iam_lines_use_form_writers_and_exact_ascii_or_xml_labels() {
     let m: Value = serde_json::from_str(&official["manifest.json"]).unwrap();
     assert_eq!(m["counts"], serde_json::json!({"train/en":2,"test/en":1}));
 }
+
+fn detexify(out: &Path) -> BTreeMap<String, String> {
+    run(
+        "detexify",
+        "fixture-detexify",
+        "tests/data/detexify",
+        out,
+        &["--test-fixtures"],
+    )
+    .unwrap();
+    let mut files = BTreeMap::new();
+    for entry in walk(out) {
+        let name = entry
+            .strip_prefix(out)
+            .unwrap()
+            .to_string_lossy()
+            .into_owned();
+        files.insert(name, fs::read_to_string(&entry).unwrap());
+    }
+    files
+}
+
+fn walk(dir: &Path) -> Vec<PathBuf> {
+    let mut files = Vec::new();
+    for entry in fs::read_dir(dir).unwrap() {
+        let path = entry.unwrap().path();
+        if path.is_dir() {
+            files.extend(walk(&path));
+        } else {
+            files.push(path);
+        }
+    }
+    files
+}
+
+#[test]
+fn detexify_keeps_mapped_symbols_as_one_symbol_regions() {
+    let out = output("detexify");
+    let files = detexify(&out);
+    assert!(run(
+        "detexify",
+        "fixture-detexify",
+        "tests/data/detexify",
+        &out,
+        &["--test-fixtures"]
+    )
+    .is_err());
+    fs::remove_dir_all(&out).unwrap();
+    assert_eq!(files, detexify(&out), "conversion is deterministic");
+    fs::remove_dir_all(&out).unwrap();
+    assert!(!files.contains_key("NOTICE"), "fixtures are not ODbL data");
+    let m: Value = serde_json::from_str(&files["manifest.json"]).unwrap();
+    assert_eq!(
+        (m["version"].as_u64(), m["kind"].as_str()),
+        (Some(1), Some("math"))
+    );
+    assert_eq!(m["samples"], 6);
+    assert_eq!(m["skipped"]["empty"], 1);
+    assert_eq!(
+        m["skipped"]["unmapped"],
+        serde_json::json!({"tipa-OT1-_textturnv": 1})
+    );
+    let expected = BTreeMap::from([
+        (1, ("\\alpha", 1, 5)),
+        (2, ("<", 1, 3)),
+        (4, ("\\leq", 2, 5)),
+        (6, ("\\epsilon", 1, 5)),
+        (7, ("\\sum", 1, 5)),
+        (8, ("\\infty", 1, 7)),
+    ]);
+    let mut seen = BTreeMap::new();
+    for (split, count) in m["counts"].as_object().unwrap() {
+        let index = &files[&format!("{split}/index.jsonl")];
+        assert_eq!(index.lines().count() as u64, count.as_u64().unwrap());
+        for line in index.lines() {
+            let row: Value = serde_json::from_str(line).unwrap();
+            let id = row["id"].as_u64().unwrap();
+            let path = row["path"].as_str().unwrap();
+            assert_eq!(path, format!("{split}/00000/{id:08}.inkml"));
+            let (doc, annotation) = inkcommons_inkml::math::read(&files[path]).unwrap();
+            let region = &annotation.unwrap().regions[0];
+            let truth = region.truth.as_ref().unwrap();
+            assert_eq!(truth.symbols.len(), 1);
+            assert!(truth.relations.is_empty());
+            assert_eq!(truth.symbols[0].label, row["label"]);
+            assert_eq!(truth.latex, row["label"]);
+            assert_eq!(region.strokes.len(), doc.ink.strokes.len());
+            assert_eq!(doc.ink.strokes[0].points[0].t, Some(0.0));
+            seen.insert(
+                id,
+                (
+                    truth.symbols[0].label.clone(),
+                    doc.ink.strokes.len(),
+                    doc.ink.point_count(),
+                ),
+            );
+        }
+    }
+    let expected: BTreeMap<u64, (String, usize, usize)> = expected
+        .into_iter()
+        .map(|(id, (label, strokes, points))| (id, (label.to_string(), strokes, points)))
+        .collect();
+    assert_eq!(seen, expected);
+}
+
+#[test]
+fn detexify_rejects_text_options_and_a_symbol_list_that_disagrees() {
+    let out = output("detexify-options");
+    for flag in [
+        &["--language", "en"][..],
+        &["--y-axis", "up"],
+        &["--official-splits"],
+    ] {
+        let mut args = vec!["--test-fixtures"];
+        args.extend_from_slice(flag);
+        assert!(run(
+            "detexify",
+            "fixture-detexify",
+            "tests/data/detexify",
+            &out,
+            &args
+        )
+        .is_err());
+    }
+    assert!(!out.exists());
+    // An approved id with a local, invented copy whose symbol list disagrees.
+    let input = output("detexify-input");
+    fs::create_dir_all(&input).unwrap();
+    fs::copy(
+        "tests/data/detexify/detexify.sql",
+        input.join("detexify.sql"),
+    )
+    .unwrap();
+    let symbols = fs::read_to_string("tests/data/detexify/symbols.json").unwrap();
+    fs::write(
+        input.join("symbols.json"),
+        symbols.replace("\\\\sum", "\\\\Sigma"),
+    )
+    .unwrap();
+    let err = run(
+        "detexify",
+        "detexify-data",
+        input.to_str().unwrap(),
+        &out,
+        &[],
+    )
+    .unwrap_err();
+    assert!(err.contains("does not list it"), "{err}");
+    assert!(!out.exists(), "a failed conversion leaves nothing behind");
+    fs::remove_dir_all(input).unwrap();
+}

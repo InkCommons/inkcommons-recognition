@@ -123,6 +123,59 @@ were consulted 2026-12-17.
   lines, missing writers or missing labels abort the import. Full forms
   supply metadata only. The loader never guesses stroke boundaries for lines.
 
+## Detexify (isolated maths symbols)
+
+`detexify-data` was approved on 2026-12-18 under the ODbL 1.0. The
+[repository README](https://github.com/kirel/detexify-data) links a Google
+Drive folder with `detexify.sql.gz`, a PostgreSQL 9.5 dump, `symbols.json`
+and `README.txt`, consulted 2026-12-18. Put the folder in
+`data/raw/detexify-data/` and decompress the dump there, because `inkcorpus`
+does not extract archives:
+
+```text
+gunzip -k data/raw/detexify-data/detexify.sql.gz
+inkcorpus convert --format detexify --input data/raw/detexify-data \
+  --dataset detexify-data --out data/generated/detexify-v1
+cargo run -p inkcommons-corpora -- convert --format detexify \
+  --input crates/corpora/tests/data/detexify --dataset fixture-detexify \
+  --out data/generated/demo-detexify --test-fixtures
+```
+
+- The loader reads the `COPY samples (id, key, strokes)` block of the dump
+  and undoes the COPY text escapes. `strokes` is JSON
+  `[[[x, y, t], ...], ...]` with screen coordinates, positive Y down, and
+  time in ms since the epoch. Time becomes relative to the first point and
+  keeps any backwards steps (292 samples in the 2016 dump). There are no
+  user IDs or user agents in this dump: only the row ID, the symbol key and
+  the strokes are read.
+- `key` is a Detexify symbol ID such as `latex2e-OT1-_alpha`. The fixed table
+  `MAPPING` in `crates/corpora/src/detexify.rs` maps 46 IDs to 40 classes of
+  [vocabulary v1](../spec/math-vocabulary.md). `symbols.json` must list each
+  mapped ID with the expected command, otherwise conversion aborts. Variants
+  are mapped by glyph: `\varepsilon` and `\varphi` are the shapes the engine
+  draws for `\epsilon` and `\phi`, so the lunate ϵ and the closed ϕ are left
+  out. `\leqslant` and `\geqslant` count as `\leq` and `\geq`, `\textless`
+  and `\textgreater` as `<` and `>`, `\mid` and `\textbar` as `|`,
+  `\rightarrow` as `\to` and `\prime` as `'`. `\surd` is left out because a
+  radical needs a radicand in a label graph. Detexify has no digits and no
+  Latin letters. The manifest counts unmapped IDs and empty samples.
+- Each sample becomes one InkML file with the
+  [`inkcommons-math` annotation](../spec/math-result.md): one region with
+  every stroke, owned by one reference symbol, no relations. The writer
+  stores the X, Y, T and F channels with three decimals for X, Y and F and
+  one for time, and writes the absent pressure as 0, as for the synthetic
+  maths corpus. Files and indexes follow the `inksynth math` layout
+  (`SPLIT/00000/ID.inkml`, `SPLIT/index.jsonl` with `path`, `id`, `label`,
+  `key`, `strokes` and `points`), so `inkrec math-symbols` reads both.
+- There are no writer IDs, so the split cannot be writer-independent. Each
+  sample is assigned by the hash of `1729:` and the SHA-256 of its stroke
+  JSON text, as in the writer partition below, so identical ink always
+  lands in the same split. A Detexify user may appear in all three splits.
+- The output is a Derivative Database under the ODbL 1.0. The converter
+  writes a `NOTICE` next to the manifest with the source, the licence and
+  this conversion method. Keep it with any copy, and add the ODbL notice to
+  the card of any model trained on it.
+
 ## Writer assignment
 
 Follow the [evaluation protocol](../evaluation.md). Use `--official-splits`

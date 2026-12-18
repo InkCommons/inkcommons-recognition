@@ -9,7 +9,7 @@ use std::io::Write;
 use std::path::Path;
 
 const SHARD: usize = 250;
-const SEED: u64 = 1729;
+pub const SEED: u64 = 1729;
 
 #[derive(Clone, Copy)]
 pub struct Point {

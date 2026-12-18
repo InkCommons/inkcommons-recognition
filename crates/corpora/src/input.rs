@@ -45,6 +45,7 @@ impl Inputs {
         }
         let files = match format {
             "unipen" => bundled!("unipen", "one.dat", "two.dat", "device.inc", "splits.tsv"),
+            "detexify" => bundled!("detexify", "detexify.sql", "symbols.json"),
             _ => bundled!(
                 "iam-ondb",
                 "forms.txt",

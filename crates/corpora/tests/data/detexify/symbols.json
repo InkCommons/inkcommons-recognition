@@ -1,0 +1,8 @@
+[{"command":"\\alpha","mathmode":true,"textmode":false,"id":"latex2e-OT1-_alpha"},
+ {"command":"\\textless","mathmode":false,"textmode":true,"id":"latex2e-OT1-_textless"},
+ {"command":"\\textturnv","mathmode":false,"textmode":true,"id":"tipa-OT1-_textturnv"},
+ {"command":"\\leqslant","mathmode":true,"textmode":false,"id":"amssymb-OT1-_leqslant"},
+ {"command":"\\int","mathmode":true,"textmode":false,"id":"latex2e-OT1-_int"},
+ {"command":"\\varepsilon","mathmode":true,"textmode":false,"id":"latex2e-OT1-_varepsilon"},
+ {"command":"\\sum","mathmode":true,"textmode":false,"id":"latex2e-OT1-_sum"},
+ {"command":"\\infty","mathmode":true,"textmode":false,"id":"latex2e-OT1-_infty"}]
