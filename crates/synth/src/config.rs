@@ -18,6 +18,8 @@ pub struct Config {
     pub augmentation: Augmentation<Bounds>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tablet: Option<Tablet>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub robustness: Option<crate::robust::Robustness>,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -110,6 +112,9 @@ impl Config {
             {
                 return Err("tablet requires probabilities in [0,1] and no dropped ticks".into());
             }
+        }
+        if let Some(r) = &self.robustness {
+            r.validate()?;
         }
         Ok(())
     }

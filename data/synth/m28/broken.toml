@@ -1,0 +1,55 @@
+# M2.8 evaluation, broken strokes: lifts inside every word, half with a capital first.
+samples = 10000
+shard_size = 250
+seed = 42
+writers_per_hand = 32
+word_probability = 0.6
+split_seed = 1729
+
+[writer]
+slant = [-0.38, 0.38]
+size = [0.8, 1.25]
+speed = [1.0, 1.8]
+pressure = [0.7, 1.1]
+jitter = [0.9, 2.0]
+
+[augmentation]
+rotation_deg = [-4.0, 4.0]
+shear = [-0.1, 0.1]
+scale = [0.92, 1.08]
+point_jitter = [0.0, 0.01]
+rate_hz = [100.0, 100.0]
+time_warp = [-0.25, 0.25]
+drop_probability = [0.0, 0.0]
+
+# Width and engine switches per writer, elastic displacement per word.
+# Re-clock contact samples at rate_hz, including a rounded hover gap.
+[tablet]
+width = [0.85, 1.55]
+lift_before_rounds = 0.8
+immediate_marks = 0.6
+elastic = [0.02, 0.10]
+hover_ms = [90.0, 225.0]
+
+# M2.8 robustness (crates/synth/src/robust.rs). Decisions come from the
+# sample's augmentation seed, so this corpus is a paired twin of the M2.4c
+# tablet corpus (same seed): same prompts, hands, writers and engine seeds.
+# Probabilities are independent per sample. Lift distances are in engine
+# units (x-height about 0.42); mouse distances in output units.
+[robustness]
+capital = 0.5          # capital first letter, then a pen lift after it
+print = 0.0            # engine script letters with every join removed
+lifts = 1.0            # pen lifts inside words
+lift_rate = [0.3, 0.7]  # share of joined letter boundaries lifted
+mid_join = 0.5        # cut moved off the boundary into the join
+cut = [0.0, 0.08]     # arc length removed around the cut
+shift_x = [-0.03, 0.05] # restart offset: negative overlaps, positive leaves a gap
+shift_y = [-0.02, 0.02]
+pause_ms = [80.0, 400.0]
+mouse = 0.0            # mouse-like capture
+mouse_slow = [1.4, 2.5]
+mouse_interval_ms = [8.0, 45.0]
+mouse_jitter = [0.002, 0.012]
+mouse_grid = [0.003, 0.01]
+mouse_overshoot = [0.0, 0.03]
+mouse_pressure = 0.5

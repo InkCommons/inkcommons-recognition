@@ -6,16 +6,19 @@ mod images;
 mod math;
 mod numeric;
 mod prompts;
+mod robust;
 mod special;
 
 use config::Config;
 use fastrand::Rng;
-use inkcommons_cursive::{export_inkml, layout_french_hand, FrenchHand, FrenchStyle};
+use inkcommons_cursive::{
+    export_inkml, layout_french_hand, layout_school_with_options, FrenchHand, FrenchStyle,
+};
 use inkcommons_eval::texts::{self, Source};
 use inkcommons_inkml::profile;
 use serde_json::json;
 use sha2::{Digest, Sha256};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{self, File};
 use std::io::{BufWriter, Write};
 use std::path::{Path, PathBuf};
@@ -171,6 +174,15 @@ fn generate(
     if let Some(path) = nluk {
         texts::exclude_nluk_tokens(&mut lists, &fs::read_to_string(path)?)?;
     }
+    // A capital first letter may only use capitals the register already has.
+    let capitals: BTreeSet<char> = lists
+        .source
+        .iter()
+        .flat_map(|s| s.splits())
+        .flat_map(|(_, p)| p.words.iter().chain(&p.lines))
+        .flat_map(|t| t.chars())
+        .filter(|c| c.is_uppercase())
+        .collect();
     let engine = engine_commit()?;
     let mut rng = Rng::with_seed(cfg.seed);
     let mut image_rng = Rng::with_seed(!cfg.seed);
@@ -193,6 +205,11 @@ fn generate(
             rng.shuffle(&mut block);
         }
         let (hand, split, source) = block[id % block.len()];
+        let register = Register {
+            source,
+            tiny,
+            capitals: &capitals,
+        };
         let group = format!("{}/{}", source.splits()[split].0, source.language);
         let bucket = match buckets.entry(group.clone()) {
             std::collections::btree_map::Entry::Occupied(e) => e.into_mut(),
@@ -211,7 +228,7 @@ fn generate(
             fs::create_dir(out.join(&dir))?;
         }
         let stem = format!("{dir}/{id:08}");
-        let first = sample(&cfg, hand, split, source, tiny, &mut rng, None)?;
+        let first = sample(&cfg, hand, split, &register, &mut rng, None)?;
         let mut row = if let Some(images) = &opts.images {
             // Independent stream keeps the first line and split assignment
             // identical when changing page length or capture parameters.
@@ -224,8 +241,7 @@ fn generate(
                         &cfg,
                         hand,
                         split,
-                        source,
-                        tiny,
+                        &register,
                         &mut extra,
                         Some(first.writer_seed),
                     )?
@@ -243,6 +259,9 @@ fn generate(
         row["id"] = json!(id);
         row["hand"] = json!(hand.name());
         row["writer"] = json!(first.writer);
+        if let Some(variants) = &first.variants {
+            row["variants"] = json!(variants);
+        }
         writeln!(bucket.index, "{row}")?;
         bucket.count += 1;
     }
@@ -285,17 +304,29 @@ struct Sample {
     writer: String,
     writer_seed: u64,
     unit: &'static str,
+    variants: Option<Vec<&'static str>>,
+}
+
+/// Prompt source of a sample, and the capitals its register already has.
+struct Register<'a> {
+    source: &'a Source,
+    tiny: bool,
+    capitals: &'a BTreeSet<char>,
 }
 
 fn sample(
     cfg: &Config,
     hand: FrenchHand,
     split: usize,
-    source: &Source,
-    tiny: bool,
+    register: &Register,
     rng: &mut Rng,
     same_writer: Option<u64>,
 ) -> Result<Sample> {
+    let Register {
+        source,
+        tiny,
+        capitals,
+    } = *register;
     let (_, pool) = source.splits()[split];
     let (unit, prompts) = if rng.f64() < cfg.word_probability {
         ("word", &pool.words)
@@ -322,9 +353,40 @@ fn sample(
         .as_ref()
         .map(|t| augment::style(t, writer_seed))
         .unwrap_or((FrenchStyle::default(), 1.0));
-    let mut points = layout_french_hand(text, seed, &writer.pen(hand), &style, hand)
-        .map_err(|e| format!("{text:?}: {e:?}"))?;
+    // Layout does not draw from `rng`, so drawing this seed first keeps
+    // every corpus identical to earlier generator versions.
     let aug_seed = rng.u64(..);
+    let mut plan = cfg.robustness.as_ref().map(|r| r.plan(aug_seed));
+    let pen = writer.pen(hand);
+    let layout = |text: &str, print: bool| {
+        if print {
+            layout_school_with_options(text, seed, &pen, &style, &robust::print_features())
+        } else {
+            layout_french_hand(text, seed, &pen, &style, hand)
+        }
+    };
+    let print = plan.as_ref().is_some_and(|p| p.print);
+    let mut text = text.to_owned();
+    let mut points = None;
+    if let Some(plan) = plan.as_mut() {
+        let capital = plan.text(&text, capitals);
+        // A capital the hand cannot write leaves the prompt unchanged.
+        match layout(&capital, print) {
+            Ok(p) if plan.capital => {
+                text = capital;
+                points = Some(p);
+            }
+            _ => plan.capital = false,
+        }
+    }
+    let text = text.as_str();
+    let mut points = match points {
+        Some(p) => p,
+        None => layout(text, print).map_err(|e| format!("{text:?}: {e:?}"))?,
+    };
+    if let (Some(plan), Some(r)) = (plan.as_mut(), &cfg.robustness) {
+        points = plan.lift(points, r);
+    }
     let mut noise = Rng::with_seed(aug_seed);
     let aug = cfg.augmentation(&mut noise);
     let elastic = cfg
@@ -334,6 +396,9 @@ fn sample(
     let mut points = augment::augment(points, writer.size, &aug, &mut noise);
     if let Some(t) = &cfg.tablet {
         augment::clock(&mut points, aug.rate_hz, t, &mut noise);
+    }
+    if let Some(plan) = plan.as_mut() {
+        points = plan.capture(points);
     }
     let xml = export_inkml(text, &points, hand.name(), seed, &source.language)
         .map_err(|e| format!("{text:?}: {e:?}"))?;
@@ -351,6 +416,9 @@ fn sample(
                 "lift_before_rounds": style.lift_before_rounds
             });
         }
+        if let Some(plan) = &plan {
+            source["robustness"] = plan.record(aug_seed);
+        }
         p.source = Some(source.to_string());
     })?;
     Ok(Sample {
@@ -358,5 +426,6 @@ fn sample(
         writer: writer_id,
         writer_seed,
         unit,
+        variants: plan.as_ref().map(robust::Plan::variants),
     })
 }
