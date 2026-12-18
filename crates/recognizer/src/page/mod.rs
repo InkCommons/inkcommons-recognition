@@ -1,6 +1,7 @@
 //! Deterministic, single-column page analysis before line preprocessing.
 //! Every source ordinal belongs to one text line, drawing, formula or the
 //! unresolved list. Layout order never changes capture order within a group.
+mod formula;
 mod graph;
 mod math;
 mod read;
@@ -273,7 +274,8 @@ pub fn analyze_page(ink: &Ink, options: PageOptions) -> Result<PageLayout, Error
         overflow: g.overflow,
         ..Default::default()
     };
-    let kinds = regions(ink, &g, &mut page);
+    let mut kinds = regions(ink, &g, &mut page);
+    formula::formulas(ink, &g, &mut kinds, &mut page);
     let mut owners = vec![None; g.nodes.len()];
     for group in lines(&g, &kinds, options.ruling) {
         let line = words(&g, group);
