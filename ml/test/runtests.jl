@@ -285,3 +285,55 @@ end
     @test length(register_prompts(joinpath(ROOT, "data", "texts-numeric-eval.toml"))) == 1800
 end
 end
+
+module M27bSelectTests
+using Test
+include("../scripts/m27b_select.jl")
+
+# Synthetic validation rows: per model, prose (edits, chars) and numeric
+# digit and overall (edits, chars).
+function fixture(; digits = Dict(), special = Dict(), letter = Dict(), real = Dict())
+    rows = Dict{Tuple,Tuple{Int,Int}}()
+    for arm in [ARMS; "baseline"], s in SEEDS
+        m = "$arm/$s"
+        for lang in ("fr", "en"), mode in ("strokes", "off")
+            rows[(m, "tablet", "native", mode, lang)] = (10, 1000)
+            rows[(m, "tablet", "letter", mode, lang)] = (get(letter, m, 10), 1000)
+            rows[(m, "special", "native", mode, lang)] = (get(special, arm, 50), 1000)
+        end
+        for mode in ("strokes", "off")
+            rows[(m, "plucoll", "native", mode, "en")] = (get(real, m, 200), 1000)
+        end
+        d = get(digits, arm, 98)
+        for lang in ("all", "fr", "en")
+            rows[(m, "numeric", lang, "digits")] = (d, 100)
+            rows[(m, "numeric", lang, "all")] = (d + 20, 200)
+        end
+    end
+    return rows
+end
+
+@testset "M2.7b decision rule" begin
+    none = choose(fixture())
+    @test isnothing(none.arm) && isempty(none.eligible) && !none.arm_gates["numeric"]["digits"]
+    good = Dict("numeric" => 5, "numeric-special" => 5)
+    both = choose(fixture(digits = good, special = Dict("numeric-special" => 20)))
+    @test both.eligible == ARMS && both.arm == "numeric-special" && both.seed == "7"
+    # Seed 7 adds after-the-letter edits: the pooled arm fails, (a) wins.
+    seven = choose(fixture(digits = good, special = Dict("numeric-special" => 20),
+                           letter = Dict("numeric-special/7" => 12)))
+    @test seven.eligible == ["numeric"] && seven.arm == "numeric"
+    @test !seven.arm_gates["numeric-special"]["letter_fr_off"]
+    # Seed 17 makes up for it: the arm passes, seed 7 alone does not.
+    offset = choose(fixture(digits = good, special = Dict("numeric-special" => 20),
+                            letter = Dict("numeric-special/7" => 12, "numeric-special/17" => 8)))
+    @test offset.arm == "numeric-special" && offset.seed == "17"
+    @test !offset.seed_gates["numeric-special"]["7"]["letter_fr_strokes"]
+    # Real English: 1 point is allowed, more is not.
+    edge = choose(fixture(digits = Dict("numeric" => 9), real = Dict("numeric/$s" => 210 for s in SEEDS)))
+    @test edge.eligible == ["numeric"]
+    over = choose(fixture(digits = Dict("numeric" => 9), real = Dict("numeric/$s" => 211 for s in SEEDS)))
+    @test isempty(over.eligible)
+    @test !choose(fixture(digits = Dict("numeric" => 10))).arm_gates["numeric"]["digits"]
+end
+end
