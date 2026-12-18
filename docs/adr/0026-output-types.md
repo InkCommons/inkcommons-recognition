@@ -69,6 +69,13 @@ loaded lexicon and LM, and the WebAssembly defaults fall back to the
 settings without an LM (beam 16, no bonuses). Their strings are not words
 of the decoding language, and a prose LM can only harm them.
 
+> **Note (M2.7f, [ADR 0029](0029-symbol-lm-for-types-without-words.md)).**
+> A character LM trained on the numeric register (and the prose LM with the
+> numeric class) was measured for these types. Under the rule frozen
+> before scoring, neither replaced "no LM", because both made `number`
+> worse. This paragraph still holds; the decoder now has a research option
+> (`BeamOptions::symbol_lm`) that is off by default.
+
 The mask runs in `crates/recognizer` (`decode::OutputType`,
 `Options::output_type`, `BeamOptions::output_type`) for batch, dense,
 greedy and incremental decoding of pen input and for the offline image

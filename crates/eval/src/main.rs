@@ -15,6 +15,7 @@
 //! inkrec mark-audit corpus split [--school-order | --letter-order]
 //! inkrec truth-order corpus split school|letter out.tsv
 //! inkrec recognize model.safetensors line.inkml LANGUAGE [--lm FILE WEIGHT WORD_BONUS CHAR_BONUS] [--mark-order off|strokes|split] [--order LIST]
+//!     [--output-type TYPE] [--beam WIDTH] [--symbol-lm FILE ORDER WEIGHT WORD_BONUS CHAR_BONUS class|plain]
 //! inkrec score-math reference_dir hypothesis_dir [--per-file]
 //! inkrec fuse online.safetensors offline.safetensors corpus split|refs.tsv out --n N --lm DIR [--letter-order] [--language LANG] [--limit K] [--png K]
 //! inkrec fuse-score out [--lambda L] [--lm-weight W] [--word-bonus B] [--char-bonus C] [--hyps DIR]
@@ -153,7 +154,8 @@ fn main() -> ExitCode {
              inkrec mark-audit <corpus> <split> [--school-order | --letter-order]\n\
              inkrec truth-order <corpus> <split> school|letter <out.tsv>\n\
              inkrec recognize <model.safetensors> <line.inkml> <language> \
-             [--lm FILE WEIGHT WORD_BONUS CHAR_BONUS] [--mark-order off|strokes|split] [--order LIST]\n\
+             [--lm FILE WEIGHT WORD_BONUS CHAR_BONUS] [--mark-order off|strokes|split] [--order LIST] \
+             [--output-type TYPE] [--beam WIDTH] [--symbol-lm FILE ORDER WEIGHT WORD_BONUS CHAR_BONUS class|plain]\n\
              inkrec fuse <online> <offline> <corpus> <split|refs.tsv> <out> --n N --lm DIR \
              [--letter-order] [--language LANG] [--limit K] [--png K]\n\
              inkrec fuse-score <out> [--lambda L] [--lm-weight W] [--word-bonus B] [--char-bonus C] [--hyps DIR]\n\
