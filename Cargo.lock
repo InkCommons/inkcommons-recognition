@@ -257,6 +257,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "inkcommons-trace"
+version = "0.1.0"
+dependencies = [
+ "inkcommons-eval",
+ "inkcommons-gesture",
+ "inkcommons-inkml",
+ "inkcommons-recognizer",
+ "png",
+ "serde",
+ "serde_json",
+ "sha2",
+]
+
+[[package]]
 name = "inkcommons-wasm"
 version = "0.1.0"
 dependencies = [
