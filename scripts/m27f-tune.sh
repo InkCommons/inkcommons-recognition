@@ -48,7 +48,7 @@ mkdir "$out"
 
 tasks=$(mktemp)
 configs | while read -r name flags; do
-  for type in inline-math alphanumeric number; do echo "$name $type $flags"; done
+  for type in inline-math alphanumeric number; do echo "$name $type${flags:+ $flags}"; done
 done > "$tasks"
 run_one() {
   local name=$1 type=$2
