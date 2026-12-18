@@ -1,7 +1,7 @@
 //! Write two synthetic InkML documents and a standalone SMIL comparison.
 use inkcommons_gesture::{
     replay::{replay, Placement, Reading, Replay},
-    FrenchHand,
+    FrenchHand, Settings,
 };
 use serde_json::json;
 use std::{env, fmt::Write, fs, path::Path};
@@ -18,8 +18,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     if word.contains(char::is_whitespace) {
         return Err("expected one word".into());
     }
-    let examples =
-        HANDS.map(|hand| replay(Reading::Text(word), hand, SEED, Placement::default(), None));
+    let examples = HANDS.map(|hand| {
+        replay(
+            Reading::Text(word),
+            hand,
+            SEED,
+            &Settings::default(),
+            Placement::default(),
+            None,
+        )
+    });
     let [first, second] = examples;
     let demos = [first?, second?];
     let out = Path::new(dir);
@@ -28,11 +36,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         fs::write(out.join(format!("{}.inkml", demo.hand)), &demo.inkml)?;
     }
     fs::write(out.join("school.svg"), svg(&demos))?;
+    // Omitted settings resolve to each preset's defaults.
+    let mut settings = serde_json::Map::new();
+    for hand in HANDS {
+        let resolved = Settings::default().resolved_json(hand);
+        settings.insert(hand.name().into(), serde_json::from_str(&resolved)?);
+    }
     let manifest = json!({
         "word": word, "hands": HANDS.map(FrenchHand::name), "seed": SEED.to_string(),
         "gesture": env!("CARGO_PKG_VERSION"), "profile": 1,
-        "cursive": "9bc97a189994a275aac14e375d14781eeaebfa84",
-        "pen": "preset", "style": "default", "svgSlowdown": SLOWDOWN
+        "cursive": "d594bb49aa94a91e0290432362c2fd064c145ea8",
+        "pen": "preset", "style": "default", "settings": settings, "svgSlowdown": SLOWDOWN
     });
     fs::write(
         out.join("manifest.json"),

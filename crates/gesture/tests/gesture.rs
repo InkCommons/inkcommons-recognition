@@ -2,8 +2,8 @@ mod support;
 
 use inkcommons_cursive::{export_inkml, layout_french_hand, FrenchStyle, PenPoint};
 use inkcommons_gesture::{
-    compare, compare_candidate, compare_text, FrenchHand, Kind, Report, Severity, Status,
-    REPORT_VERSION,
+    compare, compare_candidate, compare_text, Bar, FrenchHand, Kind, Report, Settings, Severity,
+    Status, REPORT_VERSION,
 };
 use inkcommons_inkml::profile;
 use inkcommons_recognizer::{Candidate, Ink, Point, SpanKind, Stroke};
@@ -32,13 +32,13 @@ fn sample(text: &str, hand: FrenchHand, edit: impl FnOnce(&mut Vec<PenPoint>)) -
 
 fn edited(text: &str, edit: impl FnOnce(&mut Vec<PenPoint>)) -> Report {
     let (ink, c) = sample(text, Ecole, edit);
-    let trusted = compare_candidate(&ink, &c, Ecole, SEED).unwrap();
+    let trusted = compare_candidate(&ink, &c, Ecole, SEED, &Settings::default()).unwrap();
     // Isolated letters have a unique ink owner even for an untrained
     // encoder. Exercise the same direction, order, lift and dot edits.
     if text.chars().count() == 1 {
         let model = support::random_model("i\nt\nl\n<blank>");
         assert_eq!(
-            compare_text(&ink, text, &model, Ecole, SEED).unwrap(),
+            compare_text(&ink, text, &model, Ecole, SEED, &Settings::default()).unwrap(),
             trusted
         );
     }
@@ -54,7 +54,7 @@ fn distant_bar_needs_independent_attachment_even_for_one_letter() {
         }
     });
     let model = support::random_model("t\n<blank>");
-    let report = compare_text(&ink, "t", &model, Ecole, SEED).unwrap();
+    let report = compare_text(&ink, "t", &model, Ecole, SEED, &Settings::default()).unwrap();
     let row = &report.characters[0];
     assert_eq!(row.status, Status::UnconfirmedMark);
     assert_eq!(row.source.len(), 2);
@@ -86,9 +86,12 @@ fn same_hand_is_quiet_for_every_preset_after_scaling_and_translation() {
             }
         });
         let saved = ink.clone();
-        let r = compare_candidate(&ink, &c, hand, SEED).unwrap();
+        let r = compare_candidate(&ink, &c, hand, SEED, &Settings::default()).unwrap();
         assert_eq!(ink, saved);
-        assert_eq!(r, compare(&ink, text, &c.spans, hand, SEED).unwrap());
+        assert_eq!(
+            r,
+            compare(&ink, text, &c.spans, hand, SEED, &Settings::default()).unwrap()
+        );
         assert_eq!(r.version, REPORT_VERSION);
         assert_eq!(r.hand, hand.name());
         assert_eq!(r.text, text);
@@ -112,12 +115,21 @@ fn same_hand_is_quiet_for_every_preset_after_scaling_and_translation() {
 
 #[test]
 fn reversed_bar_is_localized_without_an_order_or_shape_penalty() {
-    let r = edited("t", |p| {
+    let reverse = |p: &mut Vec<PenPoint>| {
         let i = p.iter().rposition(|q| q.pen_down == 0).unwrap();
         p[i..].reverse();
         p[i].pen_down = 0;
         p.last_mut().unwrap().pen_down = 1;
-    });
+    };
+    // The automatic crossbar accepts either direction of the bar.
+    let r = edited("t", reverse);
+    assert!(kinds(&r).is_empty());
+    assert!(r.characters[0].matches[1].reversed);
+    // An explicit direction makes the reversal a finding again.
+    let (ink, c) = sample("t", Ecole, reverse);
+    let mut strict = Settings::default();
+    strict.writer.crossbar = Some(Bar::LeftToRight);
+    let r = compare_candidate(&ink, &c, Ecole, SEED, &strict).unwrap();
     assert_eq!(kinds(&r), [(0, Kind::StrokeDirection)]);
     let row = &r.characters[0];
     assert_eq!(row.findings[0].stroke, Some(1));
@@ -211,7 +223,7 @@ fn capture_order_comes_from_page_ordinals_and_ranges_are_unioned() {
     c.spans[0].ink.last_mut().unwrap().start = 9;
     c.spans.push(first);
     c.spans.reverse();
-    let r = compare_candidate(&ink, &c, Ecole, SEED).unwrap();
+    let r = compare_candidate(&ink, &c, Ecole, SEED, &Settings::default()).unwrap();
     assert!(kinds(&r).is_empty());
     for row in &r.characters {
         assert_eq!(row.source.len(), 2);
@@ -233,7 +245,7 @@ fn sparse_and_fragmented_alignments_abstain_without_inventing_lifts() {
     let b = &mut c.spans[1].ink[0];
     b.end = b.start + 1;
     c.spans.pop();
-    let r = compare_candidate(&ink, &c, Ecole, SEED).unwrap();
+    let r = compare_candidate(&ink, &c, Ecole, SEED, &Settings::default()).unwrap();
     assert!(kinds(&r).is_empty());
     assert_eq!(r.characters[0].status, Status::Fragmented);
     assert_eq!(r.characters[1].status, Status::InsufficientInk);
@@ -245,13 +257,13 @@ fn sparse_and_fragmented_alignments_abstain_without_inventing_lifts() {
 fn rejects_bad_links_nonfinite_coordinates_and_unsupported_layouts() {
     let (mut ink, mut c) = sample("a", Ecole, |_| {});
     for text in ["", " ", "あ", &"a".repeat(129)] {
-        assert!(compare(&ink, text, &[], Ecole, SEED).is_err());
+        assert!(compare(&ink, text, &[], Ecole, SEED, &Settings::default()).is_err());
     }
     ink.strokes[0].points[0] = Point::new(f32::NAN, 0.);
-    assert!(compare_candidate(&ink, &c, Ecole, SEED).is_err());
+    assert!(compare_candidate(&ink, &c, Ecole, SEED, &Settings::default()).is_err());
     ink.strokes[0].points[0] = Point::new(0., 0.);
     c.spans[0].ink[0].end += 1;
-    assert!(compare_candidate(&ink, &c, Ecole, SEED).is_err());
+    assert!(compare_candidate(&ink, &c, Ecole, SEED, &Settings::default()).is_err());
 }
 
 #[cfg(feature = "serde")]
@@ -260,9 +272,14 @@ fn json_keeps_full_seed_ranges_and_findings() {
     let (ink, c) = sample("i", Ecole, |p| {
         p.truncate(p.iter().rposition(|q| q.pen_down == 0).unwrap())
     });
-    let report = compare_candidate(&ink, &c, Ecole, u64::MAX).unwrap();
+    let report = compare_candidate(&ink, &c, Ecole, u64::MAX, &Settings::default()).unwrap();
     let v = serde_json::to_value(report).unwrap();
-    assert_eq!(v["version"], 2);
+    assert_eq!(v["version"], 3);
+    // Every resolved setting is present. École marks follow the word.
+    assert_eq!(v["settings"]["marks"]["tBars"], "word");
+    assert_eq!(v["settings"]["writer"]["handedness"], "right");
+    assert_eq!(v["settings"]["writer"]["crossbar"], "auto");
+    assert_eq!(v["settings"]["writer"]["paperRotation"], 0.);
     assert_eq!(v["seed"], u64::MAX.to_string());
     let row = &v["characters"][0];
     assert_eq!(row["source"][0]["end"], ink.strokes[0].points.len());
@@ -298,7 +315,7 @@ fn ctc_blanks_can_leave_only_a_fragment_despite_correct_text() {
         let result = decoder.greedy(scores.as_flattened(), &map, &ink).unwrap();
         let candidate = result.best().unwrap();
         assert_eq!(candidate.text, "l");
-        let report = compare_candidate(&ink, candidate, Ecole, SEED).unwrap();
+        let report = compare_candidate(&ink, candidate, Ecole, SEED, &Settings::default()).unwrap();
         assert_eq!(report.characters[0].status, expected);
         assert!(kinds(&report).is_empty());
     }
@@ -331,7 +348,7 @@ fn school_hands_tolerate_a_different_seed_and_sampling_density() {
             }
             *points = sparse;
         });
-        let r = compare_candidate(&ink, &c, hand, 42).unwrap();
+        let r = compare_candidate(&ink, &c, hand, 42, &Settings::default()).unwrap();
         assert_eq!(
             r.characters
                 .iter()
@@ -364,7 +381,7 @@ fn trained_text_comparison_across_hands_and_seeds() {
                 "maison",
             ] {
                 let (ink, _) = sample(text, hand, |_| {});
-                let r = compare_text(&ink, text, &model, hand, seed).unwrap();
+                let r = compare_text(&ink, text, &model, hand, seed, &Settings::default()).unwrap();
                 total += r
                     .characters
                     .iter()
@@ -393,8 +410,10 @@ fn trained_text_comparison_retains_stable_perturbations() {
     let model = support::trained_model();
     let test = |text, edit: fn(&mut Vec<PenPoint>)| {
         let (ink, candidate) = sample(text, Ecole, edit);
-        let trusted = compare_candidate(&ink, &candidate, Ecole, SEED).unwrap();
-        let estimated = compare_text(&ink, text, &model, Ecole, SEED).unwrap();
+        let trusted =
+            compare_candidate(&ink, &candidate, Ecole, SEED, &Settings::default()).unwrap();
+        let estimated =
+            compare_text(&ink, text, &model, Ecole, SEED, &Settings::default()).unwrap();
         println!(
             "{text} trusted {:?}, estimated {:?}, {:?}",
             kinds(&trusted),

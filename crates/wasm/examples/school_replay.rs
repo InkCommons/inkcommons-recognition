@@ -4,7 +4,7 @@ mod buffer;
 use buffer::{reply, BUFFER};
 use inkcommons_gesture::{
     replay::{replay, Placement, Reading},
-    FrenchHand,
+    FrenchHand, Marks, Settings, WriterSettings,
 };
 use inkcommons_recognizer::{v2, Span};
 use serde::Deserialize;
@@ -17,6 +17,9 @@ struct Request {
     seed: String,
     #[serde(default)]
     placement: Placement,
+    // Null or absent means the preset's defaults.
+    marks: Option<Marks>,
+    writer: Option<WriterSettings>,
     text: Option<String>,
     spans: Option<Vec<Span>>,
     result: Option<v2::Recognition>,
@@ -70,6 +73,10 @@ fn run(bytes: &[u8]) -> Result<Vec<u8>, String> {
         reading,
         hand,
         seed,
+        &Settings {
+            marks: request.marks.unwrap_or_default(),
+            writer: request.writer.unwrap_or_default(),
+        },
         request.placement,
         source.as_ref().map(|d| &d.ink),
     )?;

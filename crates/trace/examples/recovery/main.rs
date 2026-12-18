@@ -2,7 +2,7 @@
 mod geometry;
 
 use inkcommons_eval::metrics::Variant;
-use inkcommons_gesture::{compare, compare_text, FrenchHand, Status};
+use inkcommons_gesture::{compare, compare_text, FrenchHand, Settings, Status};
 use inkcommons_inkml::profile;
 use inkcommons_recognizer::{
     decode::BeamOptions, offline::OfflineRecognizer, v2::ImageSource, CtcRecognizer, Ink, Options,
@@ -156,8 +156,9 @@ impl Readers {
             .and_then(FrenchHand::from_name)
             .ok_or("missing hand")?;
         let seed = ann.seed.ok_or("missing seed")?;
-        let a = compare(&doc.ink, &row.text, &ann.truth_spans, hand, seed)?;
-        let b = compare_text(&inferred, &row.text, &self.online, hand, seed)?;
+        let preset = Settings::default();
+        let a = compare(&doc.ink, &row.text, &ann.truth_spans, hand, seed, &preset)?;
+        let b = compare_text(&inferred, &row.text, &self.online, hand, seed, &preset)?;
         let mut matches = 0;
         let mut same_order = 0;
         let mut same_direction = 0;

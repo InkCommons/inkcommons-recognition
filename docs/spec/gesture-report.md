@@ -1,4 +1,4 @@
-# Gesture report v2
+# Gesture report v3
 
 [ADR 0014](../adr/0014-gesture-comparison.md) proposes this standalone
 local comparison for one horizontal line. Keep the report with the input
@@ -11,6 +11,9 @@ transcription and links to the ink and can be sensitive.
 cargo run --locked -p inkcommons-gesture --features serde --example gesture -- \
   eval/fixtures/ecole-bonjour.inkml ecole truth
 ```
+
+Put `--settings '{"writer":{"handedness":"left"}}'` first to compare with
+other [settings](#settings-and-legitimate-variants).
 
 The example writes one JSON object to stdout. Choose a case-sensitive
 Cursive hand name such as `ecole`, `traditionnelle`, `anglaise-1900`,
@@ -34,12 +37,13 @@ Rust hosts can call the functions directly. The `serde` feature adds
 serialization. The library does no file or network I/O.
 
 ```rust
-use inkcommons_gesture::{compare, compare_candidate, compare_text, FrenchHand};
+use inkcommons_gesture::{compare, compare_candidate, compare_text, FrenchHand, Settings};
 
 let hand = FrenchHand::Ecole;
-let report = compare_candidate(&ink, candidate, hand, 7)?;
-let reference = compare(&ink, text, truth_spans, hand, 7)?;
-let estimated = compare_text(&ink, text, &recognizer, hand, 7)?;
+let preset = Settings::default();
+let report = compare_candidate(&ink, candidate, hand, 7, &preset)?;
+let reference = compare(&ink, text, truth_spans, hand, 7, &preset)?;
+let estimated = compare_text(&ink, text, &recognizer, hand, 7, &preset)?;
 ```
 
 Prefer existing truth spans when available. `compare` and
@@ -65,7 +69,12 @@ about the quality of the handwriting.
 
 ```json
 {
-  "version": 2, "text": "b", "hand": "ecole", "seed": "7",
+  "version": 3, "text": "b", "hand": "ecole", "seed": "7",
+  "settings": {
+    "marks": {"accents": "word", "dots": "word", "tBars": "word"},
+    "writer": {"handedness": "right", "position": "below", "crossbar": "auto",
+      "paperRotation": 0.0, "penAngle": 0.0}
+  },
   "scale": null, "slantDelta": null,
   "characters": [{
     "index": 0, "character": "b", "status": "unaligned",
@@ -76,12 +85,17 @@ about the quality of the handwriting.
 }
 ```
 
-- `version` is integer 2. Version 2 extends the status vocabulary with
-  four reasons for abstaining on estimated links. The recognition
-  result and InkML profile stay at v1. `text` is unchanged. `hand` is the preset
-  name and `seed` is a decimal u64 string. Replay with
-  [Cursive 9bc97a1](https://github.com/InkCommons/inkcommons-cursive/tree/9bc97a189994a275aac14e375d14781eeaebfa84),
-  `layout_french_hand`, the preset pen and default French style.
+- `version` is integer 3. Version 2 extended the status vocabulary with
+  four reasons for abstaining on estimated links. Version 3 adds
+  `settings` and accepts a reversed t bar under the automatic crossbar.
+  The recognition result and InkML profile stay at v1. `text` is
+  unchanged. `hand` is the preset name and `seed` is a decimal u64 string.
+- `settings` holds the model's writer and mark settings with every field
+  resolved, in the same shape as the [school replay](school-replay.md#writer-and-mark-settings).
+  Replay the model with
+  [Cursive d594bb4](https://github.com/InkCommons/inkcommons-cursive/tree/d594bb49aa94a91e0290432362c2fd064c145ea8),
+  `layout_french_with_marks`, the preset pen, the default French style
+  and these settings.
 - `scale` is source units per model unit. `slantDelta` is additional
   rightward shear relative to the preset, in x units per unit upward.
   Both are line medians. Unavailable measurements are `null`.
@@ -202,12 +216,41 @@ limit bound comparison work independently of device sampling frequency.
 | `extraLift` | Written pair matches a continuous model stroke | Always |
 | `missingLift` | Written stroke matches two model strokes | Always |
 | `strokeOrder` | Matched model ordinals out of order | Always |
-| `strokeDirection` | Reversed match | Always |
+| `strokeDirection` | Reversed match, except a t bar under the automatic crossbar | Always |
 | `proportions` | Absolute deviation of height ratio from 1 above 0.20, model body at least half an x-height | Above 0.40 |
 | `slant` | Absolute local shear difference above 0.20 | Above 0.40 |
 | `shape` | Mean distance above 0.18 | Above 0.35 |
 
 Other triggered findings are minor. These are experimental review cues.
-Different school forms, legitimate handedness choices, baseline tilt and
-imperfect alignments can all affect them. See the [synthetic results](../../eval/reports/m5.3-gesture-loop.md)
+Different school forms, baseline tilt and imperfect alignments can all
+affect them. See the [synthetic results](../../eval/reports/m5.3-gesture-loop.md)
 before interpreting a report.
+
+## Settings and legitimate variants
+
+[ADR 0030](../adr/0030-gesture-settings.md) adds writer and mark settings.
+Pass the same settings as the school replay. Omitted fields take the
+preset's defaults, documented with their sources in the
+[defaults note](../research/gesture-settings-defaults.md). The model is
+generated with the settings, and `settings` records the resolved values.
+
+Some choices are legitimate for every writer, so the report never treats
+them as errors:
+
+- **Mark timing.** Each letter is compared on its own, in capture order
+  within the letter. A dot, bar or accent written right after its letter,
+  at the next lift or after the word gives the same letter strokes and
+  no finding, whatever the model's timing. A test covers every hand,
+  timing and handedness.
+- **t bar direction.** With `crossbar` `auto` or omitted, a reversed
+  match on the bar of a lowercase t keeps `reversed: true` in `matches`
+  but raises no `strokeDirection` finding. Official guidance gives no
+  direction for left-handers, so a left-hander's bar from the right is an
+  accepted variant. An explicit `left-to-right` or `right-to-left`
+  crossbar flags the other direction.
+
+Position, paper rotation and pen angle change only synthetic pressure,
+which plays no role in the comparison. Reversed body strokes, marks
+written before their letter's body and missing or extra lifts are still
+reported. These are review cues. A teacher decides whether a finding
+matters for a child.

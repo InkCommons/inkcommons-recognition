@@ -2,14 +2,22 @@ use inkcommons_cursive::{layout_french_hand, FrenchStyle};
 use inkcommons_gesture::{
     compare_candidate,
     replay::{replay, Fit, Placement, Reading, Replay},
-    FrenchHand, Kind,
+    Bar, FrenchHand, Kind, Settings,
 };
 use inkcommons_inkml::profile;
 use inkcommons_recognizer::{v2, Candidate, Ink, Model, Recognition, SpanKind};
 use FrenchHand::Ecole;
 
 fn demo(text: &str, hand: FrenchHand) -> Replay {
-    replay(Reading::Text(text), hand, 7, Placement::default(), None).unwrap()
+    replay(
+        Reading::Text(text),
+        hand,
+        7,
+        &Settings::default(),
+        Placement::default(),
+        None,
+    )
+    .unwrap()
 }
 
 #[test]
@@ -67,7 +75,11 @@ fn preset_points_lifts_and_truth_links_agree_for_every_school_hand() {
 
 #[test]
 fn delayed_marks_keep_their_owners_and_joined_bodies_share_a_trace() {
-    for (hand, timing) in [(Ecole, "word"), (FrenchHand::Eduscol2013B, "lift")] {
+    for (hand, timing) in [
+        (Ecole, "word"),
+        (FrenchHand::Eduscol2013B, "word"),
+        (FrenchHand::Traditionnelle, "lift"),
+    ] {
         let d = demo("été", hand);
         for row in d.characters {
             let [body, mark] = &row.strokes[..] else {
@@ -125,6 +137,7 @@ fn v1_pairs_only_on_request_and_fits_after_comparison() {
         Reading::V1(&result, 1),
         Ecole,
         7,
+        &Settings::default(),
         Placement::default(),
         None,
     )
@@ -132,15 +145,20 @@ fn v1_pairs_only_on_request_and_fits_after_comparison() {
     assert!(plain.report.is_none());
     assert_eq!(plain.characters[0].source_spans, [0]);
     assert_eq!(plain.spans[0].ink, result.candidates[1].spans[0].ink);
+    // The default automatic crossbar accepts the reversed bar.
+    let lenient = compare_candidate(&ink, &result.candidates[1], Ecole, 7, &Settings::default());
+    assert!(lenient.unwrap().characters[0].findings.is_empty());
+    let mut strict = Settings::default();
+    strict.writer.crossbar = Some(Bar::LeftToRight);
     let fit = Placement {
         fit: Fit::Ink,
         ..Default::default()
     };
-    let paired = replay(Reading::V1(&result, 1), Ecole, 7, fit, Some(&ink)).unwrap();
+    let paired = replay(Reading::V1(&result, 1), Ecole, 7, &strict, fit, Some(&ink)).unwrap();
     let report = paired.report.unwrap();
     assert_eq!(
         report,
-        compare_candidate(&ink, &result.candidates[1], Ecole, 7).unwrap()
+        compare_candidate(&ink, &result.candidates[1], Ecole, 7, &strict).unwrap()
     );
     assert_eq!(report.characters[0].findings[0].kind, Kind::StrokeDirection);
     assert_eq!(
@@ -179,7 +197,16 @@ fn v2_keeps_original_polygons_and_never_treats_pixels_as_captured_ink() {
         slant_delta: Some(0.2),
         ..Default::default()
     };
-    let run = |r: &v2::Recognition| replay(Reading::V2(r, 1), Ecole, 7, fit, Some(&ink));
+    let run = |r: &v2::Recognition| {
+        replay(
+            Reading::V2(r, 1),
+            Ecole,
+            7,
+            &Settings::default(),
+            fit,
+            Some(&ink),
+        )
+    };
     assert!(run(&result).unwrap().report.is_some());
     result.candidates[1].spans[0].ink.clear();
     let photo = run(&result).unwrap();
@@ -204,6 +231,7 @@ fn reject_partial_missing_out_of_bounds_and_invalid_placement() {
             Reading::V1(r, i),
             Ecole,
             7,
+            &Settings::default(),
             Placement::default(),
             Some(&ink),
         )
@@ -219,6 +247,14 @@ fn reject_partial_missing_out_of_bounds_and_invalid_placement() {
             scale: Some(scale),
             ..Default::default()
         };
-        assert!(replay(Reading::Text("t"), Ecole, 7, bad, None).is_err());
+        assert!(replay(
+            Reading::Text("t"),
+            Ecole,
+            7,
+            &Settings::default(),
+            bad,
+            None
+        )
+        .is_err());
     }
 }

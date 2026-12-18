@@ -147,7 +147,11 @@ fn save(path: &Path, view: &raster::View, color: png::ColorType, bytes: &[u8]) -
 #[test]
 fn four_gestures_share_one_image() {
     use inkcommons_cursive::{export_inkml, layout_french_hand, FrenchHand::Ecole, FrenchStyle};
-    use inkcommons_gesture::{compare, Kind, Status};
+    use inkcommons_gesture::{compare, Bar, Kind, Settings, Status};
+
+    // An explicit crossbar direction makes a reversed bar a finding.
+    let mut strict = Settings::default();
+    strict.writer.crossbar = Some(Bar::LeftToRight);
 
     let original =
         layout_french_hand("t", 7, &Ecole.pen(), &FrenchStyle::default(), Ecole).unwrap();
@@ -169,7 +173,7 @@ fn four_gestures_share_one_image() {
         }
         let xml = export_inkml("t", &points, Ecole.name(), 7, "fr").unwrap();
         let (doc, ann) = profile::read(&xml).unwrap();
-        let report = compare(&doc.ink, "t", &ann.truth_spans, Ecole, 7).unwrap();
+        let report = compare(&doc.ink, "t", &ann.truth_spans, Ecole, 7, &strict).unwrap();
         let row = &report.characters[0];
         assert_eq!(row.status, Status::Compared);
         assert!(row.shape_distance.unwrap() < 0.001);

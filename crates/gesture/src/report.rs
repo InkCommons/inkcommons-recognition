@@ -1,7 +1,7 @@
 use inkcommons_recognizer::InkRange;
 
 /// Version of the standalone format in docs/spec/gesture-report.md.
-pub const REPORT_VERSION: u32 = 2;
+pub const REPORT_VERSION: u32 = 3;
 
 #[derive(Clone, Debug, PartialEq)]
 #[cfg_attr(
@@ -15,6 +15,8 @@ pub struct Report {
     pub hand: &'static str,
     /// Decimal u64, also exact in JavaScript.
     pub seed: String,
+    /// Resolved settings of the model, every field present.
+    pub settings: crate::Settings,
     /// Source units per Cursive unit.
     pub scale: Option<f64>,
     /// Additional rightward shear applied to the model.

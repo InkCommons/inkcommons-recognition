@@ -6,12 +6,15 @@ mod evidence;
 mod geometry;
 pub mod replay;
 mod report;
+mod settings;
 
 use alignment::{layout, Alignment, Layout};
 use geometry::{match_strokes, Paths, X_HEIGHT};
 pub use inkcommons_cursive::FrenchHand;
 use inkcommons_recognizer::{Candidate, CtcRecognizer, Ink, Span};
 pub use report::*;
+pub use settings::*;
+use std::collections::BTreeSet;
 
 /// Use the original page for candidates returned by page recognition.
 /// The caller selects the candidate and checks the snapshot revision.
@@ -21,8 +24,9 @@ pub fn compare_candidate(
     candidate: &Candidate,
     hand: FrenchHand,
     seed: u64,
+    settings: &Settings,
 ) -> Result<Report, &'static str> {
-    compare(ink, &candidate.text, &candidate.spans, hand, seed)
+    compare(ink, &candidate.text, &candidate.spans, hand, seed, settings)
 }
 
 /// Estimate dense source spans when only a transcript is available.
@@ -34,8 +38,9 @@ pub fn compare_text(
     recognizer: &CtcRecognizer,
     hand: FrenchHand,
     seed: u64,
+    settings: &Settings,
 ) -> Result<Report, String> {
-    let reference = layout(text, hand, seed)?;
+    let reference = layout(text, hand, seed, settings)?;
     let evidence = evidence::check(ink, recognizer, &reference)?;
     let assess = |links: &Alignment| compare_layout(ink, links, &reference, &evidence.decisions);
     let mut report = assess(&evidence.source)?;
@@ -73,8 +78,9 @@ pub fn compare(
     spans: &[Span],
     hand: FrenchHand,
     seed: u64,
+    settings: &Settings,
 ) -> Result<Report, &'static str> {
-    let reference = layout(text, hand, seed)?;
+    let reference = layout(text, hand, seed, settings)?;
     let source = Alignment::new(ink, text, spans)?;
     compare_layout(ink, &source, &reference, &[])
 }
@@ -150,11 +156,21 @@ fn compare_layout(
     }
     let scale = median(anchors).or_else(|| median(fallback));
     let slant_delta = median(shears);
+    let none = BTreeSet::new();
     let mut characters = Vec::new();
     for (mut row, written, expected) in letters {
         if row.status == Status::Compared {
             if let Some(scale) = scale {
-                row.assess(written, expected, scale, slant_delta.unwrap_or(0.));
+                // With an automatic crossbar either direction of the t bar is correct.
+                let either = row.character == 't' && reference.settings.either_t_bar();
+                let accepted = if either { &reference.marks } else { &none };
+                row.assess(
+                    written,
+                    expected,
+                    scale,
+                    slant_delta.unwrap_or(0.),
+                    accepted,
+                );
             } else {
                 row.status = Status::InsufficientInk;
             }
@@ -166,6 +182,7 @@ fn compare_layout(
         text: reference.text.into(),
         hand: reference.hand.name(),
         seed: reference.seed.to_string(),
+        settings: reference.settings.resolve(reference.hand),
         scale,
         slant_delta,
         characters,
@@ -204,7 +221,15 @@ impl Character {
         });
     }
 
-    fn assess(&mut self, written: Paths, expected: Paths, scale: f64, shear: f64) {
+    /// A reversed match on an `accepted` model stroke is a legitimate variant.
+    fn assess(
+        &mut self,
+        written: Paths,
+        expected: Paths,
+        scale: f64,
+        shear: f64,
+        accepted: &BTreeSet<u32>,
+    ) {
         let count = self.source.len();
         if count != self.model.len() {
             self.flag(Kind::StrokeCount, true, None);
@@ -249,7 +274,7 @@ impl Character {
             self.flag(Kind::StrokeOrder, true, None);
         }
         for m in &matches {
-            if m.reversed {
+            if m.reversed && !accepted.contains(&m.model_stroke) {
                 self.flag(Kind::StrokeDirection, true, Some(m.source_stroke));
             }
         }

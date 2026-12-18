@@ -1,14 +1,22 @@
 //! Delayed-mark reordering on school replays, where marks follow the word.
 use inkcommons_gesture::{
     replay::{replay, Placement, Reading},
-    FrenchHand,
+    FrenchHand, Settings,
 };
 use inkcommons_inkml::profile;
 use inkcommons_recognizer::marks::{delayed_marks, MarkOrder};
 use inkcommons_recognizer::{Ink, Span};
 
 fn school(text: &str, hand: FrenchHand) -> (Ink, Vec<Span>) {
-    let demo = replay(Reading::Text(text), hand, 7, Placement::default(), None).unwrap();
+    let demo = replay(
+        Reading::Text(text),
+        hand,
+        7,
+        &Settings::default(),
+        Placement::default(),
+        None,
+    )
+    .unwrap();
     let (doc, annotations) = profile::read(&demo.inkml).unwrap();
     (doc.ink, annotations.truth_spans)
 }
