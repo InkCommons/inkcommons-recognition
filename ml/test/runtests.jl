@@ -446,8 +446,8 @@ include("../scripts/m28.jl")
     @test length(ids) == 7 && allunique(ids) && isempty(intersect(ids, used))
     @test count(isodd, ids) == 4
     @test numeric_counts(5020, 1 / 4) == (837, 836)
-    plain = [Sample(i, t, zeros(Float32, 3, 4), Int[]) for (i, t) in ((5, "vacances"), (6, "été"))]
-    twins = [Sample(5 + ROBUST_OFFSET, "Vacances", plain[1].features, Int[]),
+    plain = [Sample(i, t, zeros(Float32, 3, 4), Int[]) for (i, t) in ((5, "caravane"), (6, "été"))]
+    twins = [Sample(5 + ROBUST_OFFSET, "Caravane", plain[1].features, Int[]),
              Sample(6 + ROBUST_OFFSET, "été", plain[2].features, Int[])]
     @test check_pairs(plain, twins) == 1
     @test_throws ErrorException check_pairs(plain, reverse(twins))

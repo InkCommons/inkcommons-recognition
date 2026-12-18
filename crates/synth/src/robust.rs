@@ -464,20 +464,20 @@ mod tests {
 
     #[test]
     fn capital_only_when_the_register_has_it() {
-        let allowed: BTreeSet<char> = "VÉ".chars().collect();
+        let allowed: BTreeSet<char> = "CÉ".chars().collect();
         assert_eq!(
-            capitalize("vacances", &allowed).as_deref(),
-            Some("Vacances")
+            capitalize("caravane", &allowed).as_deref(),
+            Some("Caravane")
         );
         assert_eq!(capitalize("été", &allowed).as_deref(), Some("Été"));
-        assert_eq!(capitalize("ciel", &allowed), None);
+        assert_eq!(capitalize("ville", &allowed), None);
         assert_eq!(capitalize("Vu", &allowed), None);
         assert_eq!(capitalize("ßa", &"S".chars().collect()), None);
     }
 
     #[test]
     fn lifts_break_joins_and_keep_every_letter() {
-        let points = layout("vacances", FrenchHand::Connected);
+        let points = layout("caravane", FrenchHand::Connected);
         let joined = strokes(&points);
         let r = config();
         for seed in 0..20 {
@@ -502,7 +502,7 @@ mod tests {
 
     #[test]
     fn print_features_write_each_lowercase_letter_alone() {
-        let text = "vacances";
+        let text = "caravane";
         let pen = FrenchHand::Connected.pen();
         let points =
             layout_school_with_options(text, 3, &pen, &FrenchStyle::default(), &print_features())
@@ -550,8 +550,8 @@ mod tests {
             ..config()
         };
         let mut plan = none.plan(5);
-        let points = layout("vacances", FrenchHand::Connected);
-        assert_eq!(plan.text("vacances", &"V".chars().collect()), "vacances");
+        let points = layout("caravane", FrenchHand::Connected);
+        assert_eq!(plan.text("caravane", &"C".chars().collect()), "caravane");
         let out = plan.lift(points.clone(), &none);
         assert_eq!(plan.capture(out), points);
         assert!(plan.variants().is_empty());
