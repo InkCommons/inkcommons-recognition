@@ -2,6 +2,12 @@
 
 - Status: accepted, see [ADR 0023](../adr/0023-math-result-v1.md)
 - Task: [M8.2 · #104](https://github.com/InkCommons/inkcommons-recognition/issues/104)
+- Schemas: [`math-result.v1.json`](../../schema/math-result.v1.json) and
+  [`inkml-math-annotation.v1.json`](../../schema/inkml-math-annotation.v1.json),
+  with [examples](../../schema/examples/)
+- Implementations: Rust `inkcommons_recognizer::math` (types and validation)
+  and `inkcommons_math::mathml` (reference MathML writer), Julia
+  `ml/src/math_result.jl`
 
 A maths result describes one recognition of one maths region: the strokes
 that page analysis or the user selected as a formula. It is stored next to
@@ -118,7 +124,10 @@ symbol's index: token elements, `mfrac` for its bar and `msqrt` or `mroot`
 for the root sign. An editor can then highlight the strokes of a symbol
 from the rendered formula and the reverse. Escape `<`, `>` and `&` in text.
 The elements belong to [MathML Core](https://www.w3.org/TR/mathml-core/),
-which current browsers render without a library.
+which current browsers render without a library. The reference writers are
+`LabelGraph::canonical_latex` and `LabelGraph::mathml` in `crates/math`. The
+Julia writers reproduce them on every layout of
+[`eval/fixtures/math-layouts.json`](../../eval/fixtures/math-layouts.json).
 
 Example for `x ^ { 2 } + 1`:
 

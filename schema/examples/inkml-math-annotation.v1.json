@@ -1,0 +1,56 @@
+{
+  "version": 1,
+  "regions": [
+    {
+      "strokes": [3, 4],
+      "truth": {
+        "symbols": [
+          { "label": "x", "ink": [{ "stroke": 0, "start": 0, "end": 14 }] },
+          { "label": "2", "ink": [{ "stroke": 1, "start": 0, "end": 9 }] }
+        ],
+        "relations": [{ "parent": 0, "child": 1, "relation": "Sup" }],
+        "latex": "x ^ { 2 }"
+      },
+      "result": null
+    },
+    {
+      "strokes": [7, 8, 9, 10],
+      "truth": {
+        "symbols": [
+          { "label": "a", "ink": [{ "stroke": 0, "start": 0, "end": 20 }] },
+          { "label": "+", "ink": [{ "stroke": 1, "start": 0, "end": 6 }, { "stroke": 2, "start": 0, "end": 6 }] },
+          { "label": "b", "ink": [{ "stroke": 3, "start": 0, "end": 15 }] }
+        ],
+        "relations": [
+          { "parent": 0, "child": 1, "relation": "Right" },
+          { "parent": 1, "child": 2, "relation": "Right" }
+        ],
+        "latex": "a + b"
+      },
+      "result": {
+        "kind": "math",
+        "version": 1,
+        "vocabulary": "inkcommons-math/1",
+        "partial": false,
+        "model": { "id": "inkcommons/math-structural", "version": "0.1.0" },
+        "candidates": [
+          {
+            "score": 0.9,
+            "symbols": [
+              { "label": "a", "score": 0.95, "ink": [{ "stroke": 0, "start": 0, "end": 20 }], "alternatives": [{ "label": "\\alpha", "score": 0.04 }] },
+              { "label": "+", "score": 0.9, "ink": [{ "stroke": 1, "start": 0, "end": 6 }, { "stroke": 2, "start": 0, "end": 6 }], "alternatives": [] },
+              { "label": "b", "score": 0.92, "ink": [{ "stroke": 3, "start": 0, "end": 15 }], "alternatives": [{ "label": "6", "score": 0.06 }] }
+            ],
+            "relations": [
+              { "parent": 0, "child": 1, "relation": "Right" },
+              { "parent": 1, "child": 2, "relation": "Right" }
+            ],
+            "latex": "a + b",
+            "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\"><mi data-symbol=\"0\">a</mi><mo data-symbol=\"1\">+</mo><mi data-symbol=\"2\">b</mi></math>",
+            "unassigned": []
+          }
+        ]
+      }
+    }
+  ]
+}

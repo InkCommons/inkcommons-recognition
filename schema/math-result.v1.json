@@ -1,0 +1,105 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/InkCommons/inkcommons-recognition/main/schema/math-result.v1.json",
+  "title": "InkCommons maths result v1",
+  "description": "One snapshot for one maths region. See docs/spec/math-result.md for graph, LaTeX, MathML and ink checks.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["kind", "version", "vocabulary", "partial", "model", "candidates"],
+  "properties": {
+    "kind": { "const": "math" },
+    "version": { "const": 1 },
+    "vocabulary": { "const": "inkcommons-math/1" },
+    "partial": { "type": "boolean", "description": "True while the entire snapshot can be replaced." },
+    "model": { "$ref": "recognition-result.v1.json#/properties/model" },
+    "candidates": {
+      "type": "array",
+      "description": "Ranked by non-increasing confidence. Empty if there is no reading.",
+      "items": { "$ref": "#/$defs/candidate" }
+    }
+  },
+  "$defs": {
+    "candidate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["score", "symbols", "relations", "latex", "mathml", "unassigned"],
+      "properties": {
+        "score": { "$ref": "#/$defs/score" },
+        "symbols": {
+          "type": "array",
+          "description": "In canonical reading order. The first symbol is the root.",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/symbol" }
+        },
+        "relations": {
+          "type": "array",
+          "description": "Exactly one fewer than symbols, forming the layout tree.",
+          "items": { "$ref": "#/$defs/relation" }
+        },
+        "latex": { "type": "string", "minLength": 1, "description": "Canonical LaTeX of the graph." },
+        "mathml": {
+          "type": "string",
+          "pattern": "^<math xmlns=\"http://www\\.w3\\.org/1998/Math/MathML\">.*</math>$",
+          "description": "Presentation MathML of the graph, with data-symbol attributes."
+        },
+        "unassigned": {
+          "type": "array",
+          "description": "Ink that no symbol explains.",
+          "items": { "$ref": "recognition-result.v1.json#/$defs/inkRange" }
+        }
+      }
+    },
+    "symbol": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["label", "score", "ink", "alternatives"],
+      "properties": {
+        "label": { "$ref": "#/$defs/label" },
+        "score": { "$ref": "#/$defs/score" },
+        "ink": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "recognition-result.v1.json#/$defs/inkRange" }
+        },
+        "alternatives": {
+          "type": "array",
+          "description": "Other labels for the same ink, best first, none above the symbol's score.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["label", "score"],
+            "properties": {
+              "label": { "$ref": "#/$defs/label" },
+              "score": { "$ref": "#/$defs/score" }
+            }
+          }
+        }
+      }
+    },
+    "relation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["parent", "child", "relation"],
+      "properties": {
+        "parent": { "$ref": "recognition-result.v1.json#/$defs/index" },
+        "child": { "$ref": "recognition-result.v1.json#/$defs/index" },
+        "relation": { "enum": ["Right", "Sup", "Sub", "Above", "Below", "Inside"] }
+      }
+    },
+    "label": {
+      "description": "Canonical token of vocabulary inkcommons-math/1.",
+      "enum": [
+        "0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "a", "b", "c", "d", "e", "f", "g", "h", "i",
+        "j", "k", "l", "m", "n", "o", "p", "q", "r", "s", "t", "u", "v", "w", "x", "y", "z", "A", "B",
+        "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M", "N", "O", "P", "Q", "R", "S", "T", "U",
+        "V", "W", "X", "Y", "Z", "\\alpha", "\\beta", "\\gamma", "\\delta", "\\epsilon", "\\theta",
+        "\\lambda", "\\mu", "\\pi", "\\rho", "\\sigma", "\\tau", "\\phi", "\\omega", "\\Delta",
+        "\\Sigma", "\\Pi", "\\Omega", "+", "-", "\\pm", "\\times", "\\div", "\\cdot", "/", "!", "'",
+        "=", "\\neq", "<", ">", "\\leq", "\\geq", "\\approx", "\\to", "(", ")", "[", "]", "\\{", "\\}",
+        "|", "\\sqrt", "\\sum", "\\prod", "\\int", "\\lim", "\\infty", "\\sin", "\\cos", "\\tan",
+        "\\log", "\\ln", "\\exp", ",", "."
+      ]
+    },
+    "score": { "type": "number", "minimum": 0, "maximum": 1 }
+  }
+}

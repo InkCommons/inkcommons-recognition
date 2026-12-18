@@ -1,9 +1,12 @@
 //! Maths formats for InkCommons Recognition: symbol vocabulary v1, the LaTeX
-//! subset v1 with its canonical form, layout trees and symbol label graphs.
+//! subset v1 with its canonical form, layout trees, symbol label graphs and
+//! the presentation MathML of maths result v1.
 //!
 //! These formats are internal. Generation, metrics and the recogniser share
-//! them. They are specified in `docs/spec/math-vocabulary.md` and are not the
-//! result contract shared with `inkcommons-core`.
+//! them. They are specified in `docs/spec/math-vocabulary.md`. The result
+//! contract shared with `inkcommons-core` (`docs/spec/math-result.md`) uses
+//! [`LabelGraph::canonical_latex`] and [`LabelGraph::mathml`] as its reference
+//! writers.
 //!
 //! ```
 //! use inkcommons_math::{latex, LabelGraph};
@@ -20,6 +23,7 @@
 mod graph;
 pub mod latex;
 pub mod lg;
+pub mod mathml;
 mod tree;
 mod vocabulary;
 

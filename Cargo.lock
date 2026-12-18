@@ -189,6 +189,8 @@ name = "inkcommons-fixtures"
 version = "0.1.0"
 dependencies = [
  "inkcommons-cursive",
+ "inkcommons-math",
+ "serde_json",
 ]
 
 [[package]]
@@ -231,6 +233,7 @@ name = "inkcommons-recognizer"
 version = "0.1.0"
 dependencies = [
  "inkcommons-inkml",
+ "inkcommons-math",
  "oxilangtag",
  "safetensors",
  "serde",

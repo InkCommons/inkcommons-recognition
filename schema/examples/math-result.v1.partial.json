@@ -1,0 +1,31 @@
+{
+  "kind": "math",
+  "version": 1,
+  "vocabulary": "inkcommons-math/1",
+  "partial": true,
+  "model": { "id": "inkcommons/math-structural", "version": "0.1.0" },
+  "candidates": [
+    {
+      "score": 0.64,
+      "symbols": [
+        { "label": "-", "score": 0.9, "ink": [{ "stroke": 2, "start": 0, "end": 6 }], "alternatives": [] },
+        { "label": "\\sin", "score": 0.8, "ink": [{ "stroke": 0, "start": 0, "end": 30 }], "alternatives": [] },
+        {
+          "label": "x",
+          "score": 0.85,
+          "ink": [{ "stroke": 0, "start": 30, "end": 42 }, { "stroke": 1, "start": 0, "end": 8 }],
+          "alternatives": [{ "label": "\\times", "score": 0.05 }]
+        },
+        { "label": "2", "score": 0.6, "ink": [{ "stroke": 3, "start": 0, "end": 11 }], "alternatives": [{ "label": "z", "score": 0.3 }] }
+      ],
+      "relations": [
+        { "parent": 0, "child": 1, "relation": "Above" },
+        { "parent": 1, "child": 2, "relation": "Right" },
+        { "parent": 0, "child": 3, "relation": "Below" }
+      ],
+      "latex": "\\frac { \\sin x } { 2 }",
+      "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\"><mfrac data-symbol=\"0\"><mrow><mi data-symbol=\"1\">sin</mi><mi data-symbol=\"2\">x</mi></mrow><mn data-symbol=\"3\">2</mn></mfrac></math>",
+      "unassigned": []
+    }
+  ]
+}
