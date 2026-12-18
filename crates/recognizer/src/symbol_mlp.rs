@@ -293,6 +293,20 @@ impl StrokeModel {
         Ok(Self { pairs, context })
     }
 
+    /// Class probabilities of the region strokes `(a, b)`, `a < b`, as for
+    /// a candidate pair, with the region scale `scale`.
+    pub fn score_pair(
+        &self,
+        ink: &Ink,
+        strokes: &[u32],
+        a: u32,
+        b: u32,
+        scale: f32,
+    ) -> Result<Vec<f32>, StrokeModelError> {
+        self.pairs
+            .probabilities(&pair_features(ink, strokes, a, b, scale)?)
+    }
+
     /// Region scale and the scores of every candidate pair of the region.
     pub fn score_pairs(
         &self,

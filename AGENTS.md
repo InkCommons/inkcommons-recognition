@@ -67,6 +67,7 @@ julia --project=ml -e 'using Pkg; Pkg.test()'   # Julia only
 cargo run -p inkcommons-eval -- check-datasets data/datasets.toml   # dataset manifest check
 cargo run -p inkcommons-eval -- score refs.tsv hyps.tsv            # CER and WER
 cargo run -p inkcommons-eval -- score-math refs/ hyps/             # maths label graph metrics
+cargo run -p inkcommons-eval -- math-recognize pairs/ context/ corpus test out/   # maths recognition to .lg
 cargo run -p inkcommons-fixtures   # regenerate eval/fixtures/
 cargo build -p inkcommons-recognizer -p inkcommons-inkml --target wasm32-unknown-unknown
 ```
