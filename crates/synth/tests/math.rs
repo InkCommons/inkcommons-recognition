@@ -162,3 +162,43 @@ fn pages_are_reproducible_labelled_by_line_and_split_by_page_and_hand() {
     // A page never appears in two splits.
     assert!(pages.values().all(|splits| splits.len() == 1));
 }
+
+#[test]
+fn text_lines_belong_to_no_maths_region() {
+    let base = Path::new("../../data/generated");
+    fs::create_dir_all(base).unwrap();
+    let dir = base.join(format!("test-math-text-{}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    let config = dir.join("mixed.toml");
+    fs::write(&config, include_str!("../../../data/synth/math-mixed.toml")).unwrap();
+    let out = dir.join("a");
+    assert!(run(&out, &config, "3"));
+    let corpus = files(&out);
+    fs::remove_dir_all(&dir).unwrap();
+    let manifest: Value = serde_json::from_str(&corpus["manifest.json"]).unwrap();
+    assert_eq!(manifest["config"]["page"]["text_lines"], 0.5);
+    let (mut with_text, mut text_lines) = (0, 0);
+    for (name, xml) in &corpus {
+        if !name.ends_with(".inkml") {
+            continue;
+        }
+        let (doc, annotation) = math::read(xml).unwrap();
+        let regions = annotation.unwrap().regions;
+        let source: Value = serde_json::from_str(
+            doc.annotations
+                .iter()
+                .find(|(k, _)| k == "source")
+                .map(|(_, v)| v.as_str())
+                .unwrap(),
+        )
+        .unwrap();
+        let lines = source["lines"].as_array().unwrap();
+        let texts = lines.iter().filter(|l| l.get("text").is_some()).count();
+        assert_eq!(regions.len() + texts, lines.len());
+        let in_regions: usize = regions.iter().map(|r| r.strokes.len()).sum();
+        assert_eq!(in_regions < doc.ink.strokes.len(), texts > 0);
+        with_text += usize::from(texts > 0);
+        text_lines += texts;
+    }
+    assert!(with_text > 0 && text_lines > 0);
+}

@@ -3,11 +3,13 @@
 
 use crate::config::{check_bounds, Augmentation, Bounds, Writer};
 use crate::formula::{self, Limits, GRAMMAR};
-use crate::{assignments, augment, engine_commit, sha256, Result};
+use crate::{assignments, augment, embedded_list, engine_commit, sha256, Result, TEXTS};
 use fastrand::Rng;
 use inkcommons_cursive::{
-    layout_formula, Ductus, FormulaNode, FormulaOptions, FrenchHand, PenPoint,
+    layout_formula, layout_french_hand, Ductus, FormulaNode, FormulaOptions, FrenchHand,
+    FrenchStyle, PenPoint,
 };
+use inkcommons_eval::texts::{self, Source};
 use inkcommons_math::{latex, LabelGraph, Node, Relation, Row};
 use inkcommons_recognizer::math::{
     MathAnnotation, MathRegion, MathRelation, MathTruth, MathTruthSymbol, MATH_VOCABULARY,
@@ -63,6 +65,16 @@ pub struct PageConfig {
     pub ornate_capitals: f64,
     /// Extra space before a unit, in writer sizes.
     pub unit_space: Bounds,
+    /// Probability that a template line is replaced by a line of prose from
+    /// the text register, in one language per page, written by the same hand.
+    /// Text lines belong to no maths region. 0 (the default) draws nothing,
+    /// so corpora without text lines are unchanged; 1 gives text pages.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub text_lines: f64,
+}
+
+fn is_zero(x: &f64) -> bool {
+    *x == 0.
 }
 
 impl MathConfig {
@@ -79,6 +91,7 @@ impl MathConfig {
             || !(0.0 <= p.line_gap[0] && p.line_gap[0] <= p.line_gap[1] && p.line_gap[1] <= 4.0)
             || !(0.0..=8.0).contains(&p.indent)
             || !(0.0..=1.0).contains(&p.ornate_capitals)
+            || !(0.0..=1.0).contains(&p.text_lines)
             || !(0.0 <= p.unit_space[0]
                 && p.unit_space[0] <= p.unit_space[1]
                 && p.unit_space[1] <= 2.0)
@@ -87,7 +100,7 @@ impl MathConfig {
                 && p.pause_ms[1] <= 10_000.0)
         {
             return Err(
-                "need positive counts, max_depth 1..=8, max_symbols 1..=512, script_scale within [0.4, 1], line_gap within [0, 4], indent within [0, 8], pause_ms within [0, 10000], ornate_capitals within [0, 1] and unit_space within [0, 2]"
+                "need positive counts, max_depth 1..=8, max_symbols 1..=512, script_scale within [0.4, 1], line_gap within [0, 4], indent within [0, 8], pause_ms within [0, 10000], ornate_capitals and text_lines within [0, 1] and unit_space within [0, 2]"
                     .into(),
             );
         }
@@ -228,6 +241,7 @@ pub struct Sample {
     pub writer: String,
     pub template: &'static str,
     pub latex: Vec<String>,
+    pub text_lines: usize,
     pub symbols: Vec<&'static str>,
     pub strokes: usize,
 }
@@ -242,6 +256,36 @@ struct Line {
     /// Habit key of each symbol: its label, or `\frac` for a fraction bar,
     /// as the engine keys its habits.
     habits: Vec<String>,
+    /// A line of prose instead of a formula: its text and language. The graph
+    /// is then empty and every point belongs to symbol 0.
+    text: Option<(String, String)>,
+}
+
+/// Lay out one line of prose with the page's pen and hand.
+fn text_line(text: &str, language: &str, seed: u64, options: &FormulaOptions) -> Result<Line> {
+    let mut points = layout_french_hand(
+        text,
+        seed,
+        &options.pen,
+        &FrenchStyle::default(),
+        options.hand,
+    )
+    .map_err(|e| format!("{text:?}: {e:?}"))?;
+    for p in &mut points {
+        p.letter = 0;
+    }
+    Ok(Line {
+        points,
+        graph: LabelGraph {
+            symbols: Vec::new(),
+            edges: Vec::new(),
+        },
+        latex: String::new(),
+        seed,
+        variants: Vec::new(),
+        habits: Vec::new(),
+        text: Some((text.to_owned(), language.to_owned())),
+    })
 }
 
 /// Lay out one line and check that the engine numbers symbols and relations
@@ -286,6 +330,7 @@ fn line(row: &Row, seed: u64, options: &FormulaOptions) -> Result<Line> {
         graph,
         latex,
         seed,
+        text: None,
     })
 }
 
@@ -326,7 +371,12 @@ fn consistent(
 
 /// Write one page, one line under the other. `hands[split]` lists the hands
 /// of each split.
-pub fn sample(cfg: &MathConfig, hands: &[Vec<FrenchHand>; 3], rng: &mut Rng) -> Result<Sample> {
+pub fn sample(
+    cfg: &MathConfig,
+    hands: &[Vec<FrenchHand>; 3],
+    sources: &[Source],
+    rng: &mut Rng,
+) -> Result<Sample> {
     let limits = Limits {
         max_depth: cfg.formula.max_depth,
         max_symbols: cfg.formula.max_symbols,
@@ -360,19 +410,31 @@ pub fn sample(cfg: &MathConfig, hands: &[Vec<FrenchHand>; 3], rng: &mut Rng) -> 
     let (mut top, mut clock) = (0.0, 0.0);
     let mut lines: Vec<Line> = Vec::new();
     let mut habits: HashMap<String, u8> = HashMap::new();
+    // Drawn at the first text line only, so that pages without text lines
+    // draw exactly as before.
+    let mut source: Option<&Source> = None;
     for (row, spaces) in page.lines.iter().zip(&page.spaces) {
-        let mut line = consistent(row, &options, &mut habits, rng)?;
-        // A non-breaking space, as between a value and its unit, moves the
-        // symbols after it to the right. Symbols are numbered in reading
-        // order, so they are those from the first symbol of the node on.
-        for &node in spaces {
-            let first = Row(row.0[..node].to_vec()).symbol_count() as u32;
-            let [slo, shi] = cfg.page.unit_space;
-            let gap = writer.size * (slo + rng.f64() * (shi - slo));
-            for p in line.points.iter_mut().filter(|p| p.letter >= first) {
-                p.x += gap;
+        if cfg.page.text_lines > 0. && rng.f64() < cfg.page.text_lines {
+            let s = *source.get_or_insert_with(|| &sources[rng.usize(..sources.len())]);
+            let pool = &s.splits()[split].1.lines;
+            let text = &pool[rng.usize(..pool.len())];
+            lines.push(text_line(text, &s.language, rng.u64(..), &options)?);
+        } else {
+            lines.push(consistent(row, &options, &mut habits, rng)?);
+            // A non-breaking space, as between a value and its unit, moves the
+            // symbols after it to the right. Symbols are numbered in reading
+            // order, so they are those from the first symbol of the node on.
+            for &node in spaces {
+                let first = Row(row.0[..node].to_vec()).symbol_count() as u32;
+                let [slo, shi] = cfg.page.unit_space;
+                let gap = writer.size * (slo + rng.f64() * (shi - slo));
+                let line = lines.last_mut().expect("a line");
+                for p in line.points.iter_mut().filter(|p| p.letter >= first) {
+                    p.x += gap;
+                }
             }
         }
+        let line = lines.last_mut().expect("a line");
         line.points = augment::augment(
             std::mem::take(&mut line.points),
             writer.size,
@@ -394,7 +456,6 @@ pub fn sample(cfg: &MathConfig, hands: &[Vec<FrenchHand>; 3], rng: &mut Rng) -> 
         }
         top += max_y - min_y + writer.size * (glo + rng.f64() * (ghi - glo));
         clock += end - start + plo + rng.f64() * (phi - plo);
-        lines.push(line);
     }
     let (ink, owners) = strokes(&lines)?;
     let mut annotation = MathAnnotation {
@@ -402,6 +463,9 @@ pub fn sample(cfg: &MathConfig, hands: &[Vec<FrenchHand>; 3], rng: &mut Rng) -> 
     };
     let mut symbols = Vec::new();
     for (i, line) in lines.iter().enumerate() {
+        if line.text.is_some() {
+            continue;
+        }
         annotation.regions.push(MathRegion {
             strokes: (0..owners.len() as u32)
                 .filter(|&s| owners[s as usize].0 == i)
@@ -414,7 +478,10 @@ pub fn sample(cfg: &MathConfig, hands: &[Vec<FrenchHand>; 3], rng: &mut Rng) -> 
     let writer_id = format!("{}-{writer_seed}", hand.name());
     let provenance: Vec<_> = lines
         .iter()
-        .map(|l| json!({"latex": l.latex, "seed": l.seed, "variants": l.variants}))
+        .map(|l| match &l.text {
+            None => json!({"latex": l.latex, "seed": l.seed, "variants": l.variants}),
+            Some((text, language)) => json!({"text": text, "language": language, "seed": l.seed}),
+        })
         .collect();
     let source = json!({
         "engine": "inkcommons-cursive layout_formula", "grammar": GRAMMAR,
@@ -430,7 +497,12 @@ pub fn sample(cfg: &MathConfig, hands: &[Vec<FrenchHand>; 3], rng: &mut Rng) -> 
         hand,
         writer: writer_id,
         template: page.template,
-        latex: texts,
+        latex: lines
+            .iter()
+            .filter(|l| l.text.is_none())
+            .map(|l| l.latex.clone())
+            .collect(),
+        text_lines: lines.iter().filter(|l| l.text.is_some()).count(),
         symbols,
         strokes: ink.strokes.len(),
     })
@@ -488,11 +560,19 @@ pub fn generate(
     }
     // Reserve the directory before writing. Never merge with stale shards.
     fs::create_dir(out).map_err(|e| format!("{}: {e}", out.display()))?;
+    // Prose for text lines: the embedded register, as for text corpora.
+    let register = if cfg.page.text_lines > 0. {
+        texts::check_with(TEXTS, embedded_list)
+            .map_err(|e| e.join("\n"))?
+            .source
+    } else {
+        Vec::new()
+    };
     let mut rng = Rng::with_seed(cfg.seed);
     let mut buckets: BTreeMap<&str, Bucket> = BTreeMap::new();
     let mut symbol_counts: BTreeMap<&str, usize> = BTreeMap::new();
     for id in 0..count {
-        let sample = sample(&cfg, &hands, &mut rng)?;
+        let sample = sample(&cfg, &hands, &register, &mut rng)?;
         let split = SPLITS[sample.split];
         let bucket = match buckets.entry(split) {
             std::collections::btree_map::Entry::Occupied(e) => e.into_mut(),
@@ -513,11 +593,14 @@ pub fn generate(
         for label in &sample.symbols {
             *symbol_counts.entry(label).or_default() += 1;
         }
-        let row = json!({
+        let mut row = json!({
             "path": path, "id": id, "hand": sample.hand.name(), "writer": sample.writer,
             "template": sample.template, "latex": sample.latex, "lines": sample.latex.len(),
             "symbols": sample.symbols.len(), "strokes": sample.strokes,
         });
+        if sample.text_lines > 0 {
+            row["text_lines"] = json!(sample.text_lines);
+        }
         writeln!(bucket.index, "{row}")?;
         bucket.count += 1;
     }
@@ -531,6 +614,12 @@ pub fn generate(
         .zip(&hands)
         .map(|(split, hands)| (*split, hands.iter().map(|h| h.name()).collect()))
         .collect();
+    let mut sources = vec![json!({"id": "inksynth-math-grammar", "licence": "MIT",
+        "note": "Pages come from the templates in crates/synth/src/formula.rs. Every value is computed. No external text."})];
+    for s in &register {
+        sources.push(json!({"id": s.id, "language": s.language, "licence": s.licence,
+            "licence_url": s.licence_url, "note": "Text lines: line prompts of the split, from data/texts.toml"}));
+    }
     let manifest = json!({
         "version": 1, "kind": "math", "generator": env!("CARGO_PKG_VERSION"),
         "engine_commit": engine_commit()?, "grammar": GRAMMAR, "vocabulary": MATH_VOCABULARY,
@@ -538,8 +627,7 @@ pub fn generate(
         "config_sha256": sha256(config), "config": cfg, "samples": count, "counts": counts,
         "hands": split_hands, "symbol_counts": symbol_counts,
         "split_algorithm": "SHA-256 of the little-endian split_seed and the canonical LaTeX of the page lines joined by newlines, first 8 bytes little-endian mod 10: 0-7 train, 8 valid, 9 test. Hands: fastrand shuffle of FrenchHand::ALL with split_seed, 8/1/1, as for text corpora",
-        "sources": [{"id": "inksynth-math-grammar", "licence": "MIT",
-            "note": "Pages come from the templates in crates/synth/src/formula.rs. Every value is computed. No external text."}],
+        "sources": sources,
     });
     fs::write(out.join("LICENSE"), include_str!("../../../LICENSE"))?;
     fs::write(

@@ -1,0 +1,47 @@
+# inksynth math, text pages for M5.2 maths regions (#145): every template line
+# is a line of prose from the split, written by one writer per page. Pages
+# keep the maths split, hands, layout and augmentation. They have no maths
+# regions, so every proposed region is false.
+samples = 4000
+shard_size = 250
+seed = 146
+writers_per_hand = 8
+# Hands: shuffle FrenchHand::ALL, first 8 train, ninth valid, last test, as for
+# text. Pages: split by a hash of the canonical LaTeX of their lines. Keep this fixed.
+split_seed = 1729
+
+[formula]
+max_depth = 4          # per line: nesting of scripts, fractions and roots
+max_symbols = 48       # per line, including fraction bars and root signs
+script_scale = [0.6, 0.8]
+
+# Lines are written one under the other, from the left margin.
+[page]
+line_gap = [0.25, 0.6]   # space between lines, in writer sizes
+indent = 0.6             # largest left indent, in writer sizes
+pause_ms = [400.0, 1500.0] # before each new line
+# Share of maths pages with ornate capitals. Physics pages use plain ones.
+ornate_capitals = 0.1
+# Non-breaking space between a value and its unit, in writer sizes.
+unit_space = [0.25, 0.45]
+# Probability that a template line is a line of prose instead.
+text_lines = 1.0
+
+# Independent uniform [low, high) draws, equal bounds give a constant.
+# Draw once per synthetic writer, relative to the engine hand preset.
+[writer]
+slant = [-0.12, 0.12]
+size = [0.8, 1.25]
+speed = [0.75, 1.3]
+pressure = [0.7, 1.1]
+jitter = [0.6, 1.4]   # engine variation: size, offsets, spacing and baseline
+
+# Independent uniforms per page, applied to each line after layout.
+[augmentation]
+rotation_deg = [-3.0, 3.0] # baseline drift of each line
+shear = [-0.08, 0.08]
+scale = [0.92, 1.08]
+point_jitter = [0.0, 0.008]
+rate_hz = [75.0, 180.0]
+time_warp = [-0.3, 0.3]
+drop_probability = [0.0, 0.05]
