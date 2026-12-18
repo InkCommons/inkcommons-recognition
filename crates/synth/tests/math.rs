@@ -71,7 +71,7 @@ fn pages_are_reproducible_labelled_by_line_and_split_by_page_and_hand() {
     assert_eq!(manifest["grammar"], "inksynth-math-1");
     assert_eq!(
         manifest["engine_commit"],
-        "a178fd6cf1e1bf6c9bcb647d54e8cef161bbca75"
+        "66b986fba08e9665fcf8edcc72fecb5de814dc6b"
     );
     assert!(corpus["LICENSE"].starts_with("MIT License"));
 
@@ -147,6 +147,9 @@ fn pages_are_reproducible_labelled_by_line_and_split_by_page_and_hand() {
             assert_eq!(row["symbols"], symbols);
             assert_eq!(source["hand"], row["hand"]);
             assert_eq!(source["template"], row["template"]);
+            if row["template"] == "physics" {
+                assert_eq!(source["ornate_capitals"], false);
+            }
             templates.insert(row["template"].as_str().unwrap().to_owned());
             pages
                 .entry(lines.join("\n"))

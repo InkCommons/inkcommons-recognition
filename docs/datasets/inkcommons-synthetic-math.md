@@ -25,10 +25,10 @@ data or human participants are involved.
 
 ## Sources and permissions
 
-- [InkCommons Cursive](https://github.com/InkCommons/inkcommons-cursive/tree/a178fd6cf1e1bf6c9bcb647d54e8cef161bbca75)
+- [InkCommons Cursive](https://github.com/InkCommons/inkcommons-cursive/tree/66b986fba08e9665fcf8edcc72fecb5de814dc6b)
   supplies symbol paths, stroke orders and the two-dimensional layout
   (`layout_formula`) under
-  [MIT](https://github.com/InkCommons/inkcommons-cursive/blob/a178fd6cf1e1bf6c9bcb647d54e8cef161bbca75/LICENSE).
+  [MIT](https://github.com/InkCommons/inkcommons-cursive/blob/66b986fba08e9665fcf8edcc72fecb5de814dc6b/LICENSE).
 - Pages come from the seeded templates `inksynth-math-1` in
   [`crates/synth/src/formula.rs`](../../crates/synth/src/formula.rs), part
   of this project under [MIT](../../LICENSE). No external formula, text or
@@ -67,6 +67,10 @@ The engine chooses a stroke-order or shape variant per symbol, for example:
 - a horizontal or slanted bar under `≤`;
 - a fraction bar drawn before or after its numerator.
 
+Capitals are plain, as maths and physics mostly write them. A share
+`ornate_capitals` of maths pages uses the ornate school capitals instead;
+physics pages never do.
+
 A writer keeps one form per symbol on a page. Each line has its own layout
 seed. The generator draws line seeds, up to 256 per line, until the line's
 variants agree with the lines above, or keeps the seed with the fewest
@@ -81,7 +85,10 @@ applies it to each line:
 
 Lines are then written one under the other, with a gap of `line_gap`
 writer sizes, a left indent of up to `indent` writer sizes, and a pause of
-`pause_ms` before each new line.
+`pause_ms` before each new line. A unit follows its value after a
+non-breaking space, `~` in the template LaTeX: the symbols from the unit on
+move right by `unit_space` writer sizes. The space is layout only, so it is
+not in the label graph or the canonical LaTeX.
 
 ## Splits
 
@@ -105,7 +112,8 @@ LICENSE
 
 Each InkML file has X, Y, T and F channels (three decimals, time in
 milliseconds with one decimal). It holds a `source` annotation with the
-provenance: template, hand, writer, script scale, augmentation, and per
+provenance: template, hand, writer, script scale, ornate capitals,
+augmentation, and per
 line its LaTeX, layout seed and symbol variants. It also holds one
 [`inkcommons-math` annotation](../spec/math-result.md#inkml-annotation)
 with one region per line, in writing order. Together the regions cover

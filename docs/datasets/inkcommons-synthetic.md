@@ -27,9 +27,9 @@ human participants are involved. Consent does not apply.
 
 ## Sources and permissions
 
-- [InkCommons Cursive](https://github.com/InkCommons/inkcommons-cursive/tree/a178fd6cf1e1bf6c9bcb647d54e8cef161bbca75)
+- [InkCommons Cursive](https://github.com/InkCommons/inkcommons-cursive/tree/66b986fba08e9665fcf8edcc72fecb5de814dc6b)
   supplies the letter forms, trajectories and InkML exporter under
-  [MIT](https://github.com/InkCommons/inkcommons-cursive/blob/a178fd6cf1e1bf6c9bcb647d54e8cef161bbca75/LICENSE).
+  [MIT](https://github.com/InkCommons/inkcommons-cursive/blob/66b986fba08e9665fcf8edcc72fecb5de814dc6b/LICENSE).
 - The [original prompts and recipe](../../data/synth/recipe.toml) are part of
   this project under [MIT](../../LICENSE). They supply the tiny lists and
   ensure coverage of rare letters, digits and punctuation.
