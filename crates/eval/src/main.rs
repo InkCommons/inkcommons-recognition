@@ -6,6 +6,7 @@
 //! inkrec build-lm data/texts.toml out [--exclude-nluk FILE | --exclude-nluk-tokens FILE]
 //! inkrec image-features corpus out
 //! inkrec math-symbols corpus out
+//! inkrec math-pairs corpus out
 //! inkrec batch model.safetensors corpus valid out [--mark-order off|strokes|split] [--school-order] [--beam WIDTH [--lm DIR ORDER WEIGHT WORD_BONUS [CHAR_BONUS] | --lexicon DIR COST]]
 //! inkrec score references.tsv hypotheses.tsv [--per-sample]
 //! inkrec score-marks references.tsv hypotheses.tsv
@@ -24,6 +25,7 @@ mod batch;
 mod images;
 mod lm;
 mod math_cli;
+mod pairs;
 mod recognize;
 mod symbols;
 
@@ -57,6 +59,9 @@ fn main() -> ExitCode {
                 .map_err(|e| format!("build-lm: {e}"))
         }
         ["image-features", root, out] => images::prepare(root.as_ref(),out.as_ref()).map_err(|e| e.to_string()),
+        ["math-pairs", root, out] => {
+            pairs::prepare(root.as_ref(), out.as_ref()).map_err(|e| format!("math-pairs: {e}"))
+        }
         ["math-symbols", root, out] => {
             symbols::prepare(root.as_ref(), out.as_ref()).map_err(|e| format!("math-symbols: {e}"))
         }
@@ -84,6 +89,7 @@ fn main() -> ExitCode {
              inkrec build-lm <texts.toml> <out> [--exclude-nluk FILE | --exclude-nluk-tokens FILE]\n\
              inkrec image-features <corpus> <out>\n\
              inkrec math-symbols <corpus> <out>\n\
+             inkrec math-pairs <corpus> <out>\n\
              inkrec batch <model.safetensors> <corpus> <split> <out> \
              [--mark-order off|strokes|split] [--school-order] [--beam WIDTH [--lm DIR ORDER WEIGHT WORD_BONUS [CHAR_BONUS] | --lexicon DIR COST]]\n\
              inkrec score <references.tsv> <hypotheses.tsv> [--per-sample]\n\
