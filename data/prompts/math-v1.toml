@@ -1,0 +1,221 @@
+# Maths prompts for volunteer contributions (M8.14), list version 1.
+#
+# Each prompt is one formula in the LaTeX subset of maths vocabulary v1
+# (docs/spec/math-vocabulary.md). The reference of a written prompt is the
+# canonical form of `latex`, which `inkrec math-prompts` computes and checks.
+# `~` marks the space before a unit: it is layout only and is not part of
+# the canonical form.
+#
+# The formulas are standard school and university results written for this
+# list. The list is part of this repository under the MIT licence.
+# Never renumber or reuse an `id`: add new prompts at the end, or publish a
+# new list version.
+
+version = 1
+
+# Linear and quadratic equations
+[[prompt]]
+id = "m01"
+topic = "equation"
+latex = "2x + 3 = 7"
+
+[[prompt]]
+id = "m02"
+topic = "equation"
+latex = "3(x - 1) = 2x + 5"
+
+[[prompt]]
+id = "m03"
+topic = "equation"
+latex = "y = ax + b"
+
+[[prompt]]
+id = "m04"
+topic = "equation"
+latex = "x^2 - 5x + 6 = 0"
+
+[[prompt]]
+id = "m05"
+topic = "equation"
+latex = "ax^2 + bx + c = 0"
+
+[[prompt]]
+id = "m06"
+topic = "equation"
+latex = "\\Delta = b^2 - 4ac"
+
+[[prompt]]
+id = "m07"
+topic = "equation"
+latex = "x = \\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a}"
+
+[[prompt]]
+id = "m08"
+topic = "equation"
+latex = "(a + b)^2 = a^2 + 2ab + b^2"
+
+# Fractions
+[[prompt]]
+id = "m09"
+topic = "fraction"
+latex = "\\frac{1}{2} + \\frac{1}{3} = \\frac{5}{6}"
+
+[[prompt]]
+id = "m10"
+topic = "fraction"
+latex = "\\frac{a}{b} \\times \\frac{c}{d} = \\frac{ac}{bd}"
+
+[[prompt]]
+id = "m11"
+topic = "fraction"
+latex = "\\frac{3}{4} \\div \\frac{1}{2} = \\frac{3}{2}"
+
+[[prompt]]
+id = "m12"
+topic = "fraction"
+latex = "f(x) = \\frac{x + 1}{x - 1}"
+
+# Exponents and indices
+[[prompt]]
+id = "m13"
+topic = "power"
+latex = "2^{10} = 1024"
+
+[[prompt]]
+id = "m14"
+topic = "power"
+latex = "a^m \\cdot a^n = a^{m + n}"
+
+[[prompt]]
+id = "m15"
+topic = "power"
+latex = "u_{n + 1} = q u_n"
+
+[[prompt]]
+id = "m16"
+topic = "power"
+latex = "e^{i \\pi} + 1 = 0"
+
+[[prompt]]
+id = "m17"
+topic = "power"
+latex = "x_1 + x_2 = -\\frac{b}{a}"
+
+# Roots
+[[prompt]]
+id = "m18"
+topic = "root"
+latex = "\\sqrt{2} \\approx 1.414"
+
+[[prompt]]
+id = "m19"
+topic = "root"
+latex = "\\sqrt[3]{27} = 3"
+
+[[prompt]]
+id = "m20"
+topic = "root"
+latex = "c = \\sqrt{a^2 + b^2}"
+
+# Sums, products, integrals and limits
+[[prompt]]
+id = "m21"
+topic = "sum"
+latex = "\\sum_{k=1}^{n} k = \\frac{n(n + 1)}{2}"
+
+[[prompt]]
+id = "m22"
+topic = "sum"
+latex = "\\sum_{n=0}^{\\infty} \\frac{1}{2^n} = 2"
+
+[[prompt]]
+id = "m23"
+topic = "sum"
+latex = "\\prod_{i=1}^{n} i = n!"
+
+[[prompt]]
+id = "m24"
+topic = "integral"
+latex = "\\int f(x) dx"
+
+[[prompt]]
+id = "m25"
+topic = "integral"
+latex = "\\int_0^1 x^2 dx = \\frac{1}{3}"
+
+[[prompt]]
+id = "m26"
+topic = "integral"
+latex = "\\int_a^b f'(x) dx = f(b) - f(a)"
+
+[[prompt]]
+id = "m27"
+topic = "limit"
+latex = "\\lim_{x \\to 0} \\frac{\\sin x}{x} = 1"
+
+[[prompt]]
+id = "m28"
+topic = "limit"
+latex = "\\lim_{n \\to \\infty} (1 + \\frac{1}{n})^n = e"
+
+# Functions, Greek letters and inequalities
+[[prompt]]
+id = "m29"
+topic = "function"
+latex = "\\sin^2 \\theta + \\cos^2 \\theta = 1"
+
+[[prompt]]
+id = "m30"
+topic = "function"
+latex = "\\tan \\alpha = \\frac{\\sin \\alpha}{\\cos \\alpha}"
+
+[[prompt]]
+id = "m31"
+topic = "function"
+latex = "\\ln(ab) = \\ln a + \\ln b"
+
+[[prompt]]
+id = "m32"
+topic = "function"
+latex = "\\log_{10} 1000 = 3"
+
+[[prompt]]
+id = "m33"
+topic = "greek"
+latex = "0 \\leq \\lambda \\leq 1"
+
+[[prompt]]
+id = "m34"
+topic = "greek"
+latex = "\\sigma^2 = \\frac{1}{n} \\sum_{i=1}^{n} (x_i - \\mu)^2"
+
+# Physics, with units
+[[prompt]]
+id = "m35"
+topic = "physics"
+latex = "v = \\frac{d}{t}"
+
+[[prompt]]
+id = "m36"
+topic = "physics"
+latex = "E = mc^2"
+
+[[prompt]]
+id = "m37"
+topic = "physics"
+latex = "F = ma"
+
+[[prompt]]
+id = "m38"
+topic = "physics"
+latex = "E_c = \\frac{1}{2} m v^2"
+
+[[prompt]]
+id = "m39"
+topic = "physics"
+latex = "\\omega = 2 \\pi f"
+
+[[prompt]]
+id = "m40"
+topic = "physics"
+latex = "g \\approx 9.81~m/s^2"

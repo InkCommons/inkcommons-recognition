@@ -7,7 +7,8 @@
 //! inkrec image-features corpus out
 //! inkrec math-symbols corpus out
 //! inkrec math-pairs corpus out
-//! inkrec math-recognize pairs_dir context_dir corpus split out [--candidates N]
+//! inkrec math-recognize pairs_dir context_dir corpus split out [--candidates N] [--score]
+//! inkrec math-prompts data/prompts/math-v1.toml out.js
 //! inkrec batch model.safetensors corpus valid out [--mark-order off|strokes|split] [--school-order | --letter-order] [--output-type TYPE] [--numeric-log-prob LOGP] [--symbol-lm prose:DIR|FILE ORDER WEIGHT WORD_BONUS CHAR_BONUS class|plain] [--beam WIDTH [--lm DIR ORDER WEIGHT WORD_BONUS [CHAR_BONUS] | --lexicon DIR COST]]
 //! inkrec score references.tsv hypotheses.tsv [--per-sample]
 //! inkrec score-marks references.tsv hypotheses.tsv
@@ -77,11 +78,25 @@ fn main() -> ExitCode {
         }
         ["image-features", root, out] => images::prepare(root.as_ref(),out.as_ref()).map_err(|e| e.to_string()),
         ["math-recognize", pairs, context, root, split, out, ref flags @ ..] => {
-            let candidates = match flags {
-                [] => Ok(1),
-                ["--candidates", n] => n.parse().map_err(|_| "invalid candidate count".to_string()),
-                _ => Err("expected --candidates N".to_string()),
-            };
+            let mut candidates = Ok(1);
+            let mut score = false;
+            let mut rest = flags;
+            while let Some((&flag, tail)) = rest.split_first() {
+                match (flag, tail) {
+                    ("--score", _) => {
+                        score = true;
+                        rest = tail;
+                    }
+                    ("--candidates", [n, tail @ ..]) => {
+                        candidates = n.parse().map_err(|_| "invalid candidate count".to_string());
+                        rest = tail;
+                    }
+                    _ => {
+                        candidates = Err("expected --candidates N or --score".to_string());
+                        break;
+                    }
+                }
+            }
             candidates.and_then(|n| {
                 math_recognize::run(
                     pairs.as_ref(),
@@ -90,10 +105,12 @@ fn main() -> ExitCode {
                     split,
                     out.as_ref(),
                     n,
+                    score,
                 )
                 .map_err(|e| format!("math-recognize: {e}"))
             })
         }
+        ["math-prompts", list, out] => math_prompts(list, out),
         ["math-pairs", root, out] => {
             pairs::prepare(root.as_ref(), out.as_ref()).map_err(|e| format!("math-pairs: {e}"))
         }
@@ -193,6 +210,17 @@ fn check_texts(path: &str, training_chars: bool) -> Result<(), String> {
     } else {
         println!("{} prompt sources, {} books", m.source.len(), m.book.len());
     }
+    Ok(())
+}
+
+/// Check a maths prompt list and write the capture page's copy of it.
+fn math_prompts(list: &str, out: &str) -> Result<(), String> {
+    let bytes = std::fs::read(list).map_err(|e| format!("{list}: {e}"))?;
+    let text = String::from_utf8(bytes.clone()).map_err(|e| format!("{list}: {e}"))?;
+    let module = inkcommons_eval::math_prompts::site_module(&text, &sha256(&bytes))
+        .map_err(|errors| format!("{list}:\n{}", errors.join("\n")))?;
+    std::fs::write(out, module).map_err(|e| format!("{out}: {e}"))?;
+    println!("{out}");
     Ok(())
 }
 

@@ -1,6 +1,7 @@
 //! `inkrec score-math`: label graph metrics over directories of `.lg` files.
+//! References without strokes are compared by layout (symLG).
 
-use inkcommons_eval::math::{compare, ratio, Summary};
+use inkcommons_eval::math::{compare, compare_layout, ratio, Summary};
 use inkcommons_math::{lg, LabelGraph};
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -39,15 +40,33 @@ pub fn run(reference_dir: &Path, hypothesis_dir: &Path, per_file: bool) -> Resul
     if extra > 0 {
         eprintln!("score-math: {extra} hypotheses have no reference and are ignored");
     }
+    // References without strokes, such as written prompts, are compared by
+    // layout (symLG). A set is one or the other.
+    let layout = references
+        .values()
+        .all(|g| g.symbols.iter().all(|s| s.strokes.is_empty()));
+    if !layout
+        && references
+            .values()
+            .any(|g| g.symbols.iter().all(|s| s.strokes.is_empty()))
+    {
+        return Err("references mix layout-only graphs and graphs with strokes".into());
+    }
+    let unit = if layout { "symbols" } else { "strokes" };
     let empty = LabelGraph::default();
     let mut summary = Summary::default();
     if per_file {
-        println!("id\tmissing\tstrokes\tdelta_c\tdelta_s\tdelta_r\tdelta_b\tdelta_bn\tdelta_e\tstructure\tlabel_errors");
+        println!("id\tmissing\t{unit}\tdelta_c\tdelta_s\tdelta_r\tdelta_b\tdelta_bn\tdelta_e\tstructure\tlabel_errors");
     }
     for (id, reference) in &references {
         let hypothesis = hypotheses.get(id);
-        let c =
-            compare(reference, hypothesis.unwrap_or(&empty)).map_err(|e| format!("{id}: {e}"))?;
+        let hypothesis_graph = hypothesis.unwrap_or(&empty);
+        let c = if layout {
+            compare_layout(reference, hypothesis_graph)
+        } else {
+            compare(reference, hypothesis_graph)
+        }
+        .map_err(|e| format!("{id}: {e}"))?;
         if per_file {
             let p = &c.primitives;
             println!(
@@ -71,11 +90,11 @@ pub fn run(reference_dir: &Path, hypothesis_dir: &Path, per_file: bool) -> Resul
     if per_file {
         println!();
     }
-    print_summary(&summary);
+    print_summary(&summary, layout);
     Ok(())
 }
 
-fn print_summary(s: &Summary) {
+fn print_summary(s: &Summary, layout: bool) {
     let o = &s.objects;
     let p = &s.primitives;
     let rows: [(&str, String); 22] = [
@@ -123,7 +142,7 @@ fn print_summary(s: &Summary) {
                 ratio(o.relations_and_classes, o.hypothesis_relations)
             ),
         ),
-        ("strokes", p.n.to_string()),
+        (if layout { "symbols" } else { "strokes" }, p.n.to_string()),
         ("delta_c", p.classes.to_string()),
         ("delta_s", p.segmentation.to_string()),
         ("delta_r", p.relations.to_string()),
@@ -139,6 +158,9 @@ fn print_summary(s: &Summary) {
         ),
     ];
     println!("metric\tvalue");
+    if layout {
+        println!("comparison\tlayout");
+    }
     for (name, value) in rows {
         println!("{name}\t{value}");
     }

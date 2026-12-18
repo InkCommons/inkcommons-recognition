@@ -60,3 +60,49 @@ fn per_file_rows_come_first() {
     );
     assert!(output.ends_with(&score_math(&[])));
 }
+
+/// References without strokes, as for written prompts, are compared by
+/// layout. Values as in the unit tests of `compare_layout`.
+#[test]
+fn layout_only_references_are_compared_by_layout() {
+    let dir = std::path::Path::new("../../data/generated")
+        .join(format!("test-score-layout-{}", std::process::id()));
+    let (refs, hyps) = (dir.join("refs"), dir.join("hyps"));
+    std::fs::create_dir_all(&refs).unwrap();
+    std::fs::create_dir_all(&hyps).unwrap();
+    let layout = "O, a, x, 1.0\nO, b, 2, 1.0\nO, c, +, 1.0\nO, d, 1, 1.0\n\
+        R, a, b, Sup, 1.0\nR, a, c, Right, 1.0\nR, c, d, Right, 1.0\n";
+    std::fs::write(refs.join("one.lg"), layout).unwrap();
+    std::fs::write(refs.join("two.lg"), layout).unwrap();
+    // Same layout over strokes, and a wrong label over strokes.
+    std::fs::write(
+        hyps.join("one.lg"),
+        "O, a, x, 1.0, 0, 1\nO, b, 2, 1.0, 2\nO, c, +, 1.0, 3, 4\nO, d, 1, 1.0, 5\n\
+         R, a, b, Sup, 1.0\nR, a, c, Right, 1.0\nR, c, d, Right, 1.0\n",
+    )
+    .unwrap();
+    std::fs::write(
+        hyps.join("two.lg"),
+        "O, a, y, 1.0, 0\nO, b, 2, 1.0, 1\nO, c, +, 1.0, 2\nO, d, 1, 1.0, 3\n\
+         R, a, b, Sup, 1.0\nR, a, c, Right, 1.0\nR, c, d, Right, 1.0\n",
+    )
+    .unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_inkrec"))
+        .args(["score-math"])
+        .args([&refs, &hyps])
+        .output()
+        .unwrap();
+    std::fs::remove_dir_all(&dir).unwrap();
+    assert!(output.status.success());
+    let out = String::from_utf8(output.stdout).unwrap();
+    for row in [
+        "comparison\tlayout",
+        "expression_rate\t0.5000",
+        "within_1_error\t1.0000",
+        "symbol_classes_recall\t0.8750",
+        "symbols\t8",
+        "delta_s\t0",
+    ] {
+        assert!(out.lines().any(|l| l == row), "{row}\n{out}");
+    }
+}

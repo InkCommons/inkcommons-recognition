@@ -221,3 +221,19 @@ groups, and the PluColl NLUK v1 word groups.
 For each new approved corpus, verify writer
 coverage and overlaps, coordinate conventions, time units, label encodings,
 form-to-line numbering and official splits before freezing any benchmark.
+
+## Volunteer maths captures (M8.14)
+
+`--format math-capture` reads the ZIPs exported by the maths mode of the
+website's capture page, or extracted ZIPs, for the register entry
+`inkcommons-volunteer-math`. It keeps only sessions with the CC BY 4.0 licence
+and evaluation ticked and formulas the writer confirmed, writes every formula
+to `test` (rule `all-test-v1`) with a layout-only reference label graph, and
+never copies credit names. Format, checks and scoring are in
+[math-capture.md](../data/math-capture.md). Try the engine fixtures:
+
+```sh
+cargo run --locked -p inkcommons-corpora -- convert --format math-capture \
+  --input crates/corpora/tests/data/math-capture --dataset fixture-math-capture \
+  --out data/generated/demo-math-capture --test-fixtures
+```

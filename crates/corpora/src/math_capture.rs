@@ -1,0 +1,446 @@
+//! Maths capture exports of the website (M8.14): ZIPs, or their extracted
+//! directories, of formulas written from the prompt list. Only samples that
+//! are publishable (CC BY 4.0 accepted and evaluation ticked) and confirmed
+//! by the writer are converted. References are layout-only label graphs of
+//! the canonical LaTeX: the writer confirms the formula, not which strokes
+//! belong to which symbol. See docs/data/math-capture.md.
+use crate::{hash, Inputs, Result};
+use inkcommons_eval::math_prompts::{self, LIST_ID};
+use inkcommons_math::{lg, LabelGraph};
+use inkcommons_recognizer::math::{MathAnnotation, MathRegion};
+use inkcommons_recognizer::Ink;
+use serde_json::{json, Value};
+use std::collections::BTreeMap;
+use std::fs;
+use std::path::{Path, PathBuf};
+
+pub const LICENCE_ID: &str = "CC-BY-4.0";
+pub const LICENCE_URL: &str = "https://creativecommons.org/licenses/by/4.0/legalcode.en";
+const SPLIT: &str = "test";
+const MAX_ZIP: usize = 64 * 1024 * 1024;
+
+/// Notice for the converted set.
+pub const NOTICE: &str = "\
+Handwritten formulas contributed by InkCommons volunteers under the Creative
+Commons Attribution 4.0 International licence (CC BY 4.0):
+https://creativecommons.org/licenses/by/4.0/legalcode.en
+Credit: InkCommons volunteers, and the credit names in the consent register.
+Changes: converted from capture ZIPs to InkML with layout-only label graphs.
+The prompt list (data/prompts/math-v1.toml) is part of InkCommons Recognition
+under the MIT licence.
+Handwriting is personal data. Keep this set private until the maintainer
+approves its publication.
+";
+
+fn check(valid: bool, what: &str) -> Result<()> {
+    if valid {
+        Ok(())
+    } else {
+        Err(format!("invalid maths capture: {what}").into())
+    }
+}
+
+fn crc32(bytes: &[u8]) -> u32 {
+    let mut crc = 0xffff_ffffu32;
+    for &byte in bytes {
+        crc ^= u32::from(byte);
+        for _ in 0..8 {
+            crc = (crc >> 1) ^ if crc & 1 == 1 { 0xedb8_8320 } else { 0 };
+        }
+    }
+    !crc
+}
+
+fn allowed(name: &str) -> bool {
+    matches!(name, "manifest.json" | "refs.tsv")
+        || name
+            .strip_prefix("formula-")
+            .and_then(|s| s.strip_suffix(".inkml"))
+            .is_some_and(|n| (4..=5).contains(&n.len()) && n.bytes().all(|b| b.is_ascii_digit()))
+}
+
+/// Read the store-only ZIP dialect of the capture page: no compression, no
+/// directories, no data descriptors, known file names only. The local
+/// headers are walked in order and must end at the central directory.
+pub fn unzip(bytes: &[u8]) -> Result<BTreeMap<String, String>> {
+    check(bytes.len() <= MAX_ZIP && bytes.len() >= 22, "ZIP size")?;
+    let u16_at = |at: usize| u16::from_le_bytes([bytes[at], bytes[at + 1]]) as usize;
+    let u32_at = |at: usize| u32::from_le_bytes(bytes[at..at + 4].try_into().unwrap());
+    let end = bytes.len() - 22;
+    check(u32_at(end) == 0x0605_4b50, "end of central directory")?;
+    let count = u16_at(end + 10);
+    let start = u32_at(end + 16) as usize;
+    check(count >= 3 && start <= end, "directory")?;
+    let mut files = BTreeMap::new();
+    let mut offset = 0;
+    for _ in 0..count {
+        check(
+            offset + 30 <= start && u32_at(offset) == 0x0403_4b50,
+            "local header",
+        )?;
+        check(
+            u16_at(offset + 6) & 0x08 == 0 && u16_at(offset + 8) == 0,
+            "stored entry",
+        )?;
+        let size = u32_at(offset + 18) as usize;
+        check(size == u32_at(offset + 22) as usize, "stored size")?;
+        let (name_len, extra) = (u16_at(offset + 26), u16_at(offset + 28));
+        let at = offset + 30 + name_len + extra;
+        check(at + size <= start, "entry length")?;
+        let name = std::str::from_utf8(&bytes[offset + 30..offset + 30 + name_len])?;
+        check(allowed(name), "file name")?;
+        let data = &bytes[at..at + size];
+        check(crc32(data) == u32_at(offset + 14), "CRC")?;
+        let text = String::from_utf8(data.to_vec())?;
+        check(
+            files.insert(name.to_string(), text).is_none(),
+            "duplicate file",
+        )?;
+        offset = at + size;
+    }
+    check(offset == start, "directory offset")?;
+    Ok(files)
+}
+
+/// One written formula, ready for output.
+struct Formula {
+    session: String,
+    sample: String,
+    prompt: String,
+    latex: String,
+    ink: Ink,
+    training: bool,
+}
+
+#[derive(Default)]
+struct Counts {
+    sessions: usize,
+    unpublishable_sessions: usize,
+    unpublishable: usize,
+    unconfirmed: usize,
+}
+
+fn session(files: &BTreeMap<String, String>, counts: &mut Counts) -> Result<Vec<Formula>> {
+    let text = files.get("manifest.json").ok_or("manifest.json missing")?;
+    let key = hash(text)[..16].to_string();
+    let m: Value = serde_json::from_str(text)?;
+    let keys = [
+        "version",
+        "kind",
+        "prompts",
+        "language",
+        "device",
+        "units",
+        "contributor",
+        "licence",
+        "publishable",
+        "confirmation",
+        "samples",
+    ];
+    let object = m.as_object().ok_or("manifest is not an object")?;
+    check(
+        object.keys().all(|k| keys.contains(&k.as_str())),
+        "manifest fields",
+    )?;
+    check(
+        m["version"] == 1 && m["kind"] == "math" && m["language"] == "und",
+        "manifest version",
+    )?;
+    check(m["confirmation"] == "formula", "confirmation")?;
+    check(
+        m["prompts"]["list"] == LIST_ID && m["prompts"]["version"] == 1,
+        "prompt list",
+    )?;
+    check(
+        m["units"]
+            == json!({"X": "CSS px", "Y": "CSS px", "T": "ms from first point of sample",
+                      "F": "PointerEvent.pressure"}),
+        "units",
+    )?;
+    let uses = &m["contributor"]["uses"];
+    let (evaluation, training) = (uses["evaluation"].as_bool(), uses["training"].as_bool());
+    let (Some(evaluation), Some(training)) = (evaluation, training) else {
+        return Err("invalid maths capture: contributor uses".into());
+    };
+    check(
+        m["contributor"]["version"] == 1 && (evaluation || !training),
+        "contributor",
+    )?;
+    check(
+        matches!(
+            m["contributor"]["credit"].as_str(),
+            Some("anonymous" | "named")
+        ),
+        "credit",
+    )?;
+    let licence = &m["licence"];
+    check(
+        licence["id"] == LICENCE_ID && licence["url"] == LICENCE_URL,
+        "licence",
+    )?;
+    let accepted = licence["accepted"]
+        .as_bool()
+        .ok_or("invalid maths capture: licence")?;
+    // Recompute: never trust the flag alone.
+    let publishable = accepted && evaluation;
+    check(m["publishable"] == publishable, "publishable flag")?;
+    let samples = m["samples"]
+        .as_array()
+        .ok_or("invalid maths capture: samples")?;
+    let refs = files.get("refs.tsv").ok_or("refs.tsv missing")?;
+    let refs: Vec<&str> = refs.lines().collect();
+    check(
+        refs.len() == samples.len() && files.len() == samples.len() + 2,
+        "file count",
+    )?;
+    counts.sessions += 1;
+    if !publishable {
+        counts.unpublishable_sessions += 1;
+        counts.unpublishable += samples.len();
+        return Ok(Vec::new());
+    }
+    let list = math_prompts::list();
+    let mut out = Vec::new();
+    for (i, s) in samples.iter().enumerate() {
+        let id = format!("formula-{:04}", i + 1);
+        let file = format!("{id}.inkml");
+        check(
+            s["id"] == id.as_str() && s["file"] == file.as_str(),
+            "sample id",
+        )?;
+        let prompt = s["prompt"]
+            .as_str()
+            .ok_or("invalid maths capture: prompt")?;
+        let latex = s["latex"].as_str().ok_or("invalid maths capture: latex")?;
+        let expected = list
+            .get(prompt)
+            .ok_or_else(|| format!("{id}: prompt {prompt} is not in the current list"))?;
+        check(
+            latex == expected.canonical,
+            "LaTeX differs from the prompt list",
+        )?;
+        check(refs[i] == format!("{id}\t{prompt}\t{latex}"), "references")?;
+        if s["confirmed"] != true {
+            counts.unconfirmed += 1;
+            continue;
+        }
+        let doc = inkcommons_inkml::read(files.get(&file).ok_or("sample file missing")?)?;
+        check(doc.annotation("truth") == Some(latex), "InkML truth")?;
+        check(doc.annotation("prompt") == Some(prompt), "InkML prompt")?;
+        check(
+            doc.annotation("source") == Some("inkcommons-math-capture"),
+            "InkML source",
+        )?;
+        let pointers = s["pointerTypes"]
+            .as_array()
+            .ok_or("invalid maths capture: pointers")?;
+        check(
+            !doc.ink.strokes.is_empty()
+                && pointers.len() == doc.ink.strokes.len()
+                && doc.ink.strokes.iter().all(|t| !t.points.is_empty()),
+            "strokes",
+        )?;
+        out.push(Formula {
+            session: key.clone(),
+            sample: id,
+            prompt: prompt.into(),
+            latex: latex.into(),
+            ink: doc.ink,
+            training,
+        });
+    }
+    Ok(out)
+}
+
+/// Every session of the input: `*.zip` files and directories with a
+/// `manifest.json`.
+fn sessions(inputs: &mut Inputs) -> Result<Vec<BTreeMap<String, String>>> {
+    let mut out = Vec::new();
+    for zip in inputs.paths("zip") {
+        out.push(unzip(&inputs.read_bytes(&zip)?)?);
+    }
+    for manifest in inputs.paths("json") {
+        if manifest.file_name().and_then(|n| n.to_str()) != Some("manifest.json") {
+            continue;
+        }
+        let dir = manifest.parent().map(Path::to_path_buf).unwrap_or_default();
+        let mut files = BTreeMap::new();
+        let names: Vec<PathBuf> = inputs
+            .paths("inkml")
+            .into_iter()
+            .chain(inputs.paths("tsv"))
+            .chain([manifest.clone()])
+            .filter(|p| p.parent() == Some(dir.as_path()))
+            .collect();
+        for path in names {
+            let name = path
+                .file_name()
+                .and_then(|n| n.to_str())
+                .ok_or("file name")?;
+            check(allowed(name), "file name")?;
+            files.insert(name.to_string(), inputs.read(&path)?);
+        }
+        out.push(files);
+    }
+    Ok(out)
+}
+
+/// Convert every session into `out/test/`. Returns the number of formulas.
+pub fn convert(inputs: &mut Inputs, out: &Path, source: Value) -> Result<usize> {
+    let mut counts = Counts::default();
+    let mut formulas = Vec::new();
+    for files in sessions(inputs)? {
+        formulas.extend(session(&files, &mut counts)?);
+    }
+    if counts.sessions == 0 {
+        return Err("no maths capture in the input".into());
+    }
+    // Deterministic order, independent of file names and walk order.
+    formulas.sort_by(|a, b| (&a.session, &a.sample).cmp(&(&b.session, &b.sample)));
+    fs::create_dir(out)?;
+    let result = write(out, &formulas, &counts, source, inputs);
+    if result.is_err() {
+        fs::remove_dir_all(out)?;
+    }
+    result
+}
+
+fn write(
+    out: &Path,
+    formulas: &[Formula],
+    counts: &Counts,
+    source: Value,
+    inputs: &Inputs,
+) -> Result<usize> {
+    let dir = out.join(SPLIT);
+    fs::create_dir(&dir)?;
+    let mut index = String::new();
+    let mut prompts = BTreeMap::<&str, usize>::new();
+    for (n, f) in formulas.iter().enumerate() {
+        let id = n + 1;
+        let name = format!("{id:08}");
+        let region = MathRegion {
+            strokes: (0..f.ink.strokes.len() as u32).collect(),
+            truth: None,
+            result: None,
+        };
+        let annotation = MathAnnotation {
+            regions: vec![region],
+        };
+        let document = inkcommons_inkml::math::write(
+            &f.ink,
+            &annotation,
+            &[
+                ("source", "inkcommons-volunteer-math"),
+                ("language", "und"),
+                ("prompt", &f.prompt),
+                ("latex", &f.latex),
+            ],
+        )?;
+        fs::write(dir.join(format!("{name}.inkml")), document)?;
+        let mut graph = LabelGraph::from_latex(&f.latex)?;
+        graph.symbols.iter_mut().for_each(|s| s.source = None);
+        fs::write(dir.join(format!("{name}.lg")), lg::write(&graph))?;
+        let row = json!({
+            "id": id, "path": format!("{SPLIT}/{name}.inkml"), "reference": format!("{SPLIT}/{name}.lg"),
+            "prompt": f.prompt, "latex": [f.latex], "strokes": f.ink.strokes.len(),
+            "session": f.session, "training": f.training,
+        });
+        index.push_str(&format!("{row}\n"));
+        *prompts.entry(&f.prompt).or_default() += 1;
+    }
+    fs::write(dir.join("index.jsonl"), &index)?;
+    fs::write(out.join("LICENSE"), NOTICE)?;
+    let list = math_prompts::list();
+    let manifest = json!({
+        "version": 1,
+        "kind": "math",
+        "format": "math-capture",
+        "dataset": source,
+        "licence": LICENCE_ID,
+        "licence_url": LICENCE_URL,
+        "prompts": {"list": LIST_ID, "version": list.version, "sha256": hash(math_prompts::LIST)},
+        "split": {"rule": "all-test-v1", "test": formulas.len(), "train": 0, "valid": 0},
+        "reference": "layout-only label graphs of the canonical LaTeX (no stroke assignment)",
+        "sessions": counts.sessions,
+        "formulas": formulas.len(),
+        "excluded": {"unpublishable_sessions": counts.unpublishable_sessions,
+                     "unpublishable_formulas": counts.unpublishable,
+                     "unconfirmed_formulas": counts.unconfirmed},
+        "prompt_counts": prompts,
+        "index_sha256": hash(&index),
+        "inputs_sha256": inputs.fingerprint()?,
+    });
+    fs::write(
+        out.join("manifest.json"),
+        serde_json::to_string_pretty(&manifest)? + "\n",
+    )?;
+    Ok(formulas.len())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A store-only ZIP as the capture page writes it.
+    fn zip(files: &[(&str, &str)]) -> Vec<u8> {
+        let (mut body, mut directory) = (Vec::new(), Vec::new());
+        for (name, data) in files {
+            let mut local = vec![0x50, 0x4b, 3, 4, 10, 0, 0, 0, 0, 0, 0x21, 0, 0x21, 0];
+            local.extend(crc32(data.as_bytes()).to_le_bytes());
+            local.extend((data.len() as u32).to_le_bytes());
+            local.extend((data.len() as u32).to_le_bytes());
+            local.extend((name.len() as u16).to_le_bytes());
+            local.extend([0, 0]);
+            let mut central = vec![0x50, 0x4b, 1, 2, 10, 0];
+            central.extend(&local[4..30]);
+            central.extend([0u8; 12]);
+            central.extend((body.len() as u32).to_le_bytes());
+            central.extend(name.as_bytes());
+            body.extend(local);
+            body.extend(name.as_bytes());
+            body.extend(data.as_bytes());
+            directory.extend(central);
+        }
+        let start = body.len() as u32;
+        let size = directory.len() as u32;
+        body.extend(directory);
+        body.extend([0x50, 0x4b, 5, 6, 0, 0, 0, 0]);
+        body.extend((files.len() as u16).to_le_bytes());
+        body.extend((files.len() as u16).to_le_bytes());
+        body.extend(size.to_le_bytes());
+        body.extend(start.to_le_bytes());
+        body.extend([0, 0]);
+        body
+    }
+
+    #[test]
+    fn crc_matches_the_reference_value() {
+        assert_eq!(crc32(b"123456789"), 0xcbf4_3926);
+    }
+
+    #[test]
+    fn the_capture_zip_dialect_is_read_and_checked() {
+        let files = [
+            ("formula-0001.inkml", "<ink/>"),
+            ("refs.tsv", "formula-0001\tm01\t2 x + 3 = 7\n"),
+            ("manifest.json", "{}"),
+        ];
+        let bytes = zip(&files);
+        let read = unzip(&bytes).unwrap();
+        assert_eq!(read.len(), 3);
+        assert_eq!(read["refs.tsv"], files[1].1);
+        // A flipped data byte fails the CRC.
+        let mut bad = bytes.clone();
+        bad[30 + "formula-0001.inkml".len()] ^= 1;
+        assert!(unzip(&bad).unwrap_err().to_string().contains("CRC"));
+        // Unknown names are refused, even inside a valid archive.
+        let other = zip(&[
+            ("../x.inkml", "a"),
+            ("refs.tsv", ""),
+            ("manifest.json", "{}"),
+        ]);
+        assert!(unzip(&other).unwrap_err().to_string().contains("file name"));
+        assert!(unzip(&bytes[..bytes.len() - 1]).is_err());
+    }
+}

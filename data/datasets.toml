@@ -440,3 +440,33 @@ example.json shows a CouchDB view with 342,410 rows, which is not a release coun
 Most of hwrt comes from this source, so approve only one of the two for training
 or deduplicate first. Mouse and touch input in a browser.
 """
+
+# Volunteer maths ink written from the prompt list on the capture page (M8.14).
+
+[[dataset]]
+id = "inkcommons-volunteer-math"
+name = "InkCommons volunteer maths formulas (prompt list v1)"
+url = "https://github.com/InkCommons/inkcommons-recognition/blob/main/docs/data/math-capture.md"
+mode = "online"
+languages = ["und"]
+status = "reviewing"
+licence = "CC-BY-4.0"
+licence_url = "https://creativecommons.org/licenses/by/4.0/legalcode.en"
+checked = "2026-12-18"
+access = "Capture ZIPs exported locally from the website's maths capture mode, kept under data/raw/"
+writers = "Pending collection. First set: the maintainer"
+samples = "Pending collection. Up to 40 formulas per session, one per prompt"
+uses = { training = "prohibited", evaluation = "allowed", commercial = "allowed" }
+notes = """
+Pending maintainer approval: no conversion or use before status = "approved".
+Each writer ticks CC BY 4.0, which allows commercial use, and evaluation on export.
+Sessions without both are personal exports and the loader drops them. The writer
+confirms each formula as written ("I wrote this formula as shown"), not each symbol:
+references are layout-only label graphs, scored by layout (symLG), so segmentation
+is not measured. List v1 is a test set only: the loader assigns every formula to
+test, and no model is trained or tuned on it, whatever the training box says.
+Prompts are the MIT list data/prompts/math-v1.toml. Handwriting is personal data
+(docs/data/contribution-protocol.md): keep inputs and outputs private. Publication
+of the ink needs the maintainer's explicit go. Never include ink captured outside
+this flow, such as earlier private captures.
+"""

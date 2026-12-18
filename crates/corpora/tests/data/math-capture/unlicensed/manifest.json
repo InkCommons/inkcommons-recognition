@@ -1,0 +1,50 @@
+{
+  "confirmation": "formula",
+  "contributor": {
+    "credit": "anonymous",
+    "uses": {
+      "evaluation": true,
+      "training": false
+    },
+    "version": 1
+  },
+  "device": "tablet",
+  "kind": "math",
+  "language": "und",
+  "licence": {
+    "accepted": false,
+    "id": "CC-BY-4.0",
+    "url": "https://creativecommons.org/licenses/by/4.0/legalcode.en"
+  },
+  "prompts": {
+    "list": "inkcommons-math-prompts",
+    "sha256": "703fbc0e5b652bacf269d7823c366e90b4316df7f78f695ce234d7338eb35679",
+    "version": 1
+  },
+  "publishable": false,
+  "samples": [
+    {
+      "confirmed": true,
+      "file": "formula-0001.inkml",
+      "id": "formula-0001",
+      "latex": "v = \\frac { d } { t }",
+      "pointerTypes": [
+        "pen",
+        "pen",
+        "pen",
+        "pen",
+        "pen",
+        "pen",
+        "pen"
+      ],
+      "prompt": "m35"
+    }
+  ],
+  "units": {
+    "F": "PointerEvent.pressure",
+    "T": "ms from first point of sample",
+    "X": "CSS px",
+    "Y": "CSS px"
+  },
+  "version": 1
+}

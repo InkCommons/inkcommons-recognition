@@ -31,6 +31,8 @@ pub enum MathScoreError {
         parent: usize,
         child: usize,
     },
+    /// A graph compared by layout is not a valid label graph.
+    InvalidLayout(String),
 }
 
 impl fmt::Display for MathScoreError {
@@ -42,6 +44,7 @@ impl fmt::Display for MathScoreError {
             Self::DuplicateRelation { parent, child } => {
                 write!(f, "two relations from symbol {parent} to symbol {child}")
             }
+            Self::InvalidLayout(e) => write!(f, "invalid label graph: {e}"),
         }
     }
 }
@@ -318,6 +321,58 @@ pub fn compare(
     })
 }
 
+/// Compare by layout only, ignoring strokes: the symbol-level label graphs
+/// (symLG) of CROHME 2019. Both graphs are normalised, then each symbol is
+/// identified by its path from the root, the relation names from the root
+/// to the symbol. Symbols with the same path are matched, and [`compare`]
+/// runs on graphs where each path is one primitive. Segmentation is not
+/// measured, so ΔS is 0. A layout-only reference, such as a written prompt
+/// with no stroke assignment, can be compared with any hypothesis.
+pub fn compare_layout(
+    reference: &LabelGraph,
+    hypothesis: &LabelGraph,
+) -> Result<Comparison, MathScoreError> {
+    let mut paths = BTreeMap::new();
+    let r = by_path(reference, &mut paths)?;
+    let h = by_path(hypothesis, &mut paths)?;
+    compare(&r, &h)
+}
+
+/// The graph with each symbol owning one primitive: the number of its path.
+fn by_path(
+    graph: &LabelGraph,
+    paths: &mut BTreeMap<String, u32>,
+) -> Result<LabelGraph, MathScoreError> {
+    if graph.symbols.is_empty() {
+        return Ok(LabelGraph::default());
+    }
+    let mut graph = graph
+        .normalized()
+        .map_err(|e| MathScoreError::InvalidLayout(e.to_string()))?;
+    let mut parent = vec![None; graph.symbols.len()];
+    for e in &graph.edges {
+        parent[e.child] = Some((e.parent, e.relation));
+    }
+    // A valid graph is a tree, so walking up always ends at the root.
+    let names: Vec<String> = (0..parent.len())
+        .map(|mut s| {
+            let mut steps = Vec::new();
+            while let Some((up, relation)) = parent[s] {
+                steps.push(relation.name());
+                s = up;
+            }
+            steps.push("O");
+            steps.reverse();
+            steps.join("/")
+        })
+        .collect();
+    for (symbol, name) in graph.symbols.iter_mut().zip(names) {
+        let next = paths.len() as u32;
+        symbol.strokes = vec![*paths.entry(name).or_insert(next)];
+    }
+    Ok(graph)
+}
+
 /// Totals over a test set.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Summary {
@@ -480,6 +535,68 @@ mod tests {
         let c = compare(&graph("O, a, x, 1.0, 0\n"), &graph("O, a, y, 1.0, 0\n")).unwrap();
         assert_eq!(c.primitives.weighted_rate(), 1.);
         assert_eq!(c.primitives.total_rate(), 1.);
+    }
+
+    #[test]
+    fn layout_comparison_ignores_strokes() {
+        let reference = LabelGraph::from_latex("x ^ { 2 } + 1").unwrap();
+        // The same layout over any strokes, even split differently.
+        let hypothesis = graph(
+            "O, a, x, 1.0, 0, 1\nO, b, 2, 1.0, 2\nO, c, +, 1.0, 3, 4\nO, d, 1, 1.0, 5\n\
+             R, a, b, Sup, 1.0\nR, a, c, Right, 1.0\nR, c, d, Right, 1.0\n",
+        );
+        let c = compare_layout(&reference, &hypothesis).unwrap();
+        assert_eq!(c.primitives.total(), 0);
+        assert_eq!(c.primitives.n, 4);
+        assert_eq!(c.objects.label_errors(), Some(0));
+        // Limits written at the corners normalise to the same layout.
+        let corners = graph(
+            "O, s, \\sum, 1.0, 0\nO, i, i, 1.0, 1\nO, n, n, 1.0, 2\n\
+             R, s, i, Sub, 1.0\nR, s, n, Sup, 1.0\n",
+        );
+        let limits = LabelGraph::from_latex(r"\sum _ { i } ^ { n }").unwrap();
+        assert_eq!(
+            compare_layout(&limits, &corners)
+                .unwrap()
+                .objects
+                .label_errors(),
+            Some(0)
+        );
+    }
+
+    #[test]
+    fn layout_errors_count_by_position_in_the_tree() {
+        let reference = LabelGraph::from_latex("x ^ { 2 } + 1").unwrap();
+        // A wrong label keeps the structure: one error.
+        let y = LabelGraph::from_latex("y ^ { 2 } + 1").unwrap();
+        let c = compare_layout(&reference, &y).unwrap();
+        assert!(c.objects.structure());
+        assert_eq!(c.objects.label_errors(), Some(1));
+        assert_eq!((c.primitives.classes, c.primitives.segmentation), (1, 0));
+        // "x 2 + 1" on one baseline: the 2 moves from O/Sup to O/Right, and
+        // + and 1 move one step right. Three paths are shared, but only x
+        // keeps its label there.
+        let flat = LabelGraph::from_latex("x 2 + 1").unwrap();
+        let c = compare_layout(&reference, &flat).unwrap();
+        assert!(!c.objects.structure());
+        assert_eq!(c.objects.label_errors(), None);
+        assert_eq!((c.objects.segments, c.objects.reference_symbols), (3, 4));
+        assert_eq!(c.objects.segments_and_classes, 1);
+        // Paths: reference O, O/Sup, O/Right, O/Right/Right; hypothesis O,
+        // O/Right, O/Right/Right, O/Right/Right/Right. Nodes: O/Sup and
+        // O/Right/Right/Right are absent in one graph (2), O/Right and
+        // O/Right/Right change label (2).
+        assert_eq!(c.primitives.classes, 4);
+        let mut summary = Summary::default();
+        summary.add(&compare_layout(&reference, &reference).unwrap(), false);
+        summary.add(&c, false);
+        assert_eq!(summary.within, [1, 1, 1]);
+        // An invalid graph is reported, not scored.
+        let forest = graph("O, a, x, 1.0\nO, b, y, 1.0\n");
+        assert!(matches!(
+            compare_layout(&reference, &forest),
+            Err(MathScoreError::InvalidLayout(_))
+        ));
     }
 
     #[test]

@@ -3,6 +3,7 @@
 pub mod manifest;
 pub mod marks;
 pub mod math;
+pub mod math_prompts;
 pub mod metrics;
 pub mod page;
 pub mod texts;

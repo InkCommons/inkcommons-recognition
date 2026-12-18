@@ -125,6 +125,16 @@ subject to the legal review above.
   evaluation, moves any name to the register and keeps a manifest without
   it.
 
+## Maths formulas (M8.14)
+
+The maths mode of the capture page follows this protocol with three
+differences, described in [math-capture.md](math-capture.md): prompts come
+from the fixed formula list `data/prompts/math-v1.toml`, the CC BY 4.0 grant
+is an explicit, unticked box that must be ticked together with evaluation
+for a session to count, and the writer confirms each formula as written.
+Its register entry is `inkcommons-volunteer-math`, and its first set is a
+test set only.
+
 ## Register the proposed cohort
 
 Use the existing [dataset register](../../data/datasets.toml). This draft

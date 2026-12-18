@@ -2,7 +2,7 @@
 //! split of a maths corpus and write reference and hypothesis `.lg` files
 //! for `inkrec score-math`.
 use crate::{sha256, CliResult as Result};
-use inkcommons_eval::math::compare;
+use inkcommons_eval::math::{compare, compare_layout};
 use inkcommons_math::{lg, Edge, GraphSymbol, LabelGraph, Symbol};
 use inkcommons_recognizer::math_parse::{best_graph, candidate_graph, recognize_n};
 use inkcommons_recognizer::symbol_mlp::{StrokeModel, SymbolMlp};
@@ -29,6 +29,7 @@ pub fn run(
     split: &str,
     out: &Path,
     candidates: usize,
+    score: bool,
 ) -> Result<()> {
     if !matches!(split, "train" | "valid" | "test") {
         return Err("split must be train, valid or test".into());
@@ -62,32 +63,49 @@ pub fn run(
             inkcommons_inkml::math::read(&fs::read_to_string(root.join(path))?)?;
         let annotation = annotation.ok_or_else(|| format!("{path}: no maths annotation"))?;
         for (l, region) in annotation.regions.iter().enumerate() {
-            let truth = region
-                .truth
-                .as_ref()
-                .ok_or_else(|| format!("{path}: no truth"))?;
-            let reference = LabelGraph {
-                symbols: truth
-                    .symbols
-                    .iter()
-                    .map(|s| {
-                        Ok(GraphSymbol {
-                            symbol: Symbol::from_latex(&s.label)
-                                .ok_or_else(|| format!("{path}: unknown label {}", s.label))?,
-                            strokes: s.ink.iter().map(|r| r.stroke).collect(),
-                            source: None,
+            // Written prompts have no stroke assignment: their reference is
+            // the layout of the index row's LaTeX, compared by layout.
+            let reference = match region.truth.as_ref() {
+                Some(truth) => LabelGraph {
+                    symbols: truth
+                        .symbols
+                        .iter()
+                        .map(|s| {
+                            Ok(GraphSymbol {
+                                symbol: Symbol::from_latex(&s.label)
+                                    .ok_or_else(|| format!("{path}: unknown label {}", s.label))?,
+                                strokes: s.ink.iter().map(|r| r.stroke).collect(),
+                                source: None,
+                            })
                         })
-                    })
-                    .collect::<Result<_>>()?,
-                edges: truth
-                    .relations
-                    .iter()
-                    .map(|r| Edge {
-                        parent: r.parent as usize,
-                        child: r.child as usize,
-                        relation: r.relation,
-                    })
-                    .collect(),
+                        .collect::<Result<_>>()?,
+                    edges: truth
+                        .relations
+                        .iter()
+                        .map(|r| Edge {
+                            parent: r.parent as usize,
+                            child: r.child as usize,
+                            relation: r.relation,
+                        })
+                        .collect(),
+                },
+                None => {
+                    let latex = row["latex"][l]
+                        .as_str()
+                        .ok_or_else(|| format!("{path}: no truth and no LaTeX for line {l}"))?;
+                    let mut graph = LabelGraph::from_latex(latex)
+                        .map_err(|e| format!("{path}: line {l}: {e}"))?;
+                    graph.symbols.iter_mut().for_each(|s| s.source = None);
+                    graph
+                }
+            };
+            let layout = region.truth.is_none();
+            let score = |hypothesis: &LabelGraph| {
+                if layout {
+                    compare_layout(&reference, hypothesis)
+                } else {
+                    compare(&reference, hypothesis)
+                }
             };
             let started = Instant::now();
             let result = recognize_n(&model, &doc.ink, &region.strokes, &id, candidates)
@@ -109,7 +127,7 @@ pub fn run(
             let hypothesis = best_graph(&result).ok_or("no candidate")?;
             offered += result.candidates.len();
             for (k, candidate) in result.candidates.iter().enumerate() {
-                let c = compare(&reference, &candidate_graph(candidate))
+                let c = score(&candidate_graph(candidate))
                     .map_err(|e| format!("{path}: line {l}: {e}"))?;
                 if c.objects.label_errors() == Some(0) {
                     found[k..].iter_mut().for_each(|f| *f += 1);
@@ -142,5 +160,8 @@ pub fn run(
             .map(|&f| format!("{:.4}", f as f64 / lines.max(1) as f64))
             .collect::<Vec<_>>()
     );
+    if score {
+        crate::math_cli::run(&out.join("references"), &out.join("hypotheses"), false)?;
+    }
     Ok(())
 }
