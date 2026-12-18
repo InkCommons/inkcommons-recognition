@@ -115,9 +115,9 @@ Recognise handwriting that exists only as images: photos, scans, PDFs. See [ADR 
 | ID | Task | Where | Depends on | Status |
 | --- | --- | --- | --- | --- |
 | M7.1 | Survey of offline handwriting recognition: line and page models, segmentation, datasets and licences, Rust and WebAssembly feasibility | here `docs/research/` | | done |
-| M7.2 | Result contract v2: link characters to image regions as well as strokes | here `docs/spec/`, `schema/` | M7.1 | todo |
-| M7.3 | Synthetic line and page images rendered from engine ink: pen width, ruling, noise, blur, perspective | here `crates/` | M7.1 | todo |
-| M7.4 | Baseline offline line recogniser (convolutional encoder with CTC), trained in Julia, Rust runtime, shared decoder | here `ml/`, `crates/` | M7.2, M7.3 | todo |
+| M7.2 | Result contract v2: link characters to image regions as well as strokes | here `docs/spec/`, `schema/` | M7.1 | review |
+| M7.3 | Synthetic line and page images rendered from engine ink: pen width, ruling, noise, blur, perspective | here `crates/` | M7.1 | done |
+| M7.4 | Baseline offline line recogniser (convolutional encoder with CTC), trained in Julia, Rust runtime, shared decoder | here `ml/`, `crates/` | M7.2, M7.3 | review |
 | M7.5 | Page to line segmentation for images | here `crates/` | M7.4 | todo |
 | M7.6 | Feasibility study: recover pen trajectories from images to reuse the online and gesture pipelines | here `docs/research/` | M7.1 | todo |
 
