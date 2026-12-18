@@ -199,3 +199,89 @@ fn tablet_replays_writer_settings_spans_and_ticks() {
     }
     fs::remove_dir_all(dir).unwrap();
 }
+
+/// Trace elements only: robust twins differ from their plain sample in the
+/// source annotation, and in the truth when a capital is drawn.
+fn traces(xml: &str) -> Vec<&str> {
+    xml.split("<trace xml:id").skip(1).collect()
+}
+
+#[test]
+fn robust_corpora_are_twins_with_valid_spans_and_recorded_variants() {
+    let dir = Path::new("../../data/generated").join(format!("robust-{}", std::process::id()));
+    fs::create_dir_all(&dir).unwrap();
+    let mix = include_str!("../../../data/synth/m28/robust.toml");
+    let (plain, _) = mix.split_once("[robustness]").unwrap();
+    let zero = mix
+        .replace("capital = 0.3", "capital = 0.0")
+        .replace("print = 0.2", "print = 0.0")
+        .replace("lifts = 0.5", "lifts = 0.0")
+        .replace("mouse = 0.3", "mouse = 0.0");
+    let all = mix
+        .replace("capital = 0.3", "capital = 1.0")
+        .replace("lifts = 0.5", "lifts = 1.0")
+        .replace("mouse = 0.3", "mouse = 1.0");
+    for (name, config) in [
+        ("plain", plain),
+        ("zero", &zero),
+        ("mix", mix),
+        ("all", &all),
+    ] {
+        let path = dir.join(format!("{name}.toml"));
+        fs::write(&path, config).unwrap();
+        assert!(run(&dir.join(name), &path, "42"), "{name}");
+    }
+    let plain = files(&dir.join("plain"));
+    let zero = files(&dir.join("zero"));
+    let mix = files(&dir.join("mix"));
+    let all = files(&dir.join("all"));
+    let mut variants = BTreeSet::new();
+    for (path, xml) in plain.iter().filter(|(p, _)| p.ends_with(".inkml")) {
+        // All-zero probabilities: the same ink, byte for byte.
+        assert_eq!(traces(xml), traces(&zero[path]), "{path}");
+        let (_, base) = profile::read(xml).unwrap();
+        for twin in [&mix[path], &all[path]] {
+            let (doc, p) = profile::read(twin).unwrap();
+            let truth = p.truth.unwrap();
+            // Same prompt, possibly with a capital first letter.
+            assert_eq!(
+                truth.to_lowercase(),
+                base.truth.as_ref().unwrap().to_lowercase()
+            );
+            assert_eq!(p.hand, base.hand);
+            assert_eq!(
+                p.truth_spans.len(),
+                truth.chars().filter(|c| *c != ' ').count()
+            );
+            let covered: usize = p
+                .truth_spans
+                .iter()
+                .flat_map(|s| &s.ink)
+                .map(|r| (r.end - r.start) as usize)
+                .sum();
+            assert_eq!(covered, doc.ink.point_count());
+            let meta: Value = serde_json::from_str(&p.source.unwrap()).unwrap();
+            let robust = &meta["robustness"];
+            for v in robust["variants"].as_array().unwrap() {
+                variants.insert(v.as_str().unwrap().to_owned());
+            }
+            if robust["mouse"].is_object() {
+                for point in doc.ink.strokes.iter().flat_map(|s| &s.points) {
+                    assert_eq!(point.pressure, Some(0.5));
+                }
+            }
+            assert_eq!(
+                robust["capital"].as_bool().unwrap(),
+                truth.chars().next() != base.truth.as_ref().unwrap().chars().next()
+            );
+        }
+    }
+    for v in ["capital", "print", "lifts", "mouse"] {
+        assert!(variants.contains(v), "{v}");
+    }
+    // The index records the variants of every robust sample.
+    let index = &all["train/fr/index.jsonl"];
+    assert!(index.lines().all(|row| row.contains("\"variants\":")));
+    assert!(!plain["train/fr/index.jsonl"].contains("variants"));
+    fs::remove_dir_all(dir).unwrap();
+}
