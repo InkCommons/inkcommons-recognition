@@ -7,7 +7,7 @@
 //! inkrec image-features corpus out
 //! inkrec math-symbols corpus out
 //! inkrec math-pairs corpus out
-//! inkrec math-recognize pairs_dir context_dir corpus split out
+//! inkrec math-recognize pairs_dir context_dir corpus split out [--candidates N]
 //! inkrec batch model.safetensors corpus valid out [--mark-order off|strokes|split] [--school-order | --letter-order] [--output-type TYPE] [--beam WIDTH [--lm DIR ORDER WEIGHT WORD_BONUS [CHAR_BONUS] | --lexicon DIR COST]]
 //! inkrec score references.tsv hypotheses.tsv [--per-sample]
 //! inkrec score-marks references.tsv hypotheses.tsv
@@ -69,14 +69,24 @@ fn main() -> ExitCode {
                 .map_err(|e| format!("build-lm: {e}"))
         }
         ["image-features", root, out] => images::prepare(root.as_ref(),out.as_ref()).map_err(|e| e.to_string()),
-        ["math-recognize", pairs, context, root, split, out] => math_recognize::run(
-            pairs.as_ref(),
-            context.as_ref(),
-            root.as_ref(),
-            split,
-            out.as_ref(),
-        )
-        .map_err(|e| format!("math-recognize: {e}")),
+        ["math-recognize", pairs, context, root, split, out, ref flags @ ..] => {
+            let candidates = match flags {
+                [] => Ok(1),
+                ["--candidates", n] => n.parse().map_err(|_| "invalid candidate count".to_string()),
+                _ => Err("expected --candidates N".to_string()),
+            };
+            candidates.and_then(|n| {
+                math_recognize::run(
+                    pairs.as_ref(),
+                    context.as_ref(),
+                    root.as_ref(),
+                    split,
+                    out.as_ref(),
+                    n,
+                )
+                .map_err(|e| format!("math-recognize: {e}"))
+            })
+        }
         ["math-pairs", root, out] => {
             pairs::prepare(root.as_ref(), out.as_ref()).map_err(|e| format!("math-pairs: {e}"))
         }
@@ -124,7 +134,7 @@ fn main() -> ExitCode {
              inkrec image-features <corpus> <out>\n\
              inkrec math-symbols <corpus> <out>\n\
              inkrec math-pairs <corpus> <out>\n\
-             inkrec math-recognize <pairs_dir> <context_dir> <corpus> <split> <out>\n\
+             inkrec math-recognize <pairs_dir> <context_dir> <corpus> <split> <out> [--candidates N]\n\
              inkrec batch <model.safetensors> <corpus> <split> <out> \
              [--mark-order off|strokes|split] [--school-order | --letter-order] [--output-type TYPE] [--beam WIDTH [--lm DIR ORDER WEIGHT WORD_BONUS [CHAR_BONUS] | --lexicon DIR COST]]\n\
              inkrec score <references.tsv> <hypotheses.tsv> [--per-sample]\n\
