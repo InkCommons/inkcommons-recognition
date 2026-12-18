@@ -4,7 +4,7 @@
 //! Image alignments use the standalone [`v2`] result contract, maths regions
 //! the [`math`] result contract, isolated maths symbols the [`symbol`]
 //! features and the strokes of a maths region the [`stroke_graph`]
-//! features. The crate builds for native targets and
+//! features, scored by the [`symbol_mlp`] models. The crate builds for native targets and
 //! `wasm32-unknown-unknown`.
 //! See `ROADMAP.md` for the plan.
 //!
@@ -24,6 +24,7 @@ mod recognizer;
 mod result;
 pub mod stroke_graph;
 pub mod symbol;
+pub mod symbol_mlp;
 pub mod v2;
 mod weights;
 
