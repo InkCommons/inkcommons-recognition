@@ -233,3 +233,55 @@ include("../scripts/m26b.jl")
     @test_throws ErrorException audit_special([(; truth = "D'Holder")], String[], ["holder"])
 end
 end
+
+module M27bTests
+using Test
+include("../scripts/m27b.jl")
+
+@testset "M2.7b alphabet extension and silent warm start" begin
+    old = ['a', 'c', 'é']
+    new = extended_alphabet(old, ['b', '×'])
+    @test new == ['a', 'b', 'c', '×', 'é'] # × is U+00D7, é U+00E9
+    @test_throws ErrorException extended_alphabet(old, ['c'])
+    @test_throws ErrorException extended_alphabet(['c', 'a'], ['b'])
+    base = CtcModel(length(old) + 1; layers = 2, hidden = 4, seed = 7)
+    base.head.bias .= Float32[0.5, -0.25, 0.1, 2]
+    model = widen(base, old, new)
+    W, b = model.head.weight, model.head.bias
+    @test size(W) == (6, 8) && length(b) == 6
+    # Rows move by scalar: c was row 2, is row 3; the blank stays last.
+    for (i, j) in ((1, 1), (2, 3), (3, 5), (4, 6))
+        @test W[j, :] == base.head.weight[i, :] && b[j] == base.head.bias[i]
+    end
+    for j in (2, 4)
+        @test all(iszero, W[j, :]) && b[j] == -1.25f0
+    end
+    @test Flux.trainables(model.encoder) == Flux.trainables(base.encoder)
+    @test model.encoder !== base.encoder
+    @test_throws ErrorException widen(base, old, ['a', 'b'])
+    @test_throws ErrorException widen(base, ['a', 'c'], new)
+    rng = Xoshiro(3)
+    samples = [Sample(i, "", randn(rng, Float32, 3, 12), Int[]) for i in 1:8]
+    @test identity_changes(base, model, samples, old, new) == 0
+    @test readings(model, samples, new) == readings(base, samples, old)
+    # A new class that wins somewhere is a change.
+    loud = widen(base, old, new)
+    loud.head.bias[2] = 100
+    @test identity_changes(base, loud, samples, old, new) == length(samples)
+end
+
+@testset "M2.7b numeric share, draws and audit" begin
+    @test numeric_counts(3465, 1 / 4) == (578, 577)
+    @test numeric_counts(3765, 1 / 4) == (628, 627)
+    pool = [(; id, truth = string(id)) for id in 1:40]
+    language(s) = isodd(s.id) ? "fr" : "en"
+    picked = draw(pool, language, (3, 2), Xoshiro(9))
+    @test picked == draw(pool, language, (3, 2), Xoshiro(9))
+    @test count(s -> language(s) == "fr", picked) == 3 && length(picked) == 5
+    @test allunique(picked)
+    labels = [(; truth = t) for t in ("x = 12", "7*10", "9 %")]
+    @test without_heldout(labels, ["x = 13", "12 kg"]) == labels
+    @test without_heldout(labels, ["7 * 10", "9%"]) == labels[1:1]
+    @test length(register_prompts(joinpath(ROOT, "data", "texts-numeric-eval.toml"))) == 1800
+end
+end
