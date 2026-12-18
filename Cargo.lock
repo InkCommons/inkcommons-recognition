@@ -246,6 +246,7 @@ dependencies = [
  "fastrand",
  "inkcommons-cursive",
  "inkcommons-eval",
+ "inkcommons-gesture",
  "inkcommons-inkml",
  "inkcommons-recognizer",
  "png",

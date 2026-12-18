@@ -8,6 +8,7 @@ One Markdown file per survey. Every claim has a source and an access date. Prefe
 | `rust-runtime-survey.md`: pure Rust inference runtimes for WebAssembly | M0.7 |
 | [Page analysis for online ink](page-analysis-survey.md) | M5.2 |
 | [Offline handwriting recognition for French and English](offline-hwr-survey.md) | M7.1 |
+| [Recovering pen trajectories from handwriting images](m7.6-trajectory-recovery.md) | M7.6 |
 
 ## Research questions
 
