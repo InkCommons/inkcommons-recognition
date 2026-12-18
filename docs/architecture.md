@@ -324,6 +324,10 @@ endings. A final newline is optional. Preserve spaces and scalar sequences.
   Native Rust defaults to all available orders. The [WebAssembly wrapper](../crates/wasm/README.md#decoding-options)
   defaults to four. Use the fallback when no suffix matches. There are no
   implicit start or end symbols.
+- **Optional maths character model** — The same format, read only by
+  `inline-math` and `alphanumeric` (`BeamOptions::symbol_lm`). The wrapper
+  loads it as `mathLm` and defaults to order five
+  ([ADR 0032](adr/0032-per-type-lm.md)).
 - **Optional lexicon** — Pass an iterator of words to `Lexicon::new`, for
   example `["été", "chat"]`. The trie matches exact case and punctuation.
   With a lexicon, require complete words separated by single whitespace
@@ -358,8 +362,10 @@ This measures relative support within this snapshot. See
 An [output type](adr/0026-output-types.md) first sets excluded classes to
 log zero in every frame, without renormalising, for greedy and beam
 decoding alike. Types other than `auto` and `text` drop the lexicon and LM.
-They can take a separate character LM (`BeamOptions::symbol_lm`, research
-only, off by default: [ADR 0031](adr/0031-symbol-lm-for-types-without-words.md)).
+They can take a separate character LM (`BeamOptions::symbol_lm`,
+[ADR 0031](adr/0031-symbol-lm-for-types-without-words.md)): the WebAssembly
+API uses an optional maths LM for `inline-math` and `alphanumeric`, never
+for `number` ([ADR 0032](adr/0032-per-type-lm.md)).
 With an LM, `log P_LM` of a numeric-class scalar (digits and maths
 operators) is `BeamOptions::numeric_log_prob`, ln(1/10) by default, unless
 it is a digit right after a letter, and the LM context of later scalars starts after the last such

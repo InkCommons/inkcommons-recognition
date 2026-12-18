@@ -397,3 +397,39 @@ include("../scripts/m27f_select.jl")
           "c-o4-w0.5"
 end
 end
+
+module M27gSelectTests
+using Test
+include("../scripts/m27g_select.jl")
+
+@testset "M2.7g per-type LM rule" begin
+    @test CONFIGS == ["a", "c-o4-w0.2", "d-o4-cb0.5", "c-o5-w0.2", "d-o5-cb0.5"]
+    function fixture(; views = Dict())
+        rows = Dict{NTuple{3,String},NTuple{2,Int}}()
+        for c in CONFIGS, v in ("expr", "math", "alnum")
+            rows[(c, v, "all")] = (get(views, (c, v), 100), 1000)
+        end
+        rows[("a", "number", "all")] = (7, 1000)
+        return rows
+    end
+    # All equal: no LM anywhere, and the follow-up does not pass.
+    r = choose(fixture())
+    @test (r.inline_math, r.alphanumeric, r.number, r.passes) == ("a", "a", "a", false)
+    @test r.number_edits == 7
+    # The lowest mean of expr and math wins inline-math.
+    r = choose(fixture(views = Dict(("d-o5-cb0.5", "expr") => 40, ("c-o4-w0.2", "math") => 80)))
+    @test r.inline_math == "d-o5-cb0.5" && r.passes && r.math_scores["d-o5-cb0.5"] ≈ 0.07
+    # alphanumeric takes it only if its alnum CER is strictly lower than (a)'s.
+    @test r.alphanumeric == "a"
+    r = choose(fixture(views = Dict(("d-o5-cb0.5", "expr") => 40, ("d-o5-cb0.5", "alnum") => 99)))
+    @test r.alphanumeric == "d-o5-cb0.5"
+    # An LM better on alnum alone does not change the inline-math choice.
+    r = choose(fixture(views = Dict(("c-o5-w0.2", "alnum") => 10)))
+    @test (r.inline_math, r.alphanumeric) == ("a", "a")
+    # Ties go to no LM, then to the smaller file, then to no bonus.
+    r = choose(fixture(views = Dict(("d-o4-cb0.5", "expr") => 40, ("c-o5-w0.2", "expr") => 40)))
+    @test r.inline_math == "d-o4-cb0.5"
+    r = choose(fixture(views = Dict(("d-o5-cb0.5", "expr") => 40, ("c-o5-w0.2", "expr") => 40)))
+    @test r.inline_math == "c-o5-w0.2"
+end
+end

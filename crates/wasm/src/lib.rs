@@ -1,6 +1,6 @@
 //! One recognizer per WebAssembly instance. See ../README.md for the ABI.
 use inkcommons_recognizer::debug::{DebugRun, RecognitionDebug};
-use inkcommons_recognizer::decode::{BeamOptions, LanguageModel, Lexicon, OutputType};
+use inkcommons_recognizer::decode::{BeamOptions, LanguageModel, Lexicon, OutputType, SymbolLm};
 use inkcommons_recognizer::marks::MarkOrder;
 use inkcommons_recognizer::{
     CtcRecognizer, Error, IncrementalRecognizer, Ink, Options, Recognition,
@@ -49,20 +49,52 @@ struct Engine {
     model: CtcRecognizer,
     lexicon: Option<Lexicon>,
     lm: Option<LanguageModel>,
+    math_lm: Option<LanguageModel>,
+}
+
+/// Defaults of the maths LM for the output types that use it (M2.7g,
+/// ADR 0032): order, weight, word bonus, character bonus. `number` and the
+/// types with words never use it.
+fn math_defaults(output_type: OutputType) -> Option<BeamOptions<'static>> {
+    matches!(
+        output_type,
+        OutputType::InlineMath | OutputType::Alphanumeric
+    )
+    .then(|| BeamOptions {
+        lm_order: 5,
+        lm_weight: 0.35,
+        word_bonus: 0.0,
+        char_bonus: 0.5,
+        ..Default::default()
+    })
 }
 
 impl Engine {
-    fn load(bytes: &[u8], weights: usize, alphabet: usize, lexicon: usize) -> Result<Self, String> {
+    fn load(
+        bytes: &[u8],
+        weights: usize,
+        alphabet: usize,
+        lexicon: usize,
+        math_lm: usize,
+    ) -> Result<Self, String> {
         let (weights, rest) = bytes
             .split_at_checked(weights)
             .ok_or("invalid weights length")?;
         let (alphabet, rest) = rest
             .split_at_checked(alphabet)
             .ok_or("invalid alphabet length")?;
-        let (words, lm) = rest
+        let (words, rest) = rest
             .split_at_checked(lexicon)
             .ok_or("invalid lexicon length")?;
+        let (math, lm) = rest
+            .split_at_checked(math_lm)
+            .ok_or("invalid maths LM length")?;
         Ok(Self {
+            math_lm: if math.is_empty() {
+                None
+            } else {
+                Some(LanguageModel::from_bytes(math)?)
+            },
             model: CtcRecognizer::from_bytes(weights, alphabet).map_err(|e| e.to_string())?,
             lexicon: if words.is_empty() {
                 None
@@ -85,12 +117,17 @@ impl Engine {
         let lm_options = settings.lm_order.is_some() || settings.lm_weight.is_some();
         // Types for numbers, codes and formulas read no words: the loaded
         // lexicon and LM, and the LM defaults, do not apply to them.
+        // inline-math and alphanumeric use the maths LM if one is loaded.
         let output_type = settings.output_type.unwrap_or_default();
         let words = output_type.uses_words();
         let lexicon = self.lexicon.as_ref().filter(|_| words);
         let lm = self.lm.as_ref().filter(|_| words);
+        let math = self
+            .math_lm
+            .as_ref()
+            .and_then(|lm| Some((lm, math_defaults(output_type)?)));
         if settings.greedy {
-            if lexicon.is_some() || lm.is_some() {
+            if lexicon.is_some() || lm.is_some() || math.is_some() {
                 return Err("greedy decoding requires a model without language resources");
             }
             if lm_options
@@ -116,13 +153,18 @@ impl Engine {
                 char_bonus: 1.0,
                 ..Default::default()
             }
+        } else if let Some((_, defaults)) = math {
+            defaults
         } else {
             if lm_options {
-                return Err("lmOrder and lmWeight require a loaded LM and a text output type");
+                return Err(
+                    "lmOrder and lmWeight require a loaded LM for the output type \
+                     (an LM for auto and text, a maths LM for inline-math and alphanumeric)",
+                );
             }
             BeamOptions::default()
         };
-        let beam = BeamOptions {
+        let mut beam = BeamOptions {
             lexicon,
             lm,
             width: settings.beam_width.unwrap_or(defaults.width),
@@ -136,8 +178,19 @@ impl Engine {
         if !(2..=256).contains(&beam.width) {
             return Err("beamWidth must be between 2 and 256");
         }
-        if lm.is_some() && !(1..=6).contains(&beam.lm_order) {
+        if (lm.is_some() || math.is_some()) && !(1..=6).contains(&beam.lm_order) {
             return Err("lmOrder must be between 1 and 6");
+        }
+        // The maths LM scores every scalar with its own n-grams (ADR 0032).
+        if let Some((lm, _)) = math {
+            beam.symbol_lm = Some(SymbolLm {
+                lm,
+                order: beam.lm_order,
+                weight: beam.lm_weight,
+                word_bonus: beam.word_bonus,
+                char_bonus: beam.char_bonus,
+                numeric_class: false,
+            });
         }
         beam.validate()?;
         Ok(beam)
@@ -237,10 +290,12 @@ fn snapshot(result: Result<Recognition, Error>) -> Result<Vec<u8>, String> {
     serde_json::to_vec(&result.map_err(|e| e.to_string())?).map_err(|e| e.to_string())
 }
 
+// A host built for the three-length ABI omits math_lm, which WebAssembly
+// then passes as 0: no maths LM.
 #[no_mangle]
-pub extern "C" fn load(weights: usize, alphabet: usize, lexicon: usize) -> u32 {
+pub extern "C" fn load(weights: usize, alphabet: usize, lexicon: usize, math_lm: usize) -> u32 {
     reply(
-        Engine::load(&BUFFER.take(), weights, alphabet, lexicon).and_then(|engine| {
+        Engine::load(&BUFFER.take(), weights, alphabet, lexicon, math_lm).and_then(|engine| {
             ENGINE.set(engine).map_err(|_| "model already loaded")?;
             Ok(Vec::new())
         }),
