@@ -25,10 +25,10 @@ data or human participants are involved.
 
 ## Sources and permissions
 
-- [InkCommons Cursive](https://github.com/InkCommons/inkcommons-cursive/tree/66b986fba08e9665fcf8edcc72fecb5de814dc6b)
+- [InkCommons Cursive](https://github.com/InkCommons/inkcommons-cursive/tree/d594bb49aa94a91e0290432362c2fd064c145ea8)
   supplies symbol paths, stroke orders and the two-dimensional layout
   (`layout_formula`) under
-  [MIT](https://github.com/InkCommons/inkcommons-cursive/blob/66b986fba08e9665fcf8edcc72fecb5de814dc6b/LICENSE).
+  [MIT](https://github.com/InkCommons/inkcommons-cursive/blob/d594bb49aa94a91e0290432362c2fd064c145ea8/LICENSE).
 - Pages come from the seeded templates `inksynth-math-1` in
   [`crates/synth/src/formula.rs`](../../crates/synth/src/formula.rs), part
   of this project under [MIT](../../LICENSE). No external formula, text or
