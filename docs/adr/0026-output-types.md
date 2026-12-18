@@ -69,7 +69,7 @@ loaded lexicon and LM, and the WebAssembly defaults fall back to the
 settings without an LM (beam 16, no bonuses). Their strings are not words
 of the decoding language, and a prose LM can only harm them.
 
-> **Note (M2.7f, [ADR 0030](0030-symbol-lm-for-types-without-words.md)).**
+> **Note (M2.7f, [ADR 0031](0031-symbol-lm-for-types-without-words.md)).**
 > A character LM trained on the numeric register (and the prose LM with the
 > numeric class) was measured for these types. Under the rule frozen
 > before scoring, neither replaced "no LM", because both made `number`

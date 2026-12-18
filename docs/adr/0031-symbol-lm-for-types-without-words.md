@@ -1,4 +1,4 @@
-# 0030 · A character LM for output types without words
+# 0031 · A character LM for output types without words
 
 - Status: proposed
 - Date: 2026-12-18

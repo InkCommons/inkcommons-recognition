@@ -32,13 +32,13 @@ pub struct BeamOptions<'a> {
     pub numeric_class: bool,
     /// Character LM for output types without words (`number`,
     /// `alphanumeric`, `inline-math`). Ignored by `auto` and `text`. See
-    /// ADR 0030.
+    /// ADR 0031.
     pub symbol_lm: Option<SymbolLm<'a>>,
 }
 
 /// A character LM and its weights for output types without words. A maths
 /// LM trained on numeric and mixed text scores digits and operators with its
-/// own n-grams (`numeric_class: false`). See ADR 0030.
+/// own n-grams (`numeric_class: false`). See ADR 0031.
 #[derive(Clone, Copy, Debug)]
 pub struct SymbolLm<'a> {
     pub lm: &'a LanguageModel,

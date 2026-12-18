@@ -359,7 +359,7 @@ An [output type](adr/0026-output-types.md) first sets excluded classes to
 log zero in every frame, without renormalising, for greedy and beam
 decoding alike. Types other than `auto` and `text` drop the lexicon and LM.
 They can take a separate character LM (`BeamOptions::symbol_lm`, research
-only, off by default: [ADR 0030](adr/0030-symbol-lm-for-types-without-words.md)).
+only, off by default: [ADR 0031](adr/0031-symbol-lm-for-types-without-words.md)).
 With an LM, `log P_LM` of a numeric-class scalar (digits and maths
 operators) is `BeamOptions::numeric_log_prob`, ln(1/10) by default, unless
 it is a digit right after a letter, and the LM context of later scalars starts after the last such

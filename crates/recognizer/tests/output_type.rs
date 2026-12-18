@@ -276,7 +276,7 @@ fn the_numeric_log_prob_is_an_option() {
 }
 
 /// « x + 1 » where the optical model reads the plus as a t (the live demo
-/// case of ADR 0030): x, then t (0.6) or + (0.4), then 1.
+/// case of ADR 0031): x, then t (0.6) or + (0.4), then 1.
 fn plus_like_t() -> Vec<f32> {
     [
         [1., 0., 0., 0., 0.],

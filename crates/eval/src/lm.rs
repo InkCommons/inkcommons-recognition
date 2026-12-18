@@ -105,7 +105,7 @@ pub enum Filter<'a> {
 }
 
 /// Build one model per source language, or with `merge` a single model named
-/// `merge` from the training pools of every source (the maths LM of ADR 0030).
+/// `merge` from the training pools of every source (the maths LM of ADR 0031).
 pub fn run(
     register: &Path,
     out: &Path,
@@ -302,7 +302,7 @@ mod tests {
         fs::write(dir.join("fr-3.lm"), "changed").unwrap();
         assert!(read(Some(3)).is_err());
 
-        // One merged model from every source: the maths LM of ADR 0030.
+        // One merged model from every source: the maths LM of ADR 0031.
         let merged = root.join("merged");
         assert!(run(&register, &merged, None, Some("Math")).is_err());
         assert!(!merged.exists());
