@@ -2,7 +2,7 @@ use fastrand::Rng;
 use inkcommons_cursive::{CursiveOptions, FrenchHand};
 use serde::{Deserialize, Serialize};
 
-type Bounds = [f64; 2];
+pub type Bounds = [f64; 2];
 
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -60,6 +60,29 @@ pub struct Tablet {
     pub hover_ms: Bounds,
 }
 
+/// Check writer and per-sample augmentation bounds, shared by text and maths.
+pub fn check_bounds(w: &Writer<Bounds>, a: &Augmentation<Bounds>) -> Result<(), String> {
+    for (key, [lo, hi], allowed) in [
+        ("slant", w.slant, -1.0..=1.0),
+        ("size", w.size, 0.1..=10.0),
+        ("speed", w.speed, 0.25..=3.0),
+        ("pressure", w.pressure, 0.0..=2.0),
+        ("jitter", w.jitter, 0.0..=4.0),
+        ("rotation_deg", a.rotation_deg, -180.0..=180.0),
+        ("shear", a.shear, -2.0..=2.0),
+        ("scale", a.scale, 0.1..=10.0),
+        ("point_jitter", a.point_jitter, 0.0..=1.0),
+        ("rate_hz", a.rate_hz, 1.0..=1000.0),
+        ("time_warp", a.time_warp, -0.99..=0.99),
+        ("drop_probability", a.drop_probability, 0.0..=1.0),
+    ] {
+        if lo > hi || !allowed.contains(&lo) || !allowed.contains(&hi) {
+            return Err(format!("{key}: expected ordered bounds within {allowed:?}"));
+        }
+    }
+    Ok(())
+}
+
 impl Config {
     pub fn validate(&self) -> Result<(), String> {
         if self.samples == 0
@@ -69,26 +92,8 @@ impl Config {
         {
             return Err("need positive counts and word_probability in [0, 1]".into());
         }
-        let w = &self.writer;
+        check_bounds(&self.writer, &self.augmentation)?;
         let a = &self.augmentation;
-        for (key, [lo, hi], allowed) in [
-            ("slant", w.slant, -1.0..=1.0),
-            ("size", w.size, 0.1..=10.0),
-            ("speed", w.speed, 0.25..=3.0),
-            ("pressure", w.pressure, 0.0..=2.0),
-            ("jitter", w.jitter, 0.0..=4.0),
-            ("rotation_deg", a.rotation_deg, -180.0..=180.0),
-            ("shear", a.shear, -2.0..=2.0),
-            ("scale", a.scale, 0.1..=10.0),
-            ("point_jitter", a.point_jitter, 0.0..=1.0),
-            ("rate_hz", a.rate_hz, 1.0..=1000.0),
-            ("time_warp", a.time_warp, -0.99..=0.99),
-            ("drop_probability", a.drop_probability, 0.0..=1.0),
-        ] {
-            if lo > hi || !allowed.contains(&lo) || !allowed.contains(&hi) {
-                return Err(format!("{key}: expected ordered bounds within {allowed:?}"));
-            }
-        }
         if let Some(t) = &self.tablet {
             for (key, [lo, hi], allowed) in [
                 ("width", t.width, 0.5..=2.0),
@@ -110,7 +115,18 @@ impl Config {
     }
 
     pub fn writer(&self, seed: u64) -> Writer<f64> {
-        let w = &self.writer;
+        self.writer.draw(seed)
+    }
+
+    pub fn augmentation(&self, rng: &mut Rng) -> Augmentation<f64> {
+        self.augmentation.draw(rng)
+    }
+}
+
+impl Writer<Bounds> {
+    /// Draw one writer's parameters from its seed.
+    pub fn draw(&self, seed: u64) -> Writer<f64> {
+        let w = self;
         let mut rng = Rng::with_seed(seed);
         let mut draw = |[lo, hi]: Bounds| lo + rng.f64() * (hi - lo);
         Writer {
@@ -121,9 +137,12 @@ impl Config {
             jitter: draw(w.jitter),
         }
     }
+}
 
-    pub fn augmentation(&self, rng: &mut Rng) -> Augmentation<f64> {
-        let a = &self.augmentation;
+impl Augmentation<Bounds> {
+    /// Draw one sample's augmentation.
+    pub fn draw(&self, rng: &mut Rng) -> Augmentation<f64> {
+        let a = self;
         let mut draw = |[lo, hi]: Bounds| lo + rng.f64() * (hi - lo);
         Augmentation {
             rotation_deg: draw(a.rotation_deg),

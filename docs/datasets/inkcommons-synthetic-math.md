@@ -1,0 +1,116 @@
+# Dataset card for InkCommons synthetic maths ink v1
+
+The local generator `inksynth math` (task M8.5b) writes handwritten maths
+pages as online ink. Each line of a page has its reference symbol label
+graph. The corpus feeds the isolated symbol classifier (M8.7) and the
+structural recogniser (M8.8 and M8.9). It is the `inkcommons-synthetic`
+entry of the [dataset register](../../data/datasets.toml), generated with
+the maths layout of the engine. For text lines, see the
+[text card](inkcommons-synthetic.md).
+
+## Reproduce a run
+
+From the repository root, choose a new directory under `data/generated/`.
+
+```sh
+cargo run --locked --release -p inkcommons-synth -- math \
+  --config data/synth/math.toml --seed 42 --out data/generated/math-demo --limit 20
+```
+
+Omit `--limit` for all 10,000 pages. A limit takes a prefix. The binary
+embeds the [default config](../../data/synth/math.toml), so `--config` is
+optional. `--seed` overrides the generation seed. The same seed, config and
+engine revision give the same bytes. No network service, real ink, personal
+data or human participants are involved.
+
+## Sources and permissions
+
+- [InkCommons Cursive](https://github.com/InkCommons/inkcommons-cursive/tree/a178fd6cf1e1bf6c9bcb647d54e8cef161bbca75)
+  supplies symbol paths, stroke orders and the two-dimensional layout
+  (`layout_formula`) under
+  [MIT](https://github.com/InkCommons/inkcommons-cursive/blob/a178fd6cf1e1bf6c9bcb647d54e8cef161bbca75/LICENSE).
+- Pages come from the seeded templates `inksynth-math-1` in
+  [`crates/synth/src/formula.rs`](../../crates/synth/src/formula.rs), part
+  of this project under [MIT](../../LICENSE). No external formula, text or
+  ink source is used, so commercial use needs no further clearance.
+
+[Project policy](../data-policy.md) specifies MIT for synthetic ink. Retain
+the output `LICENSE`.
+
+## Content
+
+A page is a short piece of coherent mathematics, as a student writes it.
+Each of the 20 templates draws its numbers, letters and names, and computes
+every value, so each line is true. For example:
+- a linear equation solved step by step;
+- a quadratic equation with its discriminant and integer roots;
+- fractions added, multiplied or divided, then reduced;
+- a polynomial, its derivatives and a value;
+- a definite integral with its antiderivative and exact value;
+- sums, factorials and binomial coefficients;
+- known limits and expansions, then computed limits;
+- trigonometric and logarithm rules with values;
+- inequalities solved as intervals, approximations of constants;
+- powers, roots and remarkable identities;
+- a physics formula, then Ohm's law with numbers and units;
+- a mean, points with their distance and midpoint, a right triangle;
+- a differential equation and its solution.
+
+Lines are layout trees over [maths vocabulary v1](../spec/math-vocabulary.md).
+Every vocabulary symbol is sampled. Each line has at most `max_symbols`
+symbols, counting fraction bars and root signs, and at most `max_depth`
+nested levels.
+
+The engine chooses a stroke-order or shape variant per symbol, for example:
+- a two-arc or crossed `x`;
+- an open or closed `4`;
+- a horizontal or slanted bar under `≤`;
+- a fraction bar drawn before or after its numerator.
+
+A writer keeps one form per symbol on a page. Each line has its own layout
+seed. The generator draws line seeds, up to 256 per line, until the line's
+variants agree with the lines above, or keeps the seed with the fewest
+disagreements. Fewer than 1 page in 300 keeps a disagreement.
+
+The engine also varies script size, offsets, spacing and baseline with the
+writer's `jitter`. The generator draws one augmentation per page and
+applies it to each line:
+- rotation (baseline drift of the line);
+- shear, scale and point jitter;
+- time warp, resampling and dropped points.
+
+Lines are then written one under the other, with a gap of `line_gap`
+writer sizes, a left indent of up to `indent` writer sizes, and a pause of
+`pause_ms` before each new line.
+
+## Splits
+
+A page's split comes from a hash of the canonical LaTeX of its lines and
+`split_seed`: 80% train, 10% validation and 10% test. A page therefore
+never appears in two splits. Lines that many pages share, such as
+`U = R I`, can appear in several splits. Each split is written by its own
+hands: the same 8, 1 and 1 hands as the text corpus. Writers are drawn
+within a hand as for text.
+
+## Layout of a run
+
+```text
+manifest.json        engine commit, grammar, config and hash, counts, hands,
+                     split algorithm, symbol counts, sources
+LICENSE
+<split>/index.jsonl  path, id, hand, writer, template, latex (one per line),
+                     lines, symbols, strokes
+<split>/<shard>/<id>.inkml
+```
+
+Each InkML file has X, Y, T and F channels (three decimals, time in
+milliseconds with one decimal). It holds a `source` annotation with the
+provenance: template, hand, writer, script scale, augmentation, and per
+line its LaTeX, layout seed and symbol variants. It also holds one
+[`inkcommons-math` annotation](../spec/math-result.md#inkml-annotation)
+with one region per line, in writing order. Together the regions cover
+every trace once. A region's `truth` is the reference label graph of its
+line: symbols in reading order, each owning whole strokes, relations, and
+canonical LaTeX. Its ink ranges number strokes within the region.
+`inkcommons_inkml::math::read` reads and validates it. Every symbol starts
+with a pen lift, so no stroke is shared between symbols.

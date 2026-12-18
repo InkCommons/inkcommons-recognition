@@ -11,6 +11,8 @@ use roxmltree::Node;
 use std::collections::HashMap;
 
 #[cfg(feature = "profile")]
+pub mod math;
+#[cfg(feature = "profile")]
 pub mod profile;
 
 const NS: &str = "http://www.w3.org/2003/InkML";
@@ -274,12 +276,21 @@ fn parse_trace(text: &str, channels: &[Channel]) -> Result<Stroke, Error> {
 /// Missing time or force values are written as 0. Values use three decimals,
 /// time one decimal.
 pub fn write(ink: &Ink, annotations: &[(&str, &str)]) -> String {
+    let annotations: Vec<_> = annotations.iter().map(|&(k, v)| (k, None, v)).collect();
+    write_document(ink, &annotations)
+}
+
+/// [`write`] with an optional `encoding` attribute per annotation.
+fn write_document(ink: &Ink, annotations: &[(&str, Option<&str>, &str)]) -> String {
     let mut out = String::from(
         "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<ink xmlns=\"http://www.w3.org/2003/InkML\">\n  <context>\n    <traceFormat>\n      <channel name=\"X\" type=\"decimal\"/>\n      <channel name=\"Y\" type=\"decimal\"/>\n      <channel name=\"T\" type=\"decimal\" units=\"ms\"/>\n      <channel name=\"F\" type=\"decimal\"/>\n    </traceFormat>\n  </context>\n",
     );
-    for (kind, text) in annotations {
+    for (kind, encoding, text) in annotations {
+        let encoding = encoding
+            .map(|e| format!(" encoding=\"{}\"", escape(e).replace('"', "&quot;")))
+            .unwrap_or_default();
         out.push_str(&format!(
-            "  <annotation type=\"{}\">{}</annotation>\n",
+            "  <annotation type=\"{}\"{encoding}>{}</annotation>\n",
             escape(kind).replace('"', "&quot;"),
             escape(text)
         ));

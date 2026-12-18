@@ -1,7 +1,9 @@
 //! Generate local, labelled synthetic InkML and images.
 mod augment;
 mod config;
+mod formula;
 mod images;
+mod math;
 mod prompts;
 
 use config::Config;
@@ -22,7 +24,8 @@ const TEXTS: &str = include_str!("../../../data/texts.toml");
 const RECIPE: &str = include_str!("../../../data/synth/recipe.toml");
 const USAGE: &str = "inksynth --out data/generated/<name> [--config FILE] [--texts FILE | --tiny] [--seed N] [--limit N] [--exclude-nluk-tokens FILE]
 inksynth images --out data/generated/<name> [same corpus options] [--lines 1..16] [--ruling seyes|lined|squared|small-squares|plain] [--capture clean|scan|photo]
-inksynth build-texts --raw DIR --recipe FILE --out FILE [--config FILE]";
+inksynth build-texts --raw DIR --recipe FILE --out FILE [--config FILE]
+inksynth math --out data/generated/<name> [--config FILE] [--seed N] [--limit N]";
 
 #[derive(Default)]
 struct Options {
@@ -36,6 +39,9 @@ fn main() -> Result<()> {
     let mut args = std::env::args().skip(1).peekable();
     if args.peek().map(String::as_str) == Some("build-texts") {
         return prompts::build(args.skip(1));
+    }
+    if args.peek().map(String::as_str) == Some("math") {
+        return math::main(args.skip(1));
     }
     let mut out = None;
     let mut opts = Options::default();
@@ -76,6 +82,17 @@ fn embedded_list(path: &str) -> std::io::Result<String> {
         _ => return Err(std::io::ErrorKind::NotFound.into()),
     };
     Ok(content.to_owned())
+}
+
+/// Engine revision pinned in the workspace manifest.
+fn engine_commit() -> Result<String> {
+    let workspace: toml::Table = toml::from_str(include_str!("../../../Cargo.toml"))?;
+    Ok(
+        workspace["workspace"]["dependencies"]["inkcommons-cursive"]["rev"]
+            .as_str()
+            .ok_or("missing engine rev")?
+            .to_owned(),
+    )
 }
 
 fn sha256(input: &str) -> String {
@@ -144,10 +161,7 @@ fn generate(
     if let Some(path) = nluk {
         texts::exclude_nluk_tokens(&mut lists, &fs::read_to_string(path)?)?;
     }
-    let workspace: toml::Table = toml::from_str(include_str!("../../../Cargo.toml"))?;
-    let engine = workspace["workspace"]["dependencies"]["inkcommons-cursive"]["rev"]
-        .as_str()
-        .unwrap();
+    let engine = engine_commit()?;
     let mut rng = Rng::with_seed(cfg.seed);
     let mut image_rng = Rng::with_seed(!cfg.seed);
     let mut block = Vec::new();

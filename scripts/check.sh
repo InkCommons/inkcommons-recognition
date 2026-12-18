@@ -51,6 +51,8 @@ test -s "$synth_dir/features/train.bin"
 test -s "$synth_dir/features/valid.bin"
 test ! -e "$synth_dir/features/test.bin"
 cargo run --quiet --locked -p inkcommons-eval -- build-lm data/texts.toml "$synth_dir/lm"
+cargo run --quiet --locked -p inkcommons-synth -- math --out "$synth_dir/math" --limit 20
+test -s "$synth_dir/math/manifest.json"
 
 step "Fixtures up to date"
 cargo run --quiet --locked -p inkcommons-fixtures
