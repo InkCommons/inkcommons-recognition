@@ -91,6 +91,7 @@ include("model.jl")
 include("export.jl")
 include("offline.jl")
 include("training.jl")
+include("writer_finetune.jl")
 
 module GapTests
 using Test
