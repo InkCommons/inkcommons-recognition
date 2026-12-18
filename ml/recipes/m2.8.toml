@@ -1,0 +1,81 @@
+# M2.8 · Robustness to everyday ink: pen lifts inside words, print-like
+# letters, mouse-like capture and a capital first letter. Prepared locally;
+# trained on GEEKR9 only with the owner's go (scripts/m28/). See
+# eval/reports/m2.8-robustness.md.
+
+[task]
+id = "M2.8"
+report = "eval/reports/m2.8-robustness.md"
+status = "prepared" # not trained
+
+# Each seed starts from its M2.7b arm (b) checkpoint, unchanged: same
+# architecture, same 133 classes. Seed 27 is the candidate behind the demo.
+[base]
+recipe = "ml/recipes/m2.7b.toml"
+arm = "numeric-special"
+architecture = "bilstm-ctc-v1"
+layers = 3
+hidden = 64
+classes = 133
+weights_sha256_prefix = { 7 = "edf66170e47433fd", 17 = "1fcc419d8dd94b59", 27 = "c7d8b57b50e8e9b4" }
+
+# The M2.7b (b) continuation, drawn as M2.7b drew it: 2,310 real PluColl
+# words, the M2.4d French tablet replay (770 fr + 385 en), the M2.6b special
+# words (200 fr + 100 en) and a quarter of numeric samples (628 fr + 627 en).
+# The numeric corpus uses the current registers (deduplicated in M2.7e, #148),
+# so its prompts differ slightly from M2.7b's.
+[continuation]
+real_count = 2310
+special_counts = [200, 100]
+numeric_share = 0.25
+numeric_corpus = "M2.4c tablet profile, samples = 4000, seed = 43, data/texts-numeric.toml"
+
+# One more quarter of the continuation (837 fr + 836 en), the same tablet
+# sample ids in both arms, drawn per seed outside the replay.
+[share]
+fraction = 0.25
+plain_corpus = "data/generated/m24c/tablet (M2.4c, seed 42)"
+robust_corpus = "data/synth/m28/robust.toml (seed 42): paired twin of the M2.4c tablet corpus"
+# Per-sample probabilities of the robust corpus (independent):
+#   capital 0.3, print 0.2, lifts 0.5 (rate 0.15-0.6 of joined boundaries),
+#   mouse 0.3. About a quarter of the twins keep the native ink.
+
+[[arm]]
+name = "control"
+share = "plain" # extra epochs and the same extra prompts, no augmentation
+
+[[arm]]
+name = "robust"
+share = "robust"
+
+[training]
+optimizer = "Adam"
+learning_rate = 0.001
+epochs = 6 # the last epoch is kept
+batch_size = 32
+clip_norm = 5.0
+step = 0.15
+mark_order = "strokes"
+seeds = [7, 17, 27]
+threads = 1 # per process; six single-threaded processes
+
+# Never train, tune or select on test splits or on private ink.
+[evaluation]
+decoder = "beam 4, M2.4c 4-gram LM, 0.35 / 1.5 / 1.0 (the demo settings)"
+script = "scripts/m28-score.sh"
+robust_sets = ["data/synth/m28/broken.toml", "data/synth/m28/print.toml", "data/synth/m28/mouse.toml"]
+robust_generation = "inksynth --texts data/texts.toml --exclude-nluk-tokens nluk.txt (seed 42, 10000 samples)"
+numeric = "data/texts-numeric-eval.toml (inksynth --config data/synth/default.toml --seed 42 --limit 4000)"
+existing = ["tablet native", "tablet after-the-letter", "tablet school order", "special words", "PluColl English"]
+private = "local only, aggregates only: the maintainer's 50 words and misc capture, writer cc's 29 words"
+
+# Frozen in ml/scripts/m28_select.jl before any score. Validation splits,
+# pooled over three seeds, plus one seed passing alone. Absolute points.
+[gates]
+augmented_gain_vs_baseline = 0.02 # broken + print + mouse, fr + en, strokes
+augmented_gain_vs_control = 0.01
+native_regression_max = 0.002 # each language
+after_letter_regression_max = 0.002 # each language, strokes and off
+numeric_regression_max = 0.002 # all classes, outputType auto
+plucoll_regression_max = 0.01
+candidate = "robust" # the control arm is never chosen

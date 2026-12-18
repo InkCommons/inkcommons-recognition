@@ -433,3 +433,90 @@ include("../scripts/m27g_select.jl")
     @test r.inline_math == "c-o5-w0.2"
 end
 end
+
+module M28Tests
+using Test
+include("../scripts/m28.jl")
+
+@testset "M2.8 paired share, twins and pairing" begin
+    entries = [(; id, language = isodd(id) ? "fr" : "en") for id in 1:40]
+    used = Set(1:10)
+    ids = share_ids(entries, used, (4, 3), Xoshiro(11))
+    @test ids == share_ids(entries, used, (4, 3), Xoshiro(11))
+    @test length(ids) == 7 && allunique(ids) && isempty(intersect(ids, used))
+    @test count(isodd, ids) == 4
+    @test numeric_counts(5020, 1 / 4) == (837, 836)
+    plain = [Sample(i, t, zeros(Float32, 3, 4), Int[]) for (i, t) in ((5, "vacances"), (6, "été"))]
+    twins = [Sample(5 + ROBUST_OFFSET, "Vacances", plain[1].features, Int[]),
+             Sample(6 + ROBUST_OFFSET, "été", plain[2].features, Int[])]
+    @test check_pairs(plain, twins) == 1
+    @test_throws ErrorException check_pairs(plain, reverse(twins))
+    @test_throws ErrorException check_pairs(plain, [twins[1], Sample(6 + ROBUST_OFFSET, "ete", plain[2].features, Int[])])
+    entry(id, dir) = Entry(id, joinpath(dir, "train/fr/00000/$id.inkml"), "fr", "ronde")
+    corpus(dir, config) = (; dir, manifest = Dict("config" => config, "texts_sha256" => "t",
+        "hands" => Dict("ronde" => "train"), "counts" => 1, "samples" => 1, "exclude_nluk_tokens" => "x"),
+        groups = Dict(s => (s == "train" ? [entry(1, dir)] : Entry[]) for s in ("train", "valid", "test")))
+    tablet = corpus("/a", Dict("seed" => 42))
+    @test check_twin(tablet, corpus("/b", Dict("seed" => 42, "robustness" => Dict())))
+    @test_throws ErrorException check_twin(tablet, corpus("/b", Dict("seed" => 42)))
+    @test_throws ErrorException check_twin(tablet, corpus("/b", Dict("seed" => 43, "robustness" => Dict())))
+end
+end
+
+module M28SelectTests
+using Test
+include("../scripts/m28_select.jl")
+
+# Synthetic validation rows, per model, in (edits, chars) out of 1000.
+function fixture(; robust = Dict(), native = Dict(), real = Dict(), numeric = Dict())
+    rows = Dict{Tuple,Tuple{Int,Int}}()
+    for arm in [ARMS; "baseline"], s in SEEDS
+        m = "$arm/$s"
+        for lang in ("fr", "en"), mode in ("strokes", "off")
+            rows[(m, "tablet", "native", mode, lang)] = (get(native, m, 15), 1000)
+            rows[(m, "tablet", "letter", mode, lang)] = (8, 1000)
+            rows[(m, "special", "native", mode, lang)] = (60, 1000)
+            for v in VARIANTS
+                rows[(m, "robust", v, mode, lang)] = (get(robust, m, get(robust, arm, 200)), 1000)
+            end
+        end
+        for mode in ("strokes", "off")
+            rows[(m, "plucoll", "native", mode, "en")] = (get(real, m, 190), 1000)
+        end
+        for lang in ("all", "fr", "en"), class in ("all", "digits")
+            rows[(m, "numeric", lang, class)] = (get(numeric, m, 20), 1000)
+        end
+    end
+    return rows
+end
+
+@testset "M2.8 decision rule" begin
+    none = choose(fixture())
+    @test isnothing(none.arm) && !none.arm_gates["robust_vs_baseline"]
+    # 3 points better than the baseline and 1 point better than the control.
+    good = choose(fixture(robust = Dict("robust" => 170, "control" => 180)))
+    @test good.arm == "robust" && good.seed == "7"
+    # Exactly at the thresholds still passes; one edit short fails.
+    edge = choose(fixture(robust = Dict("robust" => 180, "control" => 190)))
+    @test edge.arm == "robust"
+    @test isnothing(choose(fixture(robust = Dict("robust" => 181, "control" => 190))).arm)
+    # The control explains the gain: not chosen.
+    @test isnothing(choose(fixture(robust = Dict("robust" => 170, "control" => 175))).arm)
+    # A native regression above 0.2 point on every seed blocks the arm.
+    bad = choose(fixture(robust = Dict("robust" => 170, "control" => 180),
+                         native = Dict("robust/$s" => 18 for s in SEEDS)))
+    @test isnothing(bad.arm) && !bad.arm_gates["prose_fr"]
+    # One bad seed can be outweighed in the pool but is never the choice.
+    one = choose(fixture(robust = Dict("robust" => 170, "control" => 180, "robust/7" => 150),
+                         native = Dict("robust/7" => 20, "robust/17" => 13)))
+    @test one.arm == "robust" && one.seed != "7" && !one.seed_gates["7"]["prose_fr"]
+    # PluColl: 1 point allowed, not more; numeric: 0.2 point.
+    @test choose(fixture(robust = Dict("robust" => 170, "control" => 180),
+                         real = Dict("robust/$s" => 200 for s in SEEDS))).arm == "robust"
+    @test isnothing(choose(fixture(robust = Dict("robust" => 170, "control" => 180),
+                                   real = Dict("robust/$s" => 201 for s in SEEDS))).arm)
+    @test isnothing(choose(fixture(robust = Dict("robust" => 170, "control" => 180),
+                                   numeric = Dict("robust/$s" => 23 for s in SEEDS))).arm)
+    @test sum(last, WEIGHTS) ≈ 1
+end
+end
