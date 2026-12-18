@@ -1,7 +1,4 @@
-Rendez-vous le 28/10/1987 à 11h30.
-Rendez-vous le 4/8/62 à 22h05.
-Le bus 2 part à 11h00.
-Page 8
+TVA 79 %
 N° 8372
 Départ à 18 h 20
 Il fait 30 °C.
@@ -46,7 +43,6 @@ Il y a 10 livres.
 Prix : 188 €
 Chapitre 7637236
 Départ à 22 h 20
-y = 12x + 5
 TVA 32 %
 353 € TTC
 Soit 67 %
@@ -89,7 +85,6 @@ Nous avons 58 élèves.
 935,2 W
 Tél. 6040
 9 492 099
-v = m×a
 Nous avons 28 pommes.
 7 066 340
 y = 3x + 6
@@ -246,7 +241,6 @@ Le bus 16 part à 22 h.
 Chapitre 195
 Cours à 9 h 15
 Exercice 89
-F = U×I
 01 99 00 18 94
 Soit 82 %
 Hausse de 76 %
@@ -274,7 +268,6 @@ Il y a 56 billes.
 N° 412
 le 8 juin 2025
 le 23 décembre 1970
-F = v×t
 a + 7 = 10
 6 452 602
 Page 801
@@ -418,7 +411,6 @@ Prix : 160 €
 Rendez-vous le 1950-02-24 à 1h10.
 7 393 350
 365329 °C
-2 * 3
 9 * 8
 01 99 00 34 01
 924 512
@@ -461,7 +453,6 @@ Le bus 58 part à 21 h 10.
 7 000 985
 le 20 avril 1977
 8 882 375
-9 × 9 = 81
 Cours à 23 h 30
 Prix : 302 €
 474,87 mm
@@ -483,7 +474,6 @@ le 23e siècle
 3 513 766
 Rendez-vous le 08/12/1981 à 3h30.
 Chapitre 269
-y = 12x + 2
 01 99 00 37 17
 Rendez-vous le 06/01/1959 à 13h15.
 Prix : 260 €
@@ -639,7 +629,6 @@ Départ à 1 h 20
 8n - 4 = 31
 237 € TTC
 1 989 985
-5 * 5
 Prix : 16 €
 le 11 juillet 1994
 TVA 87 %
@@ -814,7 +803,6 @@ N° 8
 y = 8x + 4
 125,06 € TTC
 01 99 00 93 76
-P = d/t
 Prix : 152,02 €
 01 99 00 12 15
 Il y a 43 élèves.
@@ -1125,7 +1113,6 @@ Prix : 377,17 €
 335,17 € TTC
 Rendez-vous le 20/12/1977 à 7h42.
 5 557 943
-15 > 6
 01 99 00 11 05
 360,74 € TTC
 Rendez-vous le 23/6/56 à 2h05.
@@ -1144,7 +1131,6 @@ le 22 février 1977
 le 5 juin 1982
 Rendez-vous le 15/8/2 à 14h15.
 232 € TTC
-1 × 11 = 11
 Page 71
 Prix : 285,02 €
 01 99 00 59 68
@@ -1173,7 +1159,6 @@ Tél. 83
 Prix : 153,33 €
 Le bus 49 part à 9 h.
 01 99 00 83 22
-y = 2x + 2
 01 99 00 20 29
 2 506 858
 3 004 621
@@ -1289,7 +1274,6 @@ Le bus 44 part à 4h00.
 Rendez-vous à 19 h 05
 Page 2957
 Rendez-vous à 20 h 05
-F = m×a
 487,05 € TTC
 573 304
 Départ à 3 h 15
@@ -1356,12 +1340,10 @@ Il y a 30 jours.
 Exercice 7422
 TVA 70 %
 Rendez-vous le 1999-10-05 à 18h45.
-4 × 12 = 48
 Le bus 24 part à 22h30.
 Le bus 53 part à 4 h 10.
 783 m
 8929 mm
-4 × 11 = 44
 Rendez-vous le 10/12/61 à 10h48.
 Arrivée à 9 h 15
 438 mL
@@ -1391,7 +1373,6 @@ Le bus 6 part à 0h34.
 Rendez-vous le 21/09/1967 à 1h20.
 le 91e siècle
 01 99 00 61 99
-d = m×a
 13 > 5
 6 510 551
 Remise 48 %
@@ -1455,7 +1436,6 @@ Départ à 19 h 20
 b + 5 = 6
 01 99 00 75 11
 6 587 408
-2 × 12 = 24
 01 99 00 86 79
 le 10 décembre 1960
 Remise 97 %
@@ -1747,7 +1727,6 @@ Arrivée à 8 h 10
 le 11 juillet 1987
 le 3 février 1997
 Rendez-vous le 25/9/67 à 15h30.
-P = m×a
 Cours à 12 h 05
 8943860 km
 Il y a 40 élèves.
@@ -1778,7 +1757,6 @@ N° 886090
 Calcule a + 9 = 12
 le 13 février 2038
 280086 km/h
-y = 3x + 4
 520,06 %
 472 cm
 Rendez-vous le 15/06/1955 à 13h00.
@@ -1895,8 +1873,6 @@ Le bus 48 part à 5h15.
 Nous avons 2 pommes.
 Le bus 9 part à 22h20.
 Il y a 41 livres.
-F = d/t
-y = 2x + 11
 Rendez-vous le 1950-02-24 à 15h10.
 le 5e étage
 8 129 225
@@ -1932,7 +1908,6 @@ J’ai 41 chats.
 Rendez-vous le 1967-07-21 à 9h20.
 885,73 cL
 Le bus 6 part à 10 h.
-5 × 3 = 15
 Nous avons 45 pommes.
 Nous avons 33 œufs.
 Il y a 53 chats.
@@ -2157,7 +2132,6 @@ Prix : 213,63 €
 Calcule 17 > 11
 411 € TTC
 Le bus 7 part à 21 h 30.
-3 * 2
 11 < 16
 12,68 € TTC
 Calcule (n+4)×9
@@ -2228,7 +2202,6 @@ Rendez-vous le 2010-02-18 à 1h20.
 le 28e rang
 52,3 °C
 le 4 août 2011
-7 × 6 = 42
 01 99 00 74 18
 Calcule 4a - 9 = 39
 TVA 77 %
@@ -2358,7 +2331,6 @@ Rendez-vous le 02/02/1951 à 12h23.
 Prix : 96 €
 Prix : 410,92 €
 7 893 043
-4 * 9
 22 > 10
 Arrivée à 2 h 30
 Prix : 397,60 €
@@ -2442,7 +2414,6 @@ Tél. 577
 126 € TTC
 Rendez-vous le 01/03/1970 à 7h20.
 01 99 00 68 28
-y = 12x + 7
 437 € TTC
 Nous avons 47 billes.
 le 8 mars 2001
@@ -2466,7 +2437,6 @@ Départ à 14 h 30
 le 6 juillet 1980
 01 99 00 20 12
 4 854 617
-9 %
 5 748 616
 Exercice 8031301
 01 99 00 10 11
@@ -2482,7 +2452,6 @@ Le bus 45 part à 5h00.
 le 12 juin 1959
 145 € TTC
 Prix : 321,67 €
-7 × 1 = 7
 Rendez-vous le 2020-09-09 à 3h15.
 Rendez-vous le 1991-03-18 à 21h05.
 Rendez-vous le 02/05/1962 à 22h23.
@@ -2498,3 +2467,34 @@ Le bus 19 part à 19 h 45.
 01 99 00 53 85
 472 € TTC
 Prix : 26,73 €
+Départ à 17 h 03
+Départ à 9 h 30
+4,9 km/h
+554 L
+5y - 6 = 19
+Il y a 37 jours.
+Prix : 197 €
+J’ai 27 élèves.
+104,24 € TTC
+383 € TTC
+Rendez-vous le 2012-08-25 à 14h10.
+Remise 44 %
+466,12 € TTC
+le 1 août 1981
+01 99 00 56 13
+412,64 € TTC
+Calcule 5 × 7 = 35
+Cours à 13 h 46
+01 99 00 39 65
+Prix : 274,21 €
+Calcule 13 > 11
+le 7 novembre 2006
+N° 8248
+Salle 99
+Exercice 17
+Salle 14583
+le 2 octobre 1958
+Départ à 12 h 15
+01 99 00 12 02
+le 12 juin 1988
+Hausse de 38 %

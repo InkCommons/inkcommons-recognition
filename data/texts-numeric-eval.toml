@@ -38,14 +38,14 @@ redistribute_derived = true
 
 [source.files.words]
 path = "texts/en-numeric-eval-words.txt"
-sha256 = "3d268f9bd5256376d8898752eb04fed00b0ca28ba2e44b99221fdbd3a213ca2f"
+sha256 = "f8eacdd4036d8a6268c61061b7c20cfb3cd706b8e0cb8625e6a6258dc39b51b9"
 train = 150
 valid = 150
 test = 150
 
 [source.files.lines]
 path = "texts/en-numeric-eval-lines.txt"
-sha256 = "1ce35062bd9a82ae36f37616b73cfc9821d88fe883549e24a6088b53aa26ead4"
+sha256 = "8f1ed76d982a8388f0f7bb761e66dcb553bcb1a58cbb6c05958b903d29a183ba"
 train = 150
 valid = 150
 test = 150

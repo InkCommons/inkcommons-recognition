@@ -14,14 +14,14 @@ redistribute_derived = true
 
 [source.files.words]
 path = "texts/fr-numeric-words.txt"
-sha256 = "7350fa5b2f1f954d9e7222cbacc28af062779f186d0209f4760db681bc128e3d"
+sha256 = "00103c143eda04884fc3b725b96fb2287802b5cd8fb783ff3e3f98820463940e"
 train = 4000
 valid = 500
 test = 500
 
 [source.files.lines]
 path = "texts/fr-numeric-lines.txt"
-sha256 = "5fb52ddb02f374ef601f227f6c9a68a37726c9a02f45877b0a39df88fddb933d"
+sha256 = "dfa12a2366ab81a322487fd2a30f5b59294809a82b36018f187fde002b153102"
 train = 2000
 valid = 250
 test = 250
@@ -38,14 +38,14 @@ redistribute_derived = true
 
 [source.files.words]
 path = "texts/en-numeric-words.txt"
-sha256 = "5b98d131d69e104ab08e3f47b65654fc1e32e4c3b98aa5b9db43b593070977d0"
+sha256 = "9f17b3f715f552834933a4289b58228c453789253cdb867e81ec7917328fe4d0"
 train = 4000
 valid = 500
 test = 500
 
 [source.files.lines]
 path = "texts/en-numeric-lines.txt"
-sha256 = "00ce4addd9586611e54ba458c940a68250091832433802548e2870e77138d23a"
+sha256 = "0990131d4234ad8bca0c4a8661811e2101d08081b0d79463c287b38d20acd8b2"
 train = 2000
 valid = 250
 test = 250

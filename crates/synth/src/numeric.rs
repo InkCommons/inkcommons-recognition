@@ -8,8 +8,8 @@
 //!
 //! Writes two registers in the `data/texts.toml` format, each with list
 //! files under `texts/`: `texts-numeric.toml` for training and
-//! `texts-numeric-eval.toml` for the M2.7 evaluation set. No normalised
-//! prompt occurs in both, or in the shipped prose register. Prompts with a
+//! `texts-numeric-eval.toml` for the M2.7 evaluation set. No prompt occurs
+//! in both, or in the shipped prose register, even with different spacing. Prompts with a
 //! scalar the pinned engine cannot write yet go to `texts/numeric-pending.txt`
 //! instead of a pool. All prompts are generated here: MIT, commercial use OK.
 use crate::{embedded_list, engine_commit, Result, TEXTS};
@@ -490,6 +490,12 @@ struct Pools {
 
 /// Draw distinct prompts until every pool is full. Unrenderable prompts are
 /// recorded once in `pending` and never enter a pool.
+/// Duplicate key: the normalised prompt without whitespace, so a word such as
+/// `7*10` and a line such as `7 * 10` count as the same prompt.
+fn key(text: &str) -> String {
+    normalize(text).chars().filter(|c| !c.is_whitespace()).collect()
+}
+
 fn draw(
     rng: &mut Rng,
     lang: Lang,
@@ -515,7 +521,7 @@ fn draw(
                     pending.insert(format!("{}\t{text}", lang.tag()));
                     continue;
                 }
-                if taken.insert(normalize(&text)) {
+                if taken.insert(key(&text)) {
                     pool.push(text);
                 }
             }
@@ -591,7 +597,7 @@ pub fn main(mut args: impl Iterator<Item = String>) -> Result<()> {
                 .map(|(_, p)| p.words.iter().chain(&p.lines).cloned().collect::<Vec<_>>())
         })
         .flatten()
-        .map(|t| normalize(&t))
+        .map(|t| key(&t))
         .collect();
     let mut pending = BTreeSet::new();
     let mut cache = BTreeMap::new();
@@ -693,7 +699,7 @@ mod tests {
         let prose = texts::check_with(TEXTS, embedded_list).unwrap();
         let mut seen = HashSet::new();
         for text in [prompts(&prose), prompts(&evaluation), prompts(&training)].concat() {
-            assert!(seen.insert(normalize(&text)), "duplicate {text:?}");
+            assert!(seen.insert(key(&text)), "duplicate {text:?}");
         }
         for (texts, (words, lines)) in [(&training, TRAINING), (&evaluation, EVALUATION)] {
             for source in &texts.source {
@@ -742,6 +748,9 @@ mod tests {
                 );
             }
         }
+        assert_eq!(key("7 * 10"), key("7*10"));
+        assert_eq!(key("y = 5x + 1"), key("y=5x+1"));
+        assert_ne!(key("12 kg"), key("12 g"));
         assert!(renderable("3×4=12 °C", &mut cache));
         assert!(!renderable("a²", &mut cache));
     }
