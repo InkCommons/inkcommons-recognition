@@ -10,14 +10,40 @@ export const capture = { list: 'fr', device: 'phone', samples: [
     { prompt: 'très', text: "cœur & <l'été> 🖋", strokes: [stroke('mouse', 1)] },
 ] };
 
-export async function testCollection({ readCaptureZip, writeCaptureZip }, reader) {
+// A synthetic v1 capture written before ADR 0025, without a contributor object.
+const captureV1 = Buffer.from(
+    'UEsDBAoAAAAAAAAAIQAvMVFYnwIAAJ8CAAAPAAAAd29yZC0wMDAxLmlua21sPD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGlu' +
+    'Zz0iVVRGLTgiPz4KPGluayB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMy9JbmtNTCI+CiAgPGNvbnRleHQ+CiAgICA8' +
+    'dHJhY2VGb3JtYXQ+CiAgICAgIDxjaGFubmVsIG5hbWU9IlgiIHR5cGU9ImRlY2ltYWwiLz4KICAgICAgPGNoYW5uZWwgbmFt' +
+    'ZT0iWSIgdHlwZT0iZGVjaW1hbCIvPgogICAgICA8Y2hhbm5lbCBuYW1lPSJUIiB0eXBlPSJkZWNpbWFsIiB1bml0cz0ibXMi' +
+    'Lz4KICAgICAgPGNoYW5uZWwgbmFtZT0iRiIgdHlwZT0iZGVjaW1hbCIvPgogICAgPC90cmFjZUZvcm1hdD4KICA8L2NvbnRl' +
+    'eHQ+CiAgPGFubm90YXRpb24gdHlwZT0idHJ1dGgiPmhpPC9hbm5vdGF0aW9uPgogIDxhbm5vdGF0aW9uIHR5cGU9InNvdXJj' +
+    'ZSI+aW5rY29tbW9ucy1jYXB0dXJlPC9hbm5vdGF0aW9uPgogIDxhbm5vdGF0aW9uIHR5cGU9Imxhbmd1YWdlIj5lbjwvYW5u' +
+    'b3RhdGlvbj4KICA8YW5ub3RhdGlvbiB0eXBlPSJpbmtjb21tb25zLXByb2ZpbGUiIGVuY29kaW5nPSJhcHBsaWNhdGlvbi9q' +
+    'c29uIj57InZlcnNpb24iOjEsInRyYWNlSWRzIjpbInQwIl0sInRydXRoU3BhbnMiOltdLCJyZWNvZ25pdGlvbiI6bnVsbH08' +
+    'L2Fubm90YXRpb24+CiAgPHRyYWNlIHhtbDppZD0idDAiPjEgMiAwIDAuNSwgMyAxIDQgMDwvdHJhY2U+CjwvaW5rPgpQSwME' +
+    'CgAAAAAAAAAhAL1pekUNAAAADQAAAAgAAAByZWZzLnRzdndvcmQtMDAwMQloaQpQSwMECgAAAAAAAAAhADCvMQ2NAQAAjQEA' +
+    'AA0AAABtYW5pZmVzdC5qc29uewogICJ2ZXJzaW9uIjogMSwKICAibGlzdCI6ICJlbiIsCiAgImxhbmd1YWdlIjogImVuIiwK' +
+    'ICAiZGV2aWNlIjogInVuc3BlY2lmaWVkIiwKICAidW5pdHMiOiB7CiAgICAiWCI6ICJDU1MgcHgiLAogICAgIlkiOiAiQ1NT' +
+    'IHB4IiwKICAgICJUIjogIm1zIGZyb20gZmlyc3QgcG9pbnQgb2Ygc2FtcGxlIiwKICAgICJGIjogIlBvaW50ZXJFdmVudC5w' +
+    'cmVzc3VyZSIKICB9LAogICJzYW1wbGVzIjogWwogICAgewogICAgICAiaWQiOiAid29yZC0wMDAxIiwKICAgICAgImZpbGUi' +
+    'OiAid29yZC0wMDAxLmlua21sIiwKICAgICAgInByb21wdCI6ICJoaSIsCiAgICAgICJjb3JyZWN0ZWQiOiBmYWxzZSwKICAg' +
+    'ICAgInBvaW50ZXJUeXBlcyI6IFsKICAgICAgICAicGVuIgogICAgICBdCiAgICB9CiAgXQp9ClBLAQIKAAoAAAAAAAAAIQAv' +
+    'MVFYnwIAAJ8CAAAPAAAAAAAAAAAAAAAAAAAAAAB3b3JkLTAwMDEuaW5rbWxQSwECCgAKAAAAAAAAACEAvWl6RQ0AAAANAAAA' +
+    'CAAAAAAAAAAAAAAAAADMAgAAcmVmcy50c3ZQSwECCgAKAAAAAAAAACEAMK8xDY0BAACNAQAADQAAAAAAAAAAAAAAAAD/AgAA' +
+    'bWFuaWZlc3QuanNvblBLBQYAAAAAAwADAK4AAAC3BAAAAAA=', 'base64');
+
+const personal = { version: 1, credit: 'anonymous', uses: { evaluation: false, training: false } };
+
+export async function testCollection({ readCaptureZip, writeCaptureZip, inkmlDocument }, reader) {
     const file = writeCaptureZip(capture);
     assert.equal(file.type, 'application/zip');
     const bytes = new Uint8Array(await file.arrayBuffer());
-    // Generated independently by recognition/capture/export.js at site d89eb2c.
-    assert.equal(createHash('sha256').update(bytes).digest('hex'),
-        'b8ebd3824fd6b35c0a788e6a50c31306134b67a03a735741be550dc2a65a4c4a');
+    // Manifest v2 (ADR 0025). The v1 bytes matched the site's capture/export.js at d89eb2c.
+    assert.equal(createHash('sha256').update(bytes).digest('hex'), '2fd7e9f35c7220c43e383233670bbe1587bd7588d211cea2fcc67d46e1f45277');
     const collection = await readCaptureZip(file);
+    assert.deepEqual(collection.contributor, personal);
+    assert.equal(inkmlDocument(capture.samples[0].strokes, 'été', 'fr'), collection.samples[0].ink);
     const [first, second] = collection.samples;
     assert.equal(collection.language, 'fr');
     assert.equal(collection.device, 'phone');
@@ -43,9 +69,130 @@ export async function testCollection({ readCaptureZip, writeCaptureZip }, reader
         assert.throws(() => writeCaptureZip({ ...collection, samples: [{ ...first, ...bad }] }));
     }
     await assert.rejects(readCaptureZip(bytes.subarray(1)));
+    await testContributor({ readCaptureZip, writeCaptureZip }, collection);
     for (const index of [8, 14, 30, 75, bytes.length - 30, bytes.length - 7]) {
         const bad = bytes.slice();
         bad[index] ^= 1;
         await assert.rejects(readCaptureZip(bad));
     }
+}
+
+async function testContributor({ readCaptureZip, writeCaptureZip }, collection) {
+    const contributorOf = async c => (await readCaptureZip(writeCaptureZip({ ...collection, contributor: c }))).contributor;
+    const manifestOf = async c => JSON.parse((await unpack(writeCaptureZip({ ...collection, contributor: c })))
+        .get('manifest.json'));
+
+    // Old ZIPs were never collected under consent: they read as personal exports.
+    const old = await readCaptureZip(new Uint8Array(captureV1));
+    assert.equal(old.samples[0].text, 'hi');
+    assert.deepEqual(old.contributor, personal);
+    assert.equal((await manifestOf(old.contributor)).version, 2);
+
+    const manifest = await manifestOf(undefined);
+    assert.deepEqual(Object.keys(manifest), ['version', 'list', 'language', 'device', 'units', 'contributor', 'samples']);
+    assert.deepEqual(manifest.contributor, personal);
+
+    for (const uses of [{ evaluation: false, training: false }, { evaluation: true, training: false },
+        { evaluation: true, training: true }]) {
+        assert.deepEqual(await contributorOf({ credit: 'anonymous', uses }), { ...personal, uses });
+    }
+    // Names are a free choice: pseudonyms, symbols and any script, normalised to NFC.
+    for (const [name, stored] of [['Zoe\u0301 M.', 'Zoé M.'], ['ink_fox 42', 'ink_fox 42'], ['名前 ✍', '名前 ✍'],
+        ['x'.repeat(64), 'x'.repeat(64)]]) {
+        const named = { credit: 'named', name, uses: { evaluation: true, training: false } };
+        assert.deepEqual(await contributorOf(named), { version: 1, ...named, name: stored });
+    }
+    const bad = [
+        { credit: 'anonymous', name: 'Ann', uses: { evaluation: true, training: false } },
+        { credit: 'named', uses: { evaluation: true, training: false } },
+        { credit: 'public', uses: { evaluation: true, training: false } },
+        { credit: 'anonymous', uses: { evaluation: false, training: true } },
+        { credit: 'anonymous', uses: { evaluation: 'yes', training: false } },
+        { credit: 'anonymous', uses: { evaluation: true } },
+        { credit: 'anonymous', uses: { evaluation: true, training: 'yes' } },
+        { credit: 'anonymous', uses: { evaluation: true, training: false, profiling: false } },
+        { credit: 'anonymous', email: 'a@example.org', uses: { evaluation: true, training: false } },
+        { version: 2, credit: 'anonymous', uses: { evaluation: true, training: false } },
+        null,
+    ];
+    for (const name of ['', ' Ann', 'Ann ', 'A  B', 'A\nB', 'A\tB', 'A\u200bB', 'A\u202eB', 'A\u0000', '\u0301A',
+        '\ue000', 'x'.repeat(65), 42]) {
+        bad.push({ credit: 'named', name, uses: { evaluation: true, training: false } });
+    }
+    for (const contributor of bad) {
+        assert.throws(() => writeCaptureZip({ ...collection, contributor }), /contributor/, JSON.stringify(contributor));
+    }
+
+    // The reader is as strict as the writer, and versions must match the contributor.
+    const rewrite = async edit => {
+        const files = await unpack(writeCaptureZip(collection));
+        const manifest = JSON.parse(files.get('manifest.json'));
+        edit(manifest);
+        files.set('manifest.json', JSON.stringify(manifest, null, 2) + '\n');
+        return storeZip([...files]);
+    };
+    for (const edit of [m => { delete m.contributor; }, m => { m.version = 1; }, m => { m.version = 3; },
+        m => { m.contributor.name = 'Ann'; }, m => { m.contributor.uses.training = 1; },
+        m => { m.contributor.uses.training = true; },
+        m => { m.contributor.credit = 'named'; m.contributor.name = 'e\u0301'; }, m => { m.extra = true; }]) {
+        await assert.rejects(readCaptureZip(await rewrite(edit)), /invalid capture/);
+    }
+    const named = await rewrite(m => { m.contributor = { version: 1, credit: 'named', name: 'Zoé', uses: m.contributor.uses }; });
+    assert.equal((await readCaptureZip(named)).contributor.name, 'Zoé');
+}
+
+// Minimal store-only ZIP helpers for crafting manifests in tests.
+async function unpack(blob) {
+    const bytes = new Uint8Array(await blob.arrayBuffer());
+    const view = new DataView(bytes.buffer);
+    const files = new Map();
+    for (let at = 0; view.getUint32(at, true) === 0x04034b50;) {
+        const size = view.getUint32(at + 18, true), length = view.getUint16(at + 26, true);
+        const name = new TextDecoder().decode(bytes.subarray(at + 30, at + 30 + length));
+        files.set(name, new TextDecoder().decode(bytes.subarray(at + 30 + length, at + 30 + length + size)));
+        at += 30 + length + size;
+    }
+    return files;
+}
+
+// The same layout as the writer, so only the edited manifest can fail.
+function storeZip(files) {
+    const encoder = new TextEncoder();
+    const crc32 = bytes => {
+        let crc = 0xffffffff;
+        for (const byte of bytes) {
+            crc ^= byte;
+            for (let i = 0; i < 8; i++) crc = (crc >>> 1) ^ ((crc & 1) ? 0xedb88320 : 0);
+        }
+        return ~crc >>> 0;
+    };
+    const parts = [], central = [];
+    let offset = 0;
+    for (const [filename, text] of files) {
+        const name = encoder.encode(filename), data = encoder.encode(text);
+        const local = new DataView(new ArrayBuffer(30));
+        local.setUint32(0, 0x04034b50, true);
+        local.setUint16(4, 10, true);
+        local.setUint16(12, 0x21, true);
+        local.setUint32(14, crc32(data), true);
+        local.setUint32(18, data.length, true);
+        local.setUint32(22, data.length, true);
+        local.setUint16(26, name.length, true);
+        const record = new DataView(new ArrayBuffer(46));
+        record.setUint32(0, 0x02014b50, true);
+        record.setUint16(4, 10, true);
+        new Uint8Array(record.buffer, 6).set(new Uint8Array(local.buffer, 4));
+        record.setUint32(42, offset, true);
+        parts.push(new Uint8Array(local.buffer), name, data);
+        central.push(new Uint8Array(record.buffer), name);
+        offset += 30 + name.length + data.length;
+    }
+    const size = central.reduce((n, part) => n + part.length, 0);
+    const end = new DataView(new ArrayBuffer(22));
+    end.setUint32(0, 0x06054b50, true);
+    end.setUint16(8, files.length, true);
+    end.setUint16(10, files.length, true);
+    end.setUint32(12, size, true);
+    end.setUint32(16, offset, true);
+    return new Uint8Array(Buffer.concat([...parts, ...central, new Uint8Array(end.buffer)]));
 }

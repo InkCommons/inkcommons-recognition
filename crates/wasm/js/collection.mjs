@@ -105,6 +105,44 @@ function languageFor(list, device) {
     return list === 'custom' ? 'und' : list;
 }
 
+// ADR 0025. Credit and uses chosen by the writer. No use ticked means a
+// personal export, not a contribution. Training requires evaluation. A v1
+// manifest has no contributor and reads as a personal, anonymous export.
+const defaultContributor = { version: 1, credit: 'anonymous', uses: { evaluation: false, training: false } };
+const maxName = 64;
+// Words of letters, numbers, punctuation or symbols with their marks,
+// separated by single spaces. No control, format or private-use characters.
+const namePattern = /^[\p{L}\p{N}\p{P}\p{S}][\p{L}\p{M}\p{N}\p{P}\p{S}]*(?: [\p{L}\p{N}\p{P}\p{S}][\p{L}\p{M}\p{N}\p{P}\p{S}]*)*$/u;
+
+function keys(object, allowed) {
+    return object !== null && typeof object === 'object' && !Array.isArray(object) &&
+        Object.keys(object).every(k => allowed.includes(k));
+}
+
+// A name or pseudonym, never checked against real names. Only its form is checked.
+function creditName(name) {
+    check(typeof name === 'string' && name === name.normalize('NFC') &&
+        [...name].length <= maxName && namePattern.test(name), 'contributor name');
+    return name;
+}
+
+function contributorFor(value, normalize) {
+    if (value === undefined) return structuredClone(defaultContributor);
+    check(keys(value, ['version', 'credit', 'name', 'uses']) && keys(value.uses, ['evaluation', 'training']) &&
+        (value.version === 1 || (normalize && value.version === undefined)) &&
+        typeof value.uses.evaluation === 'boolean' && typeof value.uses.training === 'boolean' &&
+        (value.uses.evaluation || !value.uses.training) &&
+        (value.credit === 'named') === ('name' in value) &&
+        ['anonymous', 'named'].includes(value.credit), 'contributor');
+    const contributor = { version: 1, credit: value.credit };
+    if (value.credit === 'named') {
+        contributor.name = creditName(normalize && typeof value.name === 'string' ?
+            value.name.normalize('NFC') : value.name);
+    }
+    contributor.uses = { evaluation: value.uses.evaluation, training: value.uses.training };
+    return contributor;
+}
+
 function wordId(i) {
     return 'word-' + String(i + 1).padStart(4, '0');
 }
@@ -165,6 +203,11 @@ function padXml(strokes, truth, language) {
     }), truth, language);
 }
 
+/** One InkML document for the current pad, in the capture profile, for download. */
+export function inkmlDocument(strokes, truth = '', language = 'und') {
+    return padXml(strokes, truth, language);
+}
+
 /** Read a private capture ZIP. The returned samples can go directly to rebuildAdapter. */
 export async function readCaptureZip(file) {
     check(file instanceof Blob || file instanceof Uint8Array, 'input');
@@ -172,12 +215,15 @@ export async function readCaptureZip(file) {
     const files = unzip(file instanceof Blob ? new Uint8Array(await file.arrayBuffer()) : file);
     const manifest = JSON.parse(files.get('manifest.json'));
     const { version, list, language, device, samples } = manifest;
-    check(version === 1 && language === languageFor(list, device) &&
+    check(keys(manifest, ['version', 'list', 'language', 'device', 'units', 'samples', 'contributor']) &&
+        (version === 1 ? !('contributor' in manifest) : version === 2 && 'contributor' in manifest) &&
+        language === languageFor(list, device) &&
         Object.keys(units).every(k => manifest.units?.[k] === units[k]) &&
         Array.isArray(samples) && samples.length === files.size - 2, 'manifest');
     const refs = files.get('refs.tsv')?.split('\n');
     check(refs?.length === samples.length + 1 && refs.at(-1) === '', 'references');
-    return { list, language, device, samples: samples.map(({ id, file, prompt, corrected, pointerTypes }, i) => {
+    const contributor = contributorFor(manifest.contributor, false);
+    return { list, language, device, contributor, samples: samples.map(({ id, file, prompt, corrected, pointerTypes }, i) => {
         metadata(prompt, pointerTypes);
         check(id === wordId(i) && file === id + '.inkml' && files.has(file) &&
             refs[i].startsWith(id + '\t'), 'sample');
@@ -188,11 +234,15 @@ export async function readCaptureZip(file) {
     }) };
 }
 
-/** Write selected samples. Only capture v1 fields leave the local collection. */
-export function writeCaptureZip({ list, device = 'unspecified', samples }) {
+/**
+ * Write selected samples as a v2 capture. Only capture fields leave the local
+ * collection. Without a contributor, write a personal export: anonymous, no uses.
+ */
+export function writeCaptureZip({ list, device = 'unspecified', contributor, samples }) {
     const language = languageFor(list, device);
     check(Array.isArray(samples) && samples.length && samples.length <= 65532, 'sample count');
-    const manifest = { version: 1, list, language, device, units, samples: [] };
+    const manifest = { version: 2, list, language, device, units,
+        contributor: contributorFor(contributor, true), samples: [] };
     const files = [], refs = [];
     for (const [i, sample] of samples.entries()) {
         const { text, prompt = text, strokes } = sample;
