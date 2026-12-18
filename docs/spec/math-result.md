@@ -238,6 +238,8 @@ several interpretations of one layout.
 
 ## inkcommons-core follow-up
 
+Tracked in [inkcommons-core#10](https://github.com/InkCommons/inkcommons-core/issues/10).
+
 After acceptance, an issue in `inkcommons-core` covers reading and writing
 the `inkcommons-math` annotation, the recogniser interface for regions,
 rendering `mathml` next to the ink, highlighting through `data-symbol`, and
