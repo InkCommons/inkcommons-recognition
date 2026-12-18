@@ -47,6 +47,8 @@ pub fn check(
     if ink.point_count() == 0 {
         return Err(inkcommons_recognizer::Error::EmptyInk.to_string());
     }
+    // Join checks map frames to the original writing order, so evidence
+    // reads the ink as written (MarkOrder::Off, see docs/spec/delayed-marks.md).
     let line = preprocess(ink, recognizer.feature_config()).map_err(|e| e.to_string())?;
     let scores = recognizer
         .log_probs(&line.rows)

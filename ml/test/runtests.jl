@@ -74,6 +74,16 @@ end
             @test_throws ArgumentError preprocess(xy, [0, 3]; config = invalid)
         end
         @test_throws ArgumentError preprocess([0 Inf; 0 1], [0, 2])
+
+        # Two bodies, then a late accent over the first one.
+        late = Float32[0 0.5 1 2 2.5 3 0.6 0.4; 1 0 1 1 0 1 -0.5 -0.2]
+        pieces = mark_order(late, [0, 3, 6, 8])
+        @test pieces == UInt32[0 2 1; 0 0 0; 3 2 3]
+        @test mark_order(late, [0, 3, 6, 8]; mode = :off) == UInt32[0 1 2; 0 0 0; 3 3 2]
+        moved, starts = reorder_ink(late, [0, 3, 6, 8], pieces)
+        @test starts == [0, 3, 5, 8]
+        @test moved == late[:, [1, 2, 3, 7, 8, 4, 5, 6]]
+        @test_throws ArgumentError mark_order(late, [0, 3, 6, 8]; mode = :on)
     end
 end
 

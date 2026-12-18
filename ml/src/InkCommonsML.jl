@@ -14,7 +14,7 @@ using Libdl
 import Flux, JSON, SHA
 using Random: Xoshiro
 
-export FeatureConfig, FEATURES_VERSION, preprocess, read_inkml
+export FeatureConfig, FEATURES_VERSION, preprocess, read_inkml, mark_order, reorder_ink
 export ctc_greedy_decode
 export CtcModel, logits, ctc_loss, save_model
 

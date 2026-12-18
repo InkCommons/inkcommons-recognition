@@ -45,6 +45,24 @@ int32_t inkcommons_preprocess(const float (*xy)[2], size_t point_count,
 void inkcommons_preprocess_free(void *owner);
 
 typedef struct {
+    const uint32_t (*pieces)[3]; /* zero-based stroke, first point, end point */
+    size_t len;
+    void *owner;
+} InkPieces;
+
+/* Delayed-mark writing order (docs/spec/delayed-marks.md) for the same input
+ * as inkcommons_preprocess. Mode 0 keeps the order, 1 moves whole strokes,
+ * 2 also splits hosts; other modes return INK_INVALID_CONFIG. The pieces
+ * cover every point once. Concatenate them to train in recognition order.
+ * Release with inkcommons_mark_order_free(out.owner). */
+int32_t inkcommons_mark_order(const float (*xy)[2], size_t point_count,
+                              const uint32_t *offsets, size_t offset_count,
+                              uint32_t mode, InkPieces *out);
+
+/* Pass NULL or an unmodified InkPieces owner exactly once. */
+void inkcommons_mark_order_free(void *owner);
+
+typedef struct {
     const uint8_t *bytes;
     size_t len;
 } InkText;

@@ -50,6 +50,13 @@ export interface SessionOptions {
     wordBonus?: number;
     /** Per collapsed scalar including spaces. Defaults to 1 with an LM, 0 otherwise. */
     charBonus?: number;
+    /**
+     * Delayed accents, dots and bars: `strokes` (default) moves each one after
+     * its host stroke before recognition, `off` keeps the writing order and
+     * `split` (experimental) also cuts a connected host after the marked letter.
+     * Spans always refer to the original strokes.
+     */
+    markOrder?: 'off' | 'strokes' | 'split';
 }
 
 export interface Options extends SessionOptions {

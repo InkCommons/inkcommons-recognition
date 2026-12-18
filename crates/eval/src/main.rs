@@ -5,8 +5,11 @@
 //! inkrec check-texts data/texts.toml [--training-chars]
 //! inkrec build-lm data/texts.toml out [--exclude-nluk FILE | --exclude-nluk-tokens FILE]
 //! inkrec image-features corpus out
-//! inkrec batch model.safetensors corpus valid out [--beam WIDTH [--lm DIR ORDER WEIGHT WORD_BONUS [CHAR_BONUS] | --lexicon DIR COST]]
+//! inkrec batch model.safetensors corpus valid out [--mark-order off|strokes|split] [--school-order] [--beam WIDTH [--lm DIR ORDER WEIGHT WORD_BONUS [CHAR_BONUS] | --lexicon DIR COST]]
 //! inkrec score references.tsv hypotheses.tsv [--per-sample]
+//! inkrec score-marks references.tsv hypotheses.tsv
+//! inkrec mark-audit corpus split [--school-order]
+//! inkrec recognize model.safetensors line.inkml LANGUAGE [--lm FILE WEIGHT WORD_BONUS CHAR_BONUS] [--mark-order off|strokes|split] [--order LIST]
 //! inkrec score-math reference_dir hypothesis_dir [--per-file]
 //! ```
 //!
@@ -15,10 +18,12 @@
 //! Maths graphs are `.lg` files paired by file stem. A missing hypothesis is
 //! scored as an empty graph.
 
+mod audit;
 mod batch;
 mod images;
 mod lm;
 mod math_cli;
+mod recognize;
 
 use inkcommons_eval::manifest;
 use inkcommons_eval::metrics::{Tally, Variant};
@@ -56,6 +61,13 @@ fn main() -> ExitCode {
         }
         ["score", references, hypotheses] => score(references, hypotheses, false),
         ["score", references, hypotheses, "--per-sample"] => score(references, hypotheses, true),
+        ["score-marks", references, hypotheses] => score_marks(references, hypotheses),
+        ["mark-audit", corpus, split, ref flags @ ..] => {
+            audit::run(corpus.as_ref(), split, flags).map_err(|e| format!("mark-audit: {e}"))
+        }
+        ["recognize", model, inkml, language, ref flags @ ..] => {
+            recognize::run(model, inkml, language, flags).map_err(|e| format!("recognize: {e}"))
+        }
         ["score-math", references, hypotheses] => {
             math_cli::run(references.as_ref(), hypotheses.as_ref(), false)
         }
@@ -67,8 +79,12 @@ fn main() -> ExitCode {
              inkrec build-lm <texts.toml> <out> [--exclude-nluk FILE | --exclude-nluk-tokens FILE]\n\
              inkrec image-features <corpus> <out>\n\
              inkrec batch <model.safetensors> <corpus> <split> <out> \
-             [--beam WIDTH [--lm DIR ORDER WEIGHT WORD_BONUS [CHAR_BONUS] | --lexicon DIR COST]]\n\
+             [--mark-order off|strokes|split] [--school-order] [--beam WIDTH [--lm DIR ORDER WEIGHT WORD_BONUS [CHAR_BONUS] | --lexicon DIR COST]]\n\
              inkrec score <references.tsv> <hypotheses.tsv> [--per-sample]\n\
+             inkrec score-marks <references.tsv> <hypotheses.tsv>\n\
+             inkrec mark-audit <corpus> <split> [--school-order]\n\
+             inkrec recognize <model.safetensors> <line.inkml> <language> \
+             [--lm FILE WEIGHT WORD_BONUS CHAR_BONUS] [--mark-order off|strokes|split] [--order LIST]\n\
              inkrec score-math <reference_dir> <hypothesis_dir> [--per-file]"
             .into()),
     };
@@ -165,5 +181,35 @@ fn score(references: &str, hypotheses: &str, per_sample: bool) -> Result<(), Str
         }
         print_row("", name, references.len(), missing, cer, wer);
     }
+    Ok(())
+}
+
+/// Strict per-letter accuracy for accented, dotted and barred letters.
+fn score_marks(references: &str, hypotheses: &str) -> Result<(), String> {
+    use inkcommons_eval::marks::MarkTally;
+    let references = table(references)?;
+    let hypotheses = table(hypotheses)?;
+    let mut tally = MarkTally::default();
+    for (id, reference) in &references {
+        tally.add(reference, hypotheses.get(id).map_or("", String::as_str));
+    }
+    println!("letter\ttotal\tcorrect\tstripped\tapostrophe\taccuracy");
+    let row = |name: &str, c: inkcommons_eval::marks::Counts| {
+        let rate = if c.total == 0 {
+            0.0
+        } else {
+            c.correct as f64 / c.total as f64
+        };
+        println!(
+            "{name}\t{}\t{}\t{}\t{}\t{rate:.4}",
+            c.total, c.correct, c.stripped, c.apostrophe
+        );
+    };
+    for (c, counts) in &tally.letters {
+        row(&c.to_string(), *counts);
+    }
+    row("accented", tally.accented());
+    row("dotted", tally.sum(|c| matches!(c, 'i' | 'j')));
+    row("all", tally.sum(|_| true));
     Ok(())
 }

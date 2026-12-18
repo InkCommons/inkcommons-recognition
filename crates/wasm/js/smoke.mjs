@@ -12,7 +12,7 @@ const persistence = await import(pathToFileURL(dir + '/persistence.mjs'));
 const wasm = readFileSync(dir + '/recognizer.wasm');
 const module = new WebAssembly.Module(wasm);
 assert.deepEqual(WebAssembly.Module.imports(module), []);
-const { xml, weights, alphabet, beam, greedy, lm, tuned, custom } = JSON.parse(readFileSync(0));
+const { xml, weights, alphabet, beam, greedy, lm, tuned, custom, marks } = JSON.parse(readFileSync(0));
 const files = { weights: Uint8Array.from(weights), alphabet: Buffer.from(alphabet) };
 const reader = await createRecognizer(wasm, files);
 await testCollection(await import(pathToFileURL(dir + '/collection.mjs')), reader);
@@ -38,6 +38,14 @@ for (const c of shifted.candidates) {
 }
 assert.deepEqual(shifted, result);
 
+// Delayed marks: native and Wasm agree in every order; strokes is the default.
+const late = marks.strokes.map(s => s.map(([x, y]) => ({ x, y })));
+for (const [markOrder, expected] of [['off', marks.off], ['strokes', marks.default], ['split', marks.split]]) {
+    delta = Math.max(delta, compare(await reader.recognize(late, { markOrder }), expected));
+}
+delta = Math.max(delta, compare(await reader.recognize(late), marks.default));
+assert.notDeepEqual(marks.off, marks.default);
+await assert.rejects(reader.recognize(late, { markOrder: 'on' }), /markOrder/);
 await assert.rejects(reader.recognize(strokes, { signal: AbortSignal.abort() }), { name: 'AbortError' });
 await assert.rejects(reader.recognize(strokes, { languages: ['es'] }), /language/);
 await assert.rejects(reader.recognize(strokes, { maxCandidates: -1 }));

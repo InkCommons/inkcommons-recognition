@@ -8,6 +8,8 @@
                        │
   crates/recognizer    ▼  optional page analysis: select complete lines, retain source maps
                        │
+  crates/recognizer    ▼  delayed marks: read late accents, dots and bars after their host
+                       │
   crates/recognizer    ▼  preprocess: correct, normalise, resample, extract features
                        │
                        ▼  encoder network (pure Rust runtime, weights from safetensors)
@@ -143,6 +145,26 @@ Offsets are zero-based point counts including the final count. Julia copies
 the 3 × frames features and 2 × frames indices before freeing Rust storage.
 The [C header](../crates/preprocess-ffi/preprocess.h) defines array layouts,
 ownership and error codes.
+
+### Delayed marks
+
+Before preprocessing, `CtcRecognizer` moves accents, i dots, t bars and
+cedillas written after the rest of a word to just after their host stroke
+([spec](spec/delayed-marks.md), [ADR 0024](adr/0024-delayed-mark-reordering.md)).
+`Options::mark_order` selects `Off`, `Strokes` (default) or the experimental
+`Split`. The step returns a `marks::StrokeOrder` of point ranges and never
+edits the ink. Features and frame indices refer to the reordered copy.
+Every span and forced alignment is mapped back to the original stroke and
+point indices before it is returned. The writer adapter trains on the
+default order so that adaptation and recognition read the same frames.
+
+Julia can train in the same order:
+
+```julia
+pieces = mark_order(xy, offsets; mode = :strokes)  # 3 × pieces, zero-based
+moved, starts = reorder_ink(xy, offsets, pieces)
+line = preprocess(moved, starts; config)
+```
 
 ## BiLSTM-CTC model
 

@@ -121,3 +121,61 @@ function read_inkml(xml::AbstractString)
         ccall(release, Cvoid, (Ptr{Cvoid},), sample.owner)
     end
 end
+
+struct PiecesOutput
+    pieces::Ptr{UInt32}
+    len::Csize_t
+    owner::Ptr{Cvoid}
+end
+
+const MARK_ORDERS = (off = UInt32(0), strokes = UInt32(1), split = UInt32(2))
+
+"""
+    mark_order(xy, offsets; mode = :strokes)
+
+Writing order with delayed accents, dots and bars moved next to their host,
+computed by the Rust recogniser (docs/spec/delayed-marks.md). Returns a
+3 × pieces `UInt32` matrix of zero-based stroke, first point and end point.
+`mode` is `:off`, `:strokes` or `:split`. Use [`reorder_ink`] to train on the
+order that recognition reads.
+"""
+function mark_order(xy::AbstractMatrix{<:Real}, offsets::AbstractVector{<:Integer};
+                    mode::Symbol = :strokes)
+    size(xy, 1) == 2 || throw(DimensionMismatch("expected a 2 × points matrix"))
+    haskey(MARK_ORDERS, mode) || throw(ArgumentError("unknown mark order $mode"))
+    points = convert(Matrix{Float32}, xy)
+    starts = convert(Vector{UInt32}, offsets)
+    out = Ref{PiecesOutput}()
+    lib = preprocess_handle()
+    order = Libdl.dlsym(lib, :inkcommons_mark_order)
+    release = Libdl.dlsym(lib, :inkcommons_mark_order_free)
+    status = ccall(order, Int32,
+        (Ptr{Float32}, Csize_t, Ptr{UInt32}, Csize_t, UInt32, Ref{PiecesOutput}),
+        points, size(points, 2), starts, length(starts), MARK_ORDERS[mode], out)
+    check_status(status)
+    result = out[]
+    n = Int(result.len)
+    n == 0 && return zeros(UInt32, 3, 0)
+    try
+        return copy(unsafe_wrap(Array, result.pieces, (3, n)))
+    finally
+        ccall(release, Cvoid, (Ptr{Cvoid},), result.owner)
+    end
+end
+
+"""
+    reorder_ink(xy, offsets, pieces)
+
+Copy points and stroke offsets in the order given by [`mark_order`].
+"""
+function reorder_ink(xy::AbstractMatrix, offsets::AbstractVector{<:Integer},
+                     pieces::AbstractMatrix{<:Integer})
+    columns = Int[]
+    starts = [0]
+    for (stroke, first, last) in eachcol(pieces)
+        base = offsets[stroke + 1]
+        append!(columns, base + first + 1:base + last)
+        push!(starts, length(columns))
+    end
+    return xy[:, columns], starts
+end

@@ -2,6 +2,7 @@
 
 mod inkml;
 
+use inkcommons_recognizer::marks::{delayed_marks, MarkOrder};
 use inkcommons_recognizer::preprocess::{preprocess, FeatureConfig, FeatureError, Features};
 use inkcommons_recognizer::{Ink, Point, Stroke};
 use std::ffi::c_void;
@@ -46,7 +47,7 @@ unsafe fn input<'a, T>(ptr: *const T, len: usize) -> Result<&'a [T], i32> {
     Ok(unsafe { slice::from_raw_parts(ptr, len) })
 }
 
-fn process(xy: &[[f32; 2]], offsets: &[u32], config: FeatureConfig) -> Result<Output, i32> {
+fn ink(xy: &[[f32; 2]], offsets: &[u32]) -> Result<Ink, i32> {
     if offsets.first() != Some(&0)
         || offsets.last().copied() != Some(xy.len() as u32)
         || !offsets.is_sorted()
@@ -62,7 +63,11 @@ fn process(xy: &[[f32; 2]], offsets: &[u32], config: FeatureConfig) -> Result<Ou
                 .collect(),
         })
         .collect();
-    let features = preprocess(&Ink { strokes }, config).map_err(|error| match error {
+    Ok(Ink { strokes })
+}
+
+fn process(xy: &[[f32; 2]], offsets: &[u32], config: FeatureConfig) -> Result<Output, i32> {
+    let features = preprocess(&ink(xy, offsets)?, config).map_err(|error| match error {
         FeatureError::UnsupportedVersion => UNSUPPORTED_VERSION,
         FeatureError::InvalidConfig => INVALID_CONFIG,
         FeatureError::NonFinitePoint => NON_FINITE_POINT,
@@ -78,6 +83,92 @@ fn process(xy: &[[f32; 2]], offsets: &[u32], config: FeatureConfig) -> Result<Ou
         len: features.rows.len(),
         owner: Box::into_raw(features).cast(),
     })
+}
+
+#[repr(C)]
+pub struct Pieces {
+    pub pieces: *const [u32; 3],
+    pub len: usize,
+    pub owner: *mut c_void,
+}
+
+const NO_PIECES: Pieces = Pieces {
+    pieces: null(),
+    len: 0,
+    owner: null_mut(),
+};
+
+fn order(xy: &[[f32; 2]], offsets: &[u32], mode: u32) -> Result<Pieces, i32> {
+    let mode = match mode {
+        0 => MarkOrder::Off,
+        1 => MarkOrder::Strokes,
+        2 => MarkOrder::Split,
+        _ => return Err(INVALID_CONFIG),
+    };
+    let pieces: Box<Vec<[u32; 3]>> = Box::new(
+        delayed_marks(&ink(xy, offsets)?, mode)
+            .pieces()
+            .iter()
+            .map(|p| [p.stroke, p.start, p.end])
+            .collect(),
+    );
+    if pieces.is_empty() {
+        return Ok(NO_PIECES);
+    }
+    Ok(Pieces {
+        pieces: pieces.as_ptr(),
+        len: pieces.len(),
+        owner: Box::into_raw(pieces).cast(),
+    })
+}
+
+/// Writing order with delayed marks moved (see `marks::delayed_marks`) as
+/// `[stroke, start, end)` point ranges of the input. Mode 0 keeps the order,
+/// 1 moves whole strokes and 2 also splits hosts. Release the owner with
+/// [`inkcommons_mark_order_free`] after the last read.
+///
+/// # Safety
+/// The same input rules as [`inkcommons_preprocess`]. `out` must point to
+/// separate writable storage for one Pieces.
+#[no_mangle]
+pub unsafe extern "C" fn inkcommons_mark_order(
+    xy: *const [f32; 2],
+    point_count: usize,
+    offsets: *const u32,
+    offset_count: usize,
+    mode: u32,
+    out: *mut Pieces,
+) -> i32 {
+    if out.is_null() || !out.is_aligned() {
+        return INVALID_INPUT;
+    }
+    let result = catch_unwind(|| {
+        if point_count > u32::MAX as usize || offset_count.saturating_sub(1) > u32::MAX as usize {
+            return Err(TOO_LARGE);
+        }
+        // SAFETY: the C caller keeps both input arrays live and immutable.
+        let xy = unsafe { input(xy, point_count)? };
+        let offsets = unsafe { input(offsets, offset_count)? };
+        order(xy, offsets, mode)
+    });
+    let (status, output) = match result {
+        Ok(Ok(output)) => (OK, output),
+        Ok(Err(code)) => (code, NO_PIECES),
+        Err(_) => (PANIC, NO_PIECES),
+    };
+    // SAFETY: the caller provided writable aligned storage, possibly uninitialised.
+    unsafe { out.write(output) };
+    status
+}
+
+/// # Safety
+/// Pass null or the original owner from `inkcommons_mark_order` exactly once.
+#[no_mangle]
+pub unsafe extern "C" fn inkcommons_mark_order_free(owner: *mut c_void) {
+    if !owner.is_null() {
+        // SAFETY: this is the unique pointer returned by Box::into_raw above.
+        unsafe { drop(Box::from_raw(owner.cast::<Vec<[u32; 3]>>())) };
+    }
 }
 
 /// Produce a read-only pair of arrays. Release the owner with
@@ -132,6 +223,50 @@ pub unsafe extern "C" fn inkcommons_preprocess_free(owner: *mut c_void) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn mark_order_returns_pieces_until_free() {
+        // Two bodies, then a late accent over the first one.
+        let xy = [
+            [0., 1.],
+            [0.5, 0.],
+            [1., 1.],
+            [2., 1.],
+            [2.5, 0.],
+            [3., 1.],
+            [0.6, -0.5],
+            [0.4, -0.2],
+        ];
+        let offsets = [0, 3, 6, 8];
+        let mut out = NO_PIECES;
+        // SAFETY: inputs live through the calls, output is read only before free.
+        unsafe {
+            assert_eq!(
+                inkcommons_mark_order(xy.as_ptr(), 8, offsets.as_ptr(), 4, 1, &mut out),
+                OK
+            );
+            let pieces = slice::from_raw_parts(out.pieces, out.len);
+            assert_eq!(pieces, [[0, 0, 3], [2, 0, 2], [1, 0, 3]]);
+            inkcommons_mark_order_free(out.owner);
+            assert_eq!(
+                inkcommons_mark_order(xy.as_ptr(), 8, offsets.as_ptr(), 4, 0, &mut out),
+                OK
+            );
+            let pieces = slice::from_raw_parts(out.pieces, out.len);
+            assert_eq!(pieces, [[0, 0, 3], [1, 0, 3], [2, 0, 2]]);
+            inkcommons_mark_order_free(out.owner);
+            assert_eq!(
+                inkcommons_mark_order(xy.as_ptr(), 8, offsets.as_ptr(), 4, 9, &mut out),
+                INVALID_CONFIG
+            );
+            assert!(out.pieces.is_null() && out.owner.is_null());
+            assert_eq!(
+                inkcommons_mark_order(null(), 0, [0].as_ptr(), 1, 1, &mut out),
+                OK
+            );
+            assert_eq!(out.len, 0);
+        }
+    }
 
     #[test]
     fn null_buffers_and_empty_line() {

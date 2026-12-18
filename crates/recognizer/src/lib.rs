@@ -11,6 +11,7 @@
 mod ctc;
 pub mod decode;
 mod ink;
+pub mod marks;
 pub mod math;
 pub mod metrics;
 pub mod offline;

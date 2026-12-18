@@ -3,6 +3,7 @@ mod support;
 
 use inkcommons_gesture::{compare, compare_candidate, compare_text, FrenchHand, Report, Status};
 use inkcommons_inkml::profile;
+use inkcommons_recognizer::marks::MarkOrder;
 use inkcommons_recognizer::{CtcRecognizer, InkRange, Options, Recognizer};
 use std::collections::BTreeSet;
 
@@ -52,7 +53,8 @@ fn evaluate(model: &CtcRecognizer, trained: bool) {
         let hand = FrenchHand::from_name(profile.hand.as_deref().unwrap()).unwrap();
         let seed = profile.seed.unwrap();
         let text = profile.truth.as_deref().unwrap();
-        let aligned = model.force_align(ink, text).unwrap();
+        // Gesture evidence reads the ink in writing order.
+        let aligned = model.force_align_with(ink, text, MarkOrder::Off).unwrap();
         let report = compare_text(ink, text, model, hand, seed).unwrap();
         let raw = compare(ink, text, &aligned.spans, hand, seed).unwrap();
         let count = measure("guarded", &report);
