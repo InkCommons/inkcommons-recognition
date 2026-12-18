@@ -43,18 +43,18 @@ pub const DEMO: FusionWeights = FusionWeights {
 };
 const LM_ORDER: u8 = 4;
 
-struct Sample {
-    id: String,
+pub(crate) struct Sample {
+    pub id: String,
     unit: String,
-    truth: String,
-    ink: Ink,
+    pub truth: String,
+    pub ink: Ink,
 }
 
 /// Group name, decoding language and samples.
-type Groups = Vec<(String, String, Vec<Sample>)>;
+pub(crate) type Groups = Vec<(String, String, Vec<Sample>)>;
 
 /// Samples of one group, with the language used for decoding.
-fn corpus_groups(
+pub(crate) fn corpus_groups(
     corpus: &Path,
     split: &str,
     truth_order: Option<TruthOrder>,

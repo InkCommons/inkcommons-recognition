@@ -1,6 +1,6 @@
 # 0021 · Convolutional image line model exchange v1
 
-- Status: proposed
+- Status: proposed (amended for strip-ctc-v2, M7.7b)
 - Date: 2026-12-17
 - Task: [M7.4 · #61](https://github.com/InkCommons/inkcommons-recognition/issues/61)
 
@@ -75,3 +75,27 @@ formats and InkML are unchanged.
 The [experiment](../../eval/reports/m7.4-offline-baseline.md) measures
 this fixed scale, limited context and synthetic domain. A different
 strip or network layout needs a new identifier.
+
+## Amendment 1 · strip-ctc-v2 (M7.7b, 2026-12-18)
+
+[M7.7](../../eval/reports/m7.7-online-offline-fusion.md) found that the
+nine-frame receptive field of `strip-ctc-v1` (36 px, about 2.5 x-heights)
+cannot see whole letters with their capitals and accents. `strip-ctc-v2`
+keeps the `rgb-strip-v1` features, the file conventions, the head and the
+decoding above, and changes only the convolution stack:
+
+| Prefix | .weight | .bias | Dilation |
+| --- | --- | --- | ---: |
+| conv0 | [96, 192] | [96] | 1 |
+| conv1 | [96, 288] | [96] | 1 |
+| conv2, conv3 | [96, 288] each | [96] each | 2 |
+| conv4, conv5 | [96, 288] each | [96] each | 4 |
+| head | [C, 96] | [C] | |
+
+Exactly fourteen tensors. With dilation d, a convolution concatenates the
+frames i − d, i and i + d, in that order, with zeros beyond either end of
+the line, then applies the matrix, the bias and ReLU. The receptive field is
+29 frames (116 px). With C = 133 the model has 170,149 F32 parameters
+(680,596 bytes). The layout is fixed by the identifier; there is no
+dilation metadata. Loaders reject a v2 file labelled v1 and the reverse
+through the tensor count and shapes. `strip-ctc-v1` is unchanged.

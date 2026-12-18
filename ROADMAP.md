@@ -129,6 +129,7 @@ Recognise handwriting that exists only as images: photos, scans, PDFs. See [ADR 
 | M7.5 | Page to line segmentation for images | here `crates/` | M7.4 | todo |
 | M7.6 | [Feasibility study](docs/research/m7.6-trajectory-recovery.md) on recovering pen trajectories for the online and gesture pipelines. See the [M7.6b graph experiment](eval/reports/m7.6b-graph-recovery.md) | here `docs/research/` | M7.1 | todo |
 | M7.7 | Online + offline fusion: render captured ink, union of N-best, log-linear rescoring; oracle and tuned gains on real and synthetic ink. [Report](eval/reports/m7.7-online-offline-fusion.md) | here `crates/`, `eval/` | M2.6b, M7.4 | review |
+| M7.7b | Offline pilot for fusion: `strip-ctc-v2` dilated CNN trained on clean renders of the online model's own ink, one seed, gates G1 and G2 frozen before scoring. [Report](eval/reports/m7.7b-offline-pilot.md) | here `ml/`, `crates/`, `eval/` | M7.7, M2.7b | review |
 
 ### M8 · Mathematics
 

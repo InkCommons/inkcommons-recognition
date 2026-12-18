@@ -25,9 +25,10 @@ set -euo pipefail
 split=$1
 out=$2
 inkrec=target/release/inkrec
-online=models/m24d/27/french/model.safetensors
-offline=models/m7.4/output/model.safetensors
-lm=models/m24c/lm
+# M7.7b: ONLINE, OFFLINE and LM override the M7.7 inputs.
+online=${ONLINE:-models/m24d/27/french/model.safetensors}
+offline=${OFFLINE:-models/m7.4/output/model.safetensors}
+lm=${LM:-models/m24c/lm}
 mkdir -p "$out"
 jobs=()
 for n in 4 16; do
@@ -59,6 +60,13 @@ if [ "$split" = valid ]; then
     $inkrec fuse-grid $(views $n) --lambdas 0,0.05,0.1,0.15,0.2,0.3,0.4,0.5,0.75,1 \
       --lm-weights 0.2,0.35,0.5 > "$out/grid-$n.tsv"
     tail -1 "$out/grid-$n.tsv"
+    # Score every view at the selection (M7.7b gates, ml/scripts/m77b_select.jl).
+    sel=$(tail -1 "$out/grid-$n.tsv")
+    l=$(sed -E 's/.*lambda=([^\t]+).*/\1/' <<< "$sel")
+    w=$(sed -E 's/.*lm_weight=([^\t]+).*/\1/' <<< "$sel")
+    for view in plucoll tablet letter special; do
+      $inkrec fuse-score "$out/$n/$view" --lambda "$l" --lm-weight "$w" > "$out/$n/$view/score.tsv"
+    done
   done
 else
   declare -A lambda=([4]=$3 [16]=$5) weight=([4]=$4 [16]=$6)
