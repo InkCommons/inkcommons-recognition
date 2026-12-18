@@ -3,7 +3,7 @@ use crate::truth_order::TruthOrder;
 use crate::{images, lm, sha256, CliResult as Result};
 use inkcommons_inkml::profile;
 use inkcommons_recognizer::decode::{
-    BeamOptions, LanguageModel, Lexicon, OutputType, NUMERIC_LOG_PROB,
+    BeamOptions, LanguageModel, Lexicon, OutputType, SymbolLm, NUMERIC_LOG_PROB,
 };
 use inkcommons_recognizer::marks::MarkOrder;
 use inkcommons_recognizer::{offline::OfflineRecognizer, v2::ImageSource, CtcRecognizer, Options};
@@ -41,6 +41,7 @@ pub fn run(weights: &Path, corpus: &Path, split: &str, out: &Path, flags: &[&str
     let mut truth_order = None;
     let mut output_type = OutputType::Auto;
     let mut numeric_log_prob = NUMERIC_LOG_PROB;
+    let mut symbol: Option<[&str; 6]> = None;
     let mut flags = flags;
     loop {
         flags = match flags {
@@ -57,6 +58,10 @@ pub fn run(weights: &Path, corpus: &Path, split: &str, out: &Path, flags: &[&str
                 output_type = OutputType::from_name(name).ok_or(
                     "expected --output-type auto, text, number, alphanumeric or inline-math",
                 )?;
+                rest
+            }
+            ["--symbol-lm", source, order, weight, word, char, mode, rest @ ..] => {
+                symbol = Some([source, order, weight, word, char, mode]);
                 rest
             }
             ["--numeric-log-prob", value, rest @ ..] => {
@@ -138,6 +143,7 @@ pub fn run(weights: &Path, corpus: &Path, split: &str, out: &Path, flags: &[&str
     fs::create_dir(out)?;
     let mut timings = String::from("id\tlanguage\tunit\tns\n");
     let mut resources = BTreeMap::new();
+    let mut symbol_resources = BTreeMap::new();
     let mut ids = HashSet::new();
     let mut tables = BTreeMap::<String, Tables>::new();
     let mut hashes = BTreeMap::new();
@@ -153,6 +159,28 @@ pub fn run(weights: &Path, corpus: &Path, split: &str, out: &Path, flags: &[&str
         };
         let lm;
         let lexicon;
+        let symbol_lm;
+        if let Some([source, order, weight, word, char, mode]) = symbol {
+            let order: u8 = order.parse()?;
+            let text = match source.strip_prefix("prose:") {
+                Some(dir) => lm::resource(dir, decoder_lang, Some(order), &texts)?.0,
+                None => fs::read_to_string(source)?,
+            };
+            symbol_resources.insert(lang, sha256(text.as_bytes()));
+            symbol_lm = LanguageModel::from_bytes(text.as_bytes())?;
+            beam.symbol_lm = Some(SymbolLm {
+                lm: &symbol_lm,
+                order: order.into(),
+                weight: weight.parse()?,
+                word_bonus: word.parse()?,
+                char_bonus: char.parse()?,
+                numeric_class: match mode {
+                    "class" => true,
+                    "plain" => false,
+                    _ => return Err("expected --symbol-lm ... class or plain".into()),
+                },
+            });
+        }
         match extras {
             [] => (),
             ["--lm", dir, order, weight, bonus, rest @ ..] if rest.len() <= 1 => {
@@ -278,7 +306,7 @@ pub fn run(weights: &Path, corpus: &Path, split: &str, out: &Path, flags: &[&str
     }
     let run = json!({
         "inkrec": env!("CARGO_PKG_VERSION"), "decoder": if width == 1 { "greedy" } else { "beam" },
-        "flags": flags, "max_candidates": 1, "resource_sha256": resources, "split": split,
+        "flags": flags, "max_candidates": 1, "resource_sha256": resources, "symbol_lm": symbol, "symbol_lm_sha256": symbol_resources, "split": split,
         "samples": ids.len(), "corpus": corpus, "manifest_sha256": sha256(&data),
         "index_sha256": hashes, "weights": weights, "model_sha256": sha256(&bytes),
         "alphabet_sha256": sha256(&alphabet), "flip_y": nluk,

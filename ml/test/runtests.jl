@@ -364,3 +364,36 @@ include("../scripts/m27e_select.jl")
     @test choose(fixture(numeric = Dict("lm:-4" => 60, "lm:-1.5" => 60))...).choice == "lm:-1.5"
 end
 end
+
+module M27fSelectTests
+using Test
+include("../scripts/m27f_select.jl")
+
+@testset "M2.7f symbol LM rule" begin
+    @test CONFIGS[1:3] == ["a", "b", "c-o4-w0.2"] && length(CONFIGS) == 17
+    function fixture(; views = Dict(), number = Dict())
+        rows = Dict{NTuple{3,String},NTuple{2,Int}}()
+        for c in CONFIGS
+            for v in VIEWS
+                rows[(c, v, "all")] = (get(views, (c, v), 100), 1000)
+            end
+            rows[(c, "number", "all")] = (get(number, c, 10), 1000)
+        end
+        return rows
+    end
+    # All equal: keep the current setting.
+    @test choose(fixture()).choice == "a"
+    # The lowest mean wins.
+    r = choose(fixture(views = Dict(("c-o5-w0.35", "expr") => 40, ("b", "math") => 70)))
+    @test r.choice == "c-o5-w0.35" && r.scores["c-o5-w0.35"] ≈ 0.08
+    # More edits on numbers make a configuration ineligible.
+    r = choose(fixture(views = Dict(("c-o5-w0.35", "expr") => 40, ("b", "math") => 70),
+                       number = Dict("c-o5-w0.35" => 11)))
+    @test r.choice == "b" && !("c-o5-w0.35" in r.eligible)
+    # Ties go to the smaller LM, then to no bonus.
+    @test choose(fixture(views = Dict(("d-o4-wb0.5", "alnum") => 50, ("c-o6-w0.2", "alnum") => 50))).choice ==
+          "d-o4-wb0.5"
+    @test choose(fixture(views = Dict(("d-o4-wb0.5", "alnum") => 50, ("c-o4-w0.5", "alnum") => 50))).choice ==
+          "c-o4-w0.5"
+end
+end

@@ -104,7 +104,17 @@ pub enum Filter<'a> {
     Tokens(&'a Path),
 }
 
-pub fn run(register: &Path, out: &Path, nluk: Option<Filter<'_>>) -> Result<()> {
+/// Build one model per source language, or with `merge` a single model named
+/// `merge` from the training pools of every source (the maths LM of ADR 0031).
+pub fn run(
+    register: &Path,
+    out: &Path,
+    nluk: Option<Filter<'_>>,
+    merge: Option<&str>,
+) -> Result<()> {
+    if merge.is_some_and(|n| n.is_empty() || !n.chars().all(|c| c.is_ascii_lowercase())) {
+        return Err("expected a lowercase ASCII merged model name".into());
+    }
     let input = fs::read_to_string(register)?;
     let mut lists = texts::check_in(
         &input,
@@ -133,9 +143,20 @@ pub fn run(register: &Path, out: &Path, nluk: Option<Filter<'_>>) -> Result<()> 
     fs::create_dir_all(out.parent().ok_or("missing output directory")?)?;
     fs::create_dir(out)?;
     let mut languages = BTreeMap::new();
-    for source in lists.source {
-        let info = build(&source.train, &source.language, out)?;
-        languages.insert(source.language, info);
+    if let Some(name) = merge {
+        let mut pool = Prompts::default();
+        for source in &lists.source {
+            pool.words.extend(source.train.words.iter().cloned());
+            pool.lines.extend(source.train.lines.iter().cloned());
+        }
+        let mut info = build(&pool, name, out)?;
+        info["sources"] = json!(lists.source.iter().map(|s| &s.language).collect::<Vec<_>>());
+        languages.insert(name.to_string(), info);
+    } else {
+        for source in lists.source {
+            let info = build(&source.train, &source.language, out)?;
+            languages.insert(source.language, info);
+        }
     }
     let mut run = json!({
         "inkrec": env!("CARGO_PKG_VERSION"), "texts": register,
@@ -226,10 +247,10 @@ mod tests {
         let input = toml::to_string(&lists).unwrap();
         fs::write(&register, &input).unwrap();
         let dir = root.join("first");
-        assert!(run(&register, &dir, Some(Filter::Isolated(&register))).is_err());
-        assert!(run(&register, &dir, Some(Filter::Tokens(&register))).is_err());
-        run(&register, &dir, None).unwrap();
-        assert!(run(&register, &dir, None).is_err());
+        assert!(run(&register, &dir, Some(Filter::Isolated(&register)), None).is_err());
+        assert!(run(&register, &dir, Some(Filter::Tokens(&register)), None).is_err());
+        run(&register, &dir, None, None).unwrap();
+        assert!(run(&register, &dir, None, None).is_err());
         let texts = json!(sha256(input.as_bytes()));
         let read = |order| resource(dir.to_str().unwrap(), "fr", order, &texts);
         let (words, _) = read(None).unwrap();
@@ -266,7 +287,7 @@ mod tests {
         }
         let other = root.join("second");
         fs::write(&register, toml::to_string(&lists).unwrap()).unwrap();
-        run(&register, &other, None).unwrap();
+        run(&register, &other, None, None).unwrap();
         for lang in ["fr", "en"] {
             for order in 3..=6 {
                 let name = format!("{lang}-{order}.lm");
@@ -280,6 +301,20 @@ mod tests {
         assert!(resource(other.to_str().unwrap(), "en", None, &texts).is_err());
         fs::write(dir.join("fr-3.lm"), "changed").unwrap();
         assert!(read(Some(3)).is_err());
+
+        // One merged model from every source: the maths LM of ADR 0031.
+        let merged = root.join("merged");
+        assert!(run(&register, &merged, None, Some("Math")).is_err());
+        assert!(!merged.exists());
+        run(&register, &merged, None, Some("math")).unwrap();
+        for order in 3..=6 {
+            let bytes = fs::read(merged.join(format!("math-{order}.lm"))).unwrap();
+            LanguageModel::from_bytes(&bytes).unwrap();
+        }
+        assert!(!merged.join("fr-3.lm").exists());
+        let info: Value =
+            serde_json::from_slice(&fs::read(merged.join("run.json")).unwrap()).unwrap();
+        assert_eq!(info["languages"]["math"]["sources"], json!(["fr", "en"]));
         fs::remove_dir_all(root).unwrap();
     }
 }

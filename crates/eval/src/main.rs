@@ -3,18 +3,19 @@
 //! ```text
 //! inkrec check-datasets data/datasets.toml
 //! inkrec check-texts data/texts.toml [--training-chars]
-//! inkrec build-lm data/texts.toml out [--exclude-nluk FILE | --exclude-nluk-tokens FILE]
+//! inkrec build-lm data/texts.toml out [--exclude-nluk FILE | --exclude-nluk-tokens FILE [--merge NAME]]
 //! inkrec image-features corpus out
 //! inkrec math-symbols corpus out
 //! inkrec math-pairs corpus out
 //! inkrec math-recognize pairs_dir context_dir corpus split out [--candidates N]
-//! inkrec batch model.safetensors corpus valid out [--mark-order off|strokes|split] [--school-order | --letter-order] [--output-type TYPE] [--numeric-log-prob LOGP] [--beam WIDTH [--lm DIR ORDER WEIGHT WORD_BONUS [CHAR_BONUS] | --lexicon DIR COST]]
+//! inkrec batch model.safetensors corpus valid out [--mark-order off|strokes|split] [--school-order | --letter-order] [--output-type TYPE] [--numeric-log-prob LOGP] [--symbol-lm prose:DIR|FILE ORDER WEIGHT WORD_BONUS CHAR_BONUS class|plain] [--beam WIDTH [--lm DIR ORDER WEIGHT WORD_BONUS [CHAR_BONUS] | --lexicon DIR COST]]
 //! inkrec score references.tsv hypotheses.tsv [--per-sample]
 //! inkrec score-marks references.tsv hypotheses.tsv
 //! inkrec score-classes references.tsv hypotheses.tsv
 //! inkrec mark-audit corpus split [--school-order | --letter-order]
 //! inkrec truth-order corpus split school|letter out.tsv
 //! inkrec recognize model.safetensors line.inkml LANGUAGE [--lm FILE WEIGHT WORD_BONUS CHAR_BONUS] [--mark-order off|strokes|split] [--order LIST]
+//!     [--output-type TYPE] [--beam WIDTH] [--symbol-lm FILE ORDER WEIGHT WORD_BONUS CHAR_BONUS class|plain]
 //! inkrec score-math reference_dir hypothesis_dir [--per-file]
 //! inkrec fuse online.safetensors offline.safetensors corpus split|refs.tsv out --n N --lm DIR [--letter-order] [--language LANG] [--limit K] [--png K]
 //! inkrec fuse-score out [--lambda L] [--lm-weight W] [--word-bonus B] [--char-bonus C] [--hyps DIR]
@@ -60,14 +61,18 @@ fn main() -> ExitCode {
         ["check-texts", path] => check_texts(path, false),
         ["check-texts", path, "--training-chars"] => check_texts(path, true),
         ["build-lm", register, out] => {
-            lm::run(register.as_ref(), out.as_ref(), None).map_err(|e| format!("build-lm: {e}"))
+            lm::run(register.as_ref(), out.as_ref(), None, None).map_err(|e| format!("build-lm: {e}"))
         }
         ["build-lm", register, out, "--exclude-nluk", path] => {
-            lm::run(register.as_ref(), out.as_ref(), Some(lm::Filter::Isolated(path.as_ref())))
+            lm::run(register.as_ref(), out.as_ref(), Some(lm::Filter::Isolated(path.as_ref())), None)
+                .map_err(|e| format!("build-lm: {e}"))
+        }
+        ["build-lm", register, out, "--exclude-nluk-tokens", path, "--merge", name] => {
+            lm::run(register.as_ref(), out.as_ref(), Some(lm::Filter::Tokens(path.as_ref())), Some(name))
                 .map_err(|e| format!("build-lm: {e}"))
         }
         ["build-lm", register, out, "--exclude-nluk-tokens", path] => {
-            lm::run(register.as_ref(), out.as_ref(), Some(lm::Filter::Tokens(path.as_ref())))
+            lm::run(register.as_ref(), out.as_ref(), Some(lm::Filter::Tokens(path.as_ref())), None)
                 .map_err(|e| format!("build-lm: {e}"))
         }
         ["image-features", root, out] => images::prepare(root.as_ref(),out.as_ref()).map_err(|e| e.to_string()),
@@ -136,20 +141,21 @@ fn main() -> ExitCode {
         }
         _ => Err("usage: inkrec check-datasets <file>\n\
              inkrec check-texts <file> [--training-chars]\n\
-             inkrec build-lm <texts.toml> <out> [--exclude-nluk FILE | --exclude-nluk-tokens FILE]\n\
+             inkrec build-lm <texts.toml> <out> [--exclude-nluk FILE | --exclude-nluk-tokens FILE [--merge NAME]]\n\
              inkrec image-features <corpus> <out>\n\
              inkrec math-symbols <corpus> <out>\n\
              inkrec math-pairs <corpus> <out>\n\
              inkrec math-recognize <pairs_dir> <context_dir> <corpus> <split> <out> [--candidates N]\n\
              inkrec batch <model.safetensors> <corpus> <split> <out> \
-             [--mark-order off|strokes|split] [--school-order | --letter-order] [--output-type TYPE] [--numeric-log-prob LOGP] [--beam WIDTH [--lm DIR ORDER WEIGHT WORD_BONUS [CHAR_BONUS] | --lexicon DIR COST]]\n\
+             [--mark-order off|strokes|split] [--school-order | --letter-order] [--output-type TYPE] [--numeric-log-prob LOGP] [--symbol-lm prose:DIR|FILE ORDER WEIGHT WORD_BONUS CHAR_BONUS class|plain] [--beam WIDTH [--lm DIR ORDER WEIGHT WORD_BONUS [CHAR_BONUS] | --lexicon DIR COST]]\n\
              inkrec score <references.tsv> <hypotheses.tsv> [--per-sample]\n\
              inkrec score-marks <references.tsv> <hypotheses.tsv>\n\
              inkrec score-classes <references.tsv> <hypotheses.tsv>\n\
              inkrec mark-audit <corpus> <split> [--school-order | --letter-order]\n\
              inkrec truth-order <corpus> <split> school|letter <out.tsv>\n\
              inkrec recognize <model.safetensors> <line.inkml> <language> \
-             [--lm FILE WEIGHT WORD_BONUS CHAR_BONUS] [--mark-order off|strokes|split] [--order LIST]\n\
+             [--lm FILE WEIGHT WORD_BONUS CHAR_BONUS] [--mark-order off|strokes|split] [--order LIST] \
+             [--output-type TYPE] [--beam WIDTH] [--symbol-lm FILE ORDER WEIGHT WORD_BONUS CHAR_BONUS class|plain]\n\
              inkrec fuse <online> <offline> <corpus> <split|refs.tsv> <out> --n N --lm DIR \
              [--letter-order] [--language LANG] [--limit K] [--png K]\n\
              inkrec fuse-score <out> [--lambda L] [--lm-weight W] [--word-bonus B] [--char-bonus C] [--hyps DIR]\n\

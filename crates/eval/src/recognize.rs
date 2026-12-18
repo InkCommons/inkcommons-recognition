@@ -3,12 +3,17 @@
 //! ```text
 //! inkrec recognize model.safetensors line.inkml LANGUAGE
 //!     [--lm FILE WEIGHT WORD_BONUS CHAR_BONUS] [--mark-order off|strokes|split] [--order 0,2,3,1,4]
+//!     [--output-type TYPE] [--beam WIDTH]
+//!     [--symbol-lm FILE ORDER WEIGHT WORD_BONUS CHAR_BONUS class|plain]
 //! ```
 //!
 //! The LM file is used at order four with beam width four, the M2.4d
 //! settings. `--order` recognises an explicit stroke permutation instead.
+//! `--output-type` constrains the reading (ADR 0026), `--beam` sets the
+//! width and `--symbol-lm` adds a character LM for types without words
+//! (ADR 0031).
 use crate::CliResult as Result;
-use inkcommons_recognizer::decode::{BeamOptions, LanguageModel};
+use inkcommons_recognizer::decode::{BeamOptions, LanguageModel, OutputType, SymbolLm};
 use inkcommons_recognizer::marks::{delayed_marks, MarkOrder, StrokeOrder};
 use inkcommons_recognizer::{CtcRecognizer, Options};
 use std::fs;
@@ -26,6 +31,8 @@ pub fn run(weights: &str, inkml: &str, language: &str, flags: &[&str]) -> Result
         ..Default::default()
     };
     let mut lm = None;
+    let mut width = 4;
+    let mut symbol: Option<(LanguageModel, [&str; 5])> = None;
     let mut weights = (0.0, 0.0, 0.0);
     let mut rest = flags;
     while let [flag, tail @ ..] = rest {
@@ -54,11 +61,43 @@ pub fn run(weights: &str, inkml: &str, language: &str, flags: &[&str]) -> Result
                 weights = (weight.parse()?, word.parse()?, char.parse()?);
                 tail
             }
+            ("--output-type", [name, tail @ ..]) => {
+                options.output_type = OutputType::from_name(name).ok_or(
+                    "expected --output-type auto, text, number, alphanumeric or inline-math",
+                )?;
+                tail
+            }
+            ("--beam", [value, tail @ ..]) => {
+                width = value.parse()?;
+                tail
+            }
+            ("--symbol-lm", [file, order, weight, word, char, mode, tail @ ..]) => {
+                let lm = LanguageModel::from_bytes(&fs::read(file)?)?;
+                symbol = Some((lm, [order, weight, word, char, mode]));
+                tail
+            }
             _ => return Err(format!("unexpected argument {flag}").into()),
         };
     }
+    let symbol_lm = match &symbol {
+        None => None,
+        Some((lm, [order, weight, word, char, mode])) => Some(SymbolLm {
+            lm,
+            order: order.parse()?,
+            weight: weight.parse()?,
+            word_bonus: word.parse()?,
+            char_bonus: char.parse()?,
+            numeric_class: match *mode {
+                "class" => true,
+                "plain" => false,
+                _ => return Err("expected --symbol-lm ... class or plain".into()),
+            },
+        }),
+    };
     let beam = BeamOptions {
-        width: 4,
+        width,
+        symbol_lm,
+        output_type: options.output_type,
         lm: lm.as_ref(),
         lm_order: if lm.is_some() { 4 } else { usize::MAX },
         lm_weight: if lm.is_some() { weights.0 } else { 1.0 },
