@@ -14,6 +14,27 @@ export type RecognitionResultV2 = Omit<RecognitionResult, 'version' | 'candidate
     candidates: (Omit<Candidate, 'spans'> & { spans: RegionSpan[] })[];
 };
 
+export type MarkTiming = 'letter' | 'lift' | 'word';
+/** Omitted fields take the hand preset's defaults. Unknown keys are rejected. */
+export interface GestureSettings {
+    marks?: { accents?: MarkTiming; dots?: MarkTiming; tBars?: MarkTiming };
+    writer?: {
+        handedness?: 'right' | 'left';
+        position?: 'below' | 'beside' | 'above';
+        /** `auto` draws the t bar by hand and accepts both directions in the report. */
+        crossbar?: 'auto' | 'left-to-right' | 'right-to-left';
+        /** Clockwise degrees, -90 to 90. Changes pressure only. */
+        paperRotation?: number;
+        /** Clockwise degrees, -180 to 180. Changes pressure only. */
+        penAngle?: number;
+    };
+}
+/** Every field resolved, as recorded in the replay and the report. */
+export type ResolvedSettings = {
+    marks: Required<NonNullable<GestureSettings['marks']>>;
+    writer: Required<NonNullable<GestureSettings['writer']>>;
+};
+
 export type ReplayRequest = (
     { text: string; spans?: Span[] } |
     { result: RecognitionResult | RecognitionResultV2; candidate: number }
@@ -22,17 +43,18 @@ export type ReplayRequest = (
     seed?: string;
     inkml?: string;
     placement?: { fit?: 'none' | 'ink' | 'regions'; scale?: number; slantDelta?: number; origin?: XY };
-};
+} & GestureSettings;
 
 interface Letter {
     index: number;
     character: string;
 }
 interface GestureReport {
-    version: 2;
+    version: 3;
     text: string;
     hand: string;
     seed: string;
+    settings: ResolvedSettings;
     scale: number | null;
     slantDelta: number | null;
     characters: (Letter & {
@@ -52,6 +74,9 @@ export interface SchoolReplay {
     text: string;
     hand: string;
     seed: string;
+    settings: ResolvedSettings;
+    /** Schematic nib-to-grip direction, clockwise degrees from +x on the page. */
+    gripAngle: number;
     candidate: number | null;
     image: ImageSource | null;
     spans: RegionSpan[];

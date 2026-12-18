@@ -459,6 +459,6 @@ before showing feedback. When only the text is known or the spans were
 estimated by forced alignment, use `compare_text` with the selected line
 and a local model. It checks emission support, uses page analysis to
 confirm detached marks and tests whether changing uncertain boundaries
-changes the assessment. The [v2 gesture report](spec/gesture-report.md)
+changes the assessment. The [gesture report](spec/gesture-report.md)
 gives the reason for each abstention. See [ADR 0014](adr/0014-gesture-comparison.md)
 and the [fixture study](../eval/reports/forced-alignment.md) for limitations.

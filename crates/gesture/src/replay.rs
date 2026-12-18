@@ -1,5 +1,5 @@
 //! Timed school examples. Only original, linked ink can supply a comparison.
-use crate::{alignment, compare_layout, Alignment, FrenchHand, Report};
+use crate::{alignment, compare_layout, Alignment, FrenchHand, Report, Settings};
 use inkcommons_cursive::{export_inkml, Gesture, MarkTiming, PenPoint};
 use inkcommons_recognizer::{v2, Ink, InkRange, Recognition, Span, SpanKind};
 
@@ -51,6 +51,12 @@ pub struct Replay {
     pub text: String,
     pub hand: &'static str,
     pub seed: String,
+    /// Resolved settings, every field present. Omitted request fields
+    /// take the preset's defaults.
+    pub settings: Settings,
+    /// Schematic pen direction from nib to grip, clockwise degrees from +x
+    /// on the page. Cursive's illustrative posture, not a measurement.
+    pub grip_angle: f64,
     pub candidate: Option<usize>,
     pub image: Option<v2::ImageSource>,
     pub spans: Vec<v2::Span>,
@@ -94,10 +100,12 @@ pub struct Cue {
 
 /// Passing captured ink opts into M5.3 comparison for ink-linked readings.
 /// No ink is reconstructed from regions. Placement never changes the report.
+/// The report uses the same settings as the demonstration.
 pub fn replay(
     reading: Reading<'_>,
     hand: FrenchHand,
     seed: u64,
+    settings: &Settings,
     placement: Placement,
     captured: Option<&Ink>,
 ) -> Result<Replay, &'static str> {
@@ -122,6 +130,7 @@ pub fn replay(
                 Reading::V2(&promoted, index),
                 hand,
                 seed,
+                settings,
                 placement,
                 captured,
             );
@@ -145,8 +154,7 @@ pub fn replay(
             )
         }
     };
-    let mut gesture = alignment::plan(text, hand, seed)?;
-    let points = &mut gesture.points;
+    let mut gesture = alignment::plan(text, hand, seed, settings)?;
     let report = if let Some(ink) = captured.filter(|_| spans.iter().any(|s| !s.ink.is_empty())) {
         let links: Vec<_> = spans
             .iter()
@@ -158,19 +166,22 @@ pub fn replay(
             })
             .collect();
         let source = Alignment::new(ink, text, &links)?;
-        let model = alignment::reference(text, hand, seed, points);
+        let model = alignment::reference(text, hand, seed, settings, &gesture);
         Some(compare_layout(ink, &source, &model, &[])?)
     } else {
         None
     };
     placement.apply(
-        points,
+        &mut gesture.points,
         &spans,
         image.as_ref(),
         captured.zip(report.as_ref()),
     )?;
-    let inkml = export_inkml(text, points, hand.name(), seed, language)
+    let mut inkml = export_inkml(text, &gesture.points, hand.name(), seed, language)
         .map_err(|_| "cannot export school example")?;
+    if !settings.is_default() {
+        record(&mut inkml, &settings.resolved_json(hand))?;
+    }
 
     let characters = cues(text, &spans, &gesture);
     Ok(Replay {
@@ -178,6 +189,8 @@ pub fn replay(
         text: text.into(),
         hand: hand.name(),
         seed: seed.to_string(),
+        settings: settings.resolve(hand),
+        grip_angle: settings.writer().grip_angle(),
         candidate,
         image,
         spans,
@@ -186,6 +199,25 @@ pub fn replay(
         inkml,
         points: gesture.points,
     })
+}
+
+/// Annotation type for explicitly chosen settings. Profile v1 leaves other
+/// annotation types to their producers, so readers ignore it.
+pub const SETTINGS_ANNOTATION: &str = "inkcommons-gesture-settings";
+
+// The JSON holds only fixed names and finite numbers, so it is also safe
+// XML character data. Insert it before the profile annotation.
+fn record(inkml: &mut String, json: &str) -> Result<(), &'static str> {
+    let at = inkml
+        .find(r#"  <annotation type="inkcommons-profile""#)
+        .ok_or("cannot record replay settings")?;
+    inkml.insert_str(
+        at,
+        &format!(
+            "  <annotation type=\"{SETTINGS_ANNOTATION}\" encoding=\"application/json\">{json}</annotation>\n"
+        ),
+    );
+    Ok(())
 }
 
 fn cues(text: &str, spans: &[v2::Span], gesture: &Gesture) -> Vec<Letter> {

@@ -1,7 +1,9 @@
 //! Reproduce the fixture study with in-memory CI weights or a local checkpoint.
 mod support;
 
-use inkcommons_gesture::{compare, compare_candidate, compare_text, FrenchHand, Report, Status};
+use inkcommons_gesture::{
+    compare, compare_candidate, compare_text, FrenchHand, Report, Settings, Status,
+};
 use inkcommons_inkml::profile;
 use inkcommons_recognizer::marks::MarkOrder;
 use inkcommons_recognizer::{CtcRecognizer, InkRange, Options, Recognizer};
@@ -55,8 +57,8 @@ fn evaluate(model: &CtcRecognizer, trained: bool) {
         let text = profile.truth.as_deref().unwrap();
         // Gesture evidence reads the ink in writing order.
         let aligned = model.force_align_with(ink, text, MarkOrder::Off).unwrap();
-        let report = compare_text(ink, text, model, hand, seed).unwrap();
-        let raw = compare(ink, text, &aligned.spans, hand, seed).unwrap();
+        let report = compare_text(ink, text, model, hand, seed, &Settings::default()).unwrap();
+        let raw = compare(ink, text, &aligned.spans, hand, seed, &Settings::default()).unwrap();
         let count = measure("guarded", &report);
         assert_eq!(count, if trained { expected_compared } else { 0 });
         for (c, original) in report.characters.iter().zip(&raw.characters) {
@@ -75,7 +77,15 @@ fn evaluate(model: &CtcRecognizer, trained: bool) {
         assert_eq!(aligned.spans.len(), text.chars().count());
         let covered: BTreeSet<_> = aligned.spans.iter().flat_map(|s| points(&s.ink)).collect();
         assert_eq!(covered.len(), ink.point_count());
-        let truth = compare(ink, text, &profile.truth_spans, hand, seed).unwrap();
+        let truth = compare(
+            ink,
+            text,
+            &profile.truth_spans,
+            hand,
+            seed,
+            &Settings::default(),
+        )
+        .unwrap();
         assert_eq!(measure("engine", &truth), profile.truth_spans.len());
         assert!(truth.characters.iter().all(|c| c.findings.is_empty()));
         assert_eq!(measure("raw", &raw), profile.truth_spans.len());
@@ -89,12 +99,20 @@ fn evaluate(model: &CtcRecognizer, trained: bool) {
         let first = &mut expected.candidates[0];
         first.spans = model.force_align(ink, &first.text).unwrap().spans;
         assert_eq!(dense, expected);
-        let before = compare_candidate(ink, sparse.best().unwrap(), hand, seed).unwrap();
-        let after = compare_candidate(ink, best, hand, seed).unwrap();
+        let before = compare_candidate(
+            ink,
+            sparse.best().unwrap(),
+            hand,
+            seed,
+            &Settings::default(),
+        )
+        .unwrap();
+        let after = compare_candidate(ink, best, hand, seed, &Settings::default()).unwrap();
         let n_before = measure("sparse", &before);
         let n_after = measure("dense links", &after);
         assert!(n_after > n_before);
-        let guarded = compare_text(ink, &best.text, model, hand, seed).unwrap();
+        let guarded =
+            compare_text(ink, &best.text, model, hand, seed, &Settings::default()).unwrap();
         assert_eq!(measure("guarded best", &guarded), count);
         assert!(guarded.characters.iter().all(|c| c.findings.is_empty()));
         if trained {

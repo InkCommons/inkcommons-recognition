@@ -108,6 +108,7 @@ Make the project workable for several contributors.
 | M5.2 | Page analysis: separate text, drawings and mathematics; segment lines and words | here | M2.4 | in progress |
 | M5.3 | Recognition and synthesis loop: rewrite recognised text in the user's style and compare | here, `inkcommons-cursive` | M2.4 | in progress |
 | M5.3b | [Replay confirmed text in school order](docs/spec/school-replay.md) and pair it with captured gestures | here | M5.3 comparison, M7.6 | in progress |
+| M5.3f | [Configurable model gesture](docs/research/gesture-settings-defaults.md): mark timing, handedness, t bar direction, with sourced defaults | here | M5.3b | in progress |
 | M5.4 | Children's handwriting on school ruling, with an academic partner | here | M1.5 | todo |
 
 ### M6 · More languages and scripts

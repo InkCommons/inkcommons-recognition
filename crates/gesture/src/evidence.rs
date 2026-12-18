@@ -324,6 +324,8 @@ mod tests {
                 }],
             },
             ranges: ranges(cut),
+            settings: Default::default(),
+            marks: Default::default(),
         };
         let source = Alignment {
             ranges: ranges(4),

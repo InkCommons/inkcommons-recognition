@@ -1,7 +1,7 @@
 //! Scalar-indexed ranges on each side, in the original capture order.
+use crate::Settings;
 use inkcommons_cursive::{
-    layout_french_with_marks, FrenchHand, FrenchStyle, Gesture, LayoutError, MarkSchedule,
-    PenPoint, Writer,
+    layout_french_with_marks, FrenchHand, FrenchStyle, Gesture, LayoutError, PenPoint,
 };
 use inkcommons_recognizer::{Ink, InkRange, Point, Span, SpanKind, Stroke};
 use std::collections::BTreeSet;
@@ -61,25 +61,53 @@ pub struct Layout<'a> {
     pub text: &'a str,
     pub hand: FrenchHand,
     pub seed: u64,
+    pub settings: Settings,
     pub ink: Ink,
     pub ranges: Vec<Vec<InkRange>>,
+    /// Model strokes that Cursive scheduled as marks (dots, bars, accents).
+    pub marks: BTreeSet<u32>,
 }
 
-pub fn layout(text: &str, hand: FrenchHand, seed: u64) -> Result<Layout<'_>, &'static str> {
-    let gesture = plan(text, hand, seed)?;
-    Ok(reference(text, hand, seed, &gesture.points))
+pub fn layout<'a>(
+    text: &'a str,
+    hand: FrenchHand,
+    seed: u64,
+    settings: &Settings,
+) -> Result<Layout<'a>, &'static str> {
+    let gesture = plan(text, hand, seed, settings)?;
+    Ok(reference(text, hand, seed, settings, &gesture))
 }
 
-pub fn plan(text: &str, hand: FrenchHand, seed: u64) -> Result<Gesture, &'static str> {
+pub fn plan(
+    text: &str,
+    hand: FrenchHand,
+    seed: u64,
+    settings: &Settings,
+) -> Result<Gesture, &'static str> {
     layout_french_with_marks(
         text,
         seed,
         &hand.pen(),
         &FrenchStyle::default(),
         hand,
-        &Writer::default(),
-        MarkSchedule::default(),
+        &settings.writer(),
+        settings.schedule(),
     )
+    .map(|mut gesture| {
+        // After an immediate mark Cursive lands the pen back on the body
+        // with a sample tagged by the marked letter, then continues into
+        // the next letter. Give that landing to the letter it starts, so a
+        // mark never leaves a one-sample stroke on its owner. Presets never
+        // schedule immediate marks, so their output is unchanged.
+        for stroke in gesture.points.chunk_by_mut(|_, q| q.pen_down != 0) {
+            if let [first, second, ..] = stroke {
+                if first.letter != second.letter {
+                    first.letter = second.letter;
+                }
+            }
+        }
+        gesture
+    })
     .map_err(|e| match e {
         LayoutError::Empty => "expected a non-blank line",
         LayoutError::TooLong => "Cursive supports at most 128 scalars",
@@ -103,15 +131,25 @@ pub fn runs(stroke: usize, path: &[PenPoint]) -> impl Iterator<Item = (InkRange,
     })
 }
 
+/// Take the gesture before placement. Placement moves points only.
 pub fn reference<'a>(
     text: &'a str,
     hand: FrenchHand,
     seed: u64,
-    points: &[PenPoint],
+    settings: &Settings,
+    gesture: &Gesture,
 ) -> Layout<'a> {
     let mut model = Ink::default();
     let mut spans = vec![vec![]; text.chars().count()];
+    let mut marks = BTreeSet::new();
+    let mut offset = 0;
+    let points = &gesture.points;
     for (stroke, path) in points.chunk_by(|_, q| q.pen_down != 0).enumerate() {
+        // A mark span starts at its own pen-up sample.
+        if gesture.marks.iter().any(|m| m.range.start == offset) {
+            marks.insert(stroke as u32);
+        }
+        offset += path.len();
         for (range, run) in runs(stroke, path) {
             spans[run[0].letter as usize].push(range);
         }
@@ -126,7 +164,9 @@ pub fn reference<'a>(
         text,
         hand,
         seed,
+        settings: *settings,
         ink: model,
         ranges: spans,
+        marks,
     }
 }

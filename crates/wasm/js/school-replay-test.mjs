@@ -58,4 +58,49 @@ await assert.rejects(replay({ hand, result: { ...result, partial: true }, candid
 await assert.rejects(replay({ hand, text: 't', placement: { scale: Infinity } }), /finite/);
 await assert.rejects(replay({ hand, text: 't', seed: '18446744073709551616' }), /seed/);
 assert.deepEqual(await replay({ hand, text: 'été' }), demo);
+
+// Settings. Omitted fields resolve to the preset, without changing the InkML.
+const writer = { handedness: 'right', position: 'below', crossbar: 'auto', paperRotation: 0, penAngle: 0 };
+assert.deepEqual(demo.settings, { marks: { accents: 'word', dots: 'word', tBars: 'word' }, writer });
+assert.deepEqual(second.settings.marks, { accents: 'lift', dots: 'lift', tBars: 'lift' });
+assert.equal(demo.gripAngle, 45);
+assert.ok(!inkml.includes('inkcommons-gesture-settings'));
+const traceStarts = ({ points }) => {
+    const out = [];
+    for (let i = 0; i < points.length; i += 6) if (points[i + 4] === 0) out.push(points[i + 5]);
+    return out;
+};
+assert.deepEqual(traceStarts(await replay({ hand, text: 'il' })), [0, 0]);
+const early = await replay({ hand, text: 'il', marks: { dots: 'letter' } });
+assert.deepEqual(traceStarts(early), [0, 0, 1]);
+assert.equal(early.settings.marks.dots, 'letter');
+assert.ok(early.inkml.includes('<annotation type="inkcommons-gesture-settings" encoding="application/json">'));
+const bar = async request => {
+    const { characters } = await replay({ hand, text: 't', ...request });
+    const { start, arrowTo } = characters[0].strokes[1];
+    return Math.sign(arrowTo[0] - start[0]);
+};
+assert.equal(await bar({}), 1);
+assert.equal(await bar({ writer: { handedness: 'left' } }), -1);
+assert.equal(await bar({ writer: { handedness: 'left', crossbar: 'left-to-right' } }), 1);
+const lefty = await replay({ hand, text: 't', writer: { handedness: 'left' } });
+assert.equal(lefty.gripAngle, 135);
+assert.deepEqual(lefty.settings.writer, { ...writer, handedness: 'left' });
+// The paired report accepts a left-hander's bar under the automatic crossbar.
+const leftSpans = lefty.characters.map(({ index, strokes }) => ({
+    kind: 'character', chars: { start: index, end: index + 1 }, ink: strokes.map(s => s.model),
+}));
+const leftResult = { ...result, candidates: [{ text: 't', score: 1, spans: leftSpans }] };
+const quiet = await replay({ hand, result: leftResult, candidate: 0, inkml: lefty.inkml });
+assert.equal(quiet.report.version, 3);
+assert.ok(quiet.report.characters.every(c => c.status === 'compared' && !c.findings.length));
+const strict = await replay({
+    hand, result: leftResult, candidate: 0, inkml: lefty.inkml, writer: { crossbar: 'left-to-right' },
+});
+assert.deepEqual(strict.report.characters[0].findings.map(f => f.kind), ['strokeDirection']);
+assert.equal(strict.report.settings.writer.crossbar, 'left-to-right');
+assert.deepEqual((await replay({ hand, text: 'été', marks: null, writer: null })).inkml, inkml);
+await assert.rejects(replay({ hand, text: 't', writer: { hand: 'left' } }), /unknown field/);
+await assert.rejects(replay({ hand, text: 't', marks: { dots: 'later' } }), /unknown variant/);
+await assert.rejects(replay({ hand, text: 't', writer: { paperRotation: 120 } }), /invalid Cursive hand settings/);
 console.log('School replay passed');
