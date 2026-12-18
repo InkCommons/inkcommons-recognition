@@ -1,5 +1,5 @@
 //! One recognizer per WebAssembly instance. See ../README.md for the ABI.
-use inkcommons_recognizer::decode::{BeamOptions, LanguageModel, Lexicon};
+use inkcommons_recognizer::decode::{BeamOptions, LanguageModel, Lexicon, OutputType};
 use inkcommons_recognizer::marks::MarkOrder;
 use inkcommons_recognizer::{
     CtcRecognizer, Error, IncrementalRecognizer, Ink, Options, Point, Recognition, Stroke,
@@ -95,6 +95,7 @@ struct Request {
     word_bonus: Option<f32>,
     char_bonus: Option<f32>,
     mark_order: Option<MarkOrder>,
+    output_type: Option<OutputType>,
 }
 
 struct Engine {
@@ -135,8 +136,14 @@ impl Engine {
 
     fn beam(&self, settings: &Request) -> Result<BeamOptions<'_>, &'static str> {
         let lm_options = settings.lm_order.is_some() || settings.lm_weight.is_some();
+        // Types for numbers, codes and formulas read no words: the loaded
+        // lexicon and LM, and the LM defaults, do not apply to them.
+        let output_type = settings.output_type.unwrap_or_default();
+        let words = output_type.uses_words();
+        let lexicon = self.lexicon.as_ref().filter(|_| words);
+        let lm = self.lm.as_ref().filter(|_| words);
         if settings.greedy {
-            if self.lexicon.is_some() || self.lm.is_some() {
+            if lexicon.is_some() || lm.is_some() {
                 return Err("greedy decoding requires a model without language resources");
             }
             if lm_options
@@ -148,11 +155,12 @@ impl Engine {
             }
             return Ok(BeamOptions {
                 width: 1,
+                output_type,
                 ..Default::default()
             });
         }
         // Use the research preview settings only with a character LM.
-        let defaults = if self.lm.is_some() {
+        let defaults = if lm.is_some() {
             BeamOptions {
                 width: 4,
                 lm_order: 4,
@@ -163,24 +171,25 @@ impl Engine {
             }
         } else {
             if lm_options {
-                return Err("lmOrder and lmWeight require a loaded LM");
+                return Err("lmOrder and lmWeight require a loaded LM and a text output type");
             }
             BeamOptions::default()
         };
         let beam = BeamOptions {
-            lexicon: self.lexicon.as_ref(),
-            lm: self.lm.as_ref(),
+            lexicon,
+            lm,
             width: settings.beam_width.unwrap_or(defaults.width),
             lm_order: settings.lm_order.unwrap_or(defaults.lm_order),
             lm_weight: settings.lm_weight.unwrap_or(defaults.lm_weight),
             word_bonus: settings.word_bonus.unwrap_or(defaults.word_bonus),
             char_bonus: settings.char_bonus.unwrap_or(defaults.char_bonus),
+            output_type,
             ..defaults
         };
         if !(2..=256).contains(&beam.width) {
             return Err("beamWidth must be between 2 and 256");
         }
-        if self.lm.is_some() && !(1..=6).contains(&beam.lm_order) {
+        if lm.is_some() && !(1..=6).contains(&beam.lm_order) {
             return Err("lmOrder must be between 1 and 6");
         }
         beam.validate()?;
@@ -200,6 +209,7 @@ impl Engine {
         if let Some(mode) = settings.mark_order {
             options.mark_order = mode;
         }
+        options.output_type = beam.output_type;
         Ok((settings.ink, options, beam))
     }
 

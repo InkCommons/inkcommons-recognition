@@ -105,6 +105,7 @@ impl OfflineRecognizer {
     }
 
     /// Use width one without language resources for greedy decoding.
+    /// `options.output_type` masks classes as for pen input (ADR 0026).
     /// Each highlight estimates a CTC emission strip in original pixels.
     pub fn recognize(
         &self,
@@ -114,6 +115,7 @@ impl OfflineRecognizer {
         options: BeamOptions<'_>,
     ) -> Result<v2::Recognition, &'static str> {
         options.validate()?;
+        let options = options.effective();
         if image.orientation != 0
             || !self
                 .languages
@@ -126,6 +128,7 @@ impl OfflineRecognizer {
         let mut scores = self.logits(&frames)?;
         let classes = self.alphabet.classes().len();
         log_softmax(&mut scores, classes);
+        let scores = self.alphabet.mask(&scores, options.output_type);
         let rows = scores.chunks_exact(classes);
         let candidate = |path: &[usize], score| {
             let mut text = String::new();

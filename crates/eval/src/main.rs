@@ -8,9 +8,10 @@
 //! inkrec math-symbols corpus out
 //! inkrec math-pairs corpus out
 //! inkrec math-recognize pairs_dir context_dir corpus split out
-//! inkrec batch model.safetensors corpus valid out [--mark-order off|strokes|split] [--school-order | --letter-order] [--beam WIDTH [--lm DIR ORDER WEIGHT WORD_BONUS [CHAR_BONUS] | --lexicon DIR COST]]
+//! inkrec batch model.safetensors corpus valid out [--mark-order off|strokes|split] [--school-order | --letter-order] [--output-type TYPE] [--beam WIDTH [--lm DIR ORDER WEIGHT WORD_BONUS [CHAR_BONUS] | --lexicon DIR COST]]
 //! inkrec score references.tsv hypotheses.tsv [--per-sample]
 //! inkrec score-marks references.tsv hypotheses.tsv
+//! inkrec score-classes references.tsv hypotheses.tsv
 //! inkrec mark-audit corpus split [--school-order | --letter-order]
 //! inkrec truth-order corpus split school|letter out.tsv
 //! inkrec recognize model.safetensors line.inkml LANGUAGE [--lm FILE WEIGHT WORD_BONUS CHAR_BONUS] [--mark-order off|strokes|split] [--order LIST]
@@ -84,6 +85,7 @@ fn main() -> ExitCode {
         ["score", references, hypotheses] => score(references, hypotheses, false),
         ["score", references, hypotheses, "--per-sample"] => score(references, hypotheses, true),
         ["score-marks", references, hypotheses] => score_marks(references, hypotheses),
+        ["score-classes", references, hypotheses] => score_classes(references, hypotheses),
         ["mark-audit", corpus, split, ref flags @ ..] => {
             audit::run(corpus.as_ref(), split, flags).map_err(|e| format!("mark-audit: {e}"))
         }
@@ -108,9 +110,10 @@ fn main() -> ExitCode {
              inkrec math-pairs <corpus> <out>\n\
              inkrec math-recognize <pairs_dir> <context_dir> <corpus> <split> <out>\n\
              inkrec batch <model.safetensors> <corpus> <split> <out> \
-             [--mark-order off|strokes|split] [--school-order | --letter-order] [--beam WIDTH [--lm DIR ORDER WEIGHT WORD_BONUS [CHAR_BONUS] | --lexicon DIR COST]]\n\
+             [--mark-order off|strokes|split] [--school-order | --letter-order] [--output-type TYPE] [--beam WIDTH [--lm DIR ORDER WEIGHT WORD_BONUS [CHAR_BONUS] | --lexicon DIR COST]]\n\
              inkrec score <references.tsv> <hypotheses.tsv> [--per-sample]\n\
              inkrec score-marks <references.tsv> <hypotheses.tsv>\n\
+             inkrec score-classes <references.tsv> <hypotheses.tsv>\n\
              inkrec mark-audit <corpus> <split> [--school-order | --letter-order]\n\
              inkrec truth-order <corpus> <split> school|letter <out.tsv>\n\
              inkrec recognize <model.safetensors> <line.inkml> <language> \
@@ -211,6 +214,39 @@ fn score(references: &str, hypotheses: &str, per_sample: bool) -> Result<(), Str
         }
         print_row("", name, references.len(), missing, cer, wer);
     }
+    Ok(())
+}
+
+/// Strict CER by character class (digits, letters, spaces, symbols) and the
+/// share of samples read exactly. See [inkcommons_eval::metrics::class_errors].
+fn score_classes(references: &str, hypotheses: &str) -> Result<(), String> {
+    use inkcommons_eval::metrics::{class_errors, normalize, CharClass};
+    let references = table(references)?;
+    let hypotheses = table(hypotheses)?;
+    let mut tallies = [Tally::default(); 4];
+    let mut exact = 0;
+    for (id, reference) in &references {
+        let hypothesis = hypotheses.get(id).map_or("", String::as_str);
+        for (total, sample) in tallies.iter_mut().zip(class_errors(reference, hypothesis)) {
+            total.add(sample);
+        }
+        exact += usize::from(normalize(reference) == normalize(hypothesis));
+    }
+    println!("class\terrors\tchars\tcer");
+    let mut all = Tally::default();
+    for (class, tally) in CharClass::ALL.iter().zip(tallies) {
+        println!(
+            "{}\t{}\t{}\t{:.4}",
+            class.name(),
+            tally.errors,
+            tally.reference,
+            tally.rate()
+        );
+        all.add(tally);
+    }
+    println!("all\t{}\t{}\t{:.4}", all.errors, all.reference, all.rate());
+    let rate = exact as f64 / references.len().max(1) as f64;
+    println!("exact\t{exact}\t{}\t{rate:.4}", references.len());
     Ok(())
 }
 

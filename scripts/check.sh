@@ -35,6 +35,9 @@ cargo run --quiet --locked -p inkcommons-wasm --example smoke | node crates/wasm
 step "Dataset manifest"
 cargo run --quiet --locked -p inkcommons-eval -- check-datasets data/datasets.toml
 cargo run --quiet --locked -p inkcommons-eval -- check-texts data/texts.toml
+for register in data/texts-numeric.toml data/texts-numeric-eval.toml; do
+  cargo run --quiet --locked -p inkcommons-eval -- check-texts "$register"
+done
 
 step "Synthetic corpus smoke test"
 mkdir -p data/generated

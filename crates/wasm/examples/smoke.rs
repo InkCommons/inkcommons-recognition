@@ -1,5 +1,5 @@
 //! Emit an in-memory Node fixture and independent native Rust answers.
-use inkcommons_recognizer::decode::{BeamOptions, LanguageModel};
+use inkcommons_recognizer::decode::{BeamOptions, LanguageModel, OutputType};
 use inkcommons_recognizer::marks::MarkOrder;
 use inkcommons_recognizer::{CtcRecognizer, Ink, Options, Point, Recognizer, Stroke};
 use serde_json::json;
@@ -93,11 +93,22 @@ fn main() {
         "strokes": late, "off": read(MarkOrder::Off),
         "default": read(MarkOrder::Strokes), "split": read(MarkOrder::Split)
     });
+    // Output types decode without an LM. Types without words ignore it.
+    let mut outputs = serde_json::Map::new();
+    for output_type in OutputType::ALL {
+        let options = Options {
+            output_type,
+            ..Default::default()
+        };
+        let greedy = model.recognize_greedy(&ink, &options).unwrap();
+        let read = json!({"beam": model.recognize(&ink, &options).unwrap(), "greedy": greedy});
+        outputs.insert(output_type.name().into(), read);
+    }
     println!(
         "{}",
         json!({
             "weights": weights, "alphabet": alphabet, "xml": xml, "beam": beam, "greedy": greedy,
-            "lm": lm, "tuned": tuned, "custom": custom, "marks": marks
+            "lm": lm, "tuned": tuned, "custom": custom, "marks": marks, "outputs": outputs
         })
     );
 }

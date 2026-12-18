@@ -36,6 +36,22 @@ export interface RecognitionResult {
     }[];
 }
 
+/**
+ * Classes the decoder may emit (ADR 0026). `auto` reads everything and, with
+ * an LM, scores digits and operators as one class. `text` keeps letters and
+ * word punctuation with the lexicon and LM. `number`, `alphanumeric` and
+ * `inline-math` read characters without the lexicon or LM.
+ */
+export type OutputType = 'auto' | 'text' | 'number' | 'alphanumeric' | 'inline-math';
+
+export const OUTPUT_TYPES: readonly OutputType[];
+
+/**
+ * A result v1 object. `outputType` records the type used. It is not
+ * enumerable, so `JSON.stringify` still writes a valid result v1.
+ */
+export type RecognitionReading = RecognitionResult & { readonly outputType: OutputType };
+
 export interface SessionOptions {
     languages?: readonly string[];
     maxCandidates?: number;
@@ -57,6 +73,8 @@ export interface SessionOptions {
      * Spans always refer to the original strokes.
      */
     markOrder?: 'off' | 'strokes' | 'split';
+    /** Defaults to `auto`. Types other than `auto` and `text` ignore the lexicon and LM. */
+    outputType?: OutputType;
 }
 
 export interface Options extends SessionOptions {
@@ -67,15 +85,15 @@ export interface Options extends SessionOptions {
 export interface RecognitionSession {
     addStroke(stroke: FlatStroke): Promise<void>;
     undo(): Promise<boolean>;
-    preview(): Promise<RecognitionResult & { partial: true }>;
-    finish(): Promise<RecognitionResult & { partial: false }>;
+    preview(): Promise<RecognitionReading & { partial: true }>;
+    finish(): Promise<RecognitionReading & { partial: false }>;
     dispose(): void;
 }
 
 export interface BatchReader {
-    recognize(ink: RecognitionInk, options?: Options): Promise<RecognitionResult>;
-    recognizeFlat(ink: FlatInk, options?: Options): Promise<RecognitionResult>;
-    recognizeInkML(xml: string, options?: Options): Promise<RecognitionResult>;
+    recognize(ink: RecognitionInk, options?: Options): Promise<RecognitionReading>;
+    recognizeFlat(ink: FlatInk, options?: Options): Promise<RecognitionReading>;
+    recognizeInkML(xml: string, options?: Options): Promise<RecognitionReading>;
 }
 
 export const MAX_ADAPTER_BYTES: number;

@@ -1,3 +1,4 @@
+use crate::decode::OutputType;
 use crate::marks::MarkOrder;
 use crate::{Ink, Recognition};
 
@@ -11,6 +12,9 @@ pub struct Options {
     /// Recognise with delayed marks moved next to their host. See
     /// [`crate::marks`]. Results still refer to the original strokes.
     pub mark_order: MarkOrder,
+    /// Classes the decoder may emit. Takes precedence over
+    /// [`crate::decode::BeamOptions::output_type`]. See [`OutputType`].
+    pub output_type: OutputType,
 }
 
 impl Default for Options {
@@ -19,6 +23,7 @@ impl Default for Options {
             languages: vec!["fr".into(), "en".into()],
             max_candidates: 5,
             mark_order: MarkOrder::Strokes,
+            output_type: OutputType::Auto,
         }
     }
 }

@@ -43,11 +43,17 @@ function channels({ x, y, t, pressure }) {
     };
 }
 
+export const OUTPUT_TYPES = Object.freeze(['auto', 'text', 'number', 'alphanumeric', 'inline-math']);
+
 function sessionOptions({
     languages, maxCandidates, greedy, beamWidth, lmOrder, lmWeight, wordBonus, charBonus, markOrder,
+    outputType,
 } = {}) {
     if (markOrder !== undefined && !['off', 'strokes', 'split'].includes(markOrder)) {
         throw new TypeError('markOrder must be off, strokes or split');
+    }
+    if (outputType !== undefined && !OUTPUT_TYPES.includes(outputType)) {
+        throw new TypeError(`outputType must be one of ${OUTPUT_TYPES.join(', ')}`);
     }
     const numeric = { maxCandidates, beamWidth, lmOrder, lmWeight, wordBonus, charBonus };
     // JSON.stringify would turn NaN and infinities into null (an omitted option in Rust).
@@ -55,7 +61,13 @@ function sessionOptions({
         if (value !== undefined && !Number.isFinite(value)) throw new TypeError(`${key} must be finite`);
     }
     if (lmWeight < 0) throw new RangeError('lmWeight must be nonnegative');
-    return { languages, greedy, markOrder, ...numeric };
+    return { languages, greedy, markOrder, outputType, ...numeric };
+}
+
+// Result v1 has no field for the output type (ADR 0026). Record it on the
+// object without serialising it, so JSON.stringify stays a valid v1 result.
+function tagged(result, outputType = 'auto') {
+    return Object.defineProperty(result, 'outputType', { value: outputType, enumerable: false });
 }
 
 function flatten(strokes, limit = Infinity) {
@@ -116,7 +128,8 @@ export async function createRecognizer(wasm, { weights, alphabet, lexicon, lm })
         async function request(ink, options = {}) {
             const { signal } = options;
             signal?.throwIfAborted();
-            const result = call(method, handle(), { ink, ...sessionOptions(options) });
+            const settings = sessionOptions(options);
+            const result = tagged(call(method, handle(), { ink, ...settings }), settings.outputType);
             signal?.throwIfAborted();
             return result;
         }
@@ -209,7 +222,9 @@ export async function createRecognizer(wasm, { weights, alphabet, lexicon, lm })
             };
         },
         async createSession(options) {
-            let id = call(api.session_create, 0, sessionOptions(options));
+            const settings = sessionOptions(options);
+            const { outputType } = settings;
+            let id = call(api.session_create, 0, settings);
             return {
                 async addStroke(stroke) {
                     const flat = channels(stroke);
@@ -217,9 +232,9 @@ export async function createRecognizer(wasm, { weights, alphabet, lexicon, lm })
                     call(api.session_add, id, flat);
                 },
                 async undo() { return call(api.session_undo, id); },
-                async preview() { return call(api.session_preview, id); },
+                async preview() { return tagged(call(api.session_preview, id), outputType); },
                 async finish() {
-                    try { return call(api.session_finish, id); }
+                    try { return tagged(call(api.session_finish, id), outputType); }
                     finally { id = 0; }
                 },
                 dispose() {

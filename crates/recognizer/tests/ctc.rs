@@ -611,3 +611,44 @@ fn rebuild_bounds_and_duplicate_protection() {
     assert!(job.report().is_err());
     assert!(job.step().is_err());
 }
+
+#[test]
+fn output_type_masks_batch_dense_and_incremental_readings() {
+    use inkcommons_recognizer::decode::OutputType;
+    // The unit model reads é, which only Auto and Text may emit. Without
+    // it, types with ASCII letters fall back to a and Number reads nothing.
+    let model = CtcRecognizer::from_bytes(&weights(|_| {}), ALPHABET).unwrap();
+    let ink = Ink {
+        strokes: vec![Stroke {
+            points: vec![Point::new(1., 1.), Point::new(1., 2.)],
+        }],
+    };
+    for output_type in OutputType::ALL {
+        let options = Options {
+            output_type,
+            ..Default::default()
+        };
+        let expected = match output_type {
+            OutputType::Auto | OutputType::Text => Some("é"),
+            OutputType::Number => None,
+            OutputType::Alphanumeric | OutputType::InlineMath => Some("a"),
+        };
+        let readable = expected.is_some();
+        let batch = model.recognize(&ink, &options).unwrap();
+        assert_eq!(batch.best().map(|c| c.text.as_str()), expected);
+        let dense = model.recognize_dense(&ink, &options).unwrap();
+        assert_eq!(dense.best().map(|c| c.text.as_str()), expected);
+        let greedy = model.recognize_greedy(&ink, &options).unwrap();
+        assert_eq!(greedy.candidates.is_empty(), !readable);
+        let mut session = IncrementalRecognizer::new(&model, &options);
+        session.add_stroke(ink.strokes[0].clone());
+        let preview = session.partial().unwrap();
+        assert_eq!(preview.best().map(|c| c.text.as_str()), expected);
+        // The request's type wins over the custom search setting.
+        let beam = BeamOptions {
+            output_type: OutputType::Auto,
+            ..Default::default()
+        };
+        assert_eq!(session.finish_with_beam(beam).unwrap(), batch);
+    }
+}

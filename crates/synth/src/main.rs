@@ -4,6 +4,7 @@ mod config;
 mod formula;
 mod images;
 mod math;
+mod numeric;
 mod prompts;
 mod special;
 
@@ -27,7 +28,8 @@ const USAGE: &str = "inksynth --out data/generated/<name> [--config FILE] [--tex
 inksynth images --out data/generated/<name> [same corpus options] [--lines 1..16] [--ruling seyes|lined|squared|small-squares|plain] [--capture clean|scan|photo]
 inksynth build-texts --raw DIR --recipe FILE --out FILE [--config FILE]
 inksynth build-special --texts FILE --exclude-nluk-tokens FILE --out FILE [--seed N]
-inksynth math --out data/generated/<name> [--config FILE] [--seed N] [--limit N]";
+inksynth math --out data/generated/<name> [--config FILE] [--seed N] [--limit N]
+inksynth numeric-texts --out DATA_DIR [--seed N]";
 
 #[derive(Default)]
 struct Options {
@@ -47,6 +49,9 @@ fn main() -> Result<()> {
     }
     if args.peek().map(String::as_str) == Some("math") {
         return math::main(args.skip(1));
+    }
+    if args.peek().map(String::as_str) == Some("numeric-texts") {
+        return numeric::main(args.skip(1));
     }
     let mut out = None;
     let mut opts = Options::default();

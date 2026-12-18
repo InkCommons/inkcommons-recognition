@@ -1,0 +1,116 @@
+# M2.7b · Retrain with digits, numbers and inline symbols. PLAN, NOT RUN.
+#
+# Written for M2.7 (ADR 0026). The coordinator schedules the run after the
+# shared M2.6b retrain. No script reads this file yet: M2.7b turns it into
+# options of ml/scripts (multi-corpus mixing and the head warm start below
+# are new code). Keep every value here in the run.json of the real run.
+
+[task]
+id = "M2.7b"
+adr = "docs/adr/0026-output-types.md"
+baseline_report = "eval/reports/m2.7-digits-baseline.md"
+status = "planned"
+
+# Warm start from the newest accepted line checkpoint. If M2.6b is accepted
+# before this run, use its export instead and record its hashes here.
+[base]
+hub = "InkCommons/inkcommons-recognition-preview"
+revision = "76e08fe0fc5e0e9b8defd10de29a3c77f174481e"
+weights_sha256 = "7e200d346d6b86a0ca2376a314a8caf0cbdbed212b7410d3cd3304c421d45669"
+alphabet_sha256 = "1901880b3fe77d0e58fa06d7ca9c3b0ba8700be48b329818a0d55c7c8a7d6231"
+architecture = "bilstm-ctc-v1"
+layers = 3
+hidden = 64
+classes = 126 # 125 scalars and the blank, blank last
+
+# Alphabet extension. Classes stay sorted by code point with the blank last,
+# so existing classes move: copy head rows by scalar, never by index.
+[alphabet]
+# Written by every engine hand at the pinned engine revision, present in
+# texts-numeric.toml and absent from the current alphabet.
+add = ["*", "<", "=", ">", "^", "×", "°"]
+# Wait for the engine to write them (texts/numeric-pending.txt). Add them
+# in the same run only if the engine revision is bumped first.
+pending = ["²", "³", "±", "÷", "≤", "≥", "µ"]
+# One class per ink shape. Normalise these spellings in training targets;
+# the inline-math type still allows them in user text.
+fold = { "⩽" = "≤", "⩾" = "≥", "−" = "-" }
+expected_classes = 133 # 126 + 7 renderable additions
+
+[warm_start]
+# LSTM layers: copy unchanged (inputs and hidden size do not change).
+recurrent = "copy"
+# head.weight [classes, 128] and head.bias [classes]: copy each existing
+# scalar's row to its new index, including the blank.
+existing_rows = "copy-by-scalar"
+# New rows: zero weights and the smallest existing bias minus 1, so a new
+# class starts as a constant, unlikely output and cannot steal frames from
+# trained classes before its first update.
+new_weight = 0.0
+new_bias = "min(existing) - 1"
+# Check before training: on data/generated/m2.7-prose valid, the warm-started
+# model gives the same greedy readings as the base (new classes never win).
+check_identity_before_training = true
+
+# Two inksynth corpora, mixed per epoch by sample share.
+# If M2.6b is the base, its prose mix (data/texts-special.toml and the three
+# mark orders) replaces this prose corpus unchanged, at the same share.
+[[corpus]]
+name = "prose"
+config = "data/synth/default.toml"
+texts = "data/texts.toml"
+exclude_nluk_tokens = "data/generated/m24c/nluk.txt"
+seed = 42
+samples = 10000
+share = 0.75
+
+[[corpus]]
+name = "numeric"
+config = "data/synth/default.toml"
+texts = "data/texts-numeric.toml"
+seed = 43
+samples = 4000
+# A quarter of each epoch: about 2 400 numeric or mixed prompts of about
+# 6 digits, symbols and letters each, roughly 1 500 examples per digit
+# class, against almost none today. The prose share replays the base data
+# to limit forgetting. Lower it only if the prose gate below holds.
+share = 0.25
+
+# The real English adaptation data of the base, replayed as in M2.4d.
+[real_replay]
+corpus = "PluColl NLUK v1 (data/datasets.toml: plucoll)"
+recipe = "M2.4d French-weighted replay, unchanged"
+
+[training]
+optimizer = "Adam"
+learning_rate = 0.001 # fine-tuning rate of M2.4c and M2.4d
+epochs = 6
+batch_size = 32
+clip_norm = 5.0
+step = 0.15
+seeds = [7, 17, 27]
+threads = 4 # nice, not on the machine running M2.6b
+
+# Never train, tune or select on these.
+[evaluation]
+numeric = "data/texts-numeric-eval.toml (inksynth --seed 42 --limit 4000)"
+script = "scripts/m27-baseline.sh"
+prose_identity = "scripts/m27-auto-identity.sh (expect changes: new weights)"
+prose_tests = ["PluColl English words", "synthetic tablet fr/en", "synthetic original fr/en"]
+
+# Acceptance gates for releasing the checkpoint, measured with outputType
+# auto and the preview decoder settings, mean over seeds.
+[gates]
+# Held-out hand of the numeric evaluation set (test split).
+numeric_digit_cer_max = 0.10 # baseline 0.986 (auto + LM), see the report
+numeric_symbol_cer_max = 0.30
+# Prose may not get worse by more than this absolute strict CER.
+prose_cer_regression_max = 0.002
+real_english_cer_regression_max = 0.005
+
+[decoding]
+# Revisit after training: the numeric class log probability of the beam
+# (NUMERIC_LOG_PROB = ln 1/10) and whether the LM should be rebuilt with
+# texts-numeric.toml added to its training text.
+numeric_log_prob = -2.302585
+rebuild_lm_with_numeric_text = "compare both on the numeric valid split"
