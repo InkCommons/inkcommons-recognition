@@ -94,7 +94,7 @@ Make the project workable for several contributors.
 | --- | --- | --- | --- | --- |
 | M4.1 | Read and write the annotation profile, recogniser interface and pluggable backends | `inkcommons-core` | M0.5 | done |
 | M4.2 | Show, correct and search recognised text | `inkcommons-plugin`, `inkcommons-obsidian` | M4.1, M3.3 | todo |
-| M4.3 | Optional external backends with explicit consent: platform APIs, commercial SDKs, vision-language models | `inkcommons-core` | M4.1 | todo |
+| M4.3 | Optional external backends with explicit consent: platform APIs, commercial SDKs, vision-language models | `inkcommons-core` | M4.1 | deferred |
 | M4.4 | Public demo page | `inkcommons.github.io` | M3.3 | done |
 | M4.5 | Recognition debug view: engine debug output (ADR 0029), demo panel, Obsidian modal | here, inkcommons.github.io, inkcommons-obsidian | M4.2 | in progress |
 | M4.6 | Edit gestures: a small on-device classifier, separate from text recognition, for strike-through or scratch-out to delete, circling (lasso) to select and a caret to insert. It uses the stroke shape and its overlap with existing ink and recognised words, returns the target ink and word spans, and abstains (keeps the stroke as ink) when unsure. Trained on synthetic gestures over engine ink plus commercially usable captures. Rust runtime and WebAssembly, size and latency budget, false-trigger rate on ordinary writing as the main metric | here `crates/`, `ml/` | M4.1, M5.2 | todo |
@@ -116,9 +116,9 @@ Make the project workable for several contributors.
 | ID | Task | Where | Depends on | Status |
 | --- | --- | --- | --- | --- |
 | M6.1 | Other Latin-script languages: vocabulary, lexicons, test sets | here | M2.5 | todo |
-| M6.2 | Arabic, right to left, using synthetic data from the engine | here | M2.5 | todo |
-| M6.3 | Devanagari and other Brahmic scripts | here | M2.5 | todo |
-| M6.4 | Japanese kana and vertical writing | here | M2.5 | todo |
+| M6.2 | Arabic, right to left, using synthetic data from the engine | here | M2.5 | deferred |
+| M6.3 | Devanagari and other Brahmic scripts | here | M2.5 | deferred |
+| M6.4 | Japanese kana and vertical writing | here | M2.5 | deferred |
 
 ### M7 · Offline recognition (images)
 
@@ -130,8 +130,8 @@ Recognise handwriting that exists only as images: photos, scans, PDFs. See [ADR 
 | M7.2 | Result contract v2: link characters to image regions as well as strokes | here `docs/spec/`, `schema/` | M7.1 | review |
 | M7.3 | Synthetic line and page images rendered from engine ink: pen width, ruling, noise, blur, perspective | here `crates/` | M7.1 | done |
 | M7.4 | Baseline offline line recogniser (convolutional encoder with CTC), trained in Julia, Rust runtime, shared decoder | here `ml/`, `crates/` | M7.2, M7.3 | review |
-| M7.5 | Page to line segmentation for images | here `crates/` | M7.4 | todo |
-| M7.6 | [Feasibility study](docs/research/m7.6-trajectory-recovery.md) on recovering pen trajectories for the online and gesture pipelines. See the [M7.6b graph experiment](eval/reports/m7.6b-graph-recovery.md) | here `docs/research/` | M7.1 | todo |
+| M7.5 | Page to line segmentation for images | here `crates/` | M7.4 | deferred |
+| M7.6 | [Feasibility study](docs/research/m7.6-trajectory-recovery.md) on recovering pen trajectories for the online and gesture pipelines. See the [M7.6b graph experiment](eval/reports/m7.6b-graph-recovery.md) | here `docs/research/` | M7.1 | deferred |
 | M7.7 | Online + offline fusion: render captured ink, union of N-best, log-linear rescoring; oracle and tuned gains on real and synthetic ink. [Report](eval/reports/m7.7-online-offline-fusion.md) | here `crates/`, `eval/` | M2.6b, M7.4 | review |
 | M7.7b | Offline pilot for fusion: `strip-ctc-v2` dilated CNN trained on clean renders of the online model's own ink, one seed, gates G1 and G2 frozen before scoring. [Report](eval/reports/m7.7b-offline-pilot.md) | here `ml/`, `crates/`, `eval/` | M7.7, M2.7b | review |
 | M7.7c | Second offline pilot: more weight on real ink, selection on real-word validation loss, gates G1 and G2 unchanged and re-frozen before training. [Report](eval/reports/m7.7c-offline-pilot.md) | here `ml/`, `crates/`, `eval/` | M7.7b | review |
@@ -140,7 +140,7 @@ Recognise handwriting that exists only as images: photos, scans, PDFs. See [ADR 
 
 Recognise handwritten mathematical expressions in maths regions, with every symbol linked to its strokes. Generation of handwritten formulas comes first. Models must allow commercial use. See [ADR 0022](docs/adr/0022-mathematical-expressions-scope.md).
 
-Priority (maintainer, 2026-12-18): M8 is the priority track. Critical path to the exit criteria: whole-formula regions ([#145](https://github.com/InkCommons/inkcommons-recognition/issues/145)), a commercially usable real formula test set (M8.14 volunteer prompts), then M8.11, M8.12 and M8.15.
+Priority (maintainer, 2026-12-18): M8 is the priority track. Critical path to the exit criteria: whole-formula regions ([#145](https://github.com/InkCommons/inkcommons-recognition/issues/145)), a commercially usable real formula test set (the maintainer will write a first set of real formulas through M8.14), then M8.11, M8.12 and M8.15.
 
 | ID | Task | Where | Depends on | Status |
 | --- | --- | --- | --- | --- |
