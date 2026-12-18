@@ -19,8 +19,10 @@
 //!    radicand takes its next label, until the tree is valid. If that
 //!    fails, the symbols are read as one row from left to right.
 //!
-//! The candidate score is the geometric mean of the probabilities of the
-//! kept symbol labels and relations.
+//! The candidate score is the geometric mean of the probabilities of its
+//! decisions: each candidate stroke pair joined or not, each symbol label
+//! and each relation. [`recognize_n`] adds other candidates that change one
+//! uncertain decision of the best reading.
 
 use crate::math::{
     MathAlternative, MathCandidate, MathRecognition, MathRelation, MathSymbol, MATH_RESULT_VERSION,
@@ -28,7 +30,7 @@ use crate::math::{
 };
 use crate::stroke_graph::pair_labels;
 use crate::symbol::SYMBOL_MAX_STROKES;
-use crate::symbol_mlp::{StrokeModel, StrokeModelError};
+use crate::symbol_mlp::{PairScores, StrokeModel, StrokeModelError};
 use crate::{Ink, InkRange, Model};
 use inkcommons_math::{Edge, GraphError, GraphSymbol, LabelGraph, Relation, Symbol};
 use std::collections::BTreeMap;
@@ -37,6 +39,11 @@ use std::collections::BTreeMap;
 pub const ALTERNATIVES: usize = 3;
 /// Groups to the right paired with each group at symbol level.
 pub const RIGHT_NEIGHBOURS: usize = 2;
+/// Changes of the best reading tried for other candidates.
+pub const VARIANTS: usize = 12;
+/// Merges with a probability in `[UNCERTAIN, 1 - UNCERTAIN]` may be
+/// reversed in other candidates.
+pub const UNCERTAIN: f32 = 0.02;
 /// Merge probability above which two strokes form one symbol.
 pub const MERGE_THRESHOLD: f32 = 0.5;
 
@@ -194,8 +201,11 @@ fn ranked(probabilities: &[f32]) -> Vec<usize> {
 
 /// A valid layout for the groups, adjusting labels and relations as in
 /// step 5 of the module documentation.
-fn layout(groups: &mut [Group], scores: &Scores) -> (LabelGraph, bool) {
-    let mut banned = Vec::new();
+fn layout(
+    groups: &mut [Group],
+    scores: &Scores,
+    mut banned: Vec<(usize, usize, Relation)>,
+) -> (LabelGraph, bool) {
     for _ in 0..(2 * groups.len() + 4) {
         let g = graph(groups, tree(groups, scores, &banned));
         match g.validate().and_then(|_| g.to_tree().map(|_| ())) {
@@ -244,17 +254,14 @@ fn layout(groups: &mut [Group], scores: &Scores) -> (LabelGraph, bool) {
     (graph(groups, edges), true)
 }
 
-/// The groups of one region and the relation scores between them.
-fn analyse(
-    model: &StrokeModel,
-    ink: &Ink,
-    strokes: &[u32],
-) -> Result<(Vec<Group>, Scores), StrokeModelError> {
-    let (scale, pairs) = model.score_pairs(ink, strokes)?;
-    let n = strokes.len();
+/// Symbols as lists of region strokes: candidate pairs above the merge
+/// threshold join their strokes, except the pairs in `flips`, whose
+/// decision is reversed.
+fn segment(n: usize, pairs: &[PairScores], flips: &[(u32, u32)]) -> Vec<Vec<u32>> {
     let mut parent: Vec<usize> = (0..n).collect();
-    for pair in &pairs {
-        if pair.probabilities[1] > MERGE_THRESHOLD {
+    for pair in pairs {
+        let merge = pair.probabilities[1] > MERGE_THRESHOLD;
+        if merge != flips.contains(&(pair.a, pair.b)) {
             let (a, b) = (
                 find(&mut parent, pair.a as usize),
                 find(&mut parent, pair.b as usize),
@@ -268,7 +275,7 @@ fn analyse(
         members.entry(root).or_default().push(i as u32);
     }
     // A group too large for the symbol features falls back to single strokes.
-    let parts: Vec<Vec<u32>> = members
+    members
         .into_values()
         .flat_map(|m| {
             if m.len() > SYMBOL_MAX_STROKES {
@@ -277,14 +284,40 @@ fn analyse(
                 vec![m]
             }
         })
-        .collect();
+        .collect()
+}
+
+/// Symbol scores of each group, kept across readings.
+type Cache = BTreeMap<Vec<u32>, Vec<f32>>;
+
+/// The groups of one segmentation and the relation scores between them.
+fn build(
+    model: &StrokeModel,
+    region: &Region,
+    parts: Vec<Vec<u32>>,
+    cache: &mut Cache,
+) -> Result<(Vec<Group>, Scores), StrokeModelError> {
+    let Region {
+        ink,
+        strokes,
+        scale,
+        pairs,
+    } = *region;
+    let n = strokes.len();
     let mut owner = vec![0; n];
     let mut groups = Vec::with_capacity(parts.len());
     for (k, part) in parts.into_iter().enumerate() {
         for &s in &part {
             owner[s as usize] = k;
         }
-        let probabilities = model.score_symbol(ink, strokes, &part, scale)?;
+        let probabilities = match cache.get(&part) {
+            Some(p) => p.clone(),
+            None => {
+                let p = model.score_symbol(ink, strokes, &part, scale)?;
+                cache.insert(part.clone(), p.clone());
+                p
+            }
+        };
         let bounds = part
             .iter()
             .flat_map(|&s| &ink.strokes[strokes[s as usize] as usize].points)
@@ -302,7 +335,7 @@ fn analyse(
     let labels = pair_labels();
     debug_assert_eq!(labels.len(), 2 + 2 * Relation::ALL.len());
     let mut sums: BTreeMap<(usize, usize), ([f32; 6], u32)> = BTreeMap::new();
-    for pair in &pairs {
+    for pair in pairs {
         let (ga, gb) = (owner[pair.a as usize], owner[pair.b as usize]);
         if ga == gb {
             continue;
@@ -371,31 +404,55 @@ fn analyse(
     Ok((groups, scores))
 }
 
-/// Recognise one maths region: the strokes of `ink` listed in `strokes`, in
-/// writing order. The result uses region stroke indices.
-pub fn recognize(
-    model: &StrokeModel,
-    ink: &Ink,
-    strokes: &[u32],
-    id: &Model,
-) -> Result<MathRecognition, StrokeModelError> {
-    let (mut groups, scores) = analyse(model, ink, strokes)?;
-    let (layout, flat) = layout(&mut groups, &scores);
-    let canonical = layout
-        .normalized()
-        .map_err(|_| StrokeModelError::Model("no valid layout"))?;
-    // Scores of the kept decisions.
+/// The scored strokes of one region.
+#[derive(Clone, Copy)]
+struct Region<'a> {
+    ink: &'a Ink,
+    strokes: &'a [u32],
+    scale: f32,
+    pairs: &'a [PairScores],
+}
+
+/// One reading: its candidate and the decisions it can still change.
+struct Reading {
+    candidate: MathCandidate,
+    groups: Vec<Group>,
+    edges: Vec<(Edge, f32)>,
+}
+
+/// A contract candidate for a laid out reading. The score is the geometric
+/// mean of the probabilities of every decision: each candidate pair joined
+/// or not, each symbol label and each relation.
+fn reading(
+    region: &Region,
+    groups: Vec<Group>,
+    scores: &Scores,
+    layout: &LabelGraph,
+) -> Result<Reading, StrokeModelError> {
+    let invalid = |_| StrokeModelError::Model("no valid layout");
+    let canonical = layout.normalized().map_err(invalid)?;
+    let mut owner = vec![usize::MAX; region.strokes.len()];
+    for (k, g) in groups.iter().enumerate() {
+        for &s in &g.strokes {
+            owner[s as usize] = k;
+        }
+    }
     let mut logs = Vec::new();
+    for pair in region.pairs {
+        let p = pair.probabilities[1];
+        let joined = owner[pair.a as usize] == owner[pair.b as usize];
+        logs.push(if joined { p } else { 1. - p }.max(1e-9).ln());
+    }
     for g in &groups {
         logs.push(g.probabilities[g.label].max(1e-9).ln());
     }
-    if !flat {
-        for e in &layout.edges {
-            let s = scores
-                .get(&(e.parent, e.child))
-                .map_or(0., |s| s[slot(e.relation)]);
-            logs.push(s.max(1e-9).ln());
-        }
+    let mut edges = Vec::new();
+    for e in &layout.edges {
+        let s = scores
+            .get(&(e.parent, e.child))
+            .map_or(1e-3, |s| s[slot(e.relation)]);
+        logs.push(s.max(1e-9).ln());
+        edges.push((*e, s));
     }
     let score = (logs.iter().sum::<f32>() / logs.len() as f32).exp();
     // Map each canonical symbol back to its group by its strokes.
@@ -416,7 +473,9 @@ pub fn recognize(
                     .map(|&r| InkRange {
                         stroke: r,
                         start: 0,
-                        end: ink.strokes[strokes[r as usize] as usize].points.len() as u32,
+                        end: region.ink.strokes[region.strokes[r as usize] as usize]
+                            .points
+                            .len() as u32,
                     })
                     .collect(),
                 alternatives: ranked(&group.probabilities)
@@ -443,28 +502,140 @@ pub fn recognize(
                 relation: e.relation,
             })
             .collect(),
-        latex: canonical
-            .canonical_latex()
-            .map_err(|_| StrokeModelError::Model("no valid layout"))?,
-        mathml: canonical
-            .mathml()
-            .map_err(|_| StrokeModelError::Model("no valid layout"))?,
+        latex: canonical.canonical_latex().map_err(invalid)?,
+        mathml: canonical.mathml().map_err(invalid)?,
         unassigned: Vec::new(),
     };
+    Ok(Reading {
+        candidate,
+        groups,
+        edges,
+    })
+}
+
+/// A change to the best reading.
+#[derive(Clone, Copy, Debug)]
+enum Change {
+    /// Reverse the merge decision of a candidate pair.
+    Merge(u32, u32),
+    /// Give a group another label.
+    Label(usize, usize),
+    /// Forbid a relation of the tree.
+    Relation(usize, usize, Relation),
+}
+
+/// Recognise one maths region with one candidate. See [`recognize_n`].
+pub fn recognize(
+    model: &StrokeModel,
+    ink: &Ink,
+    strokes: &[u32],
+    id: &Model,
+) -> Result<MathRecognition, StrokeModelError> {
+    recognize_n(model, ink, strokes, id, 1)
+}
+
+/// Recognise one maths region: the strokes of `ink` listed in `strokes`, in
+/// writing order. The result uses region stroke indices and holds up to `n`
+/// candidates, best first.
+///
+/// Other candidates change one decision of the best reading: a merge whose
+/// probability is between [`UNCERTAIN`] and its complement, a symbol label
+/// for its next one, or a relation of the tree, which is then forbidden.
+/// The [`VARIANTS`] changes with the smallest loss in log probability are
+/// laid out again and scored like the best reading. Readings with the same
+/// LaTeX and segmentation are kept once.
+pub fn recognize_n(
+    model: &StrokeModel,
+    ink: &Ink,
+    strokes: &[u32],
+    id: &Model,
+    n: usize,
+) -> Result<MathRecognition, StrokeModelError> {
+    let (scale, pairs) = model.score_pairs(ink, strokes)?;
+    let region = Region {
+        ink,
+        strokes,
+        scale,
+        pairs: &pairs,
+    };
+    let mut cache = Cache::new();
+    let (mut groups, scores) = build(
+        model,
+        &region,
+        segment(strokes.len(), &pairs, &[]),
+        &mut cache,
+    )?;
+    let (graph, _) = layout(&mut groups, &scores, Vec::new());
+    let best = reading(&region, groups, &scores, &graph)?;
+    let mut readings = vec![best.candidate.clone()];
+    if n > 1 {
+        let mut changes: Vec<(f32, Change)> = Vec::new();
+        let loss = |a: f32, b: f32| a.max(1e-9).ln() - b.max(1e-9).ln();
+        for pair in &pairs {
+            let p = pair.probabilities[1];
+            if (UNCERTAIN..=1. - UNCERTAIN).contains(&p) {
+                changes.push((loss(p, 1. - p).abs(), Change::Merge(pair.a, pair.b)));
+            }
+        }
+        for (g, group) in best.groups.iter().enumerate() {
+            if let Some(&k) = ranked(&group.probabilities)
+                .iter()
+                .find(|&&k| k != group.label)
+            {
+                let p = &group.probabilities;
+                changes.push((loss(p[group.label], p[k]), Change::Label(g, k)));
+            }
+        }
+        for &(e, s) in &best.edges {
+            changes.push((
+                loss(s, 1. - s),
+                Change::Relation(e.parent, e.child, e.relation),
+            ));
+        }
+        changes.sort_by(|a, b| a.0.total_cmp(&b.0));
+        for &(_, change) in changes.iter().take(VARIANTS) {
+            let (mut groups, scores, banned) = match change {
+                Change::Merge(a, b) => {
+                    let parts = segment(strokes.len(), &pairs, &[(a, b)]);
+                    let (g, s) = build(model, &region, parts, &mut cache)?;
+                    (g, s, Vec::new())
+                }
+                Change::Label(g, k) => {
+                    let mut groups = best.groups.clone();
+                    groups[g].label = k;
+                    (groups, scores.clone(), Vec::new())
+                }
+                Change::Relation(p, c, r) => (best.groups.clone(), scores.clone(), vec![(p, c, r)]),
+            };
+            let (graph, _) = layout(&mut groups, &scores, banned);
+            readings.push(reading(&region, groups, &scores, &graph)?.candidate);
+        }
+        readings.sort_by(|a, b| b.score.total_cmp(&a.score));
+        let mut seen = std::collections::BTreeSet::new();
+        readings.retain(|c| {
+            let mut parts: Vec<Vec<u32>> = c
+                .symbols
+                .iter()
+                .map(|s| s.ink.iter().map(|r| r.stroke).collect())
+                .collect();
+            parts.sort();
+            seen.insert((c.latex.clone(), parts))
+        });
+        readings.truncate(n);
+    }
     Ok(MathRecognition {
         version: MATH_RESULT_VERSION,
         vocabulary: MATH_VOCABULARY.to_string(),
         partial: false,
         model: id.clone(),
-        candidates: vec![candidate],
+        candidates: readings,
     })
 }
 
-/// The label graph of the best candidate, with region stroke indices.
-pub fn best_graph(result: &MathRecognition) -> Option<LabelGraph> {
-    let best = result.best()?;
-    Some(LabelGraph {
-        symbols: best
+/// The label graph of a candidate, with region stroke indices.
+pub fn candidate_graph(candidate: &MathCandidate) -> LabelGraph {
+    LabelGraph {
+        symbols: candidate
             .symbols
             .iter()
             .map(|s| GraphSymbol {
@@ -473,7 +644,7 @@ pub fn best_graph(result: &MathRecognition) -> Option<LabelGraph> {
                 source: None,
             })
             .collect(),
-        edges: best
+        edges: candidate
             .relations
             .iter()
             .map(|r| Edge {
@@ -482,7 +653,12 @@ pub fn best_graph(result: &MathRecognition) -> Option<LabelGraph> {
                 relation: r.relation,
             })
             .collect(),
-    })
+    }
+}
+
+/// The label graph of the best candidate, with region stroke indices.
+pub fn best_graph(result: &MathRecognition) -> Option<LabelGraph> {
+    result.best().map(candidate_graph)
 }
 
 #[cfg(test)]
@@ -529,7 +705,7 @@ mod tests {
             ((0, 2), Relation::Above, 0.3),
             ((3, 2), Relation::Above, 0.2),
         ]);
-        let (g, flat) = layout(&mut groups, &s);
+        let (g, flat) = layout(&mut groups, &s, Vec::new());
         assert!(!flat);
         assert_eq!(g.canonical_latex().unwrap(), "\\frac { x ^ { 2 } } { y }");
     }
@@ -543,7 +719,7 @@ mod tests {
             ((0, 1), Relation::Below, 0.6),
             ((0, 1), Relation::Right, 0.4),
         ]);
-        let (g, flat) = layout(&mut groups, &s);
+        let (g, flat) = layout(&mut groups, &s, Vec::new());
         assert!(!flat);
         assert_eq!(g.canonical_latex().unwrap(), "- y");
     }
@@ -552,7 +728,7 @@ mod tests {
     fn a_root_without_radicand_takes_another_label() {
         let mut groups = vec![group("\\sqrt", &[0], 0.), group("2", &[1], 1.)];
         let s = scores(&[((0, 1), Relation::Right, 0.9)]);
-        let (g, _) = layout(&mut groups, &s);
+        let (g, _) = layout(&mut groups, &s, Vec::new());
         g.validate().unwrap();
         assert_ne!(
             groups[0].label,
@@ -568,7 +744,7 @@ mod tests {
             group("2", &[2], 1.),
         ];
         let s = scores(&[((1, 2), Relation::Sup, 0.9)]);
-        let (g, flat) = layout(&mut groups, &s);
+        let (g, flat) = layout(&mut groups, &s, Vec::new());
         assert!(!flat);
         assert_eq!(g.canonical_latex().unwrap(), "a ^ { 2 } b");
     }
@@ -632,6 +808,31 @@ mod tests {
         assert!(best.score > 0. && best.score <= 1.);
         let graph = best_graph(&result).unwrap();
         assert_eq!(graph.canonical_latex().unwrap(), best.latex);
+
+        // Several candidates: valid, best first, all different.
+        let many = recognize_n(&model, &ink, &[3, 1, 2], &id, 5).unwrap();
+        many.validate_for(&region).unwrap();
+        assert!(many.candidates.len() > 1 && many.candidates.len() <= 5);
+        assert!(many.candidates.windows(2).all(|w| w[0].score >= w[1].score));
+        let mut keys: Vec<_> = many
+            .candidates
+            .iter()
+            .map(|c| {
+                let mut parts: Vec<Vec<u32>> = c
+                    .symbols
+                    .iter()
+                    .map(|s| s.ink.iter().map(|r| r.stroke).collect())
+                    .collect();
+                parts.sort();
+                (c.latex.clone(), parts)
+            })
+            .collect();
+        keys.sort();
+        keys.dedup();
+        assert_eq!(keys.len(), many.candidates.len());
+        for c in &many.candidates {
+            assert_eq!(candidate_graph(c).canonical_latex().unwrap(), c.latex);
+        }
     }
 
     #[test]

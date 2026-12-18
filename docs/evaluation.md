@@ -291,6 +291,12 @@ and writes `references/` and `hypotheses/` with one `<page>-<line>.lg`
 file per region, both in region stroke indices. `run.json` records the
 model and index hashes, the line count and the time spent recognising.
 
+With `--candidates N`, it runs `recognize_n` and keeps up to `N` readings
+per region. `hypotheses/` still holds the first one, and `run.json` adds
+`top_k_exact`: for each `k` up to `N`, the share of lines whose reference
+is one of the first `k` candidates, with no label error and the right
+structure.
+
 ## Report format
 
 Write one Markdown file per experiment under [eval/reports](../eval/reports/).

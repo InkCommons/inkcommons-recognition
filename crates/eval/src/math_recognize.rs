@@ -2,8 +2,9 @@
 //! split of a maths corpus and write reference and hypothesis `.lg` files
 //! for `inkrec score-math`.
 use crate::{sha256, CliResult as Result};
+use inkcommons_eval::math::compare;
 use inkcommons_math::{lg, Edge, GraphSymbol, LabelGraph, Symbol};
-use inkcommons_recognizer::math_parse::{best_graph, recognize};
+use inkcommons_recognizer::math_parse::{best_graph, candidate_graph, recognize_n};
 use inkcommons_recognizer::symbol_mlp::{StrokeModel, SymbolMlp};
 use inkcommons_recognizer::{Ink, Model};
 use serde_json::{json, Value};
@@ -17,12 +18,26 @@ fn load(dir: &Path, name: &str) -> Result<SymbolMlp> {
     Ok(SymbolMlp::from_bytes(&weights, &alphabet)?)
 }
 
-/// Write `references/`, `hypotheses/` and `run.json` into the new directory
-/// `out`. Files are named `<page>-<line>.lg`.
-pub fn run(pairs: &Path, context: &Path, root: &Path, split: &str, out: &Path) -> Result<()> {
+/// Write `references/`, `hypotheses/` (best candidate) and `run.json` into
+/// the new directory `out`. Files are named `<page>-<line>.lg`. With
+/// `candidates` above 1, `run.json` also gives the share of lines whose
+/// reference is among the first `k` candidates, for each `k`.
+pub fn run(
+    pairs: &Path,
+    context: &Path,
+    root: &Path,
+    split: &str,
+    out: &Path,
+    candidates: usize,
+) -> Result<()> {
     if !matches!(split, "train" | "valid" | "test") {
         return Err("split must be train, valid or test".into());
     }
+    if candidates == 0 {
+        return Err("expected at least one candidate".into());
+    }
+    let mut found = vec![0usize; candidates];
+    let mut offered = 0usize;
     let model = StrokeModel::new(load(pairs, "pairs")?, load(context, "context")?)?;
     let id = Model {
         id: "inkcommons-math-stroke-model".into(),
@@ -75,7 +90,7 @@ pub fn run(pairs: &Path, context: &Path, root: &Path, split: &str, out: &Path) -
                     .collect(),
             };
             let started = Instant::now();
-            let result = recognize(&model, &doc.ink, &region.strokes, &id)
+            let result = recognize_n(&model, &doc.ink, &region.strokes, &id, candidates)
                 .map_err(|e| format!("{path}: line {l}: {e}"))?;
             let elapsed = started.elapsed().as_secs_f64();
             seconds += elapsed;
@@ -92,6 +107,15 @@ pub fn run(pairs: &Path, context: &Path, root: &Path, split: &str, out: &Path) -
                 .validate_for(&ink)
                 .map_err(|e| format!("{path}: line {l}: invalid result: {e}"))?;
             let hypothesis = best_graph(&result).ok_or("no candidate")?;
+            offered += result.candidates.len();
+            for (k, candidate) in result.candidates.iter().enumerate() {
+                let c = compare(&reference, &candidate_graph(candidate))
+                    .map_err(|e| format!("{path}: line {l}: {e}"))?;
+                if c.objects.label_errors() == Some(0) {
+                    found[k..].iter_mut().for_each(|f| *f += 1);
+                    break;
+                }
+            }
             let name = format!("{page:08}-{l}.lg");
             fs::write(out.join("references").join(&name), lg::write(&reference))?;
             fs::write(out.join("hypotheses").join(&name), lg::write(&hypothesis))?;
@@ -105,12 +129,18 @@ pub fn run(pairs: &Path, context: &Path, root: &Path, split: &str, out: &Path) -
         "inkrec": env!("CARGO_PKG_VERSION"), "corpus": root, "split": split,
         "index_sha256": sha256(index.as_bytes()), "pairs_sha256": digest(pairs, "pairs")?,
         "context_sha256": digest(context, "context")?, "lines": lines,
-        "seconds": seconds, "slowest_seconds": slowest,
+        "seconds": seconds, "slowest_seconds": slowest, "candidates": candidates,
+        "mean_candidates": offered as f64 / lines.max(1) as f64,
+        "top_k_exact": found.iter().map(|&f| f as f64 / lines.max(1) as f64).collect::<Vec<_>>(),
     });
     fs::write(out.join("run.json"), serde_json::to_vec_pretty(&run)?)?;
     println!(
-        "{lines} lines in {seconds:.1} s (slowest {:.1} ms)",
-        slowest * 1000.
+        "{lines} lines in {seconds:.1} s (slowest {:.1} ms), exact within the first k: {:?}",
+        slowest * 1000.,
+        found
+            .iter()
+            .map(|&f| format!("{:.4}", f as f64 / lines.max(1) as f64))
+            .collect::<Vec<_>>()
     );
     Ok(())
 }

@@ -105,6 +105,7 @@ fn every_line_gets_a_reference_and_a_hypothesis() {
         .args([dir.join("pairs"), dir.join("context"), dir.join("corpus")])
         .arg("test")
         .arg(dir.join("out"))
+        .args(["--candidates", "3"])
         .output()
         .unwrap();
     let read = |sub: &str| fs::read_to_string(dir.join("out").join(sub).join("00000003-0.lg"));
@@ -122,5 +123,8 @@ fn every_line_gets_a_reference_and_a_hypothesis() {
     let hypothesis = lg::read(&hypothesis.unwrap()).unwrap();
     assert_eq!(hypothesis.symbols.len(), 3);
     hypothesis.validate().unwrap();
-    assert!(run.unwrap().contains("\"lines\": 1"));
+    let run = run.unwrap();
+    assert!(run.contains("\"lines\": 1"));
+    assert!(run.contains("\"candidates\": 3"));
+    assert!(run.contains("\"top_k_exact\": ["));
 }
