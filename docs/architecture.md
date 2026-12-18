@@ -359,8 +359,8 @@ An [output type](adr/0026-output-types.md) first sets excluded classes to
 log zero in every frame, without renormalising, for greedy and beam
 decoding alike. Types other than `auto` and `text` drop the lexicon and LM.
 With an LM, `log P_LM` of a numeric-class scalar (digits and maths
-operators) is the constant ln(1/10), unless it is a digit right after a
-letter, and the LM context of later scalars starts after the last such
+operators) is `BeamOptions::numeric_log_prob`, ln(1/10) by default, unless
+it is a digit right after a letter, and the LM context of later scalars starts after the last such
 class-scored scalar. Text without numeric scalars scores exactly as before.
 
 By default, align each beam result with its highest-probability CTC path (Viterbi).

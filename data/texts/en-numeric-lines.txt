@@ -1,23 +1,8 @@
-5 < 9
-Room 59412
-We need 56 marbles.
-€156 each
-020 7946 0801
-€94 each
-Class at 5:30
-€340 each
-€343 each
-Total: €458.52
-January 7, 1993
-Solve y = 3x + 4
-€385 each
-Total: €282
-€204 each
-May 16, 2026
-July 14, 1975
-About 27%
-58.05 kWh
-Up 67%
+the 19th day
+VAT 58%
+Arrives at 6:13
+We need 29 apples.
+5.3 min
 4,676,539 km
 73 g
 €288 each
@@ -115,7 +100,6 @@ I have 59 books.
 Bus 39 leaves at 6:30.
 It is -15 °C.
 Bus 35 leaves at 12:55.
-P = v×t
 I have 37 pages.
 See you on 2010-12-27 at 13:29.
 Up 38%
@@ -350,6 +334,7 @@ Chapter 4602877
 Bus 26 leaves at 11:00.
 About 47%
 See you on 10/02/2039 at 7:00.
+Total: €282
 September 18, 2020
 Exercise 2846692
 €456.69 each
@@ -375,7 +360,6 @@ the 16th century
 Total: €222.02
 432 mg
 3,232,454 votes
-P = U×I
 There are 42 pages.
 Bus 31 leaves at 3:05.
 8,470,446 km
@@ -414,8 +398,8 @@ Solve 8^12
 66.8 °C
 Discount 7%
 About 52%
-6 * 10
 See you on 04/12/1959 at 8:00.
+Up 67%
 February 12, 2007
 Leaves at 18:30
 7,424,951 people
@@ -429,7 +413,6 @@ Bus 21 leaves at 22:15.
 There are 52 cats.
 I have 2 eggs.
 €271.05 each
-y = 12x + 3
 Exercise 4994029
 the 30th century
 No. 97
@@ -536,6 +519,7 @@ See you on 07/13/1985 at 20:20.
 €452 each
 377.41 V
 About 30%
+Page 8
 We need 52 pages.
 €173.07 each
 Total: €468
@@ -642,15 +626,14 @@ Tel. 5
 See you on 1989-02-13 at 9:15.
 Arrives at 2:30
 €58 each
-y = 7x + 4
 See you on 08/11/1970 at 19:30.
 There are 26 cats.
 Solve 12 * 7
 Bus 13 leaves at 22:30.
+About 27%
 It is 28 °C.
 Total: €190.15
 There are 4 eggs.
-VAT 58%
 73 mL
 Total: €231.52
 Class at 0:15
@@ -751,6 +734,7 @@ the 21st century
 Total: €141.68
 See you on 2031-12-21 at 19:20.
 Bus 5 leaves at 7:30.
+€385 each
 Meet at 16:20
 9,742,055 votes
 Solve 1^1
@@ -936,7 +920,6 @@ October 12, 2038
 €35.12 each
 Discount 60%
 Total: €205
-d = U×I
 October 11, 1989
 There are 51 pages.
 t + 1 = 9
@@ -1066,7 +1049,6 @@ the 28th day
 Page 73
 020 7946 0844
 020 7946 0212
-v = d/t
 May 23, 2009
 8b - 11 = 42
 No. 9757151
@@ -1196,7 +1178,6 @@ See you on 05/20/1957 at 10:24.
 About 64%
 Bus 26 leaves at 22:05.
 020 7946 0687
-5 * 9
 There are 6 marbles.
 There are 44 apples.
 See you on 23/03/1981 at 5:15.
@@ -1248,6 +1229,7 @@ Total: €226
 717.4 min
 Solve y = 10x + 5
 See you on 04/22/2007 at 23:00.
+Discount 96%
 It is -3 °C.
 See you on 05/24/2037 at 15:30.
 Meet at 21:15
@@ -1271,7 +1253,6 @@ Bus 57 leaves at 14:15.
 Total: €94
 There are 53 apples.
 Bus 11 leaves at 12:30.
-y = 10x + 9
 Chapter 2471
 See you on 05/02/1960 at 21:45.
 €411 each
@@ -1331,7 +1312,6 @@ There are 36 marbles.
 020 7946 0264
 See you on 23/07/2017 at 10:00.
 Bus 31 leaves at 9:00.
-y = 5x + 8
 €6.39 each
 2.41 kWh
 Total: €352.52
@@ -1406,7 +1386,6 @@ See you on 1966-05-09 at 12:00.
 I have 50 cats.
 Meet at 22:00
 1,574,212 words
-6 < 13
 Chapter 29
 No. 26376
 See you on 17/09/1989 at 4:15.
@@ -1579,7 +1558,6 @@ There are 26 days.
 Total: €278.17
 €20 each
 May 24, 1989
-y = 7x + 10
 6,417,276 votes
 476,980 km
 Bus 13 leaves at 20:20.
@@ -1609,7 +1587,6 @@ January 10, 2018
 Leaves at 15:20
 See you on 05/05/1975 at 16:00.
 We need 49 apples.
-y = 10x + 5
 I have 56 pupils.
 May 16, 1979
 August 15, 2013
@@ -1626,7 +1603,6 @@ We need 49 pages.
 492.0 L
 Meet at 8:24
 About 86%
-1 × 7 = 7
 5253686 m
 Discount 3%
 Leaves at 22:30
@@ -1767,7 +1743,6 @@ Bus 17 leaves at 1:24.
 About 11%
 Bus 26 leaves at 12:05.
 the 4th century
-9 * 10
 Tel. 942752
 Class at 3:14
 11 < 21
@@ -1787,7 +1762,6 @@ See you on 2009-02-27 at 8:00.
 Solve (k+1)×5
 December 15, 1991
 Exercise 2854
-t + 5 = 7
 December 19, 2037
 8,323,498 words
 Solve 5 × 6 = 30
@@ -1932,7 +1906,6 @@ Bus 23 leaves at 5:00.
 Total: €434
 Class at 3:00
 769,823 km
-9 × 8 = 72
 VAT 26%
 10 > 1
 Bus 16 leaves at 9:45.
@@ -1959,7 +1932,6 @@ Total: €55.77
 It is 25 °C.
 €90 each
 020 7946 0161
-3 * 11
 €291.80 each
 48,082 km
 Arrives at 9:39
@@ -2013,7 +1985,6 @@ Arrives at 22:15
 Solve t + 10 = 20
 Total: €24.14
 Total: €214.96
-7 * 10
 €356.73 each
 May 22, 1951
 April 26, 1973
@@ -2331,7 +2302,6 @@ Solve 2 × 3 = 6
 Total: €366
 July 27, 2031
 2,095,436 people
-y = 5x + 1
 €132 each
 Total: €191.80
 the 65th row
@@ -2419,7 +2389,6 @@ Total: €283.96
 Total: €95
 Bus 31 leaves at 3:10.
 93 kWh
-4 * 6
 See you on 15/09/2034 at 5:30.
 Bus 11 leaves at 12:20.
 977.6 m/s
@@ -2498,3 +2467,34 @@ I have 56 books.
 VAT 38%
 020 7946 0514
 February 11, 1955
+5,262,602 words
+Arrives at 2:00
+Bus 49 leaves at 18:05.
+€376.87 each
+We need 55 apples.
+See you on 06/18/1955 at 4:10.
+Class at 17:23
+Room 68
+€463.45 each
+42152 mL
+67 g
+Total: €337.66
+We need 50 books.
+132.3 cm
+5,033,944 votes
+020 7946 0314
+Bus 16 leaves at 12:45.
+3,074,762 words
+12 mL
+€212 each
+See you on 07/21/2038 at 8:52.
+See you on 20/12/1976 at 23:10.
+1,527,633 words
+No. 310
+Solve 2^3
+March 5, 1959
+May 15, 2011
+020 7946 0171
+August 21, 1975
+March 27, 1995
+See you on 10/12/1961 at 6:10.

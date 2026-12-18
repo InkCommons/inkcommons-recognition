@@ -109,8 +109,10 @@ Alternatives considered:
 
 ln(1/10) is close to the LM cost of a typical letter in context, so the
 optical model decides between a digit and a letter when the context does
-not. The constant is fixed in code for now and recorded in this ADR; M2.7b
-may tune it on the numeric validation split.
+not. M2.7e made the value a decoder option (`BeamOptions::numeric_log_prob`,
+`inkrec batch --numeric-log-prob`) and tuned it on the numeric validation
+split: −4 won for the M2.7b candidate by a margin within noise, so the
+default stays ln(1/10) ([report](../../eval/reports/m2.7e-generator-decoding.md)).
 
 Scalars outside the numeric class, including `, . - / % € ( )`, keep their
 LM scores, because they are common in prose.

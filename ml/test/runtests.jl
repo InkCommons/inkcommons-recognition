@@ -337,3 +337,29 @@ end
     @test !choose(fixture(digits = Dict("numeric" => 10))).arm_gates["numeric"]["digits"]
 end
 end
+
+module M27eSelectTests
+using Test
+include("../scripts/m27e_select.jl")
+
+@testset "M2.7e numeric decoding rule" begin
+    function fixture(; numeric = Dict(), prose = Dict())
+        n = Dict(c => (get(numeric, c, 80), 1000) for c in CONFIGS)
+        p = Dict((c, k, l) => (get(prose, (c, k, l), 20), 1000) for c in CONFIGS for (k, l) in GUARDS)
+        return n, p
+    end
+    # Nothing better: keep the current setting, even on a tie.
+    @test choose(fixture()...).choice == CURRENT
+    # A lower numeric CER wins within the guard (one more edit per 1000 is allowed).
+    better = choose(fixture(numeric = Dict("lm:-1" => 70),
+                            prose = Dict(("lm:-1", "tablet", "fr") => 21))...)
+    @test better.choice == "lm:-1"
+    # Beyond the guard it is not eligible, whatever its numeric gain.
+    worse = choose(fixture(numeric = Dict("nolm" => 50, "lm:-3" => 75),
+                           prose = Dict(("nolm", "plucoll", "en") => 22))...)
+    @test worse.choice == "lm:-3" && !("nolm" in worse.eligible)
+    @test !worse.guards["nolm"]["plucoll/en"]
+    # Ties between two non-current settings go to the earlier one.
+    @test choose(fixture(numeric = Dict("lm:-4" => 60, "lm:-1.5" => 60))...).choice == "lm:-1.5"
+end
+end
