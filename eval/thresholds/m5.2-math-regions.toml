@@ -1,0 +1,29 @@
+# M5.2 follow-up, issue #145: grow maths regions to whole formulas.
+#
+# Acceptance thresholds, committed before any scoring of the new region
+# proposals. Development looks at validation splits only. The test splits
+# are scored once, at the end, with `inkrec math-regions` and these values.
+#
+# Matching: a proposed region matches a truth formula when the IoU of their
+# page stroke sets is at least 0.5. Both are disjoint sets, so a match is
+# one-to-one. Recall is the share of truth formulas with a match. Precision
+# is the share of proposed regions with a match. The expression rate counts
+# truth formulas whose matched region reads to exactly the reference label
+# graph, at stroke level with page ordinals: a missing or extra stroke is an
+# error, and a formula without a match is an error.
+#
+# Models: M8.8 pairs dcbc1e70… and context 93bb65d4…, one candidate.
+
+[math_pages]                 # data/generated/math-v1, test: every line a formula
+recall_min = 0.80
+precision_min = 0.90
+expression_rate_min = 0.75   # reading truth lines gives 0.9950 (M8.9)
+
+[mixed_pages]                # data/generated/math-mixed-v1, test: half the lines prose
+recall_min = 0.75
+precision_min = 0.85
+expression_rate_min = 0.70
+
+[text_pages]                 # data/generated/math-text-v1, test: prose only
+false_regions_per_page_max = 0.10
+text_strokes_in_maths_max = 0.01   # share of all text strokes put in a maths region
