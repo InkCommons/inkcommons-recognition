@@ -8,7 +8,7 @@
 //! inkrec math-symbols corpus out
 //! inkrec math-pairs corpus out
 //! inkrec math-recognize pairs_dir context_dir corpus split out [--candidates N]
-//! inkrec batch model.safetensors corpus valid out [--mark-order off|strokes|split] [--school-order | --letter-order] [--output-type TYPE] [--beam WIDTH [--lm DIR ORDER WEIGHT WORD_BONUS [CHAR_BONUS] | --lexicon DIR COST]]
+//! inkrec batch model.safetensors corpus valid out [--mark-order off|strokes|split] [--school-order | --letter-order] [--output-type TYPE] [--numeric-log-prob LOGP] [--beam WIDTH [--lm DIR ORDER WEIGHT WORD_BONUS [CHAR_BONUS] | --lexicon DIR COST]]
 //! inkrec score references.tsv hypotheses.tsv [--per-sample]
 //! inkrec score-marks references.tsv hypotheses.tsv
 //! inkrec score-classes references.tsv hypotheses.tsv
@@ -136,7 +136,7 @@ fn main() -> ExitCode {
              inkrec math-pairs <corpus> <out>\n\
              inkrec math-recognize <pairs_dir> <context_dir> <corpus> <split> <out> [--candidates N]\n\
              inkrec batch <model.safetensors> <corpus> <split> <out> \
-             [--mark-order off|strokes|split] [--school-order | --letter-order] [--output-type TYPE] [--beam WIDTH [--lm DIR ORDER WEIGHT WORD_BONUS [CHAR_BONUS] | --lexicon DIR COST]]\n\
+             [--mark-order off|strokes|split] [--school-order | --letter-order] [--output-type TYPE] [--numeric-log-prob LOGP] [--beam WIDTH [--lm DIR ORDER WEIGHT WORD_BONUS [CHAR_BONUS] | --lexicon DIR COST]]\n\
              inkrec score <references.tsv> <hypotheses.tsv> [--per-sample]\n\
              inkrec score-marks <references.tsv> <hypotheses.tsv>\n\
              inkrec score-classes <references.tsv> <hypotheses.tsv>\n\

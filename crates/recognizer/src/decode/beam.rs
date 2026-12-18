@@ -24,6 +24,9 @@ pub struct BeamOptions<'a> {
     /// Classes the search may emit. Types without words ignore the lexicon
     /// and LM. See [OutputType].
     pub output_type: OutputType,
+    /// LM log probability of one numeric-class scalar, before `lm_weight`.
+    /// Must be finite and at most zero. See [NUMERIC_LOG_PROB].
+    pub numeric_log_prob: f64,
 }
 
 impl Default for BeamOptions<'_> {
@@ -39,6 +42,7 @@ impl Default for BeamOptions<'_> {
             word_bonus: 0.0,
             char_bonus: 0.0,
             output_type: OutputType::Auto,
+            numeric_log_prob: NUMERIC_LOG_PROB,
         }
     }
 }
@@ -52,6 +56,8 @@ impl BeamOptions<'_> {
             || !self.char_bonus.is_finite()
             || !self.lm_weight.is_finite()
             || self.lm_weight < 0.0
+            || !self.numeric_log_prob.is_finite()
+            || self.numeric_log_prob > 0.0
             || self
                 .unknown_word_penalty
                 .is_some_and(|p| !p.is_finite() || p < 0.0)
@@ -85,7 +91,12 @@ impl BeamOptions<'_> {
         if options.lexicon.is_some() {
             return Err("language score without a lexicon only");
         }
-        let terms = LanguageTerms::of(text, options.lm, options.lm_order);
+        let terms = LanguageTerms::with_numeric(
+            text,
+            options.lm,
+            options.lm_order,
+            options.numeric_log_prob,
+        );
         Ok(terms.combine(options.lm_weight, options.word_bonus, options.char_bonus))
     }
 
@@ -115,6 +126,16 @@ impl LanguageTerms {
     /// Score each scalar given its prefix, as the beam does, including the
     /// numeric class scoring of ADR 0026.
     pub fn of(text: &str, lm: Option<&LanguageModel>, order: usize) -> Self {
+        Self::with_numeric(text, lm, order, NUMERIC_LOG_PROB)
+    }
+
+    /// As [LanguageTerms::of], with another numeric class log probability.
+    pub fn with_numeric(
+        text: &str,
+        lm: Option<&LanguageModel>,
+        order: usize,
+        numeric: f64,
+    ) -> Self {
         let mut terms = Self::default();
         let mut previous: Option<char> = None;
         for (i, c) in text.char_indices() {
@@ -123,7 +144,7 @@ impl LanguageTerms {
             }
             terms.chars += 1;
             if let Some(lm) = lm {
-                terms.lm += language_score(lm, &text[..i + c.len_utf8()], c, order);
+                terms.lm += language_score(lm, &text[..i + c.len_utf8()], c, order, numeric);
             }
             previous = Some(c);
         }
@@ -140,8 +161,9 @@ impl LanguageTerms {
 
 const ZERO: f64 = f64::NEG_INFINITY;
 
-/// LM log probability of one scalar of the numeric class (digits and maths
-/// operators): a uniform choice among ten digits. The prose LM does not score
+/// Default LM log probability of one scalar of the numeric class (digits and
+/// maths operators): a uniform choice among ten digits. Set
+/// [BeamOptions::numeric_log_prob] to use another value. The prose LM does not score
 /// these scalars, and later scalars do not see them as context. A digit right
 /// after a letter is the exception: it stays inside the word and the LM
 /// scores it as before, so look-alike digits (l and 1, o and 0) do not
@@ -153,10 +175,10 @@ fn class_scored(c: char, previous: Option<char>) -> bool {
 }
 
 /// Score the last scalar of `text`, which ends with `c`.
-fn language_score(lm: &LanguageModel, text: &str, c: char, order: usize) -> f64 {
+fn language_score(lm: &LanguageModel, text: &str, c: char, order: usize, numeric: f64) -> f64 {
     let body = &text[..text.len() - c.len_utf8()];
     if class_scored(c, body.chars().next_back()) {
-        return NUMERIC_LOG_PROB;
+        return numeric;
     }
     // The context starts after the last class-scored scalar within reach.
     let start = body
@@ -217,7 +239,8 @@ impl Prefix {
         extended.push_str(text);
         extended.push(c);
         if let Some(lm) = options.lm {
-            let score = language_score(lm, &extended, c, options.lm_order);
+            let score =
+                language_score(lm, &extended, c, options.lm_order, options.numeric_log_prob);
             self.language += f64::from(options.lm_weight) * score;
         }
         self.blank = ZERO;

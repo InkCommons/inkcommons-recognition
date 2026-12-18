@@ -240,3 +240,33 @@ fn a_digit_inside_a_word_keeps_the_lm_score() {
     let logp: Vec<f32> = [0., 0., 0.3, 0.7, 0., 0.].map(f32::ln).to_vec();
     assert_eq!(best(&decode(&logp, options)), "0");
 }
+
+#[test]
+fn the_numeric_log_prob_is_an_option() {
+    let lm =
+        LanguageModel::from_bytes(b"inkcommons-char-lm-v1\t-12\n-3\to\n-0.1\t1o\n-1\tl\n").unwrap();
+    let options = |numeric_log_prob| BeamOptions {
+        lm: Some(&lm),
+        lm_weight: 1.,
+        numeric_log_prob,
+        ..Default::default()
+    };
+    assert_eq!(BeamOptions::default().numeric_log_prob, NUMERIC_LOG_PROB);
+    // "10": 1 and 0 are each scored by the class value.
+    for value in [NUMERIC_LOG_PROB, -1., -5.] {
+        let score = options(value).language_score("10").unwrap();
+        assert!((score - 2. * value).abs() < 1e-12, "{value}");
+    }
+    // Frame 2 is o or 0 at equal odds: o pays -3, 0 pays the class value.
+    let logp: Vec<f32> = [[0., 1., 0., 0., 0., 0.], [0., 0., 0.5, 0.5, 0., 0.]]
+        .concat()
+        .into_iter()
+        .map(f32::ln)
+        .collect();
+    assert_eq!(best(&decode(&logp, options(-2.))), "10");
+    assert_eq!(best(&decode(&logp, options(-4.))), "1o");
+    for invalid in [0.5, f64::NAN, f64::NEG_INFINITY] {
+        assert!(options(invalid).validate().is_err());
+    }
+    assert!(options(0.).validate().is_ok());
+}

@@ -2,7 +2,9 @@
 use crate::truth_order::TruthOrder;
 use crate::{images, lm, sha256, CliResult as Result};
 use inkcommons_inkml::profile;
-use inkcommons_recognizer::decode::{BeamOptions, LanguageModel, Lexicon, OutputType};
+use inkcommons_recognizer::decode::{
+    BeamOptions, LanguageModel, Lexicon, OutputType, NUMERIC_LOG_PROB,
+};
 use inkcommons_recognizer::marks::MarkOrder;
 use inkcommons_recognizer::{offline::OfflineRecognizer, v2::ImageSource, CtcRecognizer, Options};
 use serde::Deserialize;
@@ -38,6 +40,7 @@ pub fn run(weights: &Path, corpus: &Path, split: &str, out: &Path, flags: &[&str
     let mut mark_order = MarkOrder::Off;
     let mut truth_order = None;
     let mut output_type = OutputType::Auto;
+    let mut numeric_log_prob = NUMERIC_LOG_PROB;
     let mut flags = flags;
     loop {
         flags = match flags {
@@ -54,6 +57,10 @@ pub fn run(weights: &Path, corpus: &Path, split: &str, out: &Path, flags: &[&str
                 output_type = OutputType::from_name(name).ok_or(
                     "expected --output-type auto, text, number, alphanumeric or inline-math",
                 )?;
+                rest
+            }
+            ["--numeric-log-prob", value, rest @ ..] => {
+                numeric_log_prob = value.parse()?;
                 rest
             }
             ["--school-order", rest @ ..] => {
@@ -141,6 +148,7 @@ pub fn run(weights: &Path, corpus: &Path, split: &str, out: &Path, flags: &[&str
         decoder_languages.insert(lang, decoder_lang);
         let mut beam = BeamOptions {
             width,
+            numeric_log_prob,
             ..Default::default()
         };
         let lm;
@@ -277,7 +285,7 @@ pub fn run(weights: &Path, corpus: &Path, split: &str, out: &Path, flags: &[&str
         "decoder_languages": decoder_languages, "texts_sha256": texts,
         "mark_order": format!("{mark_order:?}").to_lowercase(), "school_order": truth_order == Some(TruthOrder::School),
         "truth_order": truth_order.map(|k| format!("{k:?}").to_lowercase()),
-        "output_type": output_type.name()
+        "output_type": output_type.name(), "numeric_log_prob": numeric_log_prob
     });
     fs::write(out.join("run.json"), serde_json::to_vec_pretty(&run)?)?;
     Ok(())
