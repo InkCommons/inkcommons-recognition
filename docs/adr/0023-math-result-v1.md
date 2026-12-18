@@ -1,7 +1,7 @@
 # 0023 · Maths result v1
 
-- Status: proposed
-- Date: 2026-12-18
+- Status: accepted
+- Date: 2026-12-18 (accepted by the maintainer)
 - Task: [M8.2 · #104](https://github.com/InkCommons/inkcommons-recognition/issues/104)
 
 ## Context

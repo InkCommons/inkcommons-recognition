@@ -1,6 +1,6 @@
-# Maths result v1 (proposed)
+# Maths result v1
 
-- Status: proposed, see [ADR 0023](../adr/0023-math-result-v1.md)
+- Status: accepted, see [ADR 0023](../adr/0023-math-result-v1.md)
 - Task: [M8.2 · #104](https://github.com/InkCommons/inkcommons-recognition/issues/104)
 
 A maths result describes one recognition of one maths region: the strokes
