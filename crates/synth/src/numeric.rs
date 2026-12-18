@@ -493,7 +493,10 @@ struct Pools {
 /// Duplicate key: the normalised prompt without whitespace, so a word such as
 /// `7*10` and a line such as `7 * 10` count as the same prompt.
 fn key(text: &str) -> String {
-    normalize(text).chars().filter(|c| !c.is_whitespace()).collect()
+    normalize(text)
+        .chars()
+        .filter(|c| !c.is_whitespace())
+        .collect()
 }
 
 fn draw(
