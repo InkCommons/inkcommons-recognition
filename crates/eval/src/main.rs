@@ -5,6 +5,7 @@
 //! inkrec check-texts data/texts.toml [--training-chars]
 //! inkrec build-lm data/texts.toml out [--exclude-nluk FILE | --exclude-nluk-tokens FILE]
 //! inkrec image-features corpus out
+//! inkrec math-symbols corpus out
 //! inkrec batch model.safetensors corpus valid out [--mark-order off|strokes|split] [--school-order] [--beam WIDTH [--lm DIR ORDER WEIGHT WORD_BONUS [CHAR_BONUS] | --lexicon DIR COST]]
 //! inkrec score references.tsv hypotheses.tsv [--per-sample]
 //! inkrec score-marks references.tsv hypotheses.tsv
@@ -24,6 +25,7 @@ mod images;
 mod lm;
 mod math_cli;
 mod recognize;
+mod symbols;
 
 use inkcommons_eval::manifest;
 use inkcommons_eval::metrics::{Tally, Variant};
@@ -55,6 +57,9 @@ fn main() -> ExitCode {
                 .map_err(|e| format!("build-lm: {e}"))
         }
         ["image-features", root, out] => images::prepare(root.as_ref(),out.as_ref()).map_err(|e| e.to_string()),
+        ["math-symbols", root, out] => {
+            symbols::prepare(root.as_ref(), out.as_ref()).map_err(|e| format!("math-symbols: {e}"))
+        }
         ["batch", model, corpus, split, out, ref flags @ ..] => {
             batch::run(model.as_ref(), corpus.as_ref(), split, out.as_ref(), flags)
                 .map_err(|e| format!("batch: {e}"))
@@ -78,6 +83,7 @@ fn main() -> ExitCode {
              inkrec check-texts <file> [--training-chars]\n\
              inkrec build-lm <texts.toml> <out> [--exclude-nluk FILE | --exclude-nluk-tokens FILE]\n\
              inkrec image-features <corpus> <out>\n\
+             inkrec math-symbols <corpus> <out>\n\
              inkrec batch <model.safetensors> <corpus> <split> <out> \
              [--mark-order off|strokes|split] [--school-order] [--beam WIDTH [--lm DIR ORDER WEIGHT WORD_BONUS [CHAR_BONUS] | --lexicon DIR COST]]\n\
              inkrec score <references.tsv> <hypotheses.tsv> [--per-sample]\n\

@@ -122,3 +122,27 @@ line: symbols in reading order, each owning whole strokes, relations, and
 canonical LaTeX. Its ink ranges number strokes within the region.
 `inkcommons_inkml::math::read` reads and validates it. Every symbol starts
 with a pen lift, so no stroke is shared between symbols.
+
+## Isolated symbols
+
+`inkrec math-symbols` turns a run into isolated symbol samples for the
+symbol classifier (M8.7):
+
+```sh
+cargo run --locked --release -p inkcommons-eval -- math-symbols \
+  data/generated/math-demo data/generated/math-demo-symbols
+```
+
+Each reference symbol of each line becomes one row of fixed-size features
+(`inkcommons_recognizer::symbol`, version 1: 32 points resampled over the
+symbol's strokes, normalised to its bounding box, with stroke starts, then
+its height share and stroke count). The recogniser computes the same
+features at run time. Per split, `<split>.f32` holds little-endian rows and
+`<split>.tsv` holds `label<TAB>page<TAB>line<TAB>symbol`. The manifest
+records the feature version, class order and counts per class and split,
+and the hashes of the corpus manifest, indexes and outputs.
+
+The 10,000-page default run gives 301,912 training, 44,341 validation and
+43,984 test symbols. Classes are very unbalanced: digits, `=` and
+parentheses are common, while `\tau` and `\rho` have about 20 training
+samples each.
