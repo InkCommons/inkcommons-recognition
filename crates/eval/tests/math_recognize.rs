@@ -128,3 +128,81 @@ fn every_line_gets_a_reference_and_a_hypothesis() {
     assert!(run.contains("\"candidates\": 3"));
     assert!(run.contains("\"top_k_exact\": ["));
 }
+
+/// A written prompt: the region has no truth, the index gives the LaTeX, and
+/// `--score` prints the layout (symLG) metrics.
+#[test]
+fn written_prompts_are_scored_by_layout() {
+    let stroke = |points: &[(f32, f32)]| Stroke {
+        points: points.iter().map(|&(x, y)| Point::new(x, y)).collect(),
+    };
+    let ink = Ink {
+        strokes: vec![
+            stroke(&[(0., 0.), (1., 1.)]),
+            stroke(&[(1., 0.), (0., 1.)]),
+            stroke(&[(1.2, -0.5), (1.5, -0.5), (1.2, -0.1), (1.5, -0.1)]),
+        ],
+    };
+    let annotation = MathAnnotation {
+        regions: vec![MathRegion {
+            strokes: vec![0, 1, 2],
+            truth: None,
+            result: None,
+        }],
+    };
+    let base = Path::new("../../data/generated");
+    let dir = base.join(format!("test-math-layout-{}", std::process::id()));
+    fs::create_dir_all(dir.join("corpus/test")).unwrap();
+    fs::write(
+        dir.join("corpus/test/00000001.inkml"),
+        inkcommons_inkml::math::write(&ink, &annotation, &[]).unwrap(),
+    )
+    .unwrap();
+    fs::write(
+        dir.join("corpus/test/index.jsonl"),
+        "{\"id\": 1, \"path\": \"test/00000001.inkml\", \"latex\": [\"x ^ { 2 }\"]}\n",
+    )
+    .unwrap();
+    let classes: Vec<String> = Symbol::all().map(|s| s.latex().to_string()).collect();
+    let labels = pair_labels();
+    zero_model(
+        &dir.join("pairs"),
+        "pairs",
+        labels.len(),
+        PAIR_FEATURES,
+        &labels,
+    );
+    zero_model(
+        &dir.join("context"),
+        "context",
+        classes.len(),
+        CONTEXT_FEATURES,
+        &classes,
+    );
+    let output = Command::new(env!("CARGO_BIN_EXE_inkrec"))
+        .arg("math-recognize")
+        .args([dir.join("pairs"), dir.join("context"), dir.join("corpus")])
+        .arg("test")
+        .arg(dir.join("out"))
+        .args(["--score", "--candidates", "2"])
+        .output()
+        .unwrap();
+    let reference = fs::read_to_string(dir.join("out/references/00000001-0.lg"));
+    fs::remove_dir_all(&dir).unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let reference = lg::read(&reference.unwrap()).unwrap();
+    assert_eq!(reference.canonical_latex().unwrap(), "x ^ { 2 }");
+    assert!(reference.symbols.iter().all(|s| s.strokes.is_empty()));
+    let stdout = String::from_utf8(output.stdout).unwrap();
+    assert!(
+        stdout.contains("metric\tvalue\ncomparison\tlayout\nexpressions\t1\n"),
+        "{stdout}"
+    );
+    // Three single-stroke symbols on one baseline cannot match x ^ { 2 }.
+    assert!(stdout.contains("expression_rate\t0.0000\n"), "{stdout}");
+    assert!(stdout.contains("symbols\t"), "{stdout}");
+}

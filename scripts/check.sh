@@ -61,6 +61,9 @@ cargo run --quiet --locked -p inkcommons-eval -- math-symbols "$synth_dir/math" 
 test -s "$synth_dir/math-symbols/train.f32"
 cargo run --quiet --locked -p inkcommons-eval -- math-pairs "$synth_dir/math" "$synth_dir/math-pairs"
 test -s "$synth_dir/math-pairs/train.pairs.f32"
+cargo run --quiet --locked -p inkcommons-synth -- math-capture --out "$synth_dir/math-capture" \
+  --prompts m04,m24,m36 --seed 7
+diff -r "$synth_dir/math-capture" crates/corpora/tests/data/math-capture/licensed
 
 step "Fixtures up to date"
 cargo run --quiet --locked -p inkcommons-fixtures

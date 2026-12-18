@@ -240,8 +240,8 @@ label error (ΔB = 0). **Within 1** and **within 2 errors** allow one or two
 label errors. An expression with the wrong structure is never within `k`
 errors, as in CROHME: no relabelling can fix it.
 
-The CROHME 2019 symbol-level graphs (symLG), which ignore segmentation, are
-not implemented: our recognisers output strokes.
+`compare` needs strokes in both graphs. For references without strokes, see
+[layout-only references](#layout-only-references).
 
 ### Scoring two directories
 
@@ -273,6 +273,22 @@ merges. Over the 8 reference symbols, 6 are segmented and 5 classified; over
 the 5 relations, 4 are found and 3 classified. One expression is right, one
 is within 2 errors, and two have the right structure.
 
+### Layout-only references
+
+Written prompts ([M8.14](data/math-capture.md)) have a reference layout but
+no assignment of strokes to symbols. `score-math` compares a set whose
+references all lack strokes **by layout**, with the symbol-level label graphs
+(symLG) of CROHME 2019, which ignore segmentation. Both graphs are first
+normalised (limits in their canonical placement). Each symbol is then
+identified by its path of relation names from the root: in `x ^ { 2 } + 1`
+the paths are `O` (x), `O/Sup` (2), `O/Right` (+) and `O/Right/Right` (1).
+The definitions above then apply with one primitive per path: a symbol is
+segmented when the hypothesis has a symbol at the same path, classified when
+its label also matches, and so on. ΔS is always 0, so ΔL = ΔR. A relation
+error moves the whole subtree below it to other paths. The summary starts
+with `comparison layout` and reports `symbols` instead of `strokes`. Mixing
+references with and without strokes is an error.
+
 ### Recognising a maths corpus
 
 ```sh
@@ -296,6 +312,12 @@ per region. `hypotheses/` still holds the first one, and `run.json` adds
 `top_k_exact`: for each `k` up to `N`, the share of lines whose reference
 is one of the first `k` candidates, with no label error and the right
 structure.
+
+A region whose `truth` is `null`, such as a written prompt
+([M8.14](data/math-capture.md)), takes its reference from the `latex`
+field of its index row: a layout-only graph, compared by layout in
+`top_k_exact` and in `score-math`. `--score` prints the `score-math`
+summary of `references/` and `hypotheses/` at the end.
 
 ## Report format
 

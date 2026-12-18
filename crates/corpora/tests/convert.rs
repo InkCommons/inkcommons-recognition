@@ -334,3 +334,68 @@ fn detexify_rejects_text_options_and_a_symbol_list_that_disagrees() {
     assert!(!out.exists(), "a failed conversion leaves nothing behind");
     fs::remove_dir_all(input).unwrap();
 }
+
+#[test]
+fn maths_captures_keep_only_publishable_confirmed_formulas_all_in_test() {
+    let out = output("math-capture");
+    // The register entry is pending approval: no conversion yet.
+    let err = run(
+        "math-capture",
+        "inkcommons-volunteer-math",
+        "tests/data/math-capture",
+        &out,
+        &[],
+    )
+    .unwrap_err();
+    assert!(err.contains("not approved"), "{err}");
+    assert!(!out.exists());
+    run(
+        "math-capture",
+        "fixture-math-capture",
+        "tests/data/math-capture",
+        &out,
+        &["--test-fixtures"],
+    )
+    .unwrap();
+    let read = |p: &str| fs::read_to_string(out.join(p)).unwrap();
+    let manifest: Value = serde_json::from_str(&read("manifest.json")).unwrap();
+    assert_eq!(manifest["formulas"], 3);
+    assert_eq!(manifest["sessions"], 2);
+    // The second session did not accept CC BY 4.0: excluded.
+    assert_eq!(manifest["excluded"]["unpublishable_formulas"], 1);
+    assert_eq!(manifest["split"]["rule"], "all-test-v1");
+    assert_eq!(manifest["licence"], "CC-BY-4.0");
+    assert!(!out.join("train").exists() && !out.join("valid").exists());
+    let rows: Vec<Value> = read("test/index.jsonl")
+        .lines()
+        .map(|l| serde_json::from_str(l).unwrap())
+        .collect();
+    let prompts: Vec<&str> = rows.iter().map(|r| r["prompt"].as_str().unwrap()).collect();
+    assert_eq!(prompts, ["m04", "m24", "m36"]);
+    assert_eq!(rows[2]["latex"][0], "E = m c ^ { 2 }");
+    // Strokes are kept and the maths region covers them, without truth.
+    let (doc, annotation) = inkcommons_inkml::math::read(&read("test/00000003.inkml")).unwrap();
+    let region = &annotation.unwrap().regions[0];
+    assert!(region.truth.is_none());
+    assert_eq!(region.strokes.len(), doc.ink.strokes.len());
+    assert_eq!(rows[2]["strokes"], doc.ink.strokes.len());
+    let reference = inkcommons_math::lg::read(&read("test/00000003.lg")).unwrap();
+    assert_eq!(reference.canonical_latex().unwrap(), "E = m c ^ { 2 }");
+    assert!(reference.symbols.iter().all(|s| s.strokes.is_empty()));
+    // The same input gives the same bytes.
+    let again = output("math-capture-again");
+    run(
+        "math-capture",
+        "fixture-math-capture",
+        "tests/data/math-capture",
+        &again,
+        &["--test-fixtures"],
+    )
+    .unwrap();
+    assert_eq!(
+        read("test/index.jsonl"),
+        fs::read_to_string(again.join("test/index.jsonl")).unwrap()
+    );
+    fs::remove_dir_all(&out).unwrap();
+    fs::remove_dir_all(&again).unwrap();
+}

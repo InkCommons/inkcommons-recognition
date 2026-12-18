@@ -1,0 +1,172 @@
+//! `inksynth math-capture`: a synthetic maths capture export, as the capture
+//! page writes it (`docs/data/math-capture.md`), with formulas from the
+//! prompt list written by the engine. It only makes test fixtures: no
+//! person writes, consents or licenses anything.
+
+use crate::math::engine_row;
+use crate::Result;
+use inkcommons_cursive::{layout_formula, FormulaOptions, FrenchHand};
+use inkcommons_eval::math_prompts::{self, LIST_ID};
+use inkcommons_math::latex;
+use serde_json::json;
+use sha2::{Digest, Sha256};
+use std::fs;
+use std::path::PathBuf;
+
+const USAGE: &str = "inksynth math-capture --out NEW_DIR --prompts m01,m02 [--seed N] [--hand NAME] [--no-licence] [--no-evaluation]";
+
+/// CSS pixels per engine unit, close to a formula written on a phone.
+const SCALE: f64 = 40.0;
+
+/// A number as JavaScript's `String(Number(...))` writes it, for values
+/// rounded to at most three decimals.
+fn js(value: f64) -> String {
+    let rounded = (value * 1000.0).round() / 1000.0;
+    if rounded == 0.0 {
+        return "0".into();
+    }
+    let text = format!("{rounded:.3}");
+    let text = text.trim_end_matches('0').trim_end_matches('.');
+    text.to_string()
+}
+
+/// One InkML document in the capture profile with the maths annotations.
+fn document(traces: &[String], latex: &str, prompt: &str) -> String {
+    let ids: Vec<String> = (0..traces.len()).map(|i| format!("t{i}")).collect();
+    let profile = json!({"version": 1, "traceIds": ids, "truthSpans": [], "recognition": null});
+    let escape = |s: &str| {
+        s.replace('&', "&amp;")
+            .replace('<', "&lt;")
+            .replace('>', "&gt;")
+    };
+    let body: Vec<String> = traces
+        .iter()
+        .enumerate()
+        .map(|(i, data)| format!("  <trace xml:id=\"t{i}\">{data}</trace>"))
+        .collect();
+    format!(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>
+<ink xmlns=\"http://www.w3.org/2003/InkML\">
+  <context>
+    <traceFormat>
+      <channel name=\"X\" type=\"decimal\"/>
+      <channel name=\"Y\" type=\"decimal\"/>
+      <channel name=\"T\" type=\"decimal\" units=\"ms\"/>
+      <channel name=\"F\" type=\"decimal\"/>
+    </traceFormat>
+  </context>
+  <annotation type=\"truth\">{}</annotation>
+  <annotation type=\"source\">inkcommons-math-capture</annotation>
+  <annotation type=\"language\">und</annotation>
+  <annotation type=\"prompt\">{prompt}</annotation>
+  <annotation type=\"inkcommons-profile\" encoding=\"application/json\">{profile}</annotation>
+{}
+</ink>
+",
+        escape(latex),
+        body.join("\n")
+    )
+}
+
+pub fn main(mut args: impl Iterator<Item = String>) -> Result<()> {
+    let (mut out, mut ids, mut seed, mut hand) = (None, None, 7u64, FrenchHand::Connected);
+    let (mut licence, mut evaluation) = (true, true);
+    while let Some(flag) = args.next() {
+        let mut value = || args.next().ok_or(USAGE);
+        match flag.as_str() {
+            "--out" => out = Some(PathBuf::from(value()?)),
+            "--prompts" => ids = Some(value()?),
+            "--seed" => seed = value()?.parse()?,
+            "--hand" => {
+                let name = value()?;
+                hand = FrenchHand::ALL
+                    .iter()
+                    .copied()
+                    .find(|h| h.name() == name)
+                    .ok_or("unknown hand")?;
+            }
+            "--no-licence" => licence = false,
+            "--no-evaluation" => evaluation = false,
+            _ => return Err(USAGE.into()),
+        }
+    }
+    let out = out.ok_or(USAGE)?;
+    let ids = ids.ok_or(USAGE)?;
+    let list = math_prompts::list();
+    fs::create_dir(&out)?;
+    let options = FormulaOptions {
+        hand,
+        ..FormulaOptions::default()
+    };
+    let (mut samples, mut refs) = (Vec::new(), String::new());
+    for (i, id) in ids.split(',').enumerate() {
+        let prompt = list
+            .get(id)
+            .ok_or_else(|| format!("{id}: unknown prompt"))?;
+        let row = latex::parse(&prompt.canonical)?;
+        let gesture = layout_formula(&engine_row(&row), seed + i as u64, &options)
+            .map_err(|e| format!("{id}: {e:?}"))?;
+        let mut traces: Vec<Vec<String>> = Vec::new();
+        let start = gesture.points.first().map_or(0.0, |p| p.time_ms);
+        for (k, p) in gesture.points.iter().enumerate() {
+            if p.pen_down == 0 || k == 0 {
+                traces.push(Vec::new());
+            }
+            traces.last_mut().expect("a trace").push(format!(
+                "{} {} {} {}",
+                js(20.0 + p.x * SCALE),
+                js(60.0 + p.y * SCALE),
+                js((p.time_ms - start).round()),
+                js(p.pressure)
+            ));
+        }
+        let traces: Vec<String> = traces.iter().map(|t| t.join(", ")).collect();
+        let sample = format!("formula-{:04}", i + 1);
+        let file = format!("{sample}.inkml");
+        fs::write(out.join(&file), document(&traces, &prompt.canonical, id))?;
+        refs.push_str(&format!("{sample}\t{id}\t{}\n", prompt.canonical));
+        samples.push(json!({
+            "id": sample, "file": file, "prompt": id, "latex": prompt.canonical,
+            "confirmed": true, "pointerTypes": vec!["pen"; traces.len()],
+        }));
+    }
+    let manifest = json!({
+        "version": 1,
+        "kind": "math",
+        "prompts": {"list": LIST_ID, "version": list.version,
+                    "sha256": format!("{:x}", Sha256::digest(math_prompts::LIST))},
+        "language": "und",
+        "device": "tablet",
+        "units": {"X": "CSS px", "Y": "CSS px", "T": "ms from first point of sample",
+                  "F": "PointerEvent.pressure"},
+        "contributor": {"version": 1, "credit": "anonymous",
+                        "uses": {"evaluation": evaluation, "training": false}},
+        "licence": {"id": "CC-BY-4.0",
+                    "url": "https://creativecommons.org/licenses/by/4.0/legalcode.en",
+                    "accepted": licence},
+        "publishable": licence && evaluation,
+        "confirmation": "formula",
+        "samples": samples,
+    });
+    fs::write(out.join("refs.tsv"), refs)?;
+    fs::write(
+        out.join("manifest.json"),
+        serde_json::to_string_pretty(&manifest)? + "\n",
+    )?;
+    println!("{}", out.display());
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::js;
+
+    #[test]
+    fn numbers_are_written_as_javascript_does() {
+        assert_eq!(js(12.0), "12");
+        assert_eq!(js(12.5), "12.5");
+        assert_eq!(js(0.12345), "0.123");
+        assert_eq!(js(-0.0001), "0");
+        assert_eq!(js(-3.25), "-3.25");
+    }
+}

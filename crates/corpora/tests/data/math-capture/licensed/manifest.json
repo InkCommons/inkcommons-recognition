@@ -1,0 +1,92 @@
+{
+  "confirmation": "formula",
+  "contributor": {
+    "credit": "anonymous",
+    "uses": {
+      "evaluation": true,
+      "training": false
+    },
+    "version": 1
+  },
+  "device": "tablet",
+  "kind": "math",
+  "language": "und",
+  "licence": {
+    "accepted": true,
+    "id": "CC-BY-4.0",
+    "url": "https://creativecommons.org/licenses/by/4.0/legalcode.en"
+  },
+  "prompts": {
+    "list": "inkcommons-math-prompts",
+    "sha256": "703fbc0e5b652bacf269d7823c366e90b4316df7f78f695ce234d7338eb35679",
+    "version": 1
+  },
+  "publishable": true,
+  "samples": [
+    {
+      "confirmed": true,
+      "file": "formula-0001.inkml",
+      "id": "formula-0001",
+      "latex": "x ^ { 2 } - 5 x + 6 = 0",
+      "pointerTypes": [
+        "pen",
+        "pen",
+        "pen",
+        "pen",
+        "pen",
+        "pen",
+        "pen",
+        "pen",
+        "pen",
+        "pen",
+        "pen",
+        "pen",
+        "pen"
+      ],
+      "prompt": "m04"
+    },
+    {
+      "confirmed": true,
+      "file": "formula-0002.inkml",
+      "id": "formula-0002",
+      "latex": "\\int f ( x ) d x",
+      "pointerTypes": [
+        "pen",
+        "pen",
+        "pen",
+        "pen",
+        "pen",
+        "pen",
+        "pen",
+        "pen",
+        "pen"
+      ],
+      "prompt": "m24"
+    },
+    {
+      "confirmed": true,
+      "file": "formula-0003.inkml",
+      "id": "formula-0003",
+      "latex": "E = m c ^ { 2 }",
+      "pointerTypes": [
+        "pen",
+        "pen",
+        "pen",
+        "pen",
+        "pen",
+        "pen",
+        "pen",
+        "pen",
+        "pen"
+      ],
+      "prompt": "m36"
+    }
+  ],
+  "units": {
+    "F": "PointerEvent.pressure",
+    "T": "ms from first point of sample",
+    "X": "CSS px",
+    "Y": "CSS px"
+  },
+  "version": 1
+}

@@ -46,6 +46,17 @@ impl Inputs {
         let files = match format {
             "unipen" => bundled!("unipen", "one.dat", "two.dat", "device.inc", "splits.tsv"),
             "detexify" => bundled!("detexify", "detexify.sql", "symbols.json"),
+            "math-capture" => bundled!(
+                "math-capture",
+                "licensed/manifest.json",
+                "licensed/refs.tsv",
+                "licensed/formula-0001.inkml",
+                "licensed/formula-0002.inkml",
+                "licensed/formula-0003.inkml",
+                "unlicensed/manifest.json",
+                "unlicensed/refs.tsv",
+                "unlicensed/formula-0001.inkml"
+            ),
             _ => bundled!(
                 "iam-ondb",
                 "forms.txt",
@@ -92,6 +103,21 @@ impl Inputs {
         }
         self.hashes.insert(path.into(), digest);
         Ok(text)
+    }
+
+    /// Bytes of a file on disk, such as a ZIP. Bundled fixtures are text only.
+    pub fn read_bytes(&mut self, path: impl AsRef<Path>) -> Result<Vec<u8>> {
+        let path = path.as_ref();
+        let bytes = match self.files.get(path).ok_or("missing input file")? {
+            Some(data) => data.as_bytes().to_vec(),
+            None => fs::read(self.root.join(path))?,
+        };
+        let digest = hash(&bytes);
+        if self.hashes.get(path).is_some_and(|old| *old != digest) {
+            return Err("input changed during conversion".into());
+        }
+        self.hashes.insert(path.into(), digest);
+        Ok(bytes)
     }
 
     pub fn fingerprint(&self) -> Result<String> {

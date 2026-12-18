@@ -1,0 +1,188 @@
+# M8.14 · Volunteer maths formulas
+
+- Task: M8.14 in [ROADMAP.md](../../ROADMAP.md)
+- Protocol: [M1.5 contribution protocol](contribution-protocol.md), whose
+  consent, credit, withdrawal and storage rules apply unchanged
+- Register entry: `inkcommons-volunteer-math` in
+  [`data/datasets.toml`](../../data/datasets.toml), pending maintainer approval
+
+The aim is a first real maths test set that allows commercial use. Detexify
+has isolated symbols only, and CROHME and MathWriting are rejected for
+their licences. Writers copy formulas from a fixed list on the website's
+capture page, in its maths mode. Everything stays on their device until they
+export a ZIP.
+
+## Prompt list
+
+[`data/prompts/math-v1.toml`](../../data/prompts/math-v1.toml) holds 40
+formulas in the LaTeX subset of [maths vocabulary v1](../spec/math-vocabulary.md),
+under the MIT licence of this repository. They cover linear and quadratic
+equations, fractions, exponents and indices, roots, sums, products,
+integrals and limits, functions, Greek letters and physics with units
+(`v = d/t`, `E = mc²`, `F = ma`, `g ≈ 9.81 m/s²`). Identifiers `m01` to `m40`
+are never renumbered or reused: new prompts go at the end, or into a new list
+version.
+
+The reference of a written prompt is the **canonical LaTeX** of its entry.
+`inkrec math-prompts` checks the list and writes the site's copy, a
+JavaScript module with the canonical LaTeX and the presentation MathML of
+each prompt. The page renders the MathML natively, with no maths library:
+
+```sh
+cargo run --locked -p inkcommons-eval -- math-prompts data/prompts/math-v1.toml \
+  ../inkcommons.github.io/recognition/capture/math-prompts.js
+```
+
+The module records the SHA-256 of the TOML source. Regenerate and commit it
+in the website whenever the list changes.
+
+## Consent, licence and confirmation
+
+The maths mode uses the same consent block as the word capture: credit
+(anonymous preselected, or a name or pseudonym), evaluation and training,
+both unticked. It adds one more unticked box:
+
+> I license my formulas under CC BY 4.0, which allows any use, including
+> commercial, with credit.
+
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/legalcode.en) is the
+licence that M1.5 proposes for the writer's own contribution. A session is
+**publishable** only when this box and evaluation are both ticked. Otherwise
+the ZIP is a personal export: the page says so, and the loader drops it.
+Publishable only means "may be published later": publication of any ink needs
+the maintainer's explicit go and the review steps of M1.5.
+
+For each formula the writer ticks **"I wrote this formula as shown"** before
+confirming it, and can clear and rewrite it, or skip it. This confirmation is
+per formula. M8.14 asks for per-symbol confirmation; it is deliberately light
+for now: the writer does not say which strokes form which symbol. As a
+consequence, references are layout-only label graphs and segmentation is not
+measured (see [scoring](#scoring)). Per-symbol confirmation, for example by
+tapping strokes symbol by symbol, is left for a later version.
+
+## Export format
+
+The capture page writes one store-only ZIP, `inkcommons-math-capture.zip`,
+in the dialect of the word capture (ADR 0019):
+
+| File | Content |
+| --- | --- |
+| `manifest.json` | Session manifest, below |
+| `refs.tsv` | One line per formula: `formula-0001<TAB>m04<TAB>x ^ { 2 } - 5 x + 6 = 0` |
+| `formula-0001.inkml` … | One InkML document per confirmed formula |
+
+```json
+{
+  "version": 1,
+  "kind": "math",
+  "prompts": { "list": "inkcommons-math-prompts", "version": 1, "sha256": "…" },
+  "language": "und",
+  "device": "unspecified | phone | tablet | computer",
+  "units": { "X": "CSS px", "Y": "CSS px", "T": "ms from first point of sample", "F": "PointerEvent.pressure" },
+  "contributor": { "version": 1, "credit": "anonymous", "uses": { "evaluation": true, "training": false } },
+  "licence": { "id": "CC-BY-4.0", "url": "https://creativecommons.org/licenses/by/4.0/legalcode.en", "accepted": true },
+  "publishable": true,
+  "confirmation": "formula",
+  "samples": [
+    { "id": "formula-0001", "file": "formula-0001.inkml", "prompt": "m04",
+      "latex": "x ^ { 2 } - 5 x + 6 = 0", "confirmed": true, "pointerTypes": ["pen"] }
+  ]
+}
+```
+
+`contributor` is the object of the word capture (ADR 0025); a named credit
+adds `name`, which intake moves to the consent register. Each InkML document
+uses the capture profile (X, Y, T, F channels, `inkcommons-profile`
+annotation) with these annotations: `truth` holds the canonical LaTeX,
+`source` is `inkcommons-math-capture`, `language` is `und` and `prompt` holds
+the prompt identifier. Traces are kept exactly as captured.
+
+## Loading
+
+`inkcorpus convert --format math-capture` reads a directory of capture ZIPs,
+or of extracted ZIPs (a directory with `manifest.json`). It refuses to run
+until the register entry is approved. It checks every field above, recomputes
+`publishable`, checks each formula against the current prompt list (an
+unknown prompt or a changed canonical form is an error) and the InkML
+annotations against the manifest, and drops:
+
+- sessions that are not publishable (licence or evaluation unticked);
+- formulas not confirmed by the writer.
+
+It writes a [maths corpus](../datasets/inkcommons-synthetic-math.md#layout-of-a-run)
+with one split:
+
+```text
+manifest.json     dataset approval, prompt list hash, split rule, counts,
+                  exclusions, input and index hashes
+LICENSE           CC BY 4.0 notice
+test/index.jsonl  id, path, reference, prompt, latex (one per region),
+                  strokes, session, training
+test/<id>.inkml   ink with an inkcommons-math annotation: one region over
+                  every stroke, truth null
+test/<id>.lg      layout-only reference label graph of the canonical LaTeX
+```
+
+**Split.** Rule `all-test-v1`: every formula of list v1 goes to test. This
+first set is a test set only; nothing is trained or tuned on it, whatever
+the training box says. Formulas are numbered after sorting by session (a
+hash of the session manifest) and sample identifier, so the same inputs give
+the same bytes in any order. A later rule that sends some writers to train
+must keep a writer once in test in test, as M1.5 requires.
+
+Credit names are never copied to the output.
+
+## Scoring
+
+`inkrec math-recognize` runs the M8.9 recogniser on the test split. A region
+with no truth takes its reference from the index LaTeX. `--score` prints the
+M8.4 metrics at the end:
+
+```sh
+cargo run --locked --release -p inkcommons-eval -- math-recognize \
+  models/m8.8-pairs models/m8.8-context data/generated/inkcommons-volunteer-math \
+  test data/generated/inkcommons-volunteer-math-scores --candidates 5 --score
+```
+
+References without strokes are compared **by layout**, with the symbol-level
+label graphs (symLG) of CROHME 2019: each symbol is identified by its path of
+relations from the root, symbols with the same path are matched, and the
+usual metrics are computed over those paths
+([evaluation](../evaluation.md#layout-only-references)). The summary starts
+with `comparison layout`, reports `symbols` instead of `strokes`, and
+`delta_s` is always 0. Expression rate, within one and two errors, structure
+rate and symbol and relation recall and precision keep their meaning.
+
+## Maintainer steps
+
+1. Approve `inkcommons-volunteer-math` in `data/datasets.toml` (reviewer,
+   `status = "approved"`) once the legal points of M1.5 that apply are settled.
+2. On the website, open `/recognition/capture/`, choose **Maths formulas**,
+   write, then tick CC BY 4.0 and evaluation and export.
+3. Put the ZIPs, unchanged, in `data/raw/inkcommons-volunteer-math/`
+   (ignored by Git).
+4. Convert, then score:
+
+   ```sh
+   cargo run --locked -p inkcommons-corpora -- convert --format math-capture \
+     --dataset inkcommons-volunteer-math --input data/raw/inkcommons-volunteer-math \
+     --out data/generated/inkcommons-volunteer-math
+   ```
+
+5. Report aggregate metrics only. Keep inputs, outputs and per-formula results
+   private.
+
+## Fixtures
+
+[`crates/corpora/tests/data/math-capture`](../../crates/corpora/tests/data/math-capture)
+holds two extracted sessions written by the engine, not by a person: one
+licensed with prompts `m04`, `m24` and `m36`, one without the licence. They
+are regenerated with
+
+```sh
+cargo run --locked -p inkcommons-synth -- math-capture \
+  --out crates/corpora/tests/data/math-capture/licensed --prompts m04,m24,m36 --seed 7
+cargo run --locked -p inkcommons-synth -- math-capture \
+  --out crates/corpora/tests/data/math-capture/unlicensed --prompts m35 --seed 11 \
+  --hand everyday --no-licence
+```

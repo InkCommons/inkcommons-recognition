@@ -1,5 +1,6 @@
 //! Generate local, labelled synthetic InkML and images.
 mod augment;
+mod capture;
 mod config;
 mod formula;
 mod images;
@@ -46,6 +47,9 @@ fn main() -> Result<()> {
     }
     if args.peek().map(String::as_str) == Some("build-special") {
         return special::build(args.skip(1));
+    }
+    if args.peek().map(String::as_str) == Some("math-capture") {
+        return capture::main(args.skip(1));
     }
     if args.peek().map(String::as_str) == Some("math") {
         return math::main(args.skip(1));
