@@ -3,6 +3,7 @@
 - Status: proposed
 - Date: 2026-12-17
 - Task: [M5.2 · #50](https://github.com/InkCommons/inkcommons-recognition/issues/50)
+- Amended by: [ADR 0034](0034-whole-formula-regions.md), whole-formula maths regions
 
 ## Context
 

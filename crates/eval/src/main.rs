@@ -9,6 +9,7 @@
 //! inkrec math-pairs corpus out
 //! inkrec math-recognize pairs_dir context_dir corpus split out [--candidates N] [--score]
 //! inkrec math-prompts data/prompts/math-v1.toml out.js
+//! inkrec math-regions pairs_dir context_dir corpus split [--truth-lines] [--out summary.json] [--misses misses.tsv]
 //! inkrec batch model.safetensors corpus valid out [--mark-order off|strokes|split] [--school-order | --letter-order] [--output-type TYPE] [--numeric-log-prob LOGP] [--symbol-lm prose:DIR|FILE ORDER WEIGHT WORD_BONUS CHAR_BONUS class|plain] [--beam WIDTH [--lm DIR ORDER WEIGHT WORD_BONUS [CHAR_BONUS] | --lexicon DIR COST]]
 //! inkrec score references.tsv hypotheses.tsv [--per-sample]
 //! inkrec score-marks references.tsv hypotheses.tsv
@@ -37,6 +38,7 @@ mod images;
 mod lm;
 mod math_cli;
 mod math_recognize;
+mod math_regions;
 mod pairs;
 mod recognize;
 mod render_features;
@@ -111,6 +113,35 @@ fn main() -> ExitCode {
             })
         }
         ["math-prompts", list, out] => math_prompts(list, out),
+        ["math-regions", pairs, context, root, split, ref flags @ ..] => {
+            let mut truth_lines = false;
+            let mut out = None;
+            let mut misses = None;
+            let mut rest = flags.iter();
+            let mut bad = false;
+            while let Some(flag) = rest.next() {
+                match *flag {
+                    "--truth-lines" => truth_lines = true,
+                    "--out" => out = rest.next(),
+                    "--misses" => misses = rest.next(),
+                    _ => bad = true,
+                }
+            }
+            if bad {
+                Err("expected --truth-lines, --out FILE or --misses FILE".to_string())
+            } else {
+                math_regions::run(
+                    pairs.as_ref(),
+                    context.as_ref(),
+                    root.as_ref(),
+                    split,
+                    truth_lines,
+                    out.map(|p| p.as_ref()),
+                    misses.map(|p| p.as_ref()),
+                )
+                .map_err(|e| format!("math-regions: {e}"))
+            }
+        }
         ["math-pairs", root, out] => {
             pairs::prepare(root.as_ref(), out.as_ref()).map_err(|e| format!("math-pairs: {e}"))
         }

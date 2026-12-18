@@ -26,7 +26,7 @@ use std::path::{Path, PathBuf};
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 const DEFAULT: &str = include_str!("../../../data/synth/default.toml");
-const TEXTS: &str = include_str!("../../../data/texts.toml");
+pub(crate) const TEXTS: &str = include_str!("../../../data/texts.toml");
 const RECIPE: &str = include_str!("../../../data/synth/recipe.toml");
 const USAGE: &str = "inksynth --out data/generated/<name> [--config FILE] [--texts FILE | --tiny] [--seed N] [--limit N] [--exclude-nluk-tokens FILE]
 inksynth images --out data/generated/<name> [same corpus options] [--lines 1..16] [--ruling seyes|lined|squared|small-squares|plain] [--capture clean|scan|photo]
@@ -90,7 +90,7 @@ fn main() -> Result<()> {
     Ok(())
 }
 
-fn embedded_list(path: &str) -> std::io::Result<String> {
+pub(crate) fn embedded_list(path: &str) -> std::io::Result<String> {
     let content = match path {
         "texts/fr-words.txt" => include_str!("../../../data/texts/fr-words.txt"),
         "texts/fr-lines.txt" => include_str!("../../../data/texts/fr-lines.txt"),

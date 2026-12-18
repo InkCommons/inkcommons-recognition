@@ -516,8 +516,9 @@ for (const { strokes, result } of page.math) {
   `ruling`, as in the line package) and return `{ layout, math }`. Each
   `math` entry is a maths InkML annotation region: page stroke ordinals,
   `truth: null` and a result whose stroke indices point into `strokes`.
-  Page analysis proposes stacked fractions only, not whole formulas
-  ([report](../../eval/reports/m8.10-math-wasm-budget.md)).
+  Page analysis proposes whole formula lines, grown from signs such as
+  `=`, `+`, `<` and stacked fractions. A formula without such a sign is not
+  found ([report](../../eval/reports/m5.2-math-regions.md)).
 - `maxCandidates` is an integer from 1 to 16 (default 5). Further
   candidates change one uncertain decision of the best reading.
 - Calls are synchronous inside Wasm. Use a worker for interactive editors.

@@ -49,8 +49,8 @@ pub fn recognize_math_region(
     Ok(result)
 }
 
-/// Analyse a page and recognise each maths region it finds (M5.2 proposes
-/// stacked fractions only).
+/// Analyse a page and recognise each maths region it finds: whole formula
+/// rows grown from maths signs (#145).
 pub fn recognize_math_page(
     model: &StrokeModel,
     ink: &Ink,
