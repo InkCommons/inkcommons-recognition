@@ -35,8 +35,9 @@ parameters. Offsets are in bytes.
 Bind to the exact [model pair](0009-bilstm-ctc-format.md). The base
 digest also covers the model revision, shapes and full feature settings.
 Take dimensions from the validated base only. Allow 1–3 layers, even W
-from 2 to 128 and C from 2 to 126. Require exactly
-`116 + 4 × (W + 1) × C` bytes, at most 65,132. Reject any header mismatch,
+from 2 to 128 and C from 2 to 256 (126 before
+[ADR 0028](0028-writer-adapter-classes.md)). Require exactly
+`116 + 4 × (W + 1) × C` bytes, at most 132,212. Reject any header mismatch,
 including the provisional `ICHEAD01` layout and unknown versions. New
 layouts require a new version. Check the digest and require each value
 to be finite and within 4 of its base parameter, as during training.

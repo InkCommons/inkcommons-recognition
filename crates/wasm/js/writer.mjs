@@ -53,7 +53,7 @@ export async function testAdapters(reader, constrained, { strokes, flat, xml, we
     assert.deepEqual(await writer.exportBytes(), initial);
     await persistence.importAdapterFile(writer, file);
     assert.deepEqual(await writer.recognizeFlat(flat), adapted);
-    const oversized = new Blob([new Uint8Array(65133)]);
+    const oversized = new Blob([new Uint8Array(132213)]);
     oversized.arrayBuffer = assert.fail;
     await assert.rejects(persistence.importAdapterFile(writer, oversized), RangeError);
     const damaged = saved.slice();
@@ -61,7 +61,7 @@ export async function testAdapters(reader, constrained, { strokes, flat, xml, we
     const unknown = saved.slice();
     unknown[4] = 2;
     await assert.rejects(persistence.importAdapterFile(writer, new Blob([unknown])), /version/);
-    for (const bad of [damaged, saved.subarray(1), new Uint8Array(65133), []]) {
+    for (const bad of [damaged, saved.subarray(1), new Uint8Array(132213), []]) {
         await assert.rejects(writer.importBytes(bad));
         assert.deepEqual(await writer.exportBytes(), saved);
     }

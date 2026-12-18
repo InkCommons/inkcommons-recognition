@@ -137,6 +137,9 @@ const MAX_PENDING: usize = 28;
 const MAGIC: &[u8; 4] = b"ICWA";
 const VERSION: u32 = 1;
 const HEADER: usize = 84;
+/// Largest class count, including blank (ADR 0028). 116 + 4 × 129 × 256 =
+/// 132,212 bytes at most per snapshot.
+const MAX_WRITER_CLASSES: usize = 256;
 
 struct Sample {
     rows: Vec<[f32; 3]>,
@@ -212,7 +215,7 @@ impl<'a> WriterAdapter<'a> {
     /// Limit work and storage to preview dimensions or smaller.
     pub fn new(base: &'a CtcRecognizer, seed: u32) -> Result<Self, &'static str> {
         let enc = &base.encoder;
-        if enc.hidden > 64 || enc.bias.len() > 126 || enc.layers.len() > 3 {
+        if enc.hidden > 64 || enc.bias.len() > MAX_WRITER_CLASSES || enc.layers.len() > 3 {
             return Err("model exceeds writer limits");
         }
         Ok(Self {

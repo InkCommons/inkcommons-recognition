@@ -18,7 +18,15 @@ const alphabet = ["é", "<blank>", " ", "a", "𝓐"]
             @test header["__metadata__"]["hidden"] == "4"
             @test header["1.backward.Wh"]["shape"] == [16, 4]
             @test header["head.weight"]["shape"] == [5, 8]
+            @test !haskey(header["__metadata__"], "mark_order")
         end
+        save_model(path, model, alphabet; metadata = merge(metadata, (mark_order = :strokes,)))
+        open(path) do io
+            header = JSON.parse(String(read(io, ltoh(read(io, UInt64)))))
+            @test header["__metadata__"]["mark_order"] == "strokes"
+        end
+        @test_throws ArgumentError save_model(path, model, alphabet;
+                                              metadata = merge(metadata, (mark_order = "late",)))
         for bad in (alphabet[2:end], ["a", "a", "é", " ", "<blank>"],
                     ["a", "b", "c", "d", "e"], ["a", "b", "\n", "d", "<blank>"])
             @test_throws ArgumentError save_model(path, model, bad; metadata)

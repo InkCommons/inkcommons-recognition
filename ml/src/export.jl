@@ -40,5 +40,11 @@ function save_model(path, model::CtcModel, alphabet; metadata, config::FeatureCo
             baseline = string(config.baseline), slant = string(config.slant),
             alphabet_sha256 = bytes2hex(SHA.sha256(text)), id = id, version = version,
             languages = join(languages, ","), training_commit = training_commit)
+    # Optional training mark order (ADR 0027).
+    if hasproperty(metadata, :mark_order)
+        mode = string(metadata.mark_order)
+        mode in ("off", "strokes", "split") || throw(ArgumentError("unsupported mark order"))
+        info = merge(info, (mark_order = mode,))
+    end
     write_tensors(path, text, info, model_tensors(model))
 end

@@ -97,7 +97,10 @@ after the letter (`letter`). See the
 a mark written right after its letter on the synthetic test hands, and
 changes none of the native synthetic test lines. To train
 with reordering, take the pieces from `mark_order` and the points from
-`reorder_ink` before `preprocess`, and record the mode with the model. See
+`reorder_ink` before `preprocess`, and record the mode with the model in
+the `mark_order` metadata key ([ADR 0027](../adr/0027-mark-order-metadata.md)).
+The [M2.7b preview](../models/m2.7b-preview.md) was trained in `strokes`
+order before that key existed; its model card records it. See
 the cost estimate in the [M2.6 report](../../eval/reports/m2.6-delayed-marks.md#retraining).
 
 ## Limits

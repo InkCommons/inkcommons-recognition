@@ -77,7 +77,7 @@ const fromXml = await reader.recognizeInkML(
 
 Pass these options to any batch method on the reader or writer adapter,
 or to `createSession` for the final reading. With a character LM, the
-defaults match the [research preview](../../docs/models/m2.5-research-preview.md).
+defaults match the [research preview](../../docs/models/m2.7b-preview.md).
 Load the matching language file (e.g. `lm/en-4.lm` for English).
 
 ```js
@@ -158,7 +158,7 @@ node crates/wasm/js/preview.mjs target/wasm models/preview eval/fixtures \
 
 ## Writer adaptation
 
-Use the [research preview](../../docs/models/m2.5-research-preview.md)
+Use the [research preview](../../docs/models/m2.7b-preview.md)
 in a dedicated worker. Ask for explicit, revocable consent before
 training. Keep the original ink, confirmed text, derived features,
 adapter bytes and personalised revision private. This package runs
@@ -203,7 +203,7 @@ try {
   Reject stale worker messages by generation before calling the wrapper.
 
 Training accepts at most 3 layers, 64 hidden units per direction and
-126 classes. Limits per sample are 512 KiB of UTF-8 request JSON, 256
+256 classes ([ADR 0028](../../docs/adr/0028-writer-adapter-classes.md)). Limits per sample are 512 KiB of UTF-8 request JSON, 256
 strokes, 8,192 points, 512 frames and 1–64 Unicode scalars. Each instance
 supports four open adapters, each with up to 28 pending samples and 100
 steps per run, including reserved steps for pending samples.

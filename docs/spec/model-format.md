@@ -34,6 +34,12 @@ fields are required. The loader ignores additional metadata.
 | `languages` | Non-empty comma-separated BCP 47 tags without spaces |
 | `training_commit` | Source revision used to train, or `untrained` for random fixtures |
 
+One optional key is defined. Its absence means the value is not recorded.
+
+| Key | Value |
+| --- | --- |
+| `mark_order` | `off`, `strokes` or `split`: the [delayed-mark mode](delayed-marks.md) applied to the training ink ([ADR 0027](../adr/0027-mark-order-metadata.md)). The runtime does not read it yet |
+
 ## Arrays and forward pass
 
 Matrices use row-major order with the input index varying fastest. Julia
