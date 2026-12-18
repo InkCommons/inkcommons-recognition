@@ -206,7 +206,7 @@ const zip = writeCaptureZip({ ...collection, samples });
 ```
 
 - `readCaptureZip(Blob | Uint8Array)` returns `{ list, language, device,
-  samples }`. Each sample has original InkML in `ink`, confirmed `text`,
+  contributor, samples }`. Each sample has original InkML in `ink`, confirmed `text`,
   `language`, `prompt` and `pointerTypes`. To relabel, change `text` on
   a copy. To merge, review duplicates and conflicts as in ADR 0019.
   Group exports by list and device. `writeCaptureZip` returns a Blob,
@@ -214,6 +214,16 @@ const zip = writeCaptureZip({ ...collection, samples });
   input pass `{ text, prompt, strokes }` with each stroke containing
   `pointerType` and `points` with numeric `x, y, t, pressure`.
   No storage, download or upload is initiated.
+- `contributor` holds the writer's credit and uses from
+  [ADR 0025](../../docs/adr/0025-contributor-credit-and-uses.md), for example
+  `{ version: 1, credit: 'named', name: 'Zoé M.', uses: { evaluation: true,
+  training: false } }`. `credit` is `anonymous` (no `name`) or `named`.
+  The writer normalises the name to NFC and rejects control or format
+  characters, extra spaces and names over 64 characters. Version 1 ZIPs
+  have no contributor and read as anonymous, evaluation only. Writing
+  without one uses those defaults. `inkmlDocument(strokes, truth, language)`
+  returns one capture-profile document for pad strokes, with `truth`
+  already escaped for XML.
 - Only the capture page's store-only ZIP32 layout and exact InkML
   template are supported, up to 64 MiB. The reader checks both ZIP
   headers, CRCs, filenames, UTF-8, references, profile and metadata.

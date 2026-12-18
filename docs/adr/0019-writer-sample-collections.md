@@ -66,10 +66,14 @@ records from one, padded to at least four digits.
   `t0`, `t1`, etc., empty truth spans and null recognition.
 - `refs.tsv` pairs each extensionless ID with the same exact text, one
   tab and LF per record, no header or control characters in labels.
-- `manifest.json` records version 1, list (`fr`, `en` or `custom`),
-  language (respectively `fr`, `en` or `und`), device, units and ordered
-  samples with ID, file, prompt, corrected flag and pointer types.
+- `manifest.json` records version 2, list (`fr`, `en` or `custom`),
+  language (respectively `fr`, `en` or `und`), device, units, the
+  writer's credit and uses in `contributor` and ordered samples with ID,
+  file, prompt, corrected flag and pointer types.
   Keep local readings, flags, creation times, keys and split out of the ZIP.
+  [ADR 0025](0025-contributor-credit-and-uses.md#capture-zip-manifest)
+  defines `contributor`. Version 1 has none and still reads, as anonymous
+  with evaluation only.
 
 Export only an explicit selection. Relabel a copy of the capture truth
 and regenerate references and manifest together. Preserve trace text

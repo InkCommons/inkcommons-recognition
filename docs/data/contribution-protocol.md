@@ -9,8 +9,10 @@ The participant notices and consent forms are part of it. Show the complete
 
 Build a private, fixed test set of real French and English handwriting to
 measure how accurately a recogniser transcribes words and lines. Publish only
-aggregates that pass an anonymity review. Exclude commercial processing of
-personal data, training, tuning, writer identification, imitation, profiling,
+aggregates that pass an anonymity review. Training models is allowed only
+for writers who tick its separate, optional box (see [credit and
+uses](#credit-and-uses)). Exclude commercial processing of personal data,
+tuning on the test set, writer identification, imitation, profiling,
 decisions about people and public ink release. A new purpose needs a new
 review, notice and separate consent before use. Keep ordinary recognition
 local and independent of participation.
@@ -32,7 +34,11 @@ Before launch, record the following decisions with owners, dates and versions.
 - **Controller and legal reviewer** — check applicable jurisdictions, age
   assurance, consent and licence choices, biometric risks, the necessity of
   each field, prompt rights, retention, lawful bases, transfers and the two
-  notices against the actual system. Complete the DPIA screening below.
+  notices against the actual system. Check the credit choice and training
+  opt-in: public names in a small cohort, retention of names, whether
+  trained weights hold personal data that withdrawal should reach, and the
+  release terms of models trained on volunteer ink. Complete the DPIA
+  screening below.
   Confirm that restricting pseudonymous ink and anonymising only the
   published results meets the [data policy](../data-policy.md). If the
   policy requires anonymous source traces, keep collection closed.
@@ -66,8 +72,9 @@ halt and obtain legal assessment of Art. 9, any applicable exception and
 national rules. These forms do not seek an Art. 9 exception.
 
 **Proposed licence for the writer's own contribution** — [CC BY 4.0][by].
-It preserves credit and provenance through the shared pseudonym “InkCommons
-volunteers” without publishing names or writer keys. Where rights exist,
+It preserves credit and provenance through the credit the writer chooses:
+the shared pseudonym “InkCommons volunteers” by default, or a name or
+pseudonym of their choice (§3(a)(1)(A)(i)). Writer keys are never published. Where rights exist,
 it permits copying, adaptation and sharing, including commercially. When
 sharing, retain required credits and notices, link the licence and source
 where applicable, mark changes and honour applicable credit removal requests
@@ -80,6 +87,35 @@ Counsel must check authorship, third-party and database rights, the limited
 waiver or non-assertion in §2(b)(1), collective credit and whether requiring
 this grant for entry is proportionate and compatible with free consent. If
 unresolved, keep intake closed and reconsider a narrower grant.
+
+## Credit and uses
+
+Maintainer decisions of 2026-12-18, recorded in
+[ADR 0025](../adr/0025-contributor-credit-and-uses.md). Both choices stay
+subject to the legal review above.
+
+- **Credit.** The writer picks one option at export. **Anonymous** is
+  preselected: credit only under “InkCommons volunteers” and no name is
+  stored. **Named** shows a name or pseudonym of their choice in the
+  dataset credits. Never require a real name or check it as one. Explain
+  that handwriting can identify a person, so “anonymous” means “without
+  your name”, not untraceable.
+- **Uses.** Evaluation is required to contribute. Training models is
+  optional, off by default and has its own unticked box. Refusing it has
+  no other effect.
+- **Changing or withdrawing.** Either choice can change at any time with
+  the receipt. A credit change applies to the next published credits file.
+  Withdrawing training excludes the ink from every later training run.
+  Models already trained keep what they learned: earlier training cannot
+  be undone and released weights are not recalled. Withdrawing evaluation
+  is a full withdrawal (see below).
+- **Publishing names.** Keep names only in the consent register. Publish
+  them as a credits file next to the dataset card, one name per line,
+  deduplicated and sorted, never linked to writer keys, samples, languages,
+  splits, dates or counts in any public output.
+- **Capture files.** The capture page writes both choices in the
+  `contributor` object of its ZIP manifest. Intake moves any name to the
+  register and keeps a manifest without it.
 
 ## Register the proposed cohort
 
@@ -94,8 +130,9 @@ creates no entry or approval.
    `checked` date, restricted `access`, `writers` and `samples` (“pending
    collection” initially). Document the combined scope in `uses` and
    `notes`. For this proposal use `evaluation = "conditional"`,
-   `training = "prohibited"` and `commercial = "prohibited"` for this
-   project’s processing of personal data. Explain the separate CC BY grant,
+   `training = "conditional"` (only ink from writers who opted in, pending
+   legal review) and `commercial = "prohibited"` for this project’s
+   processing of personal data. Explain the separate CC BY grant,
    consent version, prompt terms, retention and prohibition on publication
    of samples. Never include receipts or individual records.
 3. Only a maintainer supplies `reviewer` and sets `status = "approved"`.
@@ -119,7 +156,9 @@ creates no entry or approval.
    validation prompts across versions before use.
 2. **Ask first.** Offer the chosen notice offline with empty boxes and
    equally visible decline and continue actions. Require adult confirmation,
-   consent and the distinct licence agreement for this cohort. If declined,
+   consent to evaluation and the distinct licence agreement for this cohort.
+   Show the credit choice with anonymous preselected and the training box
+   unticked. If declined,
    discard locally. Let the writer choose French or English, skip, redo,
    preview and cancel. Send only confirmed samples on explicit submission
    over an encrypted connection. No free writing, signatures, imported
@@ -131,8 +170,9 @@ creates no entry or approval.
    Offer optional broad device class (tablet, phone, pen display, other),
    handedness, age band (18–29, 30–49, 50+) and writing system or school
    handwriting model if known, to check test coverage. Use fixed choices
-   with a skip option. Never request names, school names, dates of birth,
-   location, device IDs or contact details in the dataset. Disable IP,
+   with a skip option. Never request real names, school names, dates of
+   birth, location, device IDs or contact details in the dataset. A credit
+   name is optional, chosen by the writer and kept only in the register. Disable IP,
    header and payload logging, including at the host.
 4. **Issue a private receipt.** Generate a random writer key and an independent
    high-entropy secret using a cryptographic random generator. Never derive
@@ -140,7 +180,8 @@ creates no entry or approval.
    secret, submission reference, notice, choices, date and withdrawal
    instructions. Store only a verifier for the secret in a separate
    restricted register linked to the key. Include the adult declaration,
-   notice, consent and licence versions, language, optional field choices,
+   notice, consent and licence versions, credit choice and any credit name,
+   allowed uses, language, optional field choices,
    affirmative actions, timestamp, expiry and sample IDs. Reuse the key via
    the receipt across sessions, devices and languages. Never put secrets in
    URLs, logs or public issues.
@@ -150,13 +191,17 @@ creates no entry or approval.
    Preserve accepted InkML exactly. Store references, corrections and
    recognition annotations separately. Never silently edit or drop strokes.
 6. **Freeze the test set.** Follow [evaluation.md](../evaluation.md).
-   Assign every eligible writer to test (train/valid/test 0/0/100, constant
-   assignment, no split seed). Enforce one split for all sessions, languages,
-   derivatives and lawfully linked corpora. Check writer and transcript
+   Assign every writer without the training opt-in to test. Opted-in
+   writers stay in test unless a seeded writer-level assignment, recorded in
+   the freeze manifest, places them in train or valid. A writer used for
+   training never returns to test. Enforce one split for all sessions,
+   languages, derivatives and lawfully linked corpora. Check writer and transcript
    overlap before freezing and before training any system being compared.
    Exclude conflicts. If a returning writer lacks a receipt or links cannot
    be verified, keep results exploratory and outside the fixed benchmark.
-   Never train or tune on these samples or their transcripts.
+   Never train or tune on test samples or their transcripts. Train only on
+   ink from opted-in writers assigned to train or valid, and recheck their
+   choice before every run.
 7. **Score privately.** Freeze a restricted, versioned real test manifest
    per language, corpus and unit with sample IDs, writer keys, reference
    version, prompt provenance and exclusions. Keep per-sample outputs private.
@@ -183,7 +228,7 @@ check completion (Art. 5(1)(e)).
 | Record | Limit and reason |
 | --- | --- |
 | Cancelled or rejected input | Discard immediately on cancellation or rejection. Keep no backup. |
-| Accepted ink, metadata, keys, references, manifests, scores and consent proof | Up to 12 months from first submission for repeat comparisons and consent checks. Later sessions do not reset expiry. Delete sooner when no longer needed or on withdrawal. |
+| Accepted ink, metadata, keys, references, manifests, scores, consent proof, choices and credit names | Up to 12 months from first submission for repeat comparisons and consent checks. Later sessions do not reset expiry. Delete sooner when no longer needed or on withdrawal. |
 | Rights correspondence and minimal action log | Keep separately until closure plus at most 30 days to verify completion. |
 | Encrypted backups and minimal deletion markers | Expire within 30 days of deletion. Block routine use and reapply deletions before restoring access. |
 
@@ -204,7 +249,10 @@ anonymous aggregate statistics may remain public indefinitely.
    data. A reference alone only locates a record. Never request new
    handwriting for matching. Explain if identification remains impossible
    and allow further evidence (Arts. 11–12).
-2. On withdrawal stop consent-based processing immediately. Block pending
+2. A writer can change the credit or withdraw training alone with the
+   receipt. Apply it to the next credits file and every later training
+   run, as in [credit and uses](#credit-and-uses).
+   On full withdrawal stop consent-based processing immediately. Block pending
    jobs and releases. Locate all sessions via the writer key. Erase without
    undue delay across active stores, derivatives, indexes, caches, exports,
    per-sample reports, consent links and processor copies. Apply the same
@@ -215,7 +263,9 @@ anonymous aggregate statistics may remain public indefinitely.
 3. Notify recipients of correction, restriction or erasure unless impossible
    or disproportionate and identify recipients on request (Art. 19).
    Withdrawal leaves earlier lawful processing intact. Published anonymous
-   totals cannot be separated by writer or recalled from others. If personal
+   totals cannot be separated by writer or recalled from others. Models
+   already trained on opted-in ink cannot be untrained. Exclude the ink
+   from later training and say so in the confirmation. If personal
    data became public, remove controlled copies and take reasonable steps
    under Art. 17(2) where applicable to notify other controllers about links
    and copies. Recovery of all third-party copies cannot be guaranteed.
