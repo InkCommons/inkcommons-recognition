@@ -100,6 +100,59 @@ impl BeamOptions<'_> {
         Ok(terms.combine(options.lm_weight, options.word_bonus, options.char_bonus))
     }
 
+    /// The weighted terms the beam adds to a complete text, one by one.
+    /// Their sum equals [Self::language_score] up to rounding, plus the
+    /// unknown word penalties of a lexicon. Output types without words drop
+    /// the lexicon and LM, as in the beam. For diagnostics (ADR 0029).
+    pub fn score_parts(&self, text: &str) -> ScoreParts {
+        let options = self.effective();
+        let mut parts = ScoreParts::default();
+        let weight = f64::from(options.lm_weight);
+        let mut previous: Option<char> = None;
+        let mut node = Some(0);
+        let penalty = -f64::from(options.unknown_word_penalty.unwrap_or(0.0));
+        for (i, c) in text.char_indices() {
+            if !c.is_whitespace() && previous.is_none_or(char::is_whitespace) {
+                parts.words += 1;
+                parts.word_bonus += f64::from(options.word_bonus);
+            }
+            parts.chars += 1;
+            parts.char_bonus += f64::from(options.char_bonus);
+            if let Some(lexicon) = options.lexicon {
+                if c.is_whitespace() {
+                    if node.is_some_and(|n| n != 0 && !lexicon.complete(n)) {
+                        parts.lexicon += penalty;
+                    }
+                    node = Some(0);
+                } else if let Some(n) = node {
+                    node = lexicon.step(n, c);
+                    if node.is_none() {
+                        parts.lexicon += penalty;
+                    }
+                }
+            }
+            if let Some(lm) = options.lm {
+                let prefix = &text[..i + c.len_utf8()];
+                let score =
+                    language_score(lm, prefix, c, options.lm_order, options.numeric_log_prob);
+                if class_scored(c, previous) {
+                    parts.numeric_chars += 1;
+                    parts.numeric += weight * score;
+                } else {
+                    parts.lm += weight * score;
+                }
+            }
+            previous = Some(c);
+        }
+        if options
+            .lexicon
+            .is_some_and(|lexicon| node.is_some_and(|n| n != 0 && !lexicon.complete(n)))
+        {
+            parts.lexicon += penalty;
+        }
+        parts
+    }
+
     pub(crate) fn is_greedy(&self) -> bool {
         self.width == 1
             && self.max_candidates > 0
@@ -107,6 +160,38 @@ impl BeamOptions<'_> {
             && (self.lm.is_none() || self.lm_weight == 0.0)
             && self.word_bonus == 0.0
             && self.char_bonus == 0.0
+    }
+}
+
+/// Weighted language terms of one text, in natural log units, from
+/// [BeamOptions::score_parts]. A candidate's beam score is its CTC log
+/// likelihood plus `lm + numeric + word_bonus + char_bonus + lexicon`.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize),
+    serde(rename_all = "camelCase")
+)]
+pub struct ScoreParts {
+    /// Weighted character LM log probabilities, except numeric-class scalars.
+    pub lm: f64,
+    /// Weighted constant score of numeric-class scalars (ADR 0026 §3).
+    pub numeric: f64,
+    pub word_bonus: f64,
+    pub char_bonus: f64,
+    /// Unknown word penalties of a lexicon, zero or negative.
+    pub lexicon: f64,
+    /// Non-whitespace runs.
+    pub words: u32,
+    /// Unicode scalars, including whitespace.
+    pub chars: u32,
+    /// Scalars scored as the numeric class.
+    pub numeric_chars: u32,
+}
+
+impl ScoreParts {
+    pub fn total(&self) -> f64 {
+        self.lm + self.numeric + self.word_bonus + self.char_bonus + self.lexicon
     }
 }
 

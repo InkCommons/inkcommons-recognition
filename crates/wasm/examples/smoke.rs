@@ -104,11 +104,31 @@ fn main() {
         let read = json!({"beam": model.recognize(&ink, &options).unwrap(), "greedy": greedy});
         outputs.insert(output_type.name().into(), read);
     }
+    // Debug runs (ADR 0029): the plain beam, the preview LM settings and
+    // the school-order line, whose marks move.
+    let traced = |ink: &Ink, options: &Options, beam| {
+        let (result, debug) = model.recognize_debug(ink, options, beam).unwrap();
+        json!({"result": result, "debug": debug})
+    };
+    let debug = json!({
+        "plain": traced(&ink, &options, BeamOptions::default()),
+        "tuned": traced(&ink, &options, BeamOptions {
+            width: 4,
+            lm: Some(&language),
+            lm_order: 4,
+            lm_weight: 0.35,
+            word_bonus: 1.5,
+            char_bonus: 1.0,
+            ..Default::default()
+        }),
+        "marks": traced(&late_ink, &options, BeamOptions::default()),
+    });
     println!(
         "{}",
         json!({
             "weights": weights, "alphabet": alphabet, "xml": xml, "beam": beam, "greedy": greedy,
-            "lm": lm, "tuned": tuned, "custom": custom, "marks": marks, "outputs": outputs
+            "lm": lm, "tuned": tuned, "custom": custom, "marks": marks, "outputs": outputs,
+            "debug": debug
         })
     );
 }

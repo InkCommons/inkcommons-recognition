@@ -125,12 +125,36 @@ export async function createRecognizer(wasm, { weights, alphabet, lexicon, lm })
         return receive(api, method(id));
     }
 
-    function batch(method, handle) {
+    // Run the stages one call at a time and time each call (ADR 0029).
+    function traced(input) {
+        const timings = {};
+        const start = performance.now();
+        let last = start;
+        const lap = name => {
+            const now = performance.now();
+            timings[name] = now - last;
+            last = now;
+        };
+        // A failed stage releases the run in Rust; the next start replaces any other.
+        call(api.debug_start, 0, input);
+        lap('request');
+        for (let stage; (stage = call(api.debug_step, 0)) !== undefined;) lap(stage);
+        const { result, debug } = call(api.debug_finish, 0);
+        lap('serialize');
+        timings.total = last - start;
+        debug.timings = timings;
+        return Object.defineProperty(result, 'debug', { value: debug, enumerable: false });
+    }
+
+    function batch(method, handle, debuggable = false) {
         async function request(ink, options = {}) {
-            const { signal } = options;
+            const { signal, debug = false } = options;
+            if (typeof debug !== 'boolean') throw new TypeError('debug must be a boolean');
+            if (debug && !debuggable) throw new TypeError('debug is only available on the base reader');
             signal?.throwIfAborted();
             const settings = sessionOptions(options);
-            const result = tagged(call(method, handle(), { ink, ...settings }), settings.outputType);
+            const input = { ink, ...settings };
+            const result = tagged(debug ? traced(input) : call(method, handle(), input), settings.outputType);
             signal?.throwIfAborted();
             return result;
         }
@@ -149,7 +173,7 @@ export async function createRecognizer(wasm, { weights, alphabet, lexicon, lm })
     }
 
     return {
-        ...batch(api.recognize, () => 0),
+        ...batch(api.recognize, () => 0, true),
         async rebuildAdapter(samples, {
             seed = 1729, epochs = 1, learningRate = 0.003, holdout,
             returnAdapter = false, onProgress, signal,
@@ -223,6 +247,7 @@ export async function createRecognizer(wasm, { weights, alphabet, lexicon, lm })
             };
         },
         async createSession(options) {
+            if (options?.debug !== undefined) throw new TypeError('debug is only available on batch requests');
             const settings = sessionOptions(options);
             const { outputType } = settings;
             let id = call(api.session_create, 0, settings);

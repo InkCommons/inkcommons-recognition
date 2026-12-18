@@ -156,6 +156,38 @@ node crates/wasm/js/preview.mjs target/wasm models/preview eval/fixtures \
   data/generated/preview-samples data/generated/preview-parity
 ```
 
+## Debug view
+
+Pass `debug: true` to a batch method of the reader to see how a reading
+came about ([ADR 0029](../../docs/adr/0029-recognition-debug-output.md)).
+The result is the same result v1 as without it. The
+[debug object](../../docs/spec/recognition-debug.md) is attached as a
+non-enumerable `debug` property, so `JSON.stringify(result)` stays a
+result v1. Do not store the debug object with annotations.
+
+```js
+const result = await reader.recognize(strokes, { ...options, debug: true });
+const { marks, preprocess, frames, alignment, candidates, timings } = result.debug;
+for (const c of alignment?.chars ?? []) {
+    // c.extent: ink ranges of one character, delayed marks included.
+    drawBox(c.char, c.extent);
+}
+```
+
+It holds the delayed marks found and the recognition stroke order, the
+normalised resampled points with the transform from your coordinates and
+rough baseline, x-height and slant estimates, per frame the blank
+probability and the five best classes with the points behind the frame,
+the best path of the winning reading with each character's frames and ink,
+each candidate's score terms (optical, LM, numeric class, bonuses, lexicon)
+and the time of each stage. Indices refer to your original strokes.
+
+Debug runs use the base reader only: writer adapters and `createSession`
+reject the option. Without `debug` nothing changes, in results or in
+time. A debug request takes about 3% longer at the median and returns
+about 12 kB of JSON for a 125-frame line; see the
+[measurements](../../eval/reports/m4.5-debug-cost.md).
+
 ## Writer adaptation
 
 Use the [research preview](../../docs/models/m2.7b-preview.md)
@@ -507,6 +539,16 @@ fresh IDs and invalidate the old ones. Calls with stale IDs fail.
 | `writer_import(id)` | Binary adapter | JSON handle |
 | `writer_reset(id)` | None | JSON handle |
 | `writer_dispose(id)` | None | Empty |
+
+Debug runs ([ADR 0029](../../docs/adr/0029-recognition-debug-output.md)) hold at most one run per instance.
+A new start replaces it, and a failed step or the finish releases it.
+The wrapper times each call.
+
+| Export | Input | Success output |
+| --- | --- | --- |
+| `debug_start()` | Batch recognition JSON | Empty |
+| `debug_step()` | None | JSON stage name, or empty when all stages ran |
+| `debug_finish()` | None | JSON `{result, debug}` after running any remaining stage |
 
 Rebuild handles use a separate namespace with one open job per instance.
 

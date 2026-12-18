@@ -8,7 +8,7 @@ mod output;
 mod path;
 
 pub use align::ForcedAlignment;
-pub use beam::{BeamOptions, LanguageTerms, NUMERIC_LOG_PROB};
+pub use beam::{BeamOptions, LanguageTerms, ScoreParts, NUMERIC_LOG_PROB};
 pub use language::{LanguageModel, Lexicon};
 pub use output::OutputType;
 use std::collections::BTreeMap;

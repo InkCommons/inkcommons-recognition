@@ -55,6 +55,7 @@ pub enum MarkOrder {
 
 /// Points `[start, end)` of one original stroke.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub struct Piece {
     pub stroke: u32,
     pub start: u32,
@@ -327,6 +328,17 @@ pub fn delayed_marks(ink: &Ink, mode: MarkOrder) -> StrokeOrder {
     match analyse(ink, mode) {
         Some(found) if found.host.iter().any(Option::is_some) => found.order(ink),
         _ => StrokeOrder::identity(ink),
+    }
+}
+
+/// [`delayed_marks`] and [`detect`] from a single analysis.
+pub fn delayed_marks_with_hosts(ink: &Ink, mode: MarkOrder) -> (StrokeOrder, Vec<Option<u32>>) {
+    match analyse(ink, mode) {
+        Some(found) if found.host.iter().any(Option::is_some) => {
+            let hosts = found.host.iter().map(|h| h.map(|h| h as u32)).collect();
+            (found.order(ink), hosts)
+        }
+        _ => (StrokeOrder::identity(ink), vec![None; ink.strokes.len()]),
     }
 }
 

@@ -12,6 +12,7 @@
 //! points by index so callers can store them next to the original InkML.
 
 mod ctc;
+pub use ctc::debug;
 pub mod decode;
 pub mod fusion;
 mod ink;

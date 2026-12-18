@@ -445,6 +445,9 @@ incremental line recognition to browsers and Node. [ADR 0010](adr/0010-wasm-pack
 describes the boundary and [ADR 0012](adr/0012-wasm-sessions.md) covers
 session lifetimes. The [device budget](../eval/reports/m3.3-wasm-budget.md)
 covers the packaged module, model load and end-to-end recognition.
+Hosts can ask for a [debug object](spec/recognition-debug.md) next to a
+result ([ADR 0029](adr/0029-recognition-debug-output.md)) to show the
+stroke order, normalised points, frame scores, alignment and score terms.
 
 ## Gesture comparison
 

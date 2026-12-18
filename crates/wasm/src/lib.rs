@@ -1,4 +1,5 @@
 //! One recognizer per WebAssembly instance. See ../README.md for the ABI.
+use inkcommons_recognizer::debug::{DebugRun, RecognitionDebug};
 use inkcommons_recognizer::decode::{BeamOptions, LanguageModel, Lexicon, OutputType};
 use inkcommons_recognizer::marks::MarkOrder;
 use inkcommons_recognizer::{
@@ -338,3 +339,63 @@ pub extern "C" fn analyze_page() -> u32 {
 }
 
 mod writer;
+
+// Opt-in diagnostics (ADR 0029). The host calls debug_step once per stage
+// and times each call: WebAssembly has no clock without imports. The plain
+// recognize export never reaches this code.
+thread_local! {
+    static DEBUG: RefCell<Option<DebugRun<'static>>> = const { RefCell::new(None) };
+}
+
+#[no_mangle]
+pub extern "C" fn debug_start() -> u32 {
+    DEBUG.set(None);
+    reply(engine().and_then(|engine| {
+        let (input, options, beam) = engine.request()?;
+        let ink = input.ok_or("missing ink")?.ink()?;
+        let run = engine
+            .model
+            .debug_run(ink, &options, beam)
+            .map_err(|e| e.to_string())?;
+        DEBUG.set(Some(run));
+        Ok(Vec::new())
+    }))
+}
+
+/// Run one stage and reply with its JSON name, or nothing when all are done.
+#[no_mangle]
+pub extern "C" fn debug_step() -> u32 {
+    reply(DEBUG.with_borrow_mut(|slot| {
+        let run = slot.as_mut().ok_or("no debug run")?;
+        match run.step() {
+            Ok(Some(stage)) => Ok(format!("\"{}\"", stage.name()).into_bytes()),
+            Ok(None) => Ok(Vec::new()),
+            Err(e) => {
+                *slot = None;
+                Err(e.to_string())
+            }
+        }
+    }))
+}
+
+#[no_mangle]
+pub extern "C" fn debug_finish() -> u32 {
+    #[derive(serde::Serialize)]
+    struct Reply<'a> {
+        result: &'a Recognition,
+        debug: &'a RecognitionDebug,
+    }
+    reply(
+        DEBUG
+            .take()
+            .ok_or_else(|| "no debug run".to_string())
+            .and_then(|run| {
+                let (result, debug) = run.finish().map_err(|e| e.to_string())?;
+                serde_json::to_vec(&Reply {
+                    result: &result,
+                    debug: &debug,
+                })
+                .map_err(|e| e.to_string())
+            }),
+    )
+}

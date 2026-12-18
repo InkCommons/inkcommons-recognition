@@ -93,6 +93,98 @@ pub(crate) fn preprocess_bounded(
     config: FeatureConfig,
     limit: usize,
 ) -> Result<Features, FeatureError> {
+    let mut out = Features::default();
+    let mut previous = None;
+    sample_line(ink, config, |p, stroke, point, start| {
+        let last = previous.unwrap_or(p);
+        let (dx, dy) = (p.x - last.x, p.y - last.y);
+        if out.rows.len() == limit || !dx.is_finite() || !dy.is_finite() {
+            return Err(FeatureError::TooLarge);
+        }
+        out.rows.push([dx, dy, if start { 1.0 } else { 0.0 }]);
+        out.index_map.push([stroke, point]);
+        previous = Some(p);
+        Ok(())
+    })?;
+    Ok(out)
+}
+
+/// The affine map from input coordinates to the normalised line, in the
+/// input's own coordinates. See [Normalization::apply].
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize),
+    serde(rename_all = "camelCase")
+)]
+pub struct Normalization {
+    /// First point of the line, moved to the origin before the corrections.
+    pub origin: [f64; 2],
+    /// Configured baseline rise in y per unit x, subtracted first.
+    pub baseline: f32,
+    /// Configured stem displacement in x per unit of corrected y.
+    pub slant: f32,
+    /// Corrected bounding box corner, moved to (0, 0).
+    pub left: f64,
+    pub top: f64,
+    /// Corrected height (or width for flat ink) mapped to 1.
+    pub scale: f64,
+}
+
+impl Normalization {
+    /// Normalised coordinates of an input point, as the features see it.
+    pub fn apply(&self, x: f64, y: f64) -> [f64; 2] {
+        let x = x - self.origin[0];
+        let y = y - self.origin[1] - f64::from(self.baseline) * x;
+        let x = x - f64::from(self.slant) * y;
+        [(x - self.left) / self.scale, (y - self.top) / self.scale]
+    }
+
+    /// Input coordinates of a normalised point: the inverse of [Self::apply].
+    pub fn invert(&self, x: f64, y: f64) -> [f64; 2] {
+        let y = y * self.scale + self.top;
+        let x = x * self.scale + self.left + f64::from(self.slant) * y;
+        let y = y + f64::from(self.baseline) * x;
+        [x + self.origin[0], y + self.origin[1]]
+    }
+}
+
+/// Resampled, normalised points in feature order, one per feature row.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Samples {
+    /// Normalised (x, y), as integrated by the feature deltas.
+    pub points: Vec<[f32; 2]>,
+    /// True where a row starts a stroke (pen down).
+    pub starts: Vec<bool>,
+    /// Same as [Features::index_map].
+    pub index_map: Vec<[u32; 2]>,
+    pub transform: Option<Normalization>,
+}
+
+/// The points behind [preprocess]: the same normalisation and resampling,
+/// as absolute positions instead of deltas, with the transform used. For
+/// diagnostics; recognition reads [Features] only.
+pub fn samples(ink: &Ink, config: FeatureConfig) -> Result<Samples, FeatureError> {
+    let mut out = Samples::default();
+    out.transform = sample_line(ink, config, |p, stroke, point, start| {
+        if out.points.len() == MAX_ROWS {
+            return Err(FeatureError::TooLarge);
+        }
+        out.points.push([p.x, p.y]);
+        out.starts.push(start);
+        out.index_map.push([stroke, point]);
+        Ok(())
+    })?;
+    Ok(out)
+}
+
+// Validate, normalise, then resample each stroke. Shared by the features
+// and the diagnostic samples, so both see exactly the same points.
+fn sample_line(
+    ink: &Ink,
+    config: FeatureConfig,
+    mut emit: impl FnMut(Point, u32, u32, bool) -> Result<(), FeatureError>,
+) -> Result<Option<Normalization>, FeatureError> {
     config.validate()?;
     if ink.strokes.len() > u32::MAX as usize
         || ink
@@ -111,37 +203,28 @@ pub(crate) fn preprocess_bounded(
         return Err(FeatureError::NonFinitePoint);
     }
 
-    let line = normalize(ink, config.baseline, config.slant);
-    let mut out = Features::default();
-    let mut previous = None;
+    let (line, transform) = normalize(ink, config.baseline, config.slant);
     for (stroke, s) in line.strokes.iter().enumerate() {
         let mut start = true;
         sample_stroke(&s.points, config.step, |p, point| {
-            let last = previous.unwrap_or(p);
-            let (dx, dy) = (p.x - last.x, p.y - last.y);
-            if out.rows.len() == limit || !dx.is_finite() || !dy.is_finite() {
-                return Err(FeatureError::TooLarge);
-            }
-            out.rows.push([dx, dy, if start { 1.0 } else { 0.0 }]);
-            out.index_map.push([stroke as u32, point as u32]);
-            previous = Some(p);
+            emit(p, stroke as u32, point as u32, start)?;
             start = false;
             Ok(())
         })?;
     }
-    Ok(out)
+    Ok(transform)
 }
 
 /// Move the bounding box to the origin and scale to unit height. For flat ink
 /// use unit width instead. Coincident points move to the origin.
 pub fn normalize_height(ink: &Ink) -> Ink {
-    normalize(ink, 0.0, 0.0)
+    normalize(ink, 0.0, 0.0).0
 }
 
-fn normalize(ink: &Ink, baseline: f32, slant: f32) -> Ink {
+fn normalize(ink: &Ink, baseline: f32, slant: f32) -> (Ink, Option<Normalization>) {
     let mut out = ink.clone();
     let Some(origin) = ink.strokes.iter().find_map(|s| s.points.first()) else {
-        return out;
+        return (out, None);
     };
     // Centre before shearing. Use f64 so even opposite f32 extremes can be subtracted.
     let corrected = |p: &Point| {
@@ -169,7 +252,15 @@ fn normalize(ink: &Ink, baseline: f32, slant: f32) -> Ink {
         p.x = ((x - left) / scale) as f32;
         p.y = ((y - top) / scale) as f32;
     }
-    out
+    let transform = Normalization {
+        origin: [f64::from(origin.x), f64::from(origin.y)],
+        baseline,
+        slant,
+        left,
+        top,
+        scale,
+    };
+    (out, Some(transform))
 }
 
 /// Resample every stroke at a constant distance `step` along its path.
