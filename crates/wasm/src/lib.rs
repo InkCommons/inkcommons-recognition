@@ -2,68 +2,14 @@
 use inkcommons_recognizer::decode::{BeamOptions, LanguageModel, Lexicon, OutputType};
 use inkcommons_recognizer::marks::MarkOrder;
 use inkcommons_recognizer::{
-    CtcRecognizer, Error, IncrementalRecognizer, Ink, Options, Point, Recognition, Stroke,
+    CtcRecognizer, Error, IncrementalRecognizer, Ink, Options, Recognition,
 };
 use serde::Deserialize;
 use std::cell::RefCell;
 use std::sync::OnceLock;
 
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Flat {
-    x: Vec<f32>,
-    y: Vec<f32>,
-    t: Option<Vec<Option<f32>>>,
-    pressure: Option<Vec<Option<f32>>>,
-    offsets: Vec<usize>,
-}
-
-impl Flat {
-    fn validate(&self) -> Result<(), &'static str> {
-        let n = self.x.len();
-        if self.y.len() != n {
-            return Err("unequal coordinate lengths");
-        }
-        for channel in [self.t.as_ref(), self.pressure.as_ref()]
-            .into_iter()
-            .flatten()
-        {
-            if channel.len() != n || channel.iter().flatten().any(|v| !v.is_finite()) {
-                return Err("invalid time or pressure channel");
-            }
-        }
-        if self.offsets.first() != Some(&0)
-            || self.offsets.last() != Some(&n)
-            || !self.offsets.is_sorted()
-        {
-            return Err("invalid stroke offsets");
-        }
-        Ok(())
-    }
-
-    fn stroke(&self, range: std::ops::Range<usize>) -> Stroke {
-        Stroke {
-            points: range
-                .map(|i| Point {
-                    x: self.x[i],
-                    y: self.y[i],
-                    t: self.t.as_ref().and_then(|v| v[i]),
-                    pressure: self.pressure.as_ref().and_then(|v| v[i]),
-                })
-                .collect(),
-        }
-    }
-
-    fn ink(self) -> Result<Ink, &'static str> {
-        self.validate()?;
-        let strokes = self
-            .offsets
-            .windows(2)
-            .map(|w| self.stroke(w[0]..w[1]))
-            .collect();
-        Ok(Ink { strokes })
-    }
-}
+mod flat;
+use flat::Flat;
 
 #[derive(Deserialize)]
 #[serde(rename_all = "lowercase")]

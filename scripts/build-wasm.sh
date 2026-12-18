@@ -20,7 +20,14 @@ fi
 cargo build --locked --release --target-dir target --target "$target" -p inkcommons-wasm --example school_replay
 replay="target/$target/release/examples/school_replay.wasm"
 cp "$replay" "$out/school-replay.wasm"
-cp crates/wasm/js/{recognizer,persistence,collection,school-replay}.{mjs,d.mts} "$out/"
+cargo build --locked --release --target-dir target --target "$target" -p inkcommons-wasm --example math
+math="target/$target/release/examples/math.wasm"
+if command -v wasm-opt >/dev/null; then
+    wasm-opt -O3 --all-features "$math" -o "$out/math.wasm"
+else
+    cp "$math" "$out/math.wasm"
+fi
+cp crates/wasm/js/{recognizer,persistence,collection,school-replay,math}.{mjs,d.mts} "$out/"
 {
     git rev-parse HEAD
     git status --short -- crates/{wasm,inkml,recognizer,gesture} Cargo.{toml,lock} scripts/build-wasm.sh
@@ -28,10 +35,11 @@ cp crates/wasm/js/{recognizer,persistence,collection,school-replay}.{mjs,d.mts} 
     cargo -V
     echo "target=$target release lto=true strip=symbols RUSTFLAGS=${RUSTFLAGS:-} wasm-opt=$opt"
     sha256sum Cargo.{toml,lock} crates/{wasm,inkml,recognizer,gesture}/Cargo.toml crates/{wasm,inkml,recognizer,gesture}/src/*.rs \
-        crates/recognizer/src/{ctc,ctc/writer,decode,offline,page}/*.rs crates/wasm/examples/school_replay.rs scripts/build-wasm.sh "$raw" "$replay"
+        crates/recognizer/src/{ctc,ctc/writer,decode,offline,page}/*.rs crates/wasm/examples/{school_replay,math}.rs scripts/build-wasm.sh "$raw" "$replay" "$math"
     echo "raw_bytes=$(wc -c < "$raw")"
     cd "$out"
-    sha256sum recognizer.wasm school-replay.wasm {recognizer,persistence,collection,school-replay}.{mjs,d.mts}
-    wc -c recognizer.{wasm,mjs} persistence.mjs collection.mjs school-replay.{wasm,mjs}
+    sha256sum recognizer.wasm school-replay.wasm math.wasm {recognizer,persistence,collection,school-replay,math}.{mjs,d.mts}
+    wc -c recognizer.{wasm,mjs} persistence.mjs collection.mjs school-replay.{wasm,mjs} math.{wasm,mjs}
     echo "wasm_gzip_bytes=$(gzip -9nc recognizer.wasm | wc -c)"
+    echo "math_wasm_gzip_bytes=$(gzip -9nc math.wasm | wc -c)"
 } | tee "$out/build.txt"

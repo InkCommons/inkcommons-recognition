@@ -20,6 +20,9 @@ The optional [school replay](../../docs/spec/school-replay.md) uses its own
 `school-replay.wasm` and `school-replay.mjs`. Load these only for a school
 example. The player runs without recognition weights.
 
+The optional [maths module](#maths) uses its own `math.wasm` and `math.mjs`.
+Load these only to read formulas.
+
 ## Use
 
 The host supplies local bytes. No files are fetched by the wrapper. Keep
@@ -422,6 +425,48 @@ async function readLine(strokes, show, handleError) {
 }
 ```
 
+## Maths
+
+`math.wasm` and `math.mjs` read handwritten formulas into
+[maths result v1](../../docs/spec/math-result.md) objects: symbols with
+their strokes, relations, canonical LaTeX and MathML ([ADR 0027](../../docs/adr/0027-wasm-math-module.md)).
+They need the pair and context models of the M8.8 stroke model. Check them
+against native Rust with
+
+```sh
+cargo run --quiet --locked -p inkcommons-wasm --example math_smoke | node crates/wasm/js/math-smoke.mjs target/wasm
+```
+
+```js
+import { createMathRecognizer } from './target/wasm/math.mjs';
+
+const maths = await createMathRecognizer(mathWasmBytes, {
+    pairs, pairsAlphabet, context, contextAlphabet,
+    model: { id: 'inkcommons-math-stroke-model', version: '2026-12-18' },
+});
+const result = await maths.recognize(selectedStrokes, { maxCandidates: 5 });
+result.candidates[0].latex; // 'x ^ { 2 } + 1'
+const page = await maths.recognizePage(pageStrokes, { maxCandidates: 1 });
+for (const { strokes, result } of page.math) {
+    // strokes: page ordinals. result: region-local stroke indices.
+}
+```
+
+- Supply the four model files as nonempty Uint8Arrays. `model` is written
+  to every result and defaults to `inkcommons-math-stroke-model`, `local`.
+- `recognize` reads all strokes, in writing order, as one region, for
+  example the writer's selection. `recognizeFlat` takes the
+  [flat channels](#use) of the line package. Every stroke needs a point.
+- `recognizePage` and `recognizePageFlat` run the page analysis (optional
+  `ruling`, as in the line package) and return `{ layout, math }`. Each
+  `math` entry is a maths InkML annotation region: page stroke ordinals,
+  `truth: null` and a result whose stroke indices point into `strokes`.
+  Page analysis proposes stacked fractions only, not whole formulas
+  ([report](../../eval/reports/m8.10-math-wasm-budget.md)).
+- `maxCandidates` is an integer from 1 to 16 (default 5). Further
+  candidates change one uncertain decision of the best reading.
+- Calls are synchronous inside Wasm. Use a worker for interactive editors.
+
 ## Private ABI
 
 Each instance owns one model and one byte buffer. Call `reserve(n)` to
@@ -473,3 +518,11 @@ Rebuild handles use a separate namespace with one open job per instance.
 | `rebuild_report(id)` | None | JSON report without adapter |
 | `rebuild_export(id)` | None | Binary adapter after completion |
 | `rebuild_dispose(id)` | None | Empty |
+
+The maths module uses the same buffer and status conventions.
+
+| Export | Input | Success output |
+| --- | --- | --- |
+| `load_math(pairsLen, pairsAlphabetLen, contextLen, contextAlphabetLen)` | The four files, then UTF-8 JSON `{id, version}` | Empty |
+| `recognize()` | JSON `{flat, maxCandidates}` | Maths result v1 JSON |
+| `recognize_page()` | JSON `{flat, maxCandidates, ruling}` | JSON `{layout, math}` |
