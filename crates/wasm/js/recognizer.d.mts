@@ -52,6 +52,146 @@ export const OUTPUT_TYPES: readonly OutputType[];
  */
 export type RecognitionReading = RecognitionResult & { readonly outputType: OutputType };
 
+type InkRange = { stroke: number; start: number; end: number };
+
+/** Score terms in natural log units (ADR 0029). */
+export interface DebugScoreParts {
+    /** Weighted character LM log probabilities, except numeric-class scalars. */
+    lm: number;
+    /** Weighted constant score of digits and operators (ADR 0026 §3). */
+    numeric: number;
+    wordBonus: number;
+    charBonus: number;
+    /** Unknown word penalties of a lexicon, zero or negative. */
+    lexicon: number;
+    words: number;
+    chars: number;
+    numericChars: number;
+}
+
+/**
+ * What the recogniser saw and decided for one request (ADR 0029). A
+ * diagnostic format, not a shared contract: check `version`. Stroke and
+ * point indices refer to the original ink. See docs/spec/recognition-debug.md.
+ */
+export interface RecognitionDebug {
+    version: 1;
+    model: {
+        id: string;
+        version: string;
+        /** Encoder columns, including the blank. */
+        classes: number;
+        blank: number;
+        /** Scalar of each column, null for the blank. */
+        alphabet: (string | null)[];
+    };
+    request: {
+        language: string;
+        decoder: 'greedy' | 'beam';
+        outputType: OutputType;
+        /** Columns the output type allows (the class mask), increasing. */
+        allowed: number[];
+        markOrder: 'off' | 'strokes' | 'split';
+        maxCandidates: number;
+        beamWidth: number;
+        lexicon: boolean;
+        lm: boolean;
+        /** null without an LM or when every available order is used. */
+        lmOrder: number | null;
+        lmWeight: number;
+        wordBonus: number;
+        charBonus: number;
+        numericLogProb: number;
+        unknownWordPenalty: number | null;
+    };
+    marks: {
+        mode: 'off' | 'strokes' | 'split';
+        /** Per original stroke: host stroke of a delayed mark, or null. */
+        hosts: (number | null)[];
+        /** Strokes detected as delayed marks. */
+        moved: number[];
+        reordered: boolean;
+        /** Recognition order as pieces of original strokes. */
+        order: InkRange[];
+    };
+    preprocess: {
+        /** Resampling step in normalised line heights. */
+        step: number;
+        /**
+         * Input to normalised coordinates: subtract `origin`, then
+         * y -= baseline·x, x -= slant·y, then x' = (x − left) / scale and
+         * y' = (y − top) / scale.
+         */
+        transform: {
+            origin: [number, number];
+            baseline: number;
+            slant: number;
+            left: number;
+            top: number;
+            scale: number;
+        } | null;
+        /** Normalised resampled points, one per frame (y down). */
+        x: number[];
+        y: number[];
+        /** Indices of points that start a stroke or piece. */
+        starts: number[];
+        /** Original [stroke, point] of each resampled point. */
+        source: [number, number][];
+        /** Display estimates in normalised units. Not model inputs. */
+        estimate: {
+            /** Baseline y = baseline[0] + baseline[1] · x. */
+            baseline: [number, number];
+            xHeight: number;
+            /** Lean from the vertical, positive to the right. */
+            slantDegrees: number;
+        } | null;
+    };
+    frames: {
+        count: number;
+        topK: number;
+        /** Blank probability per frame. */
+        blank: number[];
+        /** Frame-major best non-blank columns (count × topK), before the mask. */
+        classes: number[];
+        probs: number[];
+        /** Original [stroke, start, end) points behind each frame. */
+        samples: [number, number, number][];
+    };
+    /** The best candidate's path. null without a candidate. */
+    alignment: {
+        text: string;
+        chars: {
+            char: string;
+            /** Half-open non-blank run of the best path. */
+            frames: { start: number; end: number };
+            /** Points sampled by those frames, as in result v1 spans. */
+            ink: InkRange[];
+            /** Dense extent: blank gaps split, delayed marks attached. */
+            extent: InkRange[];
+        }[];
+    } | null;
+    /** Same order as the result candidates. total = optical + sum of language terms. */
+    candidates: {
+        text: string;
+        score: number;
+        total: number;
+        /** CTC log likelihood under the class mask. */
+        optical: number;
+        language: DebugScoreParts;
+    }[];
+    /** Milliseconds per WebAssembly call, measured by the wrapper. */
+    timings: {
+        request: number;
+        marks: number;
+        preprocess: number;
+        encode: number;
+        decode: number;
+        report: number;
+        serialize: number;
+        total: number;
+    };
+}
+
 export interface SessionOptions {
     languages?: readonly string[];
     maxCandidates?: number;
@@ -79,6 +219,12 @@ export interface SessionOptions {
 
 export interface Options extends SessionOptions {
     signal?: AbortSignal;
+    /**
+     * Also return a {@link RecognitionDebug} as the non-enumerable `debug`
+     * property of the result (ADR 0029). Base reader batch methods only:
+     * writer adapters reject it.
+     */
+    debug?: boolean;
     onPartial?: (snapshot: RecognitionResult) => void;
 }
 
@@ -89,6 +235,9 @@ export interface RecognitionSession {
     finish(): Promise<RecognitionReading & { partial: false }>;
     dispose(): void;
 }
+
+/** A result with `debug: true`. `JSON.stringify` still writes a result v1. */
+export type DebugReading = RecognitionReading & { readonly debug: RecognitionDebug };
 
 export interface BatchReader {
     recognize(ink: RecognitionInk, options?: Options): Promise<RecognitionReading>;
@@ -143,7 +292,14 @@ export interface RebuildReport {
 }
 
 export interface Recognizer extends BatchReader {
+    recognize(ink: RecognitionInk, options: Options & { debug: true }): Promise<DebugReading>;
+    recognize(ink: RecognitionInk, options?: Options): Promise<RecognitionReading>;
+    recognizeFlat(ink: FlatInk, options: Options & { debug: true }): Promise<DebugReading>;
+    recognizeFlat(ink: FlatInk, options?: Options): Promise<RecognitionReading>;
+    recognizeInkML(xml: string, options: Options & { debug: true }): Promise<DebugReading>;
+    recognizeInkML(xml: string, options?: Options): Promise<RecognitionReading>;
     rebuildAdapter(samples: readonly WriterSample[], options?: RebuildOptions): Promise<RebuildReport>;
+    /** `debug` is rejected: sessions have no debug runs. */
     createSession(options?: SessionOptions): Promise<RecognitionSession>;
     createAdapter(options?: { seed?: number }): Promise<WriterAdapter>;
     readonly memoryBytes: number;

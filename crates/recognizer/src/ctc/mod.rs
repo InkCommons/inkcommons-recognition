@@ -15,6 +15,7 @@ use crate::preprocess::{preprocess, FeatureConfig, Features};
 use crate::{Error, Ink, Model, Options, Recognition, Recognizer, Span};
 use encoder::Encoder;
 pub use incremental::IncrementalRecognizer;
+pub mod debug;
 
 /// An owned BiLSTM-CTC model. See docs/spec/model-format.md for the two files.
 #[derive(Clone)]
@@ -144,19 +145,25 @@ impl CtcRecognizer {
         self.encode(ink, options)?.decode(ink, beam)
     }
 
-    fn encode(&self, ink: &Ink, options: &Options) -> Result<EncodedLine<'_>, Error> {
+    // The first supported request language, after checking for points.
+    fn language(&self, ink: &Ink, options: &Options) -> Result<String, Error> {
         if ink.point_count() == 0 {
             return Err(Error::EmptyInk);
         }
-        let language = options
+        options
             .languages
             .iter()
             .find(|tag| self.languages.iter().any(|s| s.eq_ignore_ascii_case(tag)))
-            .ok_or(Error::UnsupportedLanguage)?;
+            .cloned()
+            .ok_or(Error::UnsupportedLanguage)
+    }
+
+    fn encode(&self, ink: &Ink, options: &Options) -> Result<EncodedLine<'_>, Error> {
+        let language = self.language(ink, options)?;
         let line = Line::prepare(ink, self.config, options.mark_order)?;
         Ok(EncodedLine {
             recognizer: self,
-            language: language.clone(),
+            language,
             log_probs: self.log_probs(&line.features.rows)?,
             line,
             max_candidates: options.max_candidates,
@@ -174,7 +181,10 @@ struct Line {
 
 impl Line {
     fn prepare(ink: &Ink, config: FeatureConfig, mode: MarkOrder) -> Result<Self, Error> {
-        let order = delayed_marks(ink, mode);
+        Self::reorder(ink, config, delayed_marks(ink, mode))
+    }
+
+    fn reorder(ink: &Ink, config: FeatureConfig, order: StrokeOrder) -> Result<Self, Error> {
         let reordered = (!order.is_identity()).then(|| (order.apply(ink), order));
         let source = reordered.as_ref().map_or(ink, |(copy, _)| copy);
         let features = preprocess(source, config).map_err(|e| Error::Backend(e.to_string()))?;

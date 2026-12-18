@@ -4,6 +4,7 @@ import { pathToFileURL } from 'node:url';
 import { compare } from './parity.mjs';
 import { testAdapters, testRebuild } from './writer.mjs';
 import { testCollection } from './collection-test.mjs';
+import { testDebug } from './debug-test.mjs';
 import { testSessions, testHandles, testMemory, testDebounce } from './incremental.mjs';
 
 const dir = process.argv[2];
@@ -12,7 +13,7 @@ const persistence = await import(pathToFileURL(dir + '/persistence.mjs'));
 const wasm = readFileSync(dir + '/recognizer.wasm');
 const module = new WebAssembly.Module(wasm);
 assert.deepEqual(WebAssembly.Module.imports(module), []);
-const { xml, weights, alphabet, beam, greedy, lm, tuned, custom, marks, outputs } = JSON.parse(readFileSync(0));
+const { xml, weights, alphabet, beam, greedy, lm, tuned, custom, marks, outputs, debug } = JSON.parse(readFileSync(0));
 const files = { weights: Uint8Array.from(weights), alphabet: Buffer.from(alphabet) };
 const reader = await createRecognizer(wasm, files);
 await testCollection(await import(pathToFileURL(dir + '/collection.mjs')), reader);
@@ -128,6 +129,7 @@ for (const bad of ['Number', 'digits', '', 1]) {
     await assert.rejects(reader.recognize(strokes, { outputType: bad }), /outputType/);
     await assert.rejects(reader.createSession({ outputType: bad }), /outputType/);
 }
+delta = Math.max(delta, await testDebug(reader, scoring, writer, strokes, late, debug));
 writer.dispose();
 await assert.rejects(reader.createSession({ lmOrder: 4 }), /LM/);
 await assert.rejects(reader.recognize(strokes, { lmWeight: 1 }), /LM/);
