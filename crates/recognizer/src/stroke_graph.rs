@@ -24,6 +24,7 @@
 
 use crate::symbol::{length, sample, symbol_features, SymbolFeatureError, SYMBOL_FEATURES};
 use crate::{Ink, Point};
+use inkcommons_math::Relation;
 
 pub const STROKE_GRAPH_VERSION: u32 = 1;
 /// Later strokes in input order paired with each stroke.
@@ -40,6 +41,18 @@ pub const PAIR_FEATURES: usize = 19 + 4 * PAIR_POINTS + 1;
 const NEIGHBOUR: usize = 6;
 /// Values per symbol in context.
 pub const CONTEXT_FEATURES: usize = SYMBOL_FEATURES + 2 + 2 * NEIGHBOUR;
+
+/// Pair classes in output order: `none`, `merge`, then each relation `R`
+/// (the earlier stroke's symbol is the parent) followed by `-R` (it is the
+/// child).
+pub fn pair_labels() -> Vec<String> {
+    let mut labels = vec!["none".to_string(), "merge".to_string()];
+    for r in Relation::ALL {
+        labels.push(r.name().to_string());
+        labels.push(format!("-{}", r.name()));
+    }
+    labels
+}
 
 /// Axis-aligned bounding box.
 #[derive(Clone, Copy, Debug, PartialEq)]

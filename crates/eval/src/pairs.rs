@@ -6,10 +6,10 @@
 //! parent of the symbol of `b` by relation `R`, `-R` when it is the child,
 //! and `none` otherwise.
 use crate::{sha256, CliResult as Result};
-use inkcommons_math::{Relation, Symbol};
+use inkcommons_math::Symbol;
 use inkcommons_recognizer::stroke_graph::{
-    candidates, context_features, pair_features, region_scale, CONTEXT_FEATURES, PAIR_FEATURES,
-    SPACE_NEIGHBOURS, STROKE_GRAPH_VERSION, TIME_NEIGHBOURS,
+    candidates, context_features, pair_features, pair_labels, region_scale, CONTEXT_FEATURES,
+    PAIR_FEATURES, SPACE_NEIGHBOURS, STROKE_GRAPH_VERSION, TIME_NEIGHBOURS,
 };
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet};
@@ -18,16 +18,6 @@ use std::io::{BufWriter, Write};
 use std::path::{Component, Path};
 
 const SPLITS: [&str; 3] = ["train", "valid", "test"];
-
-/// Pair labels in class order.
-pub fn pair_labels() -> Vec<String> {
-    let mut labels = vec!["none".to_string(), "merge".to_string()];
-    for r in Relation::ALL {
-        labels.push(r.name().to_string());
-        labels.push(format!("-{}", r.name()));
-    }
-    labels
-}
 
 /// How much of the reference the candidate graph can express.
 #[derive(Default)]
@@ -236,6 +226,7 @@ pub fn prepare(root: &Path, out: &Path) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use inkcommons_math::Relation;
 
     #[test]
     fn labels_cover_both_directions_of_every_relation() {
