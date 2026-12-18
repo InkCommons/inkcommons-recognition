@@ -381,3 +381,62 @@ InkML for layout and text segmentation (M5.2). Academic research in the named gr
 only. Acknowledge CASIA-onDo, protect writer-specific files and never distribute
 samples. Commercial use requires a separate paid licence from CASIA.
 """
+
+# Online maths ink with terms that may allow commercial use (M8.1 audit,
+# docs/research/math-survey.md). Candidates only: the maintainer decides.
+
+[[dataset]]
+id = "hwrt"
+name = "HWRT database of handwritten symbols (Zenodo 50022, v1)"
+url = "https://zenodo.org/records/50022"
+mode = "online"
+languages = ["und"]
+status = "rejected"
+licence = "ODbL-1.0"
+licence_url = "https://opendatacommons.org/licenses/odbl/1-0/"
+checked = "2026-12-18"
+access = "Direct archive on Zenodo, 140.8 MB"
+writers = "Not countable: Detexify data shares one user ID, write-math.com has 477 user IDs"
+samples = "166,898 recordings of 369 isolated symbol classes labelled by LaTeX command"
+uses = { training = "allowed", evaluation = "allowed", commercial = "allowed" }
+notes = """
+Not pursued (maintainer decision, 2026-12-18): overlaps detexify-data, which was
+approved instead.
+ODbL 1.0 on the Zenodo record. Section 3.1: the rights "explicitly include commercial
+use". Duties: a notice on any publicly used Produced Work such as a trained model (4.3).
+Converted or filtered copies are Derivative Databases that must stay ODbL when a model
+built from them is published (4.4 c), and their data or the conversion method must be
+offered (4.6). The ODbL does not license the individual drawings (2.4) and no separate
+content licence is stated: maintainer to decide.
+91.93% of recordings come from Detexify, the rest from write-math.com. Mouse and touch
+input in a browser, not pen. Train and test CSV files carry user IDs and user agent
+strings: treat as personal data. No writer-independent split is possible.
+Counts from Thoma, arXiv 1511.09030, section 3.1. User IDs from HASYv2, arXiv 1701.08380.
+"""
+
+[[dataset]]
+id = "detexify-data"
+name = "Detexify training data"
+url = "https://github.com/kirel/detexify-data"
+mode = "online"
+languages = ["und"]
+status = "approved"
+reviewer = "Sébastien Celles"
+licence = "ODbL-1.0"
+licence_url = "https://github.com/kirel/detexify-data/blob/master/odbl-10.txt"
+checked = "2026-12-18"
+access = "Google Drive folder linked from the repository README"
+writers = "Unknown, anonymous web users"
+samples = "Isolated symbols labelled by LaTeX command, count not stated"
+uses = { training = "allowed", evaluation = "allowed", commercial = "allowed" }
+notes = """
+Approved by the maintainer on 2026-12-18 for maths symbol training, evaluation and
+adaptation (M8.7, M8.8), commercial use included. On import, drop user IDs and user
+agent strings and keep only strokes and labels. Model cards carry the ODbL notice, and
+converted or filtered copies stay under the ODbL or have their method published.
+README: "The database is licensed under the ODbL", full text in odbl-10.txt. Same
+ODbL duties and the same open question about the drawings as hwrt. The repository's
+example.json shows a CouchDB view with 342,410 rows, which is not a release count.
+Most of hwrt comes from this source, so approve only one of the two for training
+or deduplicate first. Mouse and touch input in a browser.
+"""
