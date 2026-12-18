@@ -74,6 +74,21 @@ impl BeamOptions<'_> {
         }
     }
 
+    /// The language terms that the beam adds to a complete text: weighted
+    /// character LM log probabilities (with the numeric class scoring of
+    /// ADR 0026), word and character bonuses. Use it with
+    /// [Alphabet::ctc_score] to rescore candidates found elsewhere. Output
+    /// types without words drop the LM, as in the beam. Lexicon constraints
+    /// are not supported here.
+    pub fn language_score(&self, text: &str) -> Result<f64, &'static str> {
+        let options = self.effective();
+        if options.lexicon.is_some() {
+            return Err("language score without a lexicon only");
+        }
+        let terms = LanguageTerms::of(text, options.lm, options.lm_order);
+        Ok(terms.combine(options.lm_weight, options.word_bonus, options.char_bonus))
+    }
+
     pub(crate) fn is_greedy(&self) -> bool {
         self.width == 1
             && self.max_candidates > 0
@@ -81,6 +96,45 @@ impl BeamOptions<'_> {
             && (self.lm.is_none() || self.lm_weight == 0.0)
             && self.word_bonus == 0.0
             && self.char_bonus == 0.0
+    }
+}
+
+/// Unweighted language components of a complete text, so that weights can
+/// be changed without recomputing the LM.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct LanguageTerms {
+    /// Sum of character LM natural log probabilities, zero without a model.
+    pub lm: f64,
+    /// Non-whitespace runs.
+    pub words: u32,
+    /// Unicode scalars, including whitespace.
+    pub chars: u32,
+}
+
+impl LanguageTerms {
+    /// Score each scalar given its prefix, as the beam does, including the
+    /// numeric class scoring of ADR 0026.
+    pub fn of(text: &str, lm: Option<&LanguageModel>, order: usize) -> Self {
+        let mut terms = Self::default();
+        let mut previous: Option<char> = None;
+        for (i, c) in text.char_indices() {
+            if !c.is_whitespace() && previous.is_none_or(char::is_whitespace) {
+                terms.words += 1;
+            }
+            terms.chars += 1;
+            if let Some(lm) = lm {
+                terms.lm += language_score(lm, &text[..i + c.len_utf8()], c, order);
+            }
+            previous = Some(c);
+        }
+        terms
+    }
+
+    /// Weighted sum. Equal to the beam's running total up to rounding.
+    pub fn combine(self, lm_weight: f32, word_bonus: f32, char_bonus: f32) -> f64 {
+        f64::from(lm_weight) * self.lm
+            + f64::from(word_bonus) * f64::from(self.words)
+            + f64::from(char_bonus) * f64::from(self.chars)
     }
 }
 
@@ -223,14 +277,15 @@ impl Alphabet {
         beam
     }
 
-    pub(crate) fn search<T>(
+    // Pruning may have removed paths to a retained text. Restore those paths
+    // with the full forward sum and re-rank the entire final beam, best first.
+    // Each score is the CTC log likelihood plus the language terms.
+    fn final_beam(
         &self,
         rows: ChunksExact<'_, f32>,
         options: BeamOptions<'_>,
-        dense_best: bool,
-        mut candidate: impl FnMut(String, f64, &[usize]) -> Result<T, &'static str>,
-    ) -> Result<Vec<T>, &'static str> {
-        if options.max_candidates == 0 || rows.len() == 0 {
+    ) -> Result<Vec<(String, f64)>, &'static str> {
+        if rows.len() == 0 {
             return Ok(vec![]);
         }
         let initial = Prefix {
@@ -246,16 +301,50 @@ impl Alphabet {
                 return Ok(vec![]);
             }
         }
-
-        // Pruning may have removed paths to a retained text. Restore those
-        // paths and re-rank the entire final beam before taking the top N.
         let mut ranked = Vec::new();
         for (text, prefix) in beam {
             let ctc = self.trellis(rows.clone(), &text, None)?;
             ranked.push((text, ctc + prefix.language));
         }
         ranked.sort_by(|(a, x), (b, y)| y.total_cmp(x).then_with(|| a.cmp(b)));
-        if ranked[0].0.is_empty() {
+        Ok(ranked)
+    }
+
+    /// The final beam as non-empty texts with unnormalised log scores (CTC
+    /// log likelihood plus [BeamOptions::language_score]), best first, at most
+    /// `options.max_candidates`. Unlike [super::Decoder::beam_search] an empty
+    /// best reading does not hide the others. Pass row-major natural log
+    /// probabilities, one row per frame. As in [super::Decoder::beam_search], classes
+    /// outside `options.output_type` are masked and types without words
+    /// ignore the lexicon and LM.
+    pub fn n_best(
+        &self,
+        log_probs: &[f32],
+        options: BeamOptions<'_>,
+    ) -> Result<Vec<(String, f64)>, &'static str> {
+        options.validate()?;
+        let options = options.effective();
+        // Validate the unmasked input so masking cannot hide bad scores.
+        self.frames(log_probs)?;
+        let masked = self.mask(log_probs, options.output_type);
+        let mut ranked = self.final_beam(self.frames(&masked)?, options)?;
+        ranked.retain(|(text, _)| !text.is_empty());
+        ranked.truncate(options.max_candidates);
+        Ok(ranked)
+    }
+
+    pub(crate) fn search<T>(
+        &self,
+        rows: ChunksExact<'_, f32>,
+        options: BeamOptions<'_>,
+        dense_best: bool,
+        mut candidate: impl FnMut(String, f64, &[usize]) -> Result<T, &'static str>,
+    ) -> Result<Vec<T>, &'static str> {
+        if options.max_candidates == 0 {
+            return Ok(vec![]);
+        }
+        let mut ranked = self.final_beam(rows.clone(), options)?;
+        if ranked.first().is_none_or(|(text, _)| text.is_empty()) {
             return Ok(vec![]);
         }
         let max = ranked[0].1;

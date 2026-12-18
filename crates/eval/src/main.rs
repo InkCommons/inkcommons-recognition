@@ -16,6 +16,10 @@
 //! inkrec truth-order corpus split school|letter out.tsv
 //! inkrec recognize model.safetensors line.inkml LANGUAGE [--lm FILE WEIGHT WORD_BONUS CHAR_BONUS] [--mark-order off|strokes|split] [--order LIST]
 //! inkrec score-math reference_dir hypothesis_dir [--per-file]
+//! inkrec fuse online.safetensors offline.safetensors corpus split|refs.tsv out --n N --lm DIR [--letter-order] [--language LANG] [--limit K] [--png K]
+//! inkrec fuse-score out [--lambda L] [--lm-weight W] [--word-bonus B] [--char-bonus C] [--hyps DIR]
+//! inkrec fuse-grid DIR:GROUP=WEIGHT... --lambdas L,... --lm-weights W,...
+//! inkrec render-calibrate corpus split
 //! ```
 //!
 //! Score files are UTF-8, one sample per line: `id<TAB>text`.
@@ -25,6 +29,7 @@
 
 mod audit;
 mod batch;
+mod fuse;
 mod images;
 mod lm;
 mod math_cli;
@@ -82,6 +87,17 @@ fn main() -> ExitCode {
             batch::run(model.as_ref(), corpus.as_ref(), split, out.as_ref(), flags)
                 .map_err(|e| format!("batch: {e}"))
         }
+        ["fuse", online, offline, corpus, split, out, ref flags @ ..] => {
+            fuse::run(online.as_ref(), offline.as_ref(), corpus.as_ref(), split, out.as_ref(), flags)
+                .map_err(|e| format!("fuse: {e}"))
+        }
+        ["fuse-score", dir, ref flags @ ..] => {
+            fuse::score(dir.as_ref(), flags).map_err(|e| format!("fuse-score: {e}"))
+        }
+        ["fuse-grid", ref flags @ ..] => fuse::grid(flags).map_err(|e| format!("fuse-grid: {e}")),
+        ["render-calibrate", corpus, split] => {
+            fuse::calibrate(corpus.as_ref(), split).map_err(|e| format!("render-calibrate: {e}"))
+        }
         ["score", references, hypotheses] => score(references, hypotheses, false),
         ["score", references, hypotheses, "--per-sample"] => score(references, hypotheses, true),
         ["score-marks", references, hypotheses] => score_marks(references, hypotheses),
@@ -118,6 +134,11 @@ fn main() -> ExitCode {
              inkrec truth-order <corpus> <split> school|letter <out.tsv>\n\
              inkrec recognize <model.safetensors> <line.inkml> <language> \
              [--lm FILE WEIGHT WORD_BONUS CHAR_BONUS] [--mark-order off|strokes|split] [--order LIST]\n\
+             inkrec fuse <online> <offline> <corpus> <split|refs.tsv> <out> --n N --lm DIR \
+             [--letter-order] [--language LANG] [--limit K] [--png K]\n\
+             inkrec fuse-score <out> [--lambda L] [--lm-weight W] [--word-bonus B] [--char-bonus C] [--hyps DIR]\n\
+             inkrec fuse-grid <DIR:GROUP=WEIGHT>... --lambdas L,... --lm-weights W,...\n\
+             inkrec render-calibrate <corpus> <split>\n\
              inkrec score-math <reference_dir> <hypothesis_dir> [--per-file]"
             .into()),
     };

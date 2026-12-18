@@ -8,10 +8,11 @@ mod output;
 mod path;
 
 pub use align::ForcedAlignment;
-pub use beam::{BeamOptions, NUMERIC_LOG_PROB};
+pub use beam::{BeamOptions, LanguageTerms, NUMERIC_LOG_PROB};
 pub use language::{LanguageModel, Lexicon};
 pub use output::OutputType;
 use std::collections::BTreeMap;
+use std::slice::ChunksExact;
 
 use crate::{Candidate, Ink, Model, Recognition, RESULT_VERSION};
 
@@ -162,6 +163,34 @@ impl Decoder<'_> {
 }
 
 impl Alphabet {
+    /// Forced CTC score: the natural log likelihood of exact text, summed
+    /// over every alignment, from row-major natural log probabilities (one
+    /// row per frame). Empty text scores the all-blank path. An impossible
+    /// target, such as more labels than frames, scores negative infinity.
+    /// Scalars absent from the alphabet are errors.
+    pub fn ctc_score(&self, log_probs: &[f32], text: &str) -> Result<f64, &'static str> {
+        let rows = self.frames(log_probs)?;
+        if rows.len() == 0 {
+            return Err("expected at least one frame");
+        }
+        self.trellis(rows, text, None)
+    }
+
+    // Shape and value checks shared with [Self::rows], without source indices.
+    fn frames<'a>(&self, log_probs: &'a [f32]) -> Result<ChunksExact<'a, f32>, &'static str> {
+        let columns = self.classes.len();
+        if log_probs.len() % columns != 0 {
+            return Err("expected full rows of log probabilities");
+        }
+        let rows = log_probs.chunks_exact(columns);
+        for row in rows.clone() {
+            if row.iter().any(|&v| v.is_nan() || v > 0.0) || !row.iter().any(|v| v.is_finite()) {
+                return Err("expected non-positive log probabilities and a possible class");
+            }
+        }
+        Ok(rows)
+    }
+
     fn rows<'a>(
         &self,
         log_probs: &'a [f32],
@@ -174,12 +203,7 @@ impl Alphabet {
         {
             return Err("expected one full row of log probabilities per source index");
         }
-        let rows = log_probs.chunks_exact(columns);
-        for row in rows.clone() {
-            if row.iter().any(|&v| v.is_nan() || v > 0.0) || !row.iter().any(|v| v.is_finite()) {
-                return Err("expected non-positive log probabilities and a possible class");
-            }
-        }
+        let rows = self.frames(log_probs)?;
         for &[stroke, point] in index_map {
             if point == u32::MAX
                 || ink

@@ -13,6 +13,7 @@
 
 mod ctc;
 pub mod decode;
+pub mod fusion;
 mod ink;
 pub mod marks;
 pub mod math;
