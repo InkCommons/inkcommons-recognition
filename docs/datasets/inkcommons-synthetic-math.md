@@ -123,6 +123,33 @@ canonical LaTeX. Its ink ranges number strokes within the region.
 `inkcommons_inkml::math::read` reads and validates it. Every symbol starts
 with a pen lift, so no stroke is shared between symbols.
 
+## Mixed and text pages
+
+`text_lines` in `[page]` (default 0) replaces each template line by a line
+of prose with that probability. The prose is a line prompt of the page's
+split from the embedded text register
+([`data/texts.toml`](../../data/texts.toml): the curated InkCommons lists
+under MIT and public domain book lines), in one language per page, written
+by the page's writer with `layout_french_hand`, augmented and placed like a
+formula line. Prose lines belong to no maths region, so the regions no
+longer cover every trace. The `source` annotation gives their text and
+language, and the index row their count as `text_lines`. At 0 nothing is
+drawn, so `math.toml` runs are unchanged.
+
+Two configs evaluate page analysis (M5.2 follow-up,
+[#145](https://github.com/InkCommons/inkcommons-recognition/issues/145)):
+
+```sh
+cargo run --locked --release -p inkcommons-synth -- math \
+  --config data/synth/math-mixed.toml --out data/generated/math-mixed-v1
+cargo run --locked --release -p inkcommons-synth -- math \
+  --config data/synth/math-text.toml --out data/generated/math-text-v1
+```
+
+`math-mixed.toml` (seed 145, 4,000 pages) writes half the lines as prose.
+`math-text.toml` (seed 146, 4,000 pages) writes prose only, with the same
+hands, layout and augmentation as the maths pages.
+
 ## Isolated symbols
 
 `inkrec math-symbols` turns a run into isolated symbol samples for the

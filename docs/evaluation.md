@@ -319,6 +319,40 @@ field of its index row: a layout-only graph, compared by layout in
 `top_k_exact` and in `score-math`. `--score` prints the `score-math`
 summary of `references/` and `hypotheses/` at the end.
 
+### Maths regions on pages
+
+```sh
+cargo run --quiet --locked --release -p inkcommons-eval -- math-regions \
+  models/m8.8-pairs models/m8.8-context data/generated/math-v1 test \
+  --truth-lines --out /tmp/regions.json --misses /tmp/misses.tsv
+```
+
+`math-regions` runs the page analysis on every page of one split of a
+maths corpus and compares its maths regions with the truth formula lines.
+Strokes outside every truth region are prose, as in the mixed and text
+pages of `inksynth math` with `text_lines` (see the
+[maths corpus card](datasets/inkcommons-synthetic-math.md)).
+
+- A proposed region **matches** a truth formula when the IoU of their
+  page stroke sets is at least 0.5. Both are disjoint sets, so matches
+  are one to one. **Recall** is the share of formulas with a match,
+  **precision** the share of regions with a match, and the **exact
+  region** rate the share of formulas whose match has exactly their
+  strokes.
+- The **expression rate** reads each matched region with the maths model
+  (one candidate) and compares the graph, with page stroke ordinals, with
+  the reference. A missing or extra stroke is an error, and a formula
+  without a match counts as an error. `--truth-lines` also reads the truth
+  regions, for the ceiling.
+- A **false region** has more prose strokes than formula strokes.
+  `text_strokes_in_maths` is the share of prose strokes in any maths
+  region.
+
+`--out` writes the JSON summary with the model and index hashes.
+`--misses` writes one row per formula without an exact region: page, line,
+LaTeX, whether it was matched, the labels of its missing symbols, the count
+of extra strokes and the missing page ordinals.
+
 ## Report format
 
 Write one Markdown file per experiment under [eval/reports](../eval/reports/).

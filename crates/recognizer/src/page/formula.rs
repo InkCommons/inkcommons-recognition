@@ -540,7 +540,9 @@ mod tests {
 
     #[test]
     fn a_formula_row_is_one_region() {
-        let ink = Ink { strokes: row(0., 0.) };
+        let ink = Ink {
+            strokes: row(0., 0.),
+        };
         let page = analyze_page(&ink, PageOptions::default()).unwrap();
         assert_eq!(page.math, [(0..7).collect::<Vec<u32>>()]);
         assert!(page.lines.is_empty() && page.unresolved.is_empty());
