@@ -2,9 +2,11 @@
 
 The plan is in [`ml/recipes/m2.8.toml`](../../ml/recipes/m2.8.toml) and the
 decision rule in [`ml/scripts/m28_select.jl`](../../ml/scripts/m28_select.jl).
-Start only with the host owner's go. No private ink goes to GEEKR9: the
-inputs are synthetic corpora, PluColl NLUK v1 (approved), the M2.4c LM and
-the M2.7b checkpoints.
+Approved by the host owner under option 2 (at most 10 threads, nice 19,
+auto-pause below 6 GiB, start only with MemAvailable of at least 12 GiB).
+It runs after M7.7c, and only on the maintainer's explicit go. No private
+ink goes to GEEKR9: the inputs are synthetic corpora, PluColl NLUK v1
+(approved), the M2.4c LM and the M2.7b checkpoints.
 
 | Step | Where | Command |
 | --- | --- | --- |
@@ -25,7 +27,8 @@ nix shell nixpkgs#julia-bin nixpkgs#cargo nixpkgs#rustc nixpkgs#gcc nixpkgs#git 
   -c setsid scripts/m28/run.sh > ../run.log 2>&1 < /dev/null &
 ```
 
-- `run.sh` checks `inputs.sha256` before anything else and refuses ink
+- `run.sh` first writes `~/inkcommons-m28/pids`, then refuses to start below
+  12 GiB of `MemAvailable`, then checks `inputs.sha256` and refuses ink
   outside `data/generated` and the committed fixtures.
 - Everything runs under `nice -n 19`: six single-threaded training
   processes, then at most 8 single-threaded `inkrec` workers (at most 10

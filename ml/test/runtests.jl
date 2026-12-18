@@ -496,12 +496,14 @@ end
     # 3 points better than the baseline and 1 point better than the control.
     good = choose(fixture(robust = Dict("robust" => 170, "control" => 180)))
     @test good.arm == "robust" && good.seed == "7"
-    # Exactly at the thresholds still passes; one edit short fails.
-    edge = choose(fixture(robust = Dict("robust" => 180, "control" => 190)))
+    @test good.augmented_cer["robust"] == 0.17
+    # Exactly at the thresholds (1.0 and 0.5 point) still passes; one edit short fails.
+    edge = choose(fixture(robust = Dict("robust" => 190, "control" => 195)))
     @test edge.arm == "robust"
-    @test isnothing(choose(fixture(robust = Dict("robust" => 181, "control" => 190))).arm)
+    @test isnothing(choose(fixture(robust = Dict("robust" => 191, "control" => 196))).arm)
+    @test isnothing(choose(fixture(robust = Dict("robust" => 186, "control" => 190))).arm)
     # The control explains the gain: not chosen.
-    @test isnothing(choose(fixture(robust = Dict("robust" => 170, "control" => 175))).arm)
+    @test isnothing(choose(fixture(robust = Dict("robust" => 185, "control" => 188))).arm)
     # A native regression above 0.2 point on every seed blocks the arm.
     bad = choose(fixture(robust = Dict("robust" => 170, "control" => 180),
                          native = Dict("robust/$s" => 18 for s in SEEDS)))

@@ -12,6 +12,10 @@ g=data/generated m=models/m28 base=models/m27b
   echo "pgid $(ps -o pgid= $$ | tr -d ' ')"
   echo "run $$"
 } >> "$top/pids"
+# Option 2: start only with MemAvailable >= 12 GiB.
+start_kib=$(awk '/MemAvailable/ { print $2 }' /proc/meminfo)
+echo "start MemAvailable $start_kib KiB $(date -u)" >> "$top/progress.log"
+(( start_kib >= 12 * 1024 * 1024 )) || { echo "MemAvailable below 12 GiB, not starting" >&2; exit 1; }
 (cd "$top" && sha256sum --quiet -c inputs.sha256)
 # No private data on this host: the only ink is synthetic (data/generated)
 # or the committed fixtures, and no input path names a private directory.

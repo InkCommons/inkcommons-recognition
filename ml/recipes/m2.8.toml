@@ -69,11 +69,14 @@ numeric = "data/texts-numeric-eval.toml (inksynth --config data/synth/default.to
 existing = ["tablet native", "tablet after-the-letter", "tablet school order", "special words", "PluColl English"]
 private = "local only, aggregates only: the maintainer's 50 words and misc capture, writer cc's 29 words"
 
-# Frozen in ml/scripts/m28_select.jl before any score. Validation splits,
-# pooled over three seeds, plus one seed passing alone. Absolute points.
+# ml/scripts/m28_select.jl, first frozen before any score (fcd5e30). The two
+# augmented gains were revised from 2 and 1 points after the M2.7b baseline
+# was measured and before any training, with no score of the new arms seen.
+# Validation splits, pooled over three seeds, plus one seed passing alone.
+# Absolute points.
 [gates]
-augmented_gain_vs_baseline = 0.02 # broken + print + mouse, fr + en, strokes
-augmented_gain_vs_control = 0.01
+augmented_gain_vs_baseline = 0.010 # mean of broken, print and mouse CER (fr + en), strokes
+augmented_gain_vs_control = 0.005
 native_regression_max = 0.002 # each language
 after_letter_regression_max = 0.002 # each language, strokes and off
 numeric_regression_max = 0.002 # all classes, outputType auto
