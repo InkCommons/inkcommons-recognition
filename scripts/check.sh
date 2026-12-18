@@ -55,6 +55,8 @@ cargo run --quiet --locked -p inkcommons-synth -- math --out "$synth_dir/math" -
 test -s "$synth_dir/math/manifest.json"
 cargo run --quiet --locked -p inkcommons-eval -- math-symbols "$synth_dir/math" "$synth_dir/math-symbols"
 test -s "$synth_dir/math-symbols/train.f32"
+cargo run --quiet --locked -p inkcommons-eval -- math-pairs "$synth_dir/math" "$synth_dir/math-pairs"
+test -s "$synth_dir/math-pairs/train.pairs.f32"
 
 step "Fixtures up to date"
 cargo run --quiet --locked -p inkcommons-fixtures

@@ -2,8 +2,10 @@
 //!
 //! Use [`Recognizer`] for pen trajectories and [`offline`] for RGB8 lines.
 //! Image alignments use the standalone [`v2`] result contract, maths regions
-//! the [`math`] result contract and isolated maths symbols the [`symbol`]
-//! features. The crate builds for native targets and `wasm32-unknown-unknown`.
+//! the [`math`] result contract, isolated maths symbols the [`symbol`]
+//! features and the strokes of a maths region the [`stroke_graph`]
+//! features. The crate builds for native targets and
+//! `wasm32-unknown-unknown`.
 //! See `ROADMAP.md` for the plan.
 //!
 //! The ink passed to a [`Recognizer`] is read only. Results refer to strokes and
@@ -20,6 +22,7 @@ pub mod page;
 pub mod preprocess;
 mod recognizer;
 mod result;
+pub mod stroke_graph;
 pub mod symbol;
 pub mod v2;
 mod weights;

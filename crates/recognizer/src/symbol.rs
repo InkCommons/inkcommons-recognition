@@ -51,7 +51,7 @@ impl core::fmt::Display for SymbolFeatureError {
 
 impl std::error::Error for SymbolFeatureError {}
 
-fn length(points: &[Point]) -> f32 {
+pub(crate) fn length(points: &[Point]) -> f32 {
     points
         .windows(2)
         .map(|w| (w[1].x - w[0].x).hypot(w[1].y - w[0].y))
@@ -87,7 +87,7 @@ fn allocation(lengths: &[f32]) -> Vec<usize> {
 }
 
 /// `count` points equally spaced along `points` by arc length.
-fn sample(points: &[Point], count: usize, out: &mut Vec<(f32, f32)>) {
+pub(crate) fn sample(points: &[Point], count: usize, out: &mut Vec<(f32, f32)>) {
     let total = length(points);
     let mut segment = 0;
     let mut start = 0.;

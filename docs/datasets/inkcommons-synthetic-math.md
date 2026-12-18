@@ -146,3 +146,45 @@ The 10,000-page default run gives 301,912 training, 44,341 validation and
 43,984 test symbols. Classes are very unbalanced: digits, `=` and
 parentheses are common, while `\tau` and `\rho` have about 20 training
 samples each.
+
+## Stroke pairs and symbols in context
+
+`inkrec math-pairs` turns a run into samples for the stroke model (M8.8):
+
+```sh
+cargo run --locked --release -p inkcommons-eval -- math-pairs \
+  data/generated/math-demo data/generated/math-demo-pairs
+```
+
+It uses `inkcommons_recognizer::stroke_graph`, version 1, which the
+recogniser also uses at run time. Lengths are in units of the region scale,
+the median of the longer box side of the line's strokes, and clamped to
+±8.
+
+- **Candidate pairs.** Each stroke is paired with the next two strokes in
+  writing order and with its four nearest strokes by bounding box gap. A
+  pair `(a, b)`, `a` written first, gets 68 values: both boxes, their
+  offsets and overlaps, the smallest gap between sampled points, how far
+  apart the strokes were written, and 12 points of each stroke in their
+  common box. Its label is `merge` when both strokes belong to one symbol,
+  `R` when the symbol of `a` is the parent of the symbol of `b` by relation
+  `R`, `-R` when it is the child (a numerator written before its bar gives
+  `-Above`), and `none` otherwise.
+- **Symbols in context.** Each reference symbol gets 112 values: the 98
+  isolated symbol features, its width and height in scale units, and, for
+  the stroke written just before it and the one just after it (outside the
+  symbol), a presence flag, centre offsets, top and bottom offsets and
+  height. Its label is the symbol class.
+
+Per split, `<split>.pairs.f32` and `<split>.pairs.tsv`
+(`label<TAB>page<TAB>line<TAB>a<TAB>b`, region stroke indices) hold the
+pairs. `<split>.context.f32` and `<split>.context.tsv`
+(`label<TAB>page<TAB>line<TAB>symbol`) hold the symbols. The manifest
+records the version, sizes, label order, counts per label and split, and
+the coverage of the reference by the candidate graph.
+
+The 10,000-page default run gives 1,053,496 training, 159,564 validation
+and 155,440 test pairs (550 MB in all). The candidate graph connects the strokes
+of every multi-stroke symbol, and joins the parent and child of 99.57% of
+the test relations (39,648 of 39,819). A relation it misses cannot be
+recovered by parsing.
