@@ -345,6 +345,10 @@ fn a_maths_lm_reads_x_plus_1_in_inline_math() {
         .language_score("x+1")
         .unwrap();
     assert!((score - (-1. - 0.1 - 0.2)).abs() < 1e-6, "{score}");
+    // Debug score parts use the symbol LM too, without a numeric class.
+    let parts = options(OutputType::InlineMath, Some(symbol)).score_parts("x+1");
+    assert_eq!(parts.numeric_chars, 0);
+    assert!((parts.total() - score).abs() < 1e-6, "{parts:?}");
     // With the numeric class, + and 1 take the class score instead.
     let class = SymbolLm {
         numeric_class: true,

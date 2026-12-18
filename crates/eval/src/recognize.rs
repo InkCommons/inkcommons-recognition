@@ -11,7 +11,7 @@
 //! settings. `--order` recognises an explicit stroke permutation instead.
 //! `--output-type` constrains the reading (ADR 0026), `--beam` sets the
 //! width and `--symbol-lm` adds a character LM for types without words
-//! (ADR 0029).
+//! (ADR 0030).
 use crate::CliResult as Result;
 use inkcommons_recognizer::decode::{BeamOptions, LanguageModel, OutputType, SymbolLm};
 use inkcommons_recognizer::marks::{delayed_marks, MarkOrder, StrokeOrder};
