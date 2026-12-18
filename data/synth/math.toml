@@ -21,6 +21,10 @@ script_scale = [0.6, 0.8]
 line_gap = [0.25, 0.6]   # space between lines, in writer sizes
 indent = 0.6             # largest left indent, in writer sizes
 pause_ms = [400.0, 1500.0] # before each new line
+# Share of maths pages with ornate capitals. Physics pages use plain ones.
+ornate_capitals = 0.1
+# Non-breaking space between a value and its unit, in writer sizes.
+unit_space = [0.25, 0.45]
 
 # Independent uniform [low, high) draws, equal bounds give a constant.
 # Draw once per synthetic writer, relative to the engine hand preset.

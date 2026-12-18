@@ -22,6 +22,9 @@ pub struct Limits {
 pub struct Page {
     pub template: &'static str,
     pub lines: Vec<Row>,
+    /// For each line, the top-level nodes written after a non-breaking
+    /// space, such as a unit after its value. LaTeX writes it `~`.
+    pub spaces: Vec<Vec<usize>>,
 }
 
 type Template = fn(&mut Rng) -> Vec<String>;
@@ -53,7 +56,8 @@ const TEMPLATES: &[(&str, Template)] = &[
 pub fn sample(rng: &mut Rng, limits: Limits) -> Page {
     loop {
         let (template, make) = TEMPLATES[rng.usize(..TEMPLATES.len())];
-        let lines: Vec<Row> = make(rng)
+        let texts = make(rng);
+        let lines: Vec<Row> = texts
             .iter()
             .map(|line| latex::parse(line).unwrap_or_else(|e| panic!("{template}: {line}: {e}")))
             .collect();
@@ -61,9 +65,32 @@ pub fn sample(rng: &mut Rng, limits: Limits) -> Page {
             .iter()
             .all(|row| row.symbol_count() <= limits.max_symbols && depth(row) <= limits.max_depth)
         {
-            return Page { template, lines };
+            let spaces = texts
+                .iter()
+                .zip(&lines)
+                .map(|(t, r)| spaced(t, r))
+                .collect();
+            return Page {
+                template,
+                lines,
+                spaces,
+            };
         }
     }
+}
+
+/// Top-level nodes of `row` preceded by `~` in `source`.
+fn spaced(source: &str, row: &Row) -> Vec<usize> {
+    let mut after = 0;
+    let mut out = Vec::new();
+    for (i, node) in row.0.iter().enumerate() {
+        let span = node.span().expect("parsed from LaTeX");
+        if source[after..span.start].contains('~') {
+            out.push(i);
+        }
+        after = span.end;
+    }
+    out
 }
 
 /// Nesting depth of a row: scripts, fraction parts, radicands and indices.
@@ -682,10 +709,10 @@ fn physics(rng: &mut Rng) -> Vec<String> {
     let (u, r) = (rng.i64(1..=24), rng.i64(1..=10) * 10);
     let exact = (u * 100) % r == 0;
     lines.push("U = R I".into());
-    lines.push(format!("R = {r} \\Omega"));
-    lines.push(format!("U = {u} V"));
+    lines.push(format!("R = {r} ~ \\Omega"));
+    lines.push(format!("U = {u} ~ V"));
     lines.push(format!(
-        "I = \\frac {{ U }} {{ R }} = \\frac {{ {u} }} {{ {r} }} {} {} A",
+        "I = \\frac {{ U }} {{ R }} = \\frac {{ {u} }} {{ {r} }} {} {} ~ A",
         if exact { "=" } else { "\\approx" },
         decimal(u as f64 / r as f64, 2, rng.bool())
     ));
@@ -925,6 +952,21 @@ mod tests {
             let lines = pythagoras(&mut rng);
             assert!(integer(&lines[4]), "{lines:?}");
         }
+    }
+
+    #[test]
+    fn units_follow_a_non_breaking_space() {
+        let line = "U = 6 ~ V";
+        let row = latex::parse(line).unwrap();
+        assert_eq!(spaced(line, &row), [3]);
+        let mut rng = Rng::with_seed(5);
+        let lines = physics(&mut rng);
+        let units: Vec<_> = lines
+            .iter()
+            .map(|l| spaced(l, &latex::parse(l).unwrap()))
+            .filter(|s| !s.is_empty())
+            .collect();
+        assert_eq!(units.len(), 3, "{lines:?}");
     }
 
     #[test]

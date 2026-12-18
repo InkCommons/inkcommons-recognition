@@ -58,6 +58,11 @@ pub struct PageConfig {
     pub indent: f64,
     /// Pause before each new line, in milliseconds.
     pub pause_ms: Bounds,
+    /// Probability that a maths page uses ornate capitals. Physics pages
+    /// always use plain capitals.
+    pub ornate_capitals: f64,
+    /// Extra space before a unit, in writer sizes.
+    pub unit_space: Bounds,
 }
 
 impl MathConfig {
@@ -73,12 +78,16 @@ impl MathConfig {
             || !(0.4 <= lo && lo <= hi && hi <= 1.0)
             || !(0.0 <= p.line_gap[0] && p.line_gap[0] <= p.line_gap[1] && p.line_gap[1] <= 4.0)
             || !(0.0..=8.0).contains(&p.indent)
+            || !(0.0..=1.0).contains(&p.ornate_capitals)
+            || !(0.0 <= p.unit_space[0]
+                && p.unit_space[0] <= p.unit_space[1]
+                && p.unit_space[1] <= 2.0)
             || !(0.0 <= p.pause_ms[0]
                 && p.pause_ms[0] <= p.pause_ms[1]
                 && p.pause_ms[1] <= 10_000.0)
         {
             return Err(
-                "need positive counts, max_depth 1..=8, max_symbols 1..=512, script_scale within [0.4, 1], line_gap within [0, 4], indent within [0, 8] and pause_ms within [0, 10000]"
+                "need positive counts, max_depth 1..=8, max_symbols 1..=512, script_scale within [0.4, 1], line_gap within [0, 4], indent within [0, 8], pause_ms within [0, 10000], ornate_capitals within [0, 1] and unit_space within [0, 2]"
                     .into(),
             );
         }
@@ -334,11 +343,13 @@ pub fn sample(cfg: &MathConfig, hands: &[Vec<FrenchHand>; 3], rng: &mut Rng) -> 
     let writer = cfg.writer.draw(writer_seed);
     let [lo, hi] = cfg.formula.script_scale;
     let script_scale = lo + rng.f64() * (hi - lo);
+    let ornate_capitals = rng.f64() < cfg.page.ornate_capitals && page.template != "physics";
     let options = FormulaOptions {
         pen: writer.pen(hand),
         hand,
         ductus: Ductus::Seeded,
         script_scale,
+        ornate_capitals,
     };
     // One writer, one sitting: the same distortion on every line.
     let aug_seed = rng.u64(..);
@@ -349,8 +360,19 @@ pub fn sample(cfg: &MathConfig, hands: &[Vec<FrenchHand>; 3], rng: &mut Rng) -> 
     let (mut top, mut clock) = (0.0, 0.0);
     let mut lines: Vec<Line> = Vec::new();
     let mut habits: HashMap<String, u8> = HashMap::new();
-    for row in &page.lines {
+    for (row, spaces) in page.lines.iter().zip(&page.spaces) {
         let mut line = consistent(row, &options, &mut habits, rng)?;
+        // A non-breaking space, as between a value and its unit, moves the
+        // symbols after it to the right. Symbols are numbered in reading
+        // order, so they are those from the first symbol of the node on.
+        for &node in spaces {
+            let first = Row(row.0[..node].to_vec()).symbol_count() as u32;
+            let [slo, shi] = cfg.page.unit_space;
+            let gap = writer.size * (slo + rng.f64() * (shi - slo));
+            for p in line.points.iter_mut().filter(|p| p.letter >= first) {
+                p.x += gap;
+            }
+        }
         line.points = augment::augment(
             std::mem::take(&mut line.points),
             writer.size,
@@ -398,6 +420,7 @@ pub fn sample(cfg: &MathConfig, hands: &[Vec<FrenchHand>; 3], rng: &mut Rng) -> 
         "engine": "inkcommons-cursive layout_formula", "grammar": GRAMMAR,
         "template": page.template, "hand": hand.name(), "writer": writer_id,
         "writer_seed": writer_seed, "parameters": writer, "script_scale": script_scale,
+        "ornate_capitals": ornate_capitals,
         "lines": provenance, "augmentation_seed": aug_seed, "augmentation": aug,
     });
     let xml = inkcommons_inkml::math::write(&ink, &annotation, &[("source", &source.to_string())])?;
