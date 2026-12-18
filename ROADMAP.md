@@ -74,6 +74,7 @@ Make the project workable for several contributors.
 | M2.7r | Publish the M2.7b checkpoint (arm (b), seed 27) as the public preview: [model card](docs/models/m2.7b-preview.md), [mark order in model metadata](docs/adr/0027-mark-order-metadata.md) (ADR), [writer adapters up to 256 classes](docs/adr/0028-writer-adapter-classes.md) (ADR), Hugging Face tags `m2.5-preview` and `m2.7b-preview`, website demo with output types | here `docs/`, `ml/`, Hub, `inkcommons.github.io` | M2.7b, maintainer approval | review |
 | M2.7c | Record the output type in stored results: next result contract revision, batched with other contract changes | here `docs/spec/`, `schema/`, `inkcommons-core` | M2.7 | todo |
 | M2.7d | Engine paths for `² ³ ± ÷ ≤ ≥ µ`, then move the pending numeric prompts into training | `inkcommons-cursive`, here `data/` | M2.7 | todo |
+| M2.8 | Robustness to everyday ink: seeded synthetic augmentations (pen lifts inside words, print-like letters, mouse-like capture, capital first letter) with valid truth spans, broken, print and mouse evaluation sets, M2.7b baseline, and a frozen [recipe](ml/recipes/m2.8.toml) and rule for a control and an augmented arm on GEEKR9. [Report](eval/reports/m2.8-robustness.md) | here `crates/synth`, `ml/`, `data/synth/`, `eval/` | M2.7b | in progress |
 
 **Exit criteria:** a documented baseline with known error rates on the fixed test sets and a clear answer to RQ1 for this baseline.
 
