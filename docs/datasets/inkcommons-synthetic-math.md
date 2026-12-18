@@ -181,10 +181,12 @@ Per split, `<split>.pairs.f32` and `<split>.pairs.tsv`
 pairs. `<split>.context.f32` and `<split>.context.tsv`
 (`label<TAB>page<TAB>line<TAB>symbol`) hold the symbols. The manifest
 records the version, sizes, label order, counts per label and split, and
-the coverage of the reference by the candidate graph.
+the coverage of the reference by the candidate graph, with missed relations
+by name.
 
 The 10,000-page default run gives 1,053,496 training, 159,564 validation
 and 155,440 test pairs (550 MB in all). The candidate graph connects the strokes
 of every multi-stroke symbol, and joins the parent and child of 99.57% of
-the test relations (39,648 of 39,819). A relation it misses cannot be
+the test relations (39,648 of 39,819). The manifest counts the misses by
+relation: 166 `Right` and 5 `Below` in test. A relation it misses cannot be
 recovered by parsing.

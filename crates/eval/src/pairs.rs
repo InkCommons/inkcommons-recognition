@@ -40,6 +40,8 @@ struct Coverage {
     /// stroke of the parent and a stroke of the child.
     relations: usize,
     linked: usize,
+    /// Reference relations without a candidate pair, by relation.
+    missed: BTreeMap<&'static str, usize>,
 }
 
 /// Whether `members` form one component through `pairs`.
@@ -184,7 +186,7 @@ pub fn prepare(root: &Path, out: &Path) -> Result<()> {
                     context_out.push(&values, format_args!("{label}\t{id}\t{l}\t{k}\n"))?;
                     n_symbols += 1;
                 }
-                for &(p, c) in relations.keys() {
+                for (&(p, c), relation) in &relations {
                     cover.relations += 1;
                     let linked = members[p].iter().any(|&x| {
                         members[c]
@@ -192,6 +194,9 @@ pub fn prepare(root: &Path, out: &Path) -> Result<()> {
                             .any(|&y| set.contains(&(x.min(y), x.max(y))))
                     });
                     cover.linked += usize::from(linked);
+                    if !linked {
+                        *cover.missed.entry(relation.name()).or_default() += 1;
+                    }
                 }
             }
         }
@@ -201,7 +206,8 @@ pub fn prepare(root: &Path, out: &Path) -> Result<()> {
         coverage.insert(
             *split,
             json!({"multi_stroke_symbols": cover.multi, "connected": cover.connected,
-                   "relations": cover.relations, "linked": cover.linked}),
+                   "relations": cover.relations, "linked": cover.linked,
+                   "missed": cover.missed}),
         );
         for name in ["pairs.f32", "pairs.tsv", "context.f32", "context.tsv"] {
             let file = format!("{split}.{name}");

@@ -147,7 +147,8 @@ fn pairs_and_symbols_are_labelled_from_the_truth() {
     assert_eq!(m["pair_counts"]["Sup"], serde_json::json!([0, 0, 2]));
     assert_eq!(
         m["coverage"]["test"],
-        serde_json::json!({"multi_stroke_symbols": 1, "connected": 1, "relations": 2, "linked": 2})
+        serde_json::json!({"multi_stroke_symbols": 1, "connected": 1, "relations": 2, "linked": 2,
+                           "missed": {}})
     );
     assert_eq!(m["pair_labels"].as_array().unwrap().len(), 14);
 }
