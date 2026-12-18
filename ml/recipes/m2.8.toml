@@ -6,7 +6,7 @@
 [task]
 id = "M2.8"
 report = "eval/reports/m2.8-robustness.md"
-status = "prepared" # not trained
+status = "run" # 2026-12-18 on GEEKR9; chosen (b) seed 27, see the report
 
 # Each seed starts from its M2.7b arm (b) checkpoint, unchanged: same
 # architecture, same 133 classes. Seed 27 is the candidate behind the demo.

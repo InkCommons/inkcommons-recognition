@@ -23,7 +23,7 @@ Step 4, from `~/inkcommons-m28`:
 ```bash
 setsid ./watch.sh > /dev/null 2>&1 < /dev/null &
 cd repo
-nix shell nixpkgs#julia-bin nixpkgs#cargo nixpkgs#rustc nixpkgs#gcc nixpkgs#git \
+nix --extra-experimental-features "nix-command flakes" shell nixpkgs#julia-bin nixpkgs#cargo nixpkgs#rustc nixpkgs#gcc nixpkgs#git \
   -c setsid scripts/m28/run.sh > ../run.log 2>&1 < /dev/null &
 ```
 
