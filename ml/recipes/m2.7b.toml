@@ -1,15 +1,22 @@
-# M2.7b · Retrain with digits, numbers and inline symbols. PLAN, NOT RUN.
-#
-# Written for M2.7 (ADR 0026). The coordinator schedules the run after the
-# shared M2.6b retrain. No script reads this file yet: M2.7b turns it into
-# options of ml/scripts (multi-corpus mixing and the head warm start below
-# are new code). Keep every value here in the run.json of the real run.
+# M2.7b · Retrain with digits, numbers and inline symbols. The plan as
+# written for M2.7 (ADR 0026). It ran on 2026-12-18 through ml/scripts/m27b.jl;
+# see eval/reports/m2.7b-retrain.md. Differences from this plan:
+#   - the base is the M2.4d french checkpoint of each seed (seed 27 is the
+#     preview below), continued with the M2.4d real and tablet replay; arm
+#     (b) adds the M2.6b special-word continuation share;
+#   - the numeric corpus uses the M2.4c tablet profile, not the default one,
+#     and samples whose prompt is a spacing variant of a held-out prompt are
+#     removed;
+#   - the decision rule (ml/scripts/m27b_select.jl) gates on validation:
+#     digit CER < 10%, prose +0.2 point, PluColl +1 point, after-the-letter
+#     edits; symbol CER is reported, not gated.
 
 [task]
 id = "M2.7b"
 adr = "docs/adr/0026-output-types.md"
 baseline_report = "eval/reports/m2.7-digits-baseline.md"
-status = "planned"
+report = "eval/reports/m2.7b-retrain.md"
+status = "run"
 
 # Warm start from the newest accepted line checkpoint. If M2.6b is accepted
 # before this run, use its export instead and record its hashes here.
