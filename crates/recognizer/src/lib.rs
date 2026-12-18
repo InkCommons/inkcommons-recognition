@@ -16,6 +16,7 @@ pub mod decode;
 mod ink;
 pub mod marks;
 pub mod math;
+pub mod math_parse;
 pub mod metrics;
 pub mod offline;
 pub mod page;

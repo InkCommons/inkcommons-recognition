@@ -273,6 +273,24 @@ merges. Over the 8 reference symbols, 6 are segmented and 5 classified; over
 the 5 relations, 4 are found and 3 classified. One expression is right, one
 is within 2 errors, and two have the right structure.
 
+### Recognising a maths corpus
+
+```sh
+cargo run --quiet --locked --release -p inkcommons-eval -- math-recognize \
+  models/m8.8-pairs models/m8.8-context data/generated/math-v1 test /tmp/math-test
+cargo run --quiet --locked -p inkcommons-eval -- score-math \
+  /tmp/math-test/references /tmp/math-test/hypotheses
+```
+
+`math-recognize` reads the pair and context models (`pairs.safetensors`
+and `context.safetensors` with their alphabets) and one split of a maths
+corpus, such as `inksynth math` or the Detexify conversion. It runs
+`inkcommons_recognizer::math_parse::recognize` on every region. It checks
+each result against the maths result v1 contract for that region's ink,
+and writes `references/` and `hypotheses/` with one `<page>-<line>.lg`
+file per region, both in region stroke indices. `run.json` records the
+model and index hashes, the line count and the time spent recognising.
+
 ## Report format
 
 Write one Markdown file per experiment under [eval/reports](../eval/reports/).
