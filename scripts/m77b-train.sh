@@ -4,7 +4,7 @@
 # feature cache and a Julia depot. JULIA_PROJECT_DIR (default ml) may name a
 # minimal environment with JSON only (the trainer needs no Flux):
 #
-#   scripts/m77b-train.sh FEATURES OUT COMMIT [--resume]
+#   [RECIPE=ml/recipes/m7.7c.toml] scripts/m77b-train.sh FEATURES OUT COMMIT [--resume]
 #
 # - checks MemAvailable >= 12 GiB before starting;
 # - runs Julia under nice 19 with the recipe's thread counts (2 Julia, 6 BLAS,
@@ -22,7 +22,7 @@
 set -euo pipefail
 features=$1 out=$2 commit=$3
 shift 3
-recipe=ml/recipes/m7.7b.toml
+recipe=${RECIPE:-ml/recipes/m7.7b.toml}
 min_kib=6291456 resume_kib=7340032 start_kib=12582912
 avail() { awk '/^MemAvailable:/ {print $2}' /proc/meminfo; }
 [ "$(avail)" -ge "$start_kib" ] || { echo "MemAvailable below 12 GiB, not starting" >&2; exit 1; }

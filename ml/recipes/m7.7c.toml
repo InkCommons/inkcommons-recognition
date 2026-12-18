@@ -1,0 +1,73 @@
+# M7.7c · Second offline pilot. The M7.7b pilot (eval/reports/m7.7b-offline-pilot.md)
+# failed G1 on real ink: PluColl CER 38.62% against 35%. G2 passed. Its real-ink
+# validation loss bottomed at epoch 4 and then rose while the synthetic losses
+# kept falling. This pilot changes only what targets that over-fitting:
+#
+#   1. selection on the real-word validation loss (view "plucoll-en") alone,
+#      not on the mean over three views;
+#   2. more weight on real ink: 9 renders per PluColl word instead of 3
+#      (about 34% of the images instead of 15%), with stronger jitter on
+#      those renders only: spread log-uniform in [0.7, 1.4], pen width in
+#      [1.6, 3.6] px, slant shear tan in [-0.3, 0.3], horizontal scale
+#      log-uniform in [0.85, 1.15];
+#   3. 20 epochs instead of 30 (rate 0.003 to epoch 14, then 0.001).
+#
+# Everything else is M7.7b: the strip-ctc-v2 network, seed 7, the M2.7b
+# alphabet, the online side (M2.7b candidate), the validation views and the
+# synthetic renders. The synthetic sources keep seed 77 and their source
+# indexes, so their renders are byte for byte those of M7.7b.
+#
+# Gates and decision (frozen, unchanged from M7.7b): ml/scripts/m77b_select.jl,
+# SHA-256 51aa57040f6f394a59a622a82779aa644b569125d6c6d30c91dd028f9cc6af1d.
+# G1: offline CER <= 35% on PluColl valid/en and <= 10% on tablet valid/fr and
+# valid/en. G2: PluColl union oracle +2.0 points over online at N = 4, or fused
+# CER -0.5 point with no synthetic view worse than +0.1. Both on validation
+# only. Test splits and the private captures stay unused until the decision.
+#
+#   target/release/inkrec render-features ml/recipes/m7.7c.toml ROOT FEATURES
+#   RECIPE=ml/recipes/m7.7c.toml scripts/m77b-train.sh FEATURES OUT COMMIT
+
+[run]
+name = "m7.7c-offline-real-weight"
+seeds = [7]
+julia_threads = 2            # plus one GC thread: --gcthreads=1
+blas_threads = 6             # 2 + 6 + 1 = 9 compute threads <= 10 (option 2)
+heap_size_hint = "4G"
+min_available_kib = 6291456  # pause below 6 GiB MemAvailable
+
+[data]
+features = "rgb-strip-v1"
+renderer = "inkcommons_recognizer::offline::render_ink"
+seed = 77
+spread_px = 10.8
+spread_jitter = [0.8, 1.25]  # log-uniform
+pen_width_px = [1.9, 3.3]    # uniform
+renders_per_sample = 3
+scan_share = 0.25
+alphabet = "models/m27b/release/m2.7b-candidate/model.alphabet.txt"
+train = [
+  { corpus = "data/generated/m24c/tablet", split = "train" },
+  { corpus = "data/generated/m26b/special", split = "train" },
+  { corpus = "data/generated/plucoll", split = "train", flip_y = true, renders = 9, spread_jitter = [0.7, 1.4], pen_width_px = [1.6, 3.6], shear = [-0.3, 0.3], x_scale = [0.85, 1.15] },
+]
+validation = [
+  { name = "plucoll-en", corpus = "data/generated/plucoll", group = "valid/en" },
+  { name = "tablet-fr", corpus = "data/generated/m24c/tablet", group = "valid/fr" },
+  { name = "tablet-en", corpus = "data/generated/m24c/tablet", group = "valid/en" },
+]
+
+[model]
+architecture = "strip-ctc-v2"
+channels = 96
+kernel = 3
+dilations = [1, 1, 2, 2, 4, 4]
+initial_blank_bias = 4.0
+
+[train]
+optimizer = "adam"
+batch = 32
+epochs = 20
+rate = [{ until = 14, value = 0.003 }, { until = 20, value = 0.001 }]
+select = "min_view_loss"
+select_view = "plucoll-en"
+clip_norm = 5.0

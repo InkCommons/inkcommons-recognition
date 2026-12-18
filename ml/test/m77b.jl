@@ -62,6 +62,10 @@ end
     @test sqrt(sum(abs2, grads[1][1]) + sum(abs2, grads[2][1])) ≈ 1 atol = 1e-6
     @test rate_at([Dict("until" => 2, "value" => 0.3), Dict("until" => 4, "value" => 0.1)], 3) == 0.1f0
     @test_throws ErrorException rate_at([Dict("until" => 2, "value" => 0.3)], 3)
+    per_view = ["plucoll-en" => 1.8, "tablet-fr" => 0.3, "tablet-en" => 0.4]
+    @test selection_score(per_view, nothing) ≈ 2.5 / 3
+    @test selection_score(per_view, "plucoll-en") == 1.8
+    @test_throws KeyError selection_score(per_view, "missing")
 end
 
 @testset "strip-ctc-v2 export" begin
