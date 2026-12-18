@@ -31,6 +31,9 @@ end
         header = JSON.parse(String(read(path)[9:8 + ltoh(reinterpret(UInt64, read(path)[1:8])[1])]))
         @test header["2.weight"]["shape"] == [3, 16]
         @test header["__metadata__"]["architecture"] == "symbol-mlp-v1"
+        loaded, classes = load_symbols(path)
+        @test classes == ["a", "b", "c"]
+        @test loaded(valid[1]) ≈ scores(a.model, valid[1])
     end
 end
 end

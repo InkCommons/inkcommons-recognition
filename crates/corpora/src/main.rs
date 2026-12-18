@@ -1,4 +1,5 @@
 //! Convert a local, approved release. No network access or archive extraction.
+mod detexify;
 mod iam;
 mod input;
 mod output;
@@ -14,7 +15,7 @@ use std::path::Path;
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 const USAGE: &str =
-    "inkcorpus convert --format unipen|iam-ondb --input DIR --dataset ID --out NEW_DIR
+    "inkcorpus convert --format unipen|iam-ondb|detexify --input DIR --dataset ID --out NEW_DIR
     [--official-splits] [--language TAG] [--y-axis up|down] [--test-fixtures] [--plucoll-nluk]";
 
 fn hash(bytes: impl AsRef<[u8]>) -> String {
@@ -30,7 +31,7 @@ fn approval(register: &str, id: &str, format: &str) -> Result<Value> {
         .ok_or_else(|| format!("{id} is not approved in data/datasets.toml"))?;
     if !matches!(
         (id, format),
-        ("unipen" | "plucoll", "unipen") | ("iam-ondb", "iam-ondb")
+        ("unipen" | "plucoll", "unipen") | ("iam-ondb", "iam-ondb") | ("detexify-data", "detexify")
     ) {
         return Err("unsupported dataset/format combination".into());
     }
@@ -75,6 +76,10 @@ fn main() -> Result<()> {
     let (default_language, default_axis) = match format {
         "unipen" => ("und", "up"),
         "iam-ondb" => ("en", "down"),
+        // Isolated symbols with their own layout: no text options apply.
+        "detexify" if !(official || nluk) && language.is_none() && axis.is_none() => {
+            ("und", "down")
+        }
         _ => return Err(USAGE.into()),
     };
     let axis = axis.as_deref().unwrap_or(default_axis);
@@ -105,6 +110,11 @@ fn main() -> Result<()> {
         (source, Inputs::open(input)?)
     };
 
+    if format == "detexify" {
+        let n = detexify::convert(&mut inputs, out, source)?;
+        println!("{n} samples in {}", out.display());
+        return Ok(());
+    }
     let mut corpus = Corpus::new(out, id, format, language, axis, official, &mut inputs)?;
     let result = match format {
         "unipen" if nluk => unipen::plucoll::convert(&mut inputs, &mut corpus, &mut source),
