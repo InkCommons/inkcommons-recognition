@@ -1,6 +1,7 @@
 const encoder = new TextEncoder();
 const decoder = new TextDecoder('utf-8', { fatal: true });
-export const MAX_ADAPTER_BYTES = 65132;
+// 116 + 4 × (2 × 64 + 1) × 256 classes (ADR 0018, ADR 0028).
+export const MAX_ADAPTER_BYTES = 132212;
 
 function send(api, parts) {
     const length = parts.reduce((n, part) => n + part.byteLength, 0);

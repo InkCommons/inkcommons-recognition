@@ -200,7 +200,7 @@ try {
   Reject stale worker messages by generation before calling the wrapper.
 
 Training accepts at most 3 layers, 64 hidden units per direction and
-126 classes. Limits per sample are 512 KiB of UTF-8 request JSON, 256
+256 classes ([ADR 0028](../../docs/adr/0028-writer-adapter-classes.md)). Limits per sample are 512 KiB of UTF-8 request JSON, 256
 strokes, 8,192 points, 512 frames and 1–64 Unicode scalars. Each instance
 supports four open adapters, each with up to 28 pending samples and 100
 steps per run, including reserved steps for pending samples.

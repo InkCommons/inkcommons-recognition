@@ -652,3 +652,39 @@ fn output_type_masks_batch_dense_and_incremental_readings() {
         assert_eq!(session.finish_with_beam(beam).unwrap(), batch);
     }
 }
+
+// A one-unit model with `classes` outputs: distinct scalars, then the blank.
+fn wide_model(classes: usize) -> CtcRecognizer {
+    let alphabet: String = (0..classes - 1)
+        .map(|i| format!("{}\n", char::from_u32(0x100 + i as u32).unwrap()))
+        .chain(["<blank>\n".to_string()])
+        .collect();
+    let weights = weights(|header| {
+        let meta = &mut header["__metadata__"];
+        meta["classes"] = json!(classes.to_string());
+        meta["alphabet_sha256"] = json!(format!("{:x}", Sha256::digest(alphabet.as_bytes())));
+        // The fixture's head is three classes; widen it in place.
+        let start = header["head.weight"]["data_offsets"][0].as_u64().unwrap() as usize;
+        header["head.weight"] = json!({"dtype":"F32","shape":[classes, 2],
+            "data_offsets":[start, start + 8 * classes]});
+        header["head.bias"] = json!({"dtype":"F32","shape":[classes],
+            "data_offsets":[start + 8 * classes, start + 12 * classes]});
+    });
+    // Rebuild the data section to match the widened head.
+    let n = u64::from_le_bytes(weights[..8].try_into().unwrap()) as usize;
+    let header: Value = serde_json::from_slice(&weights[8..8 + n]).unwrap();
+    let start = header["head.weight"]["data_offsets"][0].as_u64().unwrap() as usize;
+    let mut bytes = weights[..8 + n + start].to_vec();
+    bytes.extend((0..3 * classes).flat_map(|_| 0f32.to_le_bytes()));
+    CtcRecognizer::from_bytes(&bytes, alphabet.as_bytes()).unwrap()
+}
+
+#[test]
+fn writer_accepts_up_to_256_classes() {
+    for classes in [133, 256] {
+        let base = wide_model(classes);
+        let writer = WriterAdapter::new(&base, 7).unwrap();
+        assert_eq!(writer.export_bytes().len(), 116 + 4 * 3 * classes);
+    }
+    assert!(WriterAdapter::new(&wide_model(257), 7).is_err());
+}
