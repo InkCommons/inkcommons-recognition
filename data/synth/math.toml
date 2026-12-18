@@ -1,0 +1,42 @@
+# inksynth math v1. A limit takes a prefix. Each sample is a page: a template
+# from crates/synth/src/formula.rs fills in coherent lines (an equation solved
+# step by step, a derivative, an integral, ...), then the page draws its split
+# from the canonical LaTeX of its lines, a hand of that split, a writer within
+# the hand, and one augmentation shared by its lines.
+samples = 10000
+shard_size = 250
+seed = 42
+writers_per_hand = 8
+# Hands: shuffle FrenchHand::ALL, first 8 train, ninth valid, last test, as for
+# text. Pages: split by a hash of the canonical LaTeX of their lines. Keep this fixed.
+split_seed = 1729
+
+[formula]
+max_depth = 4          # per line: nesting of scripts, fractions and roots
+max_symbols = 48       # per line, including fraction bars and root signs
+script_scale = [0.6, 0.8]
+
+# Lines are written one under the other, from the left margin.
+[page]
+line_gap = [0.25, 0.6]   # space between lines, in writer sizes
+indent = 0.6             # largest left indent, in writer sizes
+pause_ms = [400.0, 1500.0] # before each new line
+
+# Independent uniform [low, high) draws, equal bounds give a constant.
+# Draw once per synthetic writer, relative to the engine hand preset.
+[writer]
+slant = [-0.12, 0.12]
+size = [0.8, 1.25]
+speed = [0.75, 1.3]
+pressure = [0.7, 1.1]
+jitter = [0.6, 1.4]   # engine variation: size, offsets, spacing and baseline
+
+# Independent uniforms per page, applied to each line after layout.
+[augmentation]
+rotation_deg = [-3.0, 3.0] # baseline drift of each line
+shear = [-0.08, 0.08]
+scale = [0.92, 1.08]
+point_jitter = [0.0, 0.008]
+rate_hz = [75.0, 180.0]
+time_warp = [-0.3, 0.3]
+drop_probability = [0.0, 0.05]

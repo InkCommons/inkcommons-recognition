@@ -17,6 +17,8 @@ fastrand = { version = "2.5", default-features = false }
 inkcommons-cursive.workspace = true
 inkcommons-eval = { path = "../eval" }
 inkcommons-inkml = { path = "../inkml", features = ["profile"] }
+inkcommons-math = { path = "../math" }
+inkcommons-recognizer = { path = "../recognizer", features = ["serde"] }
 png = "0.18.1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
@@ -25,4 +27,3 @@ toml = "1.2"
 
 [dev-dependencies]
 inkcommons-gesture = { path = "../gesture" }
-inkcommons-recognizer = { path = "../recognizer" }

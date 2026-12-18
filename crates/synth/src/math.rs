@@ -1,0 +1,527 @@
+//! `inksynth math`: synthetic handwritten maths pages. Each line is a region
+//! of the `inkcommons-math` InkML annotation with its reference label graph.
+
+use crate::config::{check_bounds, Augmentation, Bounds, Writer};
+use crate::formula::{self, Limits, GRAMMAR};
+use crate::{assignments, augment, engine_commit, sha256, Result};
+use fastrand::Rng;
+use inkcommons_cursive::{
+    layout_formula, Ductus, FormulaNode, FormulaOptions, FrenchHand, PenPoint,
+};
+use inkcommons_math::{latex, LabelGraph, Node, Relation, Row};
+use inkcommons_recognizer::math::{
+    MathAnnotation, MathRegion, MathRelation, MathTruth, MathTruthSymbol, MATH_VOCABULARY,
+};
+use inkcommons_recognizer::{Ink, InkRange, Point, Stroke};
+use serde::{Deserialize, Serialize};
+use serde_json::json;
+use sha2::{Digest, Sha256};
+use std::collections::{BTreeMap, HashMap};
+use std::fs::{self, File};
+use std::io::{BufWriter, Write};
+use std::path::{Path, PathBuf};
+
+pub const DEFAULT: &str = include_str!("../../../data/synth/math.toml");
+const USAGE: &str =
+    "inksynth math --out data/generated/<name> [--config FILE] [--seed N] [--limit N]";
+const SPLITS: [&str; 3] = ["train", "valid", "test"];
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct MathConfig {
+    pub samples: usize,
+    pub shard_size: usize,
+    pub seed: u64,
+    pub split_seed: u64,
+    pub writers_per_hand: usize,
+    pub formula: FormulaConfig,
+    pub page: PageConfig,
+    pub writer: Writer<Bounds>,
+    pub augmentation: Augmentation<Bounds>,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct FormulaConfig {
+    pub max_depth: usize,
+    pub max_symbols: usize,
+    /// Size of scripts and limits relative to their base.
+    pub script_scale: Bounds,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct PageConfig {
+    /// Space between two lines, in writer sizes.
+    pub line_gap: Bounds,
+    /// Largest left indent of a line, in writer sizes.
+    pub indent: f64,
+    /// Pause before each new line, in milliseconds.
+    pub pause_ms: Bounds,
+}
+
+impl MathConfig {
+    pub fn validate(&self) -> std::result::Result<(), String> {
+        let f = &self.formula;
+        let [lo, hi] = f.script_scale;
+        let p = &self.page;
+        if self.samples == 0
+            || self.shard_size == 0
+            || self.writers_per_hand == 0
+            || !(1..=8).contains(&f.max_depth)
+            || !(1..=512).contains(&f.max_symbols)
+            || !(0.4 <= lo && lo <= hi && hi <= 1.0)
+            || !(0.0 <= p.line_gap[0] && p.line_gap[0] <= p.line_gap[1] && p.line_gap[1] <= 4.0)
+            || !(0.0..=8.0).contains(&p.indent)
+            || !(0.0 <= p.pause_ms[0]
+                && p.pause_ms[0] <= p.pause_ms[1]
+                && p.pause_ms[1] <= 10_000.0)
+        {
+            return Err(
+                "need positive counts, max_depth 1..=8, max_symbols 1..=512, script_scale within [0.4, 1], line_gap within [0, 4], indent within [0, 8] and pause_ms within [0, 10000]"
+                    .into(),
+            );
+        }
+        check_bounds(&self.writer, &self.augmentation)
+    }
+}
+
+/// Split of a page from the canonical LaTeX of its lines joined by newlines,
+/// so that a page never appears in two splits: 0 train (80%), 1 valid, 2 test.
+pub fn split_of(latex: &str, split_seed: u64) -> usize {
+    let mut hash = Sha256::new();
+    hash.update(split_seed.to_le_bytes());
+    hash.update(latex.as_bytes());
+    let digest = hash.finalize();
+    let bucket = u64::from_le_bytes(digest[..8].try_into().expect("eight bytes")) % 10;
+    match bucket {
+        0..=7 => 0,
+        8 => 1,
+        _ => 2,
+    }
+}
+
+/// The engine's tree for a layout tree.
+pub fn engine_row(row: &Row) -> Vec<FormulaNode> {
+    let opt = |row: &Option<Row>| row.as_ref().map(engine_row);
+    row.0
+        .iter()
+        .map(|node| match node {
+            Node::Symbol {
+                symbol, scripts, ..
+            } => FormulaNode::Symbol {
+                label: symbol.latex().to_string(),
+                sub: opt(&scripts.sub),
+                sup: opt(&scripts.sup),
+            },
+            Node::Fraction {
+                numerator,
+                denominator,
+                ..
+            } => FormulaNode::Fraction {
+                numerator: engine_row(numerator),
+                denominator: engine_row(denominator),
+            },
+            Node::Root {
+                index,
+                radicand,
+                scripts,
+                ..
+            } => FormulaNode::Root {
+                index: opt(index),
+                radicand: engine_row(radicand),
+                sub: opt(&scripts.sub),
+                sup: opt(&scripts.sup),
+            },
+        })
+        .collect()
+}
+
+/// Strokes of a page and, for each stroke, its line and symbol.
+fn strokes(lines: &[Line]) -> Result<(Ink, Vec<(usize, usize)>)> {
+    let mut ink = Ink::default();
+    let mut owners: Vec<(usize, usize)> = Vec::new();
+    for (i, line) in lines.iter().enumerate() {
+        for (k, p) in line.points.iter().enumerate() {
+            let owner = (i, p.letter as usize);
+            if p.pen_down == 0 || k == 0 {
+                ink.strokes.push(Stroke::default());
+                owners.push(owner);
+            }
+            if owners.last() != Some(&owner) {
+                return Err("a stroke spans two symbols".into());
+            }
+            ink.strokes
+                .last_mut()
+                .expect("a stroke")
+                .points
+                .push(Point {
+                    x: p.x as f32,
+                    y: p.y as f32,
+                    t: Some(p.time_ms as f32),
+                    pressure: Some(p.pressure as f32),
+                });
+        }
+    }
+    Ok((ink, owners))
+}
+
+/// The reference graph of line `line`: symbols own whole strokes. Ink ranges
+/// number strokes within the region, in page order.
+fn truth(
+    graph: &LabelGraph,
+    ink: &Ink,
+    owners: &[(usize, usize)],
+    line: usize,
+) -> Result<MathTruth> {
+    let mut symbols: Vec<MathTruthSymbol> = graph
+        .symbols
+        .iter()
+        .map(|s| MathTruthSymbol {
+            label: s.symbol.latex().to_string(),
+            ink: Vec::new(),
+        })
+        .collect();
+    let own = owners
+        .iter()
+        .zip(&ink.strokes)
+        .filter(|((l, _), _)| *l == line);
+    for (stroke, (&(_, owner), points)) in own.enumerate() {
+        symbols
+            .get_mut(owner)
+            .ok_or("unknown symbol")?
+            .ink
+            .push(InkRange {
+                stroke: stroke as u32,
+                start: 0,
+                end: points.points.len() as u32,
+            });
+    }
+    Ok(MathTruth {
+        symbols,
+        relations: graph
+            .edges
+            .iter()
+            .map(|e| MathRelation {
+                parent: e.parent as u32,
+                child: e.child as u32,
+                relation: e.relation,
+            })
+            .collect(),
+        latex: graph.canonical_latex()?,
+    })
+}
+
+pub struct Sample {
+    pub xml: String,
+    pub split: usize,
+    pub hand: FrenchHand,
+    pub writer: String,
+    pub template: &'static str,
+    pub latex: Vec<String>,
+    pub symbols: Vec<&'static str>,
+    pub strokes: usize,
+}
+
+/// One written line: its points and its graph.
+struct Line {
+    points: Vec<PenPoint>,
+    graph: LabelGraph,
+    latex: String,
+    seed: u64,
+    variants: Vec<u8>,
+    /// Habit key of each symbol: its label, or `\frac` for a fraction bar,
+    /// as the engine keys its habits.
+    habits: Vec<String>,
+}
+
+/// Lay out one line and check that the engine numbers symbols and relations
+/// as the layout graph does.
+fn line(row: &Row, seed: u64, options: &FormulaOptions) -> Result<Line> {
+    let graph = LabelGraph::from_tree(row);
+    let latex = latex::canonical(row);
+    let gesture =
+        layout_formula(&engine_row(row), seed, options).map_err(|e| format!("{latex}: {e:?}"))?;
+    let labels: Vec<&str> = gesture.symbols.iter().map(|s| s.label.as_str()).collect();
+    let expected: Vec<&str> = graph.symbols.iter().map(|s| s.symbol.latex()).collect();
+    let edges: Vec<_> = gesture
+        .edges
+        .iter()
+        .map(|e| (e.parent as usize, e.child as usize, e.relation.name()))
+        .collect();
+    let expected_edges: Vec<_> = graph
+        .edges
+        .iter()
+        .map(|e| (e.parent, e.child, e.relation.name()))
+        .collect();
+    if labels != expected || edges != expected_edges {
+        return Err(format!("{latex}: engine symbols differ from the layout graph").into());
+    }
+    let habits = graph
+        .symbols
+        .iter()
+        .enumerate()
+        .map(|(i, s)| {
+            let bar = s.symbol.latex() == "-"
+                && graph
+                    .edges
+                    .iter()
+                    .any(|e| e.parent == i && e.relation == Relation::Above);
+            if bar { "\\frac" } else { s.symbol.latex() }.to_string()
+        })
+        .collect();
+    Ok(Line {
+        habits,
+        variants: gesture.symbols.iter().map(|s| s.variant).collect(),
+        points: gesture.points,
+        graph,
+        latex,
+        seed,
+    })
+}
+
+/// Seeds tried per line to keep the page's habits.
+const HABIT_TRIES: usize = 256;
+
+/// Lay out a line whose variants agree with the lines above: a writer keeps
+/// one form per symbol on a page. Draw line seeds until the variants agree, or
+/// keep the seed with the fewest disagreements. Then record the new habits.
+fn consistent(
+    row: &Row,
+    options: &FormulaOptions,
+    habits: &mut HashMap<String, u8>,
+    rng: &mut Rng,
+) -> Result<Line> {
+    let mut best: Option<(usize, Line)> = None;
+    for _ in 0..HABIT_TRIES {
+        let line = line(row, rng.u64(..), options)?;
+        let misses = line
+            .habits
+            .iter()
+            .zip(&line.variants)
+            .filter(|(key, v)| habits.get(*key).is_some_and(|h| h != *v))
+            .count();
+        if best.as_ref().is_none_or(|(m, _)| misses < *m) {
+            best = Some((misses, line));
+        }
+        if misses == 0 {
+            break;
+        }
+    }
+    let (_, line) = best.expect("at least one try");
+    for (key, &v) in line.habits.iter().zip(&line.variants) {
+        habits.entry(key.clone()).or_insert(v);
+    }
+    Ok(line)
+}
+
+/// Write one page, one line under the other. `hands[split]` lists the hands
+/// of each split.
+pub fn sample(cfg: &MathConfig, hands: &[Vec<FrenchHand>; 3], rng: &mut Rng) -> Result<Sample> {
+    let limits = Limits {
+        max_depth: cfg.formula.max_depth,
+        max_symbols: cfg.formula.max_symbols,
+    };
+    let page = formula::sample(rng, limits);
+    let texts: Vec<String> = page.lines.iter().map(latex::canonical).collect();
+    let split = split_of(&texts.join("\n"), cfg.split_seed);
+    let hand = hands[split][rng.usize(..hands[split].len())];
+    // As for text: a separate, reproducible pool of writers per hand.
+    let mut pool_rng = Rng::with_seed(cfg.seed.wrapping_add(hand as u64));
+    let writer_seed = pool_rng
+        .u64(..)
+        .wrapping_add(rng.u64(0..cfg.writers_per_hand as u64));
+    let writer = cfg.writer.draw(writer_seed);
+    let [lo, hi] = cfg.formula.script_scale;
+    let script_scale = lo + rng.f64() * (hi - lo);
+    let options = FormulaOptions {
+        pen: writer.pen(hand),
+        hand,
+        ductus: Ductus::Seeded,
+        script_scale,
+    };
+    // One writer, one sitting: the same distortion on every line.
+    let aug_seed = rng.u64(..);
+    let mut noise = Rng::with_seed(aug_seed);
+    let aug = cfg.augmentation.draw(&mut noise);
+    let [glo, ghi] = cfg.page.line_gap;
+    let [plo, phi] = cfg.page.pause_ms;
+    let (mut top, mut clock) = (0.0, 0.0);
+    let mut lines: Vec<Line> = Vec::new();
+    let mut habits: HashMap<String, u8> = HashMap::new();
+    for row in &page.lines {
+        let mut line = consistent(row, &options, &mut habits, rng)?;
+        line.points = augment::augment(
+            std::mem::take(&mut line.points),
+            writer.size,
+            &aug,
+            &mut noise,
+        );
+        let (min_x, min_y, max_y) = line
+            .points
+            .iter()
+            .fold((f64::MAX, f64::MAX, f64::MIN), |(a, b, c), p| {
+                (a.min(p.x), b.min(p.y), c.max(p.y))
+            });
+        let (start, end) = (line.points[0].time_ms, line.points.last().unwrap().time_ms);
+        let indent = cfg.page.indent * writer.size * rng.f64();
+        for p in &mut line.points {
+            p.x += indent - min_x;
+            p.y += top - min_y;
+            p.time_ms += clock - start;
+        }
+        top += max_y - min_y + writer.size * (glo + rng.f64() * (ghi - glo));
+        clock += end - start + plo + rng.f64() * (phi - plo);
+        lines.push(line);
+    }
+    let (ink, owners) = strokes(&lines)?;
+    let mut annotation = MathAnnotation {
+        regions: Vec::new(),
+    };
+    let mut symbols = Vec::new();
+    for (i, line) in lines.iter().enumerate() {
+        annotation.regions.push(MathRegion {
+            strokes: (0..owners.len() as u32)
+                .filter(|&s| owners[s as usize].0 == i)
+                .collect(),
+            truth: Some(truth(&line.graph, &ink, &owners, i)?),
+            result: None,
+        });
+        symbols.extend(line.graph.symbols.iter().map(|s| s.symbol.latex()));
+    }
+    let writer_id = format!("{}-{writer_seed}", hand.name());
+    let provenance: Vec<_> = lines
+        .iter()
+        .map(|l| json!({"latex": l.latex, "seed": l.seed, "variants": l.variants}))
+        .collect();
+    let source = json!({
+        "engine": "inkcommons-cursive layout_formula", "grammar": GRAMMAR,
+        "template": page.template, "hand": hand.name(), "writer": writer_id,
+        "writer_seed": writer_seed, "parameters": writer, "script_scale": script_scale,
+        "lines": provenance, "augmentation_seed": aug_seed, "augmentation": aug,
+    });
+    let xml = inkcommons_inkml::math::write(&ink, &annotation, &[("source", &source.to_string())])?;
+    Ok(Sample {
+        xml,
+        split,
+        hand,
+        writer: writer_id,
+        template: page.template,
+        latex: texts,
+        symbols,
+        strokes: ink.strokes.len(),
+    })
+}
+
+/// Parse `inksynth math` arguments and write a corpus.
+pub fn main(mut args: impl Iterator<Item = String>) -> Result<()> {
+    let (mut out, mut config, mut seed, mut limit) = (None, DEFAULT.to_owned(), None, None);
+    while let Some(flag) = args.next() {
+        let mut value = || args.next().ok_or(USAGE);
+        match flag.as_str() {
+            "--out" => out = Some(PathBuf::from(value()?)),
+            "--config" => config = fs::read_to_string(value()?)?,
+            "--seed" => seed = Some(value()?.parse()?),
+            "--limit" => limit = Some(value()?.parse()?),
+            "--help" | "-h" => {
+                println!("{USAGE}");
+                return Ok(());
+            }
+            _ => return Err(USAGE.into()),
+        }
+    }
+    let out = out.ok_or(USAGE)?;
+    let count = generate(&out, &config, seed, limit)?;
+    println!("{count} pages in {}", out.display());
+    Ok(())
+}
+
+struct Bucket {
+    count: usize,
+    index: BufWriter<File>,
+}
+
+pub fn generate(
+    out: &Path,
+    config: &str,
+    seed: Option<u64>,
+    limit: Option<usize>,
+) -> Result<usize> {
+    let mut cfg: MathConfig = toml::from_str(config)?;
+    cfg.validate()?;
+    if let Some(seed) = seed {
+        cfg.seed = seed;
+    }
+    let count = limit.unwrap_or(cfg.samples).min(cfg.samples);
+    if count == 0 {
+        return Err("limit must be positive".into());
+    }
+    let mut hands: [Vec<FrenchHand>; 3] = Default::default();
+    for (hand, split) in assignments(cfg.split_seed) {
+        hands[split].push(hand);
+    }
+    if let Some(parent) = out.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    // Reserve the directory before writing. Never merge with stale shards.
+    fs::create_dir(out).map_err(|e| format!("{}: {e}", out.display()))?;
+    let mut rng = Rng::with_seed(cfg.seed);
+    let mut buckets: BTreeMap<&str, Bucket> = BTreeMap::new();
+    let mut symbol_counts: BTreeMap<&str, usize> = BTreeMap::new();
+    for id in 0..count {
+        let sample = sample(&cfg, &hands, &mut rng)?;
+        let split = SPLITS[sample.split];
+        let bucket = match buckets.entry(split) {
+            std::collections::btree_map::Entry::Occupied(e) => e.into_mut(),
+            std::collections::btree_map::Entry::Vacant(e) => {
+                fs::create_dir_all(out.join(split))?;
+                e.insert(Bucket {
+                    count: 0,
+                    index: BufWriter::new(File::create(out.join(split).join("index.jsonl"))?),
+                })
+            }
+        };
+        let shard = format!("{split}/{:05}", bucket.count / cfg.shard_size);
+        if bucket.count % cfg.shard_size == 0 {
+            fs::create_dir(out.join(&shard))?;
+        }
+        let path = format!("{shard}/{id:08}.inkml");
+        fs::write(out.join(&path), &sample.xml)?;
+        for label in &sample.symbols {
+            *symbol_counts.entry(label).or_default() += 1;
+        }
+        let row = json!({
+            "path": path, "id": id, "hand": sample.hand.name(), "writer": sample.writer,
+            "template": sample.template, "latex": sample.latex, "lines": sample.latex.len(),
+            "symbols": sample.symbols.len(), "strokes": sample.strokes,
+        });
+        writeln!(bucket.index, "{row}")?;
+        bucket.count += 1;
+    }
+    let mut counts = BTreeMap::new();
+    for (split, mut bucket) in buckets {
+        bucket.index.flush()?;
+        counts.insert(split, bucket.count);
+    }
+    let split_hands: BTreeMap<&str, Vec<&str>> = SPLITS
+        .iter()
+        .zip(&hands)
+        .map(|(split, hands)| (*split, hands.iter().map(|h| h.name()).collect()))
+        .collect();
+    let manifest = json!({
+        "version": 1, "kind": "math", "generator": env!("CARGO_PKG_VERSION"),
+        "engine_commit": engine_commit()?, "grammar": GRAMMAR, "vocabulary": MATH_VOCABULARY,
+        "annotation": inkcommons_inkml::math::TYPE,
+        "config_sha256": sha256(config), "config": cfg, "samples": count, "counts": counts,
+        "hands": split_hands, "symbol_counts": symbol_counts,
+        "split_algorithm": "SHA-256 of the little-endian split_seed and the canonical LaTeX of the page lines joined by newlines, first 8 bytes little-endian mod 10: 0-7 train, 8 valid, 9 test. Hands: fastrand shuffle of FrenchHand::ALL with split_seed, 8/1/1, as for text corpora",
+        "sources": [{"id": "inksynth-math-grammar", "licence": "MIT",
+            "note": "Pages come from the templates in crates/synth/src/formula.rs. Every value is computed. No external text."}],
+    });
+    fs::write(out.join("LICENSE"), include_str!("../../../LICENSE"))?;
+    fs::write(
+        out.join("manifest.json"),
+        serde_json::to_string_pretty(&manifest)?,
+    )?;
+    Ok(count)
+}

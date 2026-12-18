@@ -1,0 +1,942 @@
+//! Seeded page generator `inksynth-math-1`. A page is a short piece of
+//! coherent mathematics: an equation solved step by step, a derivative or an
+//! integral worked out, related identities, a formula applied to numbers.
+//! Every value is computed, so each line is true. Lines are written in LaTeX
+//! here and read with the vocabulary v1 parser. They carry the project's
+//! licence and need no external source.
+
+use fastrand::Rng;
+use inkcommons_math::{latex, Node, Row};
+
+/// Name recorded in manifests. Change it whenever sampling changes.
+pub const GRAMMAR: &str = "inksynth-math-1";
+
+/// Bounds of each line.
+#[derive(Clone, Copy, Debug)]
+pub struct Limits {
+    pub max_depth: usize,
+    pub max_symbols: usize,
+}
+
+/// One page: its lines in writing order and the template that made them.
+pub struct Page {
+    pub template: &'static str,
+    pub lines: Vec<Row>,
+}
+
+type Template = fn(&mut Rng) -> Vec<String>;
+
+const TEMPLATES: &[(&str, Template)] = &[
+    ("linear-equation", linear_equation),
+    ("quadratic-equation", quadratic_equation),
+    ("fractions", fractions),
+    ("derivative", derivative),
+    ("integral", integral),
+    ("sums", sums),
+    ("factorials", factorials),
+    ("limits", limits),
+    ("trigonometry", trigonometry),
+    ("logarithms", logarithms),
+    ("inequalities", inequalities),
+    ("approximations", approximations),
+    ("powers-and-roots", powers_and_roots),
+    ("identities", identities),
+    ("physics", physics),
+    ("statistics", statistics),
+    ("coordinates", coordinates),
+    ("arithmetic", arithmetic),
+    ("pythagoras", pythagoras),
+    ("differential-equation", differential_equation),
+];
+
+/// Sample one page. Every line respects `limits`.
+pub fn sample(rng: &mut Rng, limits: Limits) -> Page {
+    loop {
+        let (template, make) = TEMPLATES[rng.usize(..TEMPLATES.len())];
+        let lines: Vec<Row> = make(rng)
+            .iter()
+            .map(|line| latex::parse(line).unwrap_or_else(|e| panic!("{template}: {line}: {e}")))
+            .collect();
+        if lines
+            .iter()
+            .all(|row| row.symbol_count() <= limits.max_symbols && depth(row) <= limits.max_depth)
+        {
+            return Page { template, lines };
+        }
+    }
+}
+
+/// Nesting depth of a row: scripts, fraction parts, radicands and indices.
+pub fn depth(row: &Row) -> usize {
+    let inner = |rows: &[Option<&Row>]| {
+        rows.iter()
+            .flatten()
+            .map(|r| 1 + depth(r))
+            .max()
+            .unwrap_or(0)
+    };
+    row.0
+        .iter()
+        .map(|node| match node {
+            Node::Symbol { scripts, .. } => inner(&[scripts.sub.as_ref(), scripts.sup.as_ref()]),
+            Node::Fraction {
+                numerator,
+                denominator,
+                ..
+            } => inner(&[Some(numerator), Some(denominator)]),
+            Node::Root {
+                index,
+                radicand,
+                scripts,
+                ..
+            } => inner(&[
+                index.as_ref(),
+                Some(radicand),
+                scripts.sub.as_ref(),
+                scripts.sup.as_ref(),
+            ]),
+        })
+        .max()
+        .unwrap_or(0)
+}
+
+// Formatting helpers. LaTeX braces are doubled inside format strings.
+
+fn pick<'a>(rng: &mut Rng, items: &[&'a str]) -> &'a str {
+    items[rng.usize(..items.len())]
+}
+
+fn pick_owned(rng: &mut Rng, items: &[String]) -> String {
+    items[rng.usize(..items.len())].clone()
+}
+
+/// A lowercase letter used as an unknown. `e` and `i` appear elsewhere, and
+/// `o` reads as a zero.
+fn unknown(rng: &mut Rng) -> &'static str {
+    const LETTERS: &[&str] = &[
+        "x", "x", "x", "x", "y", "t", "z", "u", "a", "b", "c", "d", "f", "g", "h", "j", "k", "l",
+        "m", "n", "p", "q", "r", "s", "v", "w",
+    ];
+    pick(rng, LETTERS)
+}
+
+fn gcd(a: i64, b: i64) -> i64 {
+    if b == 0 {
+        a.abs()
+    } else {
+        gcd(b, a % b)
+    }
+}
+
+/// A reduced fraction, or an integer when exact.
+fn frac(p: i64, q: i64) -> String {
+    let g = gcd(p, q).max(1);
+    let (mut p, mut q) = (p / g, q / g);
+    if q < 0 {
+        (p, q) = (-p, -q);
+    }
+    match (p < 0, q) {
+        (_, 1) => p.to_string(),
+        (true, _) => format!("- \\frac {{ {} }} {{ {q} }}", -p),
+        (false, _) => format!("\\frac {{ {p} }} {{ {q} }}"),
+    }
+}
+
+/// A decimal with a French comma or a point.
+fn decimal(value: f64, places: usize, comma: bool) -> String {
+    let text = format!("{value:.places$}");
+    if comma {
+        text.replace('.', " , ")
+    } else {
+        text
+    }
+}
+
+/// A polynomial in `x`, highest degree first, without zero terms.
+fn polynomial(coefficients: &[i64], x: &str) -> String {
+    let degree = coefficients.len() - 1;
+    let mut out = String::new();
+    for (i, &c) in coefficients.iter().enumerate() {
+        let k = degree - i;
+        if c == 0 {
+            continue;
+        }
+        if out.is_empty() {
+            if c < 0 {
+                out.push_str("- ");
+            }
+        } else {
+            out.push_str(if c < 0 { " - " } else { " + " });
+        }
+        let power = match k {
+            0 => String::new(),
+            1 => x.to_string(),
+            _ => format!("{x} ^ {{ {k} }}"),
+        };
+        match (c.abs(), k) {
+            (a, 0) => out.push_str(&a.to_string()),
+            (1, _) => out.push_str(&power),
+            (a, _) => out.push_str(&format!("{a} {power}")),
+        }
+    }
+    if out.is_empty() {
+        "0".into()
+    } else {
+        out
+    }
+}
+
+fn nonzero(rng: &mut Rng, range: std::ops::RangeInclusive<i64>) -> i64 {
+    loop {
+        let n = rng.i64(range.clone());
+        if n != 0 {
+            return n;
+        }
+    }
+}
+
+// Templates.
+
+/// `a x + b = c x + d`, solved.
+fn linear_equation(rng: &mut Rng) -> Vec<String> {
+    let x = unknown(rng);
+    let solution = rng.i64(-9..=9);
+    let c = rng.i64(1..=6);
+    let mut a = nonzero(rng, -9..=9);
+    if a == c {
+        a += 1;
+    }
+    let b = rng.i64(-20..=20);
+    let d = (a - c) * solution + b;
+    let mut lines = vec![
+        format!("{} = {}", polynomial(&[a, b], x), polynomial(&[c, d], x)),
+        format!("{} = {} - {}", polynomial(&[a - c, 0], x), d, b).replace("- -", "+ "),
+        format!("{} = {}", polynomial(&[a - c, 0], x), d - b),
+        format!("{x} = {}", frac(d - b, a - c)),
+    ];
+    if b == 0 {
+        lines.remove(1);
+    }
+    // With a coefficient of one, the last two lines are the same.
+    lines.dedup();
+    lines
+}
+
+/// A quadratic equation with its discriminant and roots.
+fn quadratic_equation(rng: &mut Rng) -> Vec<String> {
+    let x = pick(rng, &["x", "x", "t", "z"]);
+    let (r1, r2) = (rng.i64(-6..=6), rng.i64(-6..=6));
+    let a: i64 = pick(rng, &["1", "1", "2", "3"]).parse().unwrap();
+    let (b, c) = (-a * (r1 + r2), a * r1 * r2);
+    let delta = b * b - 4 * a * c;
+    let root = a * (r1 - r2).abs();
+    let mut lines = vec![
+        format!("{} = 0", polynomial(&[a, b, c], x)),
+        format!("\\Delta = b ^ {{ 2 }} - 4 a c = {delta}"),
+    ];
+    if delta == 0 {
+        lines.push(format!(
+            "{x} _ {{ 0 }} = - \\frac {{ b }} {{ 2 a }} = {}",
+            frac(-b, 2 * a)
+        ));
+        return lines;
+    }
+    if rng.bool() {
+        lines.push(format!(
+            "{x} = \\frac {{ - b \\pm \\sqrt {{ \\Delta }} }} {{ 2 a }}"
+        ));
+    } else {
+        lines.push(format!("\\sqrt {{ \\Delta }} = {root}"));
+    }
+    lines.push(format!(
+        "{x} _ {{ 1 }} = \\frac {{ {} - {root} }} {{ {} }} = {}",
+        -b,
+        2 * a,
+        frac(-b - root, 2 * a)
+    ));
+    lines.push(format!(
+        "{x} _ {{ 2 }} = \\frac {{ {} + {root} }} {{ {} }} = {}",
+        -b,
+        2 * a,
+        frac(-b + root, 2 * a)
+    ));
+    if rng.bool() {
+        lines.push(format!(
+            "{x} _ {{ 1 }} {x} _ {{ 2 }} = \\frac {{ c }} {{ a }} = {}",
+            frac(c, a)
+        ));
+    }
+    lines
+}
+
+/// Operations on fractions, with intermediate steps.
+fn fractions(rng: &mut Rng) -> Vec<String> {
+    let (a, b) = (rng.i64(1..=9), rng.i64(2..=9));
+    let (c, d) = (rng.i64(1..=9), rng.i64(2..=9));
+    let f = |p: i64, q: i64| format!("\\frac {{ {p} }} {{ {q} }}");
+    match rng.u32(0..3) {
+        0 => {
+            let sum = f(a * d + c * b, b * d);
+            let reduced = frac(a * d + c * b, b * d);
+            let mut lines = vec![
+                format!(
+                    "{} + {} = \\frac {{ {a} \\times {d} + {c} \\times {b} }} {{ {b} \\times {d} }}",
+                    f(a, b),
+                    f(c, d)
+                ),
+                format!("= {sum}"),
+            ];
+            if reduced != sum {
+                lines.push(format!("= {reduced}"));
+            }
+            lines
+        }
+        1 => vec![
+            format!(
+                "{} \\times {} = \\frac {{ {a} \\times {c} }} {{ {b} \\times {d} }} = {}",
+                f(a, b),
+                f(c, d),
+                frac(a * c, b * d)
+            ),
+            format!(
+                "{} \\div {} = {} \\times {} = {}",
+                f(a, b),
+                f(c, d),
+                f(a, b),
+                f(d, c),
+                frac(a * d, b * c)
+            ),
+        ],
+        _ => vec![
+            format!("{} - {} = {}", f(a, b), f(c, d), frac(a * d - c * b, b * d)),
+            format!(
+                "{} \\approx {}",
+                f(a, b),
+                decimal(a as f64 / b as f64, 2, rng.bool())
+            ),
+        ],
+    }
+}
+
+/// A polynomial, its derivatives and a value.
+fn derivative(rng: &mut Rng) -> Vec<String> {
+    let name = pick(rng, &["f", "g", "h", "P"]);
+    let x = pick(rng, &["x", "x", "t"]);
+    let degree = rng.usize(2..=3);
+    let mut c: Vec<i64> = (0..=degree).map(|_| rng.i64(-9..=9)).collect();
+    if c[0] == 0 {
+        c[0] = 1;
+    }
+    let derive = |p: &[i64]| -> Vec<i64> {
+        let n = p.len() - 1;
+        p[..n]
+            .iter()
+            .enumerate()
+            .map(|(i, &a)| a * (n - i) as i64)
+            .collect()
+    };
+    let d = derive(&c);
+    let mut lines = vec![
+        format!("{name} ( {x} ) = {}", polynomial(&c, x)),
+        format!("{name} ' ( {x} ) = {}", polynomial(&d, x)),
+    ];
+    if degree == 3 {
+        lines.push(format!(
+            "{name} ' ' ( {x} ) = {}",
+            polynomial(&derive(&d), x)
+        ));
+    }
+    let at = rng.i64(-3..=3);
+    let value = d.iter().fold(0, |acc, &a| acc * at + a);
+    lines.push(format!("{name} ' ( {at} ) = {value}"));
+    lines
+}
+
+/// The integral of `k x^n` between two bounds.
+fn integral(rng: &mut Rng) -> Vec<String> {
+    let x = pick(rng, &["x", "x", "t", "u"]);
+    let n = rng.i64(1..=3);
+    let k = rng.i64(1..=5);
+    let (a, b) = (rng.i64(0..=1), rng.i64(2..=3));
+    let m = n + 1;
+    let coefficient = match (k % m, k / m) {
+        (0, 1) => String::new(),
+        (0, q) => format!("{q} "),
+        _ => format!("{} ", frac(k, m)),
+    };
+    let power = |e: i64| {
+        if e == 1 {
+            x.to_string()
+        } else {
+            format!("{x} ^ {{ {e} }}")
+        }
+    };
+    let integrand = if k == 1 {
+        power(n)
+    } else {
+        format!("{k} {}", power(n))
+    };
+    let value = frac(k * (b.pow(m as u32) - a.pow(m as u32)), m);
+    vec![
+        format!(
+            "\\int _ {{ {a} }} ^ {{ {b} }} {integrand} d {x} = [ {coefficient}{} ] _ {{ {a} }} ^ {{ {b} }}",
+            power(m)
+        ),
+        format!(
+            "= {coefficient}( {b} ^ {{ {m} }} - {a} ^ {{ {m} }} )"
+        ),
+        format!("= {value}"),
+    ]
+}
+
+/// A summation formula and an instance.
+fn sums(rng: &mut Rng) -> Vec<String> {
+    let k = pick(rng, &["k", "i", "j"]);
+    let n = rng.i64(3..=12);
+    match rng.u32(0..3) {
+        0 => vec![
+            format!("\\sum _ {{ {k} = 1 }} ^ {{ n }} {k} = \\frac {{ n ( n + 1 ) }} {{ 2 }}"),
+            format!("\\sum _ {{ {k} = 1 }} ^ {{ {n} }} {k} = \\frac {{ {n} \\times {} }} {{ 2 }} = {}", n + 1, n * (n + 1) / 2),
+        ],
+        1 => vec![
+            format!(
+                "\\sum _ {{ {k} = 1 }} ^ {{ n }} {k} ^ {{ 2 }} = \\frac {{ n ( n + 1 ) ( 2 n + 1 ) }} {{ 6 }}"
+            ),
+            format!(
+                "\\sum _ {{ {k} = 1 }} ^ {{ {n} }} {k} ^ {{ 2 }} = {}",
+                n * (n + 1) * (2 * n + 1) / 6
+            ),
+        ],
+        _ => {
+            let q = rng.i64(2..=3);
+            let m = rng.i64(3..=6);
+            vec![
+                format!(
+                    "\\sum _ {{ {k} = 0 }} ^ {{ n }} q ^ {{ {k} }} = \\frac {{ 1 - q ^ {{ n + 1 }} }} {{ 1 - q }}"
+                ),
+                format!(
+                    "\\sum _ {{ {k} = 0 }} ^ {{ {m} }} {q} ^ {{ {k} }} = {}",
+                    (q.pow(m as u32 + 1) - 1) / (q - 1)
+                ),
+                format!(
+                    "\\sum _ {{ {k} = 0 }} ^ {{ \\infty }} \\frac {{ 1 }} {{ {q} ^ {{ {k} }} }} = {}",
+                    frac(q, q - 1)
+                ),
+            ]
+        }
+    }
+}
+
+/// Factorials as products, and a binomial coefficient.
+fn factorials(rng: &mut Rng) -> Vec<String> {
+    let n = rng.i64(3..=7);
+    let k = rng.i64(1..n);
+    let fact = |m: i64| (1..=m).product::<i64>();
+    let product: Vec<String> = (1..=n).map(|i| i.to_string()).collect();
+    vec![
+        "n ! = \\prod _ { k = 1 } ^ { n } k".into(),
+        format!("{n} ! = {} = {}", product.join(" \\times "), fact(n)),
+        format!(
+            "\\frac {{ {n} ! }} {{ {k} ! ( {n} - {k} ) ! }} = {}",
+            fact(n) / (fact(k) * fact(n - k))
+        ),
+    ]
+}
+
+/// A known limit or expansion, then two computed limits.
+fn limits(rng: &mut Rng) -> Vec<String> {
+    let x = pick(rng, &["x", "x", "t"]);
+    let known = [
+        format!("\\lim _ {{ {x} \\to 0 }} \\frac {{ \\sin {x} }} {{ {x} }} = 1"),
+        format!("\\lim _ {{ {x} \\to 0 }} \\frac {{ e ^ {{ {x} }} - 1 }} {{ {x} }} = 1"),
+        format!("\\lim _ {{ {x} \\to + \\infty }} \\frac {{ 1 }} {{ {x} }} = 0"),
+        "\\lim _ { n \\to \\infty } ( 1 + \\frac { 1 } { n } ) ^ { n } = e".to_string(),
+        format!("\\lim _ {{ {x} \\to + \\infty }} \\frac {{ \\ln {x} }} {{ {x} }} = 0"),
+        format!("\\lim _ {{ {x} \\to 0 }} \\frac {{ \\ln ( 1 + {x} ) }} {{ {x} }} = 1"),
+        format!("\\lim _ {{ {x} \\to - \\infty }} e ^ {{ {x} }} = 0"),
+        format!("e ^ {{ {x} }} = 1 + {x} + o ( {x} )"),
+        format!(
+            "\\ln ( 1 + {x} ) = {x} - \\frac {{ {x} ^ {{ 2 }} }} {{ 2 }} + o ( {x} ^ {{ 2 }} )"
+        ),
+        format!("\\cos {x} = 1 - \\frac {{ {x} ^ {{ 2 }} }} {{ 2 }} + o ( {x} ^ {{ 2 }} )"),
+    ];
+    let mut lines = vec![pick_owned(rng, &known)];
+    let a = rng.i64(-3..=3);
+    let c = [rng.i64(1..=4), rng.i64(-5..=5), rng.i64(-9..=9)];
+    let value = (c[0] * a + c[1]) * a + c[2];
+    lines.push(format!(
+        "\\lim _ {{ {x} \\to {a} }} ( {} ) = {value}",
+        polynomial(&c, x)
+    ));
+    let p = rng.i64(1..=5);
+    lines.push(
+        format!("\\lim _ {{ {x} \\to + \\infty }} \\frac {{ {p} {x} + 1 }} {{ {x} - 2 }} = {p}")
+            .replace("{ 1 x", "{ x"),
+    );
+    lines
+}
+
+/// Trigonometric identities and exact values.
+fn trigonometry(rng: &mut Rng) -> Vec<String> {
+    let t = pick(rng, &["x", "\\theta", "\\alpha", "\\phi", "t"]);
+    let identities = [
+        format!("\\cos ^ {{ 2 }} {t} + \\sin ^ {{ 2 }} {t} = 1"),
+        format!("\\tan {t} = \\frac {{ \\sin {t} }} {{ \\cos {t} }}"),
+        format!("\\cos ( 2 {t} ) = 2 \\cos ^ {{ 2 }} {t} - 1"),
+        format!("\\sin ( 2 {t} ) = 2 \\sin {t} \\cos {t}"),
+        "\\sin ( a + b ) = \\sin a \\cos b + \\cos a \\sin b".to_string(),
+        "\\cos ( a - b ) = \\cos a \\cos b + \\sin a \\sin b".to_string(),
+        format!("\\cos ( \\pi - {t} ) = - \\cos {t}"),
+        format!("\\sin ( - {t} ) = - \\sin {t}"),
+        "\\alpha + \\beta + \\gamma = \\pi".to_string(),
+    ];
+    let comma = rng.bool();
+    let values = [
+        "\\sin \\frac { \\pi } { 6 } = \\frac { 1 } { 2 }".to_string(),
+        "\\cos \\frac { \\pi } { 3 } = \\frac { 1 } { 2 }".to_string(),
+        "\\cos \\frac { \\pi } { 4 } = \\frac { \\sqrt { 2 } } { 2 }".to_string(),
+        "\\tan \\frac { \\pi } { 4 } = 1".to_string(),
+        format!(
+            "\\cos \\frac {{ \\pi }} {{ 6 }} \\approx {}",
+            decimal(0.866, 3, comma)
+        ),
+        "\\sin \\pi = 0".to_string(),
+    ];
+    let mut lines: Vec<String> = Vec::new();
+    for _ in 0..rng.usize(2..=3) {
+        let line = pick_owned(rng, &identities);
+        if !lines.contains(&line) {
+            lines.push(line);
+        }
+    }
+    lines.push(pick_owned(rng, &values));
+    lines
+}
+
+/// Rules of logarithms and exponentials with numbers.
+fn logarithms(rng: &mut Rng) -> Vec<String> {
+    let (a, b) = (rng.i64(2..=9), rng.i64(2..=9));
+    let base = rng.i64(2..=3);
+    let power = rng.i64(2..=5);
+    let mut lines = vec![
+        "\\ln ( a b ) = \\ln a + \\ln b".to_string(),
+        format!("\\ln {} = \\ln {a} + \\ln {b}", a * b),
+        format!("\\log _ {{ {base} }} {} = {power}", base.pow(power as u32)),
+        format!("\\log ( 1 0 ^ {{ {power} }} ) = {power}"),
+        pick(
+            rng,
+            &[
+                "\\exp ( \\ln x ) = x",
+                "e ^ { \\ln 2 } = 2",
+                "\\ln e = 1",
+                "\\ln \\frac { 1 } { x } = - \\ln x",
+                "\\exp ( a + b ) = \\exp ( a ) \\exp ( b )",
+            ],
+        )
+        .to_string(),
+    ];
+    lines.truncate(rng.usize(3..=5));
+    lines
+}
+
+/// An absolute value inequality, a linear inequality and a classic.
+fn inequalities(rng: &mut Rng) -> Vec<String> {
+    let x = unknown(rng);
+    let (c, r) = (rng.i64(-5..=5), rng.i64(1..=6));
+    let (a, b) = (rng.i64(2..=5), rng.i64(1..=12));
+    vec![
+        format!("| {} | < {r}", polynomial(&[1, -c], x)),
+        format!("{} < {x} < {}", c - r, c + r),
+        format!("{a} {x} + {b} \\geq {}", a * c + b),
+        format!("{x} \\geq {c}"),
+        pick(
+            rng,
+            &[
+                "x ^ { 2 } \\geq 0",
+                "\\frac { a + b } { 2 } \\geq \\sqrt { a b }",
+                "| a + b | \\leq | a | + | b |",
+                "| f ( x ) - L | < \\epsilon",
+                "| x - a | < \\delta",
+                "x \\neq 0",
+                "e ^ { x } > 0",
+                "x ^ { 2 } + 1 > 0",
+            ],
+        )
+        .to_string(),
+    ]
+}
+
+/// Approximate values of constants.
+fn approximations(rng: &mut Rng) -> Vec<String> {
+    let comma = rng.bool();
+    let all = [
+        format!("\\pi \\approx {}", decimal(std::f64::consts::PI, 4, comma)),
+        format!(
+            "\\sqrt {{ 2 }} \\approx {}",
+            decimal(std::f64::consts::SQRT_2, 3, comma)
+        ),
+        format!("e \\approx {}", decimal(std::f64::consts::E, 3, comma)),
+        format!(
+            "\\frac {{ 1 }} {{ 3 }} \\approx {}",
+            decimal(1. / 3., 3, comma)
+        ),
+        format!(
+            "\\ln 2 \\approx {}",
+            decimal(std::f64::consts::LN_2, 3, comma)
+        ),
+        format!("\\sqrt {{ 3 }} \\approx {}", decimal(3f64.sqrt(), 3, comma)),
+    ];
+    let mut lines: Vec<String> = Vec::new();
+    for _ in 0..3 {
+        let line = pick_owned(rng, &all);
+        if !lines.contains(&line) {
+            lines.push(line);
+        }
+    }
+    lines
+}
+
+/// Powers and roots computed, and rules.
+fn powers_and_roots(rng: &mut Rng) -> Vec<String> {
+    let n = rng.i64(2..=15);
+    let m = rng.i64(2..=5);
+    let p = rng.i64(2..=10);
+    let (a, b) = (rng.i64(2..=4), rng.i64(2..=4));
+    let mut lines = vec![
+        format!("\\sqrt {{ {} }} = {n}", n * n),
+        format!("\\sqrt [ 3 ] {{ {} }} = {m}", m * m * m),
+        format!("2 ^ {{ {p} }} = {}", 2i64.pow(p as u32)),
+        format!("x ^ {{ {a} }} \\cdot x ^ {{ {b} }} = x ^ {{ {} }}", a + b),
+        format!("( x ^ {{ {a} }} ) ^ {{ {b} }} = x ^ {{ {} }}", a * b),
+        pick(
+            rng,
+            &[
+                "\\sqrt { a b } = \\sqrt { a } \\sqrt { b }",
+                "x ^ { - n } = \\frac { 1 } { x ^ { n } }",
+                "\\sqrt [ n ] { x } = x ^ { \\frac { 1 } { n } }",
+            ],
+        )
+        .to_string(),
+    ];
+    lines.truncate(rng.usize(3..=6));
+    lines
+}
+
+/// Remarkable identities and their use.
+fn identities(rng: &mut Rng) -> Vec<String> {
+    let (a, b) = pick(rng, &["a b", "x y", "u v"]).split_once(' ').unwrap();
+    let all = [
+        format!("( {a} + {b} ) ^ {{ 2 }} = {a} ^ {{ 2 }} + 2 {a} {b} + {b} ^ {{ 2 }}"),
+        format!("( {a} - {b} ) ^ {{ 2 }} = {a} ^ {{ 2 }} - 2 {a} {b} + {b} ^ {{ 2 }}"),
+        format!("( {a} - {b} ) ( {a} + {b} ) = {a} ^ {{ 2 }} - {b} ^ {{ 2 }}"),
+        format!(
+            "( {a} + {b} ) ^ {{ 3 }} = {a} ^ {{ 3 }} + 3 {a} ^ {{ 2 }} {b} + 3 {a} {b} ^ {{ 2 }} + {b} ^ {{ 3 }}"
+        ),
+    ];
+    let k = rng.i64(2..=9);
+    vec![
+        pick_owned(rng, &all),
+        format!(
+            "( x + {k} ) ^ {{ 2 }} = x ^ {{ 2 }} + {} x + {}",
+            2 * k,
+            k * k
+        ),
+        format!("x ^ {{ 2 }} - {} = ( x - {k} ) ( x + {k} )", k * k),
+    ]
+}
+
+/// Physics formulas, then Ohm's law with numbers.
+fn physics(rng: &mut Rng) -> Vec<String> {
+    let all = [
+        "E = m c ^ { 2 }",
+        "F = m a",
+        "P = U I",
+        "v = \\frac { d } { t }",
+        "\\omega = 2 \\pi f",
+        "T = \\frac { 1 } { f }",
+        "T = 2 \\pi \\sqrt { \\frac { L } { g } }",
+        "\\rho = \\frac { m } { V }",
+        "\\lambda = \\frac { c } { f }",
+        "\\tau = R C",
+        "\\phi = B S \\cos \\theta",
+        "W = F d \\cos \\alpha",
+        "E _ { c } = \\frac { 1 } { 2 } m v ^ { 2 }",
+        "Q = m c \\Delta T",
+        "p = \\frac { F } { S }",
+        "N = \\frac { m } { M } N _ { A }",
+        "K = \\frac { 1 } { 2 } k x ^ { 2 }",
+        "G = \\frac { 1 } { R }",
+        "H = U + p V",
+        "y ( t ) = Y \\cos ( \\omega t + \\phi )",
+        "Z = \\sqrt { R ^ { 2 } + X ^ { 2 } }",
+        "J = \\frac { I } { S }",
+        "\\gamma = \\frac { 1 } { \\sqrt { 1 - \\frac { v ^ { 2 } } { c ^ { 2 } } } }",
+    ];
+    let mut lines = Vec::new();
+    for _ in 0..rng.usize(1..=2) {
+        let line = pick(rng, &all).to_string();
+        if !lines.contains(&line) {
+            lines.push(line);
+        }
+    }
+    let (u, r) = (rng.i64(1..=24), rng.i64(1..=10) * 10);
+    let exact = (u * 100) % r == 0;
+    lines.push("U = R I".into());
+    lines.push(format!("R = {r} \\Omega"));
+    lines.push(format!("U = {u} V"));
+    lines.push(format!(
+        "I = \\frac {{ U }} {{ R }} = \\frac {{ {u} }} {{ {r} }} {} {} A",
+        if exact { "=" } else { "\\approx" },
+        decimal(u as f64 / r as f64, 2, rng.bool())
+    ));
+    lines
+}
+
+/// Mean and variance, with a computed mean.
+fn statistics(rng: &mut Rng) -> Vec<String> {
+    let n = rng.usize(3..=5);
+    let values: Vec<i64> = (0..n).map(|_| rng.i64(0..=20)).collect();
+    let sum: i64 = values.iter().sum();
+    let list: Vec<String> = values.iter().map(|v| v.to_string()).collect();
+    vec![
+        "\\mu = \\frac { 1 } { n } \\sum _ { i = 1 } ^ { n } x _ { i }".into(),
+        "\\sigma ^ { 2 } = \\frac { 1 } { n } \\sum _ { i = 1 } ^ { n } ( x _ { i } - \\mu ) ^ { 2 }"
+            .into(),
+        format!(
+            "\\mu = \\frac {{ {} }} {{ {n} }} = {}",
+            list.join(" + "),
+            frac(sum, n as i64)
+        ),
+        pick(
+            rng,
+            &[
+                "\\Sigma = \\sum _ { i = 1 } ^ { n } x _ { i }",
+                "\\Pi = \\prod _ { i = 1 } ^ { n } x _ { i }",
+                "P ( A ) = \\frac { 1 } { 6 }",
+                "P ( X = k ) = \\frac { \\lambda ^ { k } } { k ! } e ^ { - \\lambda }",
+            ],
+        )
+        .into(),
+    ]
+}
+
+/// Two named points, their distance and midpoint, and a set of integers.
+fn coordinates(rng: &mut Rng) -> Vec<String> {
+    const NAMES: &str = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+    let mut names: Vec<char> = NAMES.chars().collect();
+    rng.shuffle(&mut names);
+    let (p, q, m, s) = (names[0], names[1], names[2], names[3]);
+    let (x1, y1) = (rng.i64(-5..=5), rng.i64(-5..=5));
+    let (x2, y2) = (x1 + nonzero(rng, -6..=6), y1 + rng.i64(-6..=6));
+    let (dx, dy) = (x2 - x1, y2 - y1);
+    let square = dx * dx + dy * dy;
+    let root = (square as f64).sqrt();
+    let paren = |v: i64| {
+        if v < 0 {
+            format!("( {v} )")
+        } else {
+            v.to_string()
+        }
+    };
+    let distance = if root.fract() == 0.0 {
+        format!("= {}", root as i64)
+    } else {
+        format!("\\approx {}", decimal(root, 2, rng.bool()))
+    };
+    let (lo, hi) = (rng.i64(-3..=2), rng.i64(3..=6));
+    let members: Vec<String> = (lo..=hi).map(|n| n.to_string()).collect();
+    let mut lines = vec![
+        format!("{p} ( {x1} , {y1} )"),
+        format!("{q} ( {x2} , {y2} )"),
+        format!(
+            "{p} {q} = \\sqrt {{ ( {x2} - {} ) ^ {{ 2 }} + ( {y2} - {} ) ^ {{ 2 }} }}",
+            paren(x1),
+            paren(y1)
+        ),
+        format!("{p} {q} = \\sqrt {{ {square} }} {distance}"),
+        format!("{m} ( {} , {} )", frac(x1 + x2, 2), frac(y1 + y2, 2)),
+    ];
+    if rng.bool() {
+        lines.push(format!(
+            "{s} = \\{{ n | {lo} \\leq n \\leq {hi} \\}} = \\{{ {} \\}}",
+            members.join(" , ")
+        ));
+    }
+    lines
+}
+
+/// Integer arithmetic.
+fn arithmetic(rng: &mut Rng) -> Vec<String> {
+    let (a, b) = (rng.i64(2..=12), rng.i64(2..=12));
+    let c = rng.i64(1..=9);
+    let comma = rng.bool();
+    let mut lines = vec![
+        format!("{a} \\times {b} = {}", a * b),
+        format!("{} \\div {a} = {b}", a * b),
+        format!(
+            "{a} \\cdot ( {b} + {c} ) = {a} \\cdot {b} + {a} \\cdot {c} = {}",
+            a * (b + c)
+        ),
+        format!("{} / 2 = {}", 2 * c + 1, decimal(c as f64 + 0.5, 1, comma)),
+        format!("{a} - {b} \\times {c} = {}", a - b * c),
+    ];
+    lines.truncate(rng.usize(3..=5));
+    lines
+}
+
+/// A right triangle at B.
+fn pythagoras(rng: &mut Rng) -> Vec<String> {
+    let triples = [(3, 4, 5), (5, 12, 13), (6, 8, 10), (8, 15, 17), (9, 12, 15)];
+    let (a, b, c) = triples[rng.usize(..triples.len())];
+    vec![
+        format!("A B = {a}"),
+        format!("B C = {b}"),
+        "A C ^ { 2 } = A B ^ { 2 } + B C ^ { 2 }".into(),
+        format!(
+            "A C ^ {{ 2 }} = {a} ^ {{ 2 }} + {b} ^ {{ 2 }} = {}",
+            a * a + b * b
+        ),
+        format!("A C = \\sqrt {{ {} }} = {c}", c * c),
+        format!(
+            "\\cos \\alpha = \\frac {{ A B }} {{ A C }} = {}",
+            frac(a, c)
+        ),
+    ]
+}
+
+/// A differential equation and its solution.
+fn differential_equation(rng: &mut Rng) -> Vec<String> {
+    let k = rng.i64(1..=5);
+    let y0 = rng.i64(1..=9);
+    let times = |k: i64, s: &str| {
+        if k == 1 {
+            s.to_string()
+        } else {
+            format!("{k} {s}")
+        }
+    };
+    if rng.bool() {
+        vec![
+            format!("y ' = - {}", times(k, "y")),
+            format!("y ( t ) = {y0} e ^ {{ - {} }}", times(k, "t")),
+            format!("y ( 0 ) = {y0}"),
+        ]
+    } else {
+        vec![
+            format!("y ' ' + {} = 0", times(k * k, "y")),
+            format!(
+                "y ( t ) = A \\cos ( {} ) + B \\sin ( {} )",
+                times(k, "t"),
+                times(k, "t")
+            ),
+        ]
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use inkcommons_math::{LabelGraph, Symbol};
+    use std::collections::BTreeSet;
+
+    const LIMITS: Limits = Limits {
+        max_depth: 4,
+        max_symbols: 48,
+    };
+
+    #[test]
+    fn every_template_parses_and_pages_cover_the_vocabulary() {
+        let mut rng = Rng::with_seed(7);
+        for (name, make) in TEMPLATES {
+            for _ in 0..200 {
+                for line in make(&mut rng) {
+                    let row = latex::parse(&line).unwrap_or_else(|e| panic!("{name}: {line}: {e}"));
+                    LabelGraph::from_tree(&row).validate().unwrap();
+                }
+            }
+        }
+        let mut seen = BTreeSet::new();
+        let mut templates = BTreeSet::new();
+        for _ in 0..6000 {
+            let page = sample(&mut rng, LIMITS);
+            templates.insert(page.template);
+            for row in &page.lines {
+                assert!(row.symbol_count() <= LIMITS.max_symbols);
+                assert!(depth(row) <= LIMITS.max_depth);
+                let text = latex::canonical(row);
+                assert_eq!(
+                    latex::parse(&text).unwrap().without_spans(),
+                    row.without_spans()
+                );
+                for s in LabelGraph::from_tree(row).symbols {
+                    seen.insert(s.symbol.latex());
+                }
+            }
+        }
+        assert_eq!(templates.len(), TEMPLATES.len());
+        let missing: Vec<_> = Symbol::all()
+            .map(Symbol::latex)
+            .filter(|l| !seen.contains(l))
+            .collect();
+        assert!(missing.is_empty(), "never sampled: {missing:?}");
+    }
+
+    #[test]
+    fn helpers_compute_and_format() {
+        assert_eq!(frac(6, 4), r"\frac { 3 } { 2 }");
+        assert_eq!(frac(-6, 4), r"- \frac { 3 } { 2 }");
+        assert_eq!(frac(8, -4), "-2");
+        assert_eq!(
+            polynomial(&[1, -3, 0, 2], "x"),
+            "x ^ { 3 } - 3 x ^ { 2 } + 2"
+        );
+        assert_eq!(polynomial(&[-1, 1], "t"), "- t + 1");
+        assert_eq!(polynomial(&[0, 0], "t"), "0");
+        assert_eq!(decimal(2.5, 1, true), "2 , 5");
+    }
+
+    #[test]
+    fn worked_examples_reach_their_integer_answers() {
+        let integer = |line: &str| {
+            line.rsplit("= ")
+                .next()
+                .unwrap()
+                .replace(" ", "")
+                .parse::<i64>()
+                .is_ok()
+        };
+        let mut rng = Rng::with_seed(1);
+        for _ in 0..500 {
+            // Solutions are drawn as integers, then the steps are derived.
+            let lines = linear_equation(&mut rng);
+            assert!(integer(lines.last().unwrap()), "{lines:?}");
+            assert!(lines.windows(2).all(|w| w[0] != w[1]), "{lines:?}");
+            let lines = quadratic_equation(&mut rng);
+            let roots: Vec<_> = lines
+                .iter()
+                .filter(|l| {
+                    l.contains("_ { 1 } =") || l.contains("_ { 2 } =") || l.contains("_ { 0 } =")
+                })
+                .collect();
+            assert!(
+                !roots.is_empty() && roots.iter().all(|l| integer(l)),
+                "{lines:?}"
+            );
+            let lines = pythagoras(&mut rng);
+            assert!(integer(&lines[4]), "{lines:?}");
+        }
+    }
+
+    #[test]
+    fn sampling_is_deterministic() {
+        let run = |seed| {
+            let mut rng = Rng::with_seed(seed);
+            (0..30)
+                .flat_map(|_| sample(&mut rng, LIMITS).lines)
+                .map(|row| latex::canonical(&row))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(run(3), run(3));
+        assert_ne!(run(3), run(4));
+    }
+}

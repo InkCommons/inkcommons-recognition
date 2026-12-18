@@ -5,6 +5,7 @@ French and English. The [dataset register](../../data/datasets.toml) lists
 `inkcommons-synthetic` as **approved** as of 2026-12-17. Check the register
 before use and retain the licence evidence for the selected prompts.
 For paired line and page PNGs, see the [synthetic image card](inkcommons-synthetic-images.md).
+For handwritten maths pages, see the [synthetic maths card](inkcommons-synthetic-math.md).
 
 ## Reproduce a run
 
@@ -26,9 +27,9 @@ human participants are involved. Consent does not apply.
 
 ## Sources and permissions
 
-- [InkCommons Cursive](https://github.com/InkCommons/inkcommons-cursive/tree/9bc97a189994a275aac14e375d14781eeaebfa84)
+- [InkCommons Cursive](https://github.com/InkCommons/inkcommons-cursive/tree/a178fd6cf1e1bf6c9bcb647d54e8cef161bbca75)
   supplies the letter forms, trajectories and InkML exporter under
-  [MIT](https://github.com/InkCommons/inkcommons-cursive/blob/9bc97a189994a275aac14e375d14781eeaebfa84/LICENSE).
+  [MIT](https://github.com/InkCommons/inkcommons-cursive/blob/a178fd6cf1e1bf6c9bcb647d54e8cef161bbca75/LICENSE).
 - The [original prompts and recipe](../../data/synth/recipe.toml) are part of
   this project under [MIT](../../LICENSE). They supply the tiny lists and
   ensure coverage of rare letters, digits and punctuation.

@@ -1,0 +1,161 @@
+use inkcommons_inkml::math;
+use inkcommons_math::LabelGraph;
+use serde_json::Value;
+use std::collections::{BTreeMap, BTreeSet};
+use std::fs;
+use std::path::Path;
+use std::process::Command;
+
+fn run(out: &Path, config: &Path, seed: &str) -> bool {
+    Command::new(env!("CARGO_BIN_EXE_inksynth"))
+        .arg("math")
+        .arg("--out")
+        .arg(out)
+        .arg("--config")
+        .arg(config)
+        .args(["--seed", seed, "--limit", "40"])
+        .output()
+        .unwrap()
+        .status
+        .success()
+}
+
+fn files(dir: &Path) -> BTreeMap<String, String> {
+    let mut result = BTreeMap::new();
+    for entry in fs::read_dir(dir).unwrap() {
+        let path = entry.unwrap().path();
+        let name = path.file_name().unwrap().to_str().unwrap().to_owned();
+        if path.is_dir() {
+            for (file, contents) in files(&path) {
+                result.insert(format!("{name}/{file}"), contents);
+            }
+        } else {
+            result.insert(name, fs::read_to_string(path).unwrap());
+        }
+    }
+    result
+}
+
+#[test]
+fn pages_are_reproducible_labelled_by_line_and_split_by_page_and_hand() {
+    let base = Path::new("../../data/generated");
+    fs::create_dir_all(base).unwrap();
+    let dir = base.join(format!("test-math-{}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    let config = dir.join("math.toml");
+    let defaults = include_str!("../../../data/synth/math.toml");
+    fs::write(
+        &config,
+        defaults.replace("shard_size = 250", "shard_size = 4"),
+    )
+    .unwrap();
+    let (a, b, c) = (dir.join("a"), dir.join("b"), dir.join("c"));
+    assert!(run(&a, &config, "7"));
+    assert!(
+        !run(&a, &config, "7"),
+        "never writes into an existing corpus"
+    );
+    assert!(run(&b, &config, "7"));
+    assert!(run(&c, &config, "8"));
+    let corpus = files(&a);
+    let replica = files(&b);
+    let other = files(&c);
+    fs::remove_dir_all(&dir).unwrap();
+    assert!(corpus == replica, "the same seed gives the same bytes");
+    assert!(corpus != other);
+
+    let manifest: Value = serde_json::from_str(&corpus["manifest.json"]).unwrap();
+    assert_eq!(manifest["kind"], "math");
+    assert_eq!(manifest["samples"], 40);
+    assert_eq!(manifest["vocabulary"], "inkcommons-math/1");
+    assert_eq!(manifest["grammar"], "inksynth-math-1");
+    assert_eq!(
+        manifest["engine_commit"],
+        "a178fd6cf1e1bf6c9bcb647d54e8cef161bbca75"
+    );
+    assert!(corpus["LICENSE"].starts_with("MIT License"));
+
+    let mut pages: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    let mut templates = BTreeSet::new();
+    let mut total = 0;
+    for split in ["train", "valid", "test"] {
+        let hands: BTreeSet<&str> = manifest["hands"][split]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|h| h.as_str().unwrap())
+            .collect();
+        let Some(index) = corpus.get(&format!("{split}/index.jsonl")) else {
+            continue;
+        };
+        let rows: Vec<Value> = index
+            .lines()
+            .map(|l| serde_json::from_str(l).unwrap())
+            .collect();
+        assert_eq!(manifest["counts"][split], rows.len());
+        total += rows.len();
+        for row in rows {
+            assert!(hands.contains(row["hand"].as_str().unwrap()));
+            let path = row["path"].as_str().unwrap();
+            assert!(path.starts_with(&format!("{split}/")));
+            let (doc, annotation) = math::read(&corpus[path]).unwrap();
+            let regions = annotation.unwrap().regions;
+            let lines: Vec<&str> = row["latex"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|l| l.as_str().unwrap())
+                .collect();
+            // One region per line, in writing order, that together hold
+            // every trace once.
+            assert_eq!(regions.len(), lines.len());
+            assert_eq!(row["lines"], lines.len());
+            assert_eq!(row["strokes"], doc.ink.strokes.len());
+            let strokes: Vec<u32> = regions.iter().flat_map(|r| r.strokes.clone()).collect();
+            assert_eq!(
+                strokes,
+                (0..doc.ink.strokes.len() as u32).collect::<Vec<_>>()
+            );
+            let source: Value = serde_json::from_str(doc.annotation("source").unwrap()).unwrap();
+            let mut symbols = 0;
+            let mut bottom = f32::MIN;
+            for (i, (region, line)) in regions.into_iter().zip(&lines).enumerate() {
+                let truth = region.truth.unwrap();
+                assert_eq!(truth.latex, *line);
+                let graph = LabelGraph::from_latex(&truth.latex).unwrap();
+                let labels: Vec<&str> = graph.symbols.iter().map(|s| s.symbol.latex()).collect();
+                let truth_labels: Vec<&str> =
+                    truth.symbols.iter().map(|s| s.label.as_str()).collect();
+                assert_eq!(labels, truth_labels);
+                assert!(region.strokes.len() >= labels.len());
+                symbols += labels.len();
+                // Each line is written below the previous one.
+                let ys = region
+                    .strokes
+                    .iter()
+                    .flat_map(|&s| doc.ink.strokes[s as usize].points.iter().map(|p| p.y));
+                let (top, low) = ys.fold((f32::MAX, f32::MIN), |(a, b), y| (a.min(y), b.max(y)));
+                assert!(top > bottom, "line {i} overlaps the line above");
+                bottom = low;
+                let provenance = &source["lines"][i];
+                assert_eq!(provenance["latex"], *line);
+                assert_eq!(
+                    provenance["variants"].as_array().unwrap().len(),
+                    labels.len()
+                );
+            }
+            assert_eq!(row["symbols"], symbols);
+            assert_eq!(source["hand"], row["hand"]);
+            assert_eq!(source["template"], row["template"]);
+            templates.insert(row["template"].as_str().unwrap().to_owned());
+            pages
+                .entry(lines.join("\n"))
+                .or_default()
+                .insert(split.to_owned());
+        }
+    }
+    assert_eq!(total, 40);
+    assert!(templates.len() >= 10, "{templates:?}");
+    // A page never appears in two splits.
+    assert!(pages.values().all(|splits| splits.len() == 1));
+}
