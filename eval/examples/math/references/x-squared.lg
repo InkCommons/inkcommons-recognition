@@ -1,0 +1,4 @@
+# x ^ 2, the x in two arcs. No hypothesis.
+O, a, x, 1.0, 0, 1
+O, b, 2, 1.0, 2
+R, a, b, Sup, 1.0
