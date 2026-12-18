@@ -67,6 +67,7 @@ Make the project workable for several contributors.
 | M2.3 | Decoding in Rust: greedy and beam search, lexicon, small n-gram language model, confidence scores | here `crates/` | M2.2 | review |
 | M2.4 | Experiments on synthetic-only, real-only and mixed training. Report CER and WER per corpus | here `eval/` | M1.3, M2.2 | done |
 | M2.5 | Model card and first released checkpoint | here `docs/models/` | M2.4 | done |
+| M2.6 | [Delayed marks](docs/spec/delayed-marks.md): read accents, i dots and t bars written after the word next to their letter, in shared Rust preprocessing, with spans on the original strokes. [Evaluation without retraining](eval/reports/m2.6-delayed-marks.md) | here `crates/`, `eval/` | M2.1, M2.4 | review |
 
 **Exit criteria:** a documented baseline with known error rates on the fixed test sets and a clear answer to RQ1 for this baseline.
 

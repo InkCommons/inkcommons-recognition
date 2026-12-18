@@ -1,6 +1,7 @@
 //! Emit an in-memory Node fixture and independent native Rust answers.
 use inkcommons_recognizer::decode::{BeamOptions, LanguageModel};
-use inkcommons_recognizer::{CtcRecognizer, Options, Recognizer};
+use inkcommons_recognizer::marks::MarkOrder;
+use inkcommons_recognizer::{CtcRecognizer, Ink, Options, Point, Recognizer, Stroke};
 use serde_json::json;
 use sha2::{Digest, Sha256};
 
@@ -64,11 +65,39 @@ fn main() {
         char_bonus: -0.25,
         ..Default::default()
     });
+    // School order: two bodies, then two accents over the first one, one
+    // over the whole-word body. Read in every mark order natively.
+    let body = |x0: f32, x1: f32| -> Vec<[f32; 2]> {
+        (0..=((x1 - x0) / 0.25) as usize)
+            .map(|k| [x0 + 0.25 * k as f32, if k % 2 == 0 { 1.0 } else { 0.0 }])
+            .collect()
+    };
+    let accent = |x: f32| vec![[x + 0.1, -0.5], [x, -0.3], [x - 0.1, -0.2]];
+    let late = vec![body(0.0, 1.0), body(1.3, 4.0), accent(0.2), accent(2.0)];
+    let late_ink = Ink {
+        strokes: late
+            .iter()
+            .map(|s| Stroke {
+                points: s.iter().map(|&[x, y]| Point::new(x, y)).collect(),
+            })
+            .collect(),
+    };
+    let read = |mode| {
+        let options = Options {
+            mark_order: mode,
+            ..Default::default()
+        };
+        model.recognize(&late_ink, &options).unwrap()
+    };
+    let marks = json!({
+        "strokes": late, "off": read(MarkOrder::Off),
+        "default": read(MarkOrder::Strokes), "split": read(MarkOrder::Split)
+    });
     println!(
         "{}",
         json!({
             "weights": weights, "alphabet": alphabet, "xml": xml, "beam": beam, "greedy": greedy,
-            "lm": lm, "tuned": tuned, "custom": custom
+            "lm": lm, "tuned": tuned, "custom": custom, "marks": marks
         })
     );
 }

@@ -44,15 +44,18 @@ function channels({ x, y, t, pressure }) {
 }
 
 function sessionOptions({
-    languages, maxCandidates, greedy, beamWidth, lmOrder, lmWeight, wordBonus, charBonus,
+    languages, maxCandidates, greedy, beamWidth, lmOrder, lmWeight, wordBonus, charBonus, markOrder,
 } = {}) {
+    if (markOrder !== undefined && !['off', 'strokes', 'split'].includes(markOrder)) {
+        throw new TypeError('markOrder must be off, strokes or split');
+    }
     const numeric = { maxCandidates, beamWidth, lmOrder, lmWeight, wordBonus, charBonus };
     // JSON.stringify would turn NaN and infinities into null (an omitted option in Rust).
     for (const [key, value] of Object.entries(numeric)) {
         if (value !== undefined && !Number.isFinite(value)) throw new TypeError(`${key} must be finite`);
     }
     if (lmWeight < 0) throw new RangeError('lmWeight must be nonnegative');
-    return { languages, greedy, ...numeric };
+    return { languages, greedy, markOrder, ...numeric };
 }
 
 function flatten(strokes, limit = Infinity) {

@@ -144,6 +144,7 @@ fn incremental_fixtures_replace_previews_and_finish_like_batch() {
         let options = Options {
             languages: vec![doc.annotation("language").unwrap().into()],
             max_candidates: 3,
+            ..Default::default()
         };
         let mut session = IncrementalRecognizer::new(&model, &options);
         let mut prefix = Ink::default();
@@ -250,6 +251,7 @@ fn incremental_custom_search_keeps_the_original_request_settings() {
     let mut options = Options {
         languages: vec!["EN".into()],
         max_candidates: 2,
+        ..Default::default()
     };
     let beam = BeamOptions {
         max_candidates: 0,

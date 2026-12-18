@@ -1,6 +1,7 @@
 //! Local adaptation of the output projection with a frozen encoder.
 use super::CtcRecognizer;
-use crate::{preprocess::preprocess_bounded, Ink};
+use crate::marks::delayed_marks;
+use crate::{preprocess::preprocess_bounded, Ink, Options};
 use sha2::{Digest, Sha256};
 
 fn add(a: f64, b: f64) -> f64 {
@@ -262,7 +263,10 @@ impl<'a> WriterAdapter<'a> {
                     .ok_or("unknown character")
             })
             .collect::<Result<Vec<_>, _>>()?;
-        let rows = preprocess_bounded(ink, self.base.config, 512)
+        // Train on the order that recognition reads by default.
+        let order = delayed_marks(ink, Options::default().mark_order);
+        let reordered = (!order.is_identity()).then(|| order.apply(ink));
+        let rows = preprocess_bounded(reordered.as_ref().unwrap_or(ink), self.base.config, 512)
             .map_err(|_| "invalid ink or too many frames")?
             .rows;
         let repeats = target.windows(2).filter(|pair| pair[0] == pair[1]).count();

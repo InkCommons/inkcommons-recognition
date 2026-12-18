@@ -10,8 +10,9 @@ pub use writer::{
 };
 
 use crate::decode::{Alphabet, BeamOptions, Decoder, ForcedAlignment};
-use crate::preprocess::{preprocess, FeatureConfig};
-use crate::{Error, Ink, Model, Options, Recognition, Recognizer};
+use crate::marks::{delayed_marks, MarkOrder, StrokeOrder};
+use crate::preprocess::{preprocess, FeatureConfig, Features};
+use crate::{Error, Ink, Model, Options, Recognition, Recognizer, Span};
 use encoder::Encoder;
 pub use incremental::IncrementalRecognizer;
 
@@ -72,14 +73,34 @@ impl Recognizer for CtcRecognizer {
 impl CtcRecognizer {
     /// Align exact text (e.g. a correction) without beam search. No language
     /// model or candidate score is needed. See [Alphabet::force_align].
+    /// Uses the default [Options::mark_order].
     pub fn force_align(&self, ink: &Ink, text: &str) -> Result<ForcedAlignment, Error> {
+        self.force_align_with(ink, text, Options::default().mark_order)
+    }
+
+    /// Like [Self::force_align] with an explicit delayed-mark setting.
+    /// Spans refer to the original strokes and points either way.
+    pub fn force_align_with(
+        &self,
+        ink: &Ink,
+        text: &str,
+        mark_order: MarkOrder,
+    ) -> Result<ForcedAlignment, Error> {
         if ink.point_count() == 0 {
             return Err(Error::EmptyInk);
         }
-        let line = preprocess(ink, self.config).map_err(|e| Error::Backend(e.to_string()))?;
-        self.alphabet
-            .force_align(&self.log_probs(&line.rows)?, &line.index_map, ink, text)
-            .map_err(backend)
+        let line = Line::prepare(ink, self.config, mark_order)?;
+        let mut aligned = self
+            .alphabet
+            .force_align(
+                &self.log_probs(&line.features.rows)?,
+                &line.features.index_map,
+                line.ink(ink),
+                text,
+            )
+            .map_err(backend)?;
+        line.restore(&mut aligned.spans);
+        Ok(aligned)
     }
 
     /// Like [Recognizer::recognize], with dense spans for the best reading
@@ -91,9 +112,18 @@ impl CtcRecognizer {
             max_candidates: options.max_candidates,
             ..Default::default()
         };
-        line.decoder()
-            .ranked(&line.log_probs, &line.index_map, ink, beam, true)
-            .map_err(backend)
+        let mut result = line
+            .decoder()
+            .ranked(
+                &line.log_probs,
+                &line.line.features.index_map,
+                line.line.ink(ink),
+                beam,
+                true,
+            )
+            .map_err(backend)?;
+        line.line.restore_all(&mut result);
+        Ok(result)
     }
 
     /// Evaluate the best frame path with no language scoring or beam pruning.
@@ -121,14 +151,53 @@ impl CtcRecognizer {
             .iter()
             .find(|tag| self.languages.iter().any(|s| s.eq_ignore_ascii_case(tag)))
             .ok_or(Error::UnsupportedLanguage)?;
-        let line = preprocess(ink, self.config).map_err(|e| Error::Backend(e.to_string()))?;
+        let line = Line::prepare(ink, self.config, options.mark_order)?;
         Ok(EncodedLine {
             recognizer: self,
             language: language.clone(),
-            log_probs: self.log_probs(&line.rows)?,
-            index_map: line.index_map,
+            log_probs: self.log_probs(&line.features.rows)?,
+            line,
             max_candidates: options.max_candidates,
         })
+    }
+}
+
+/// Features of one line, computed on a reordered copy when delayed marks
+/// moved. Decoding reads that copy and results map back to the original.
+struct Line {
+    features: Features,
+    reordered: Option<(Ink, StrokeOrder)>,
+}
+
+impl Line {
+    fn prepare(ink: &Ink, config: FeatureConfig, mode: MarkOrder) -> Result<Self, Error> {
+        let order = delayed_marks(ink, mode);
+        let reordered = (!order.is_identity()).then(|| (order.apply(ink), order));
+        let source = reordered.as_ref().map_or(ink, |(copy, _)| copy);
+        let features = preprocess(source, config).map_err(|e| Error::Backend(e.to_string()))?;
+        Ok(Self {
+            features,
+            reordered,
+        })
+    }
+
+    /// The ink that frame source indices refer to.
+    fn ink<'a>(&'a self, original: &'a Ink) -> &'a Ink {
+        self.reordered.as_ref().map_or(original, |(copy, _)| copy)
+    }
+
+    fn restore(&self, spans: &mut [Span]) {
+        if let Some((_, order)) = &self.reordered {
+            for span in spans {
+                order.restore_all(&mut span.ink);
+            }
+        }
+    }
+
+    fn restore_all(&self, result: &mut Recognition) {
+        for candidate in &mut result.candidates {
+            self.restore(&mut candidate.spans);
+        }
     }
 }
 
@@ -136,7 +205,7 @@ struct EncodedLine<'a> {
     recognizer: &'a CtcRecognizer,
     language: String,
     log_probs: Vec<f32>,
-    index_map: Vec<[u32; 2]>,
+    line: Line,
     max_candidates: usize,
 }
 
@@ -161,8 +230,16 @@ impl EncodedLine<'_> {
 
     fn decode(&self, ink: &Ink, mut beam: BeamOptions<'_>) -> Result<Recognition, Error> {
         beam.max_candidates = self.max_candidates;
-        self.decoder()
-            .beam_search(&self.log_probs, &self.index_map, ink, beam)
-            .map_err(backend)
+        let mut result = self
+            .decoder()
+            .beam_search(
+                &self.log_probs,
+                &self.line.features.index_map,
+                self.line.ink(ink),
+                beam,
+            )
+            .map_err(backend)?;
+        self.line.restore_all(&mut result);
+        Ok(result)
     }
 }

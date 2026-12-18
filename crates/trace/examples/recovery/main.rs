@@ -125,6 +125,7 @@ impl Readers {
         let options = Options {
             languages: vec![lang.into()],
             max_candidates: 1,
+            ..Default::default()
         };
         let online = |ink: &Ink| -> Result<Value> {
             let r = self.online.recognize_greedy(ink, &options)?;

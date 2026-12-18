@@ -1,3 +1,4 @@
+use crate::marks::MarkOrder;
 use crate::{Ink, Recognition};
 
 /// Settings for one recognition request.
@@ -7,6 +8,9 @@ pub struct Options {
     pub languages: Vec<String>,
     /// Maximum number of candidates to return.
     pub max_candidates: usize,
+    /// Recognise with delayed marks moved next to their host. See
+    /// [`crate::marks`]. Results still refer to the original strokes.
+    pub mark_order: MarkOrder,
 }
 
 impl Default for Options {
@@ -14,6 +18,7 @@ impl Default for Options {
         Self {
             languages: vec!["fr".into(), "en".into()],
             max_candidates: 5,
+            mark_order: MarkOrder::Strokes,
         }
     }
 }

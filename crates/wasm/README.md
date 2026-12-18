@@ -93,6 +93,11 @@ const result = await english.recognize(strokes, options);
 | `lmWeight` | Nonnegative multiplier for LM log probabilities | 0.35 | Unavailable |
 | `wordBonus` | Added at the start of each non-whitespace run | 1.5 | 0 |
 | `charBonus` | Added per collapsed Unicode scalar, including spaces | 1 | 0 |
+| `markOrder` | [Delayed marks](../../docs/spec/delayed-marks.md): `strokes`, `off` or experimental `split` | `strokes` | `strokes` |
+
+With `markOrder: 'strokes'` an accent, dot or bar written after the rest of
+the word is read just after its host stroke. Spans still refer to the
+original stroke indices. Use `off` to read the ink in writing order.
 
 Weights and bonuses must be finite float32 values. Negative bonuses are
 penalties. Each override is independent. A zero LM weight leaves the bonuses

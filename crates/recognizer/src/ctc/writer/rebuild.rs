@@ -208,6 +208,7 @@ impl<'a> WriterRebuild<'a> {
                 let opts = Options {
                     languages: r.languages.clone(),
                     max_candidates: 1,
+                    ..Default::default()
                 };
                 r.recognize_greedy(ink, &opts)
                     .map_err(|_| "holdout decoding failed")

@@ -1,5 +1,6 @@
 //! One recognizer per WebAssembly instance. See ../README.md for the ABI.
 use inkcommons_recognizer::decode::{BeamOptions, LanguageModel, Lexicon};
+use inkcommons_recognizer::marks::MarkOrder;
 use inkcommons_recognizer::{
     CtcRecognizer, Error, IncrementalRecognizer, Ink, Options, Point, Recognition, Stroke,
 };
@@ -93,6 +94,7 @@ struct Request {
     lm_weight: Option<f32>,
     word_bonus: Option<f32>,
     char_bonus: Option<f32>,
+    mark_order: Option<MarkOrder>,
 }
 
 struct Engine {
@@ -194,6 +196,9 @@ impl Engine {
         }
         if let Some(limit) = settings.max_candidates {
             options.max_candidates = limit;
+        }
+        if let Some(mode) = settings.mark_order {
+            options.mark_order = mode;
         }
         Ok((settings.ink, options, beam))
     }

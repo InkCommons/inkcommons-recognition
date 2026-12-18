@@ -1,7 +1,9 @@
 //! Evaluate one frozen inksynth or PluColl NLUK split in index order.
 use crate::{images, lm, sha256, CliResult as Result};
+use inkcommons_eval::marks;
 use inkcommons_inkml::profile;
 use inkcommons_recognizer::decode::{BeamOptions, LanguageModel, Lexicon};
+use inkcommons_recognizer::marks::MarkOrder;
 use inkcommons_recognizer::{offline::OfflineRecognizer, v2::ImageSource, CtcRecognizer, Options};
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -32,6 +34,28 @@ enum Reader {
 }
 
 pub fn run(weights: &Path, corpus: &Path, split: &str, out: &Path, flags: &[&str]) -> Result<()> {
+    // Stroke order switches come first and are recorded in run.json.
+    let mut mark_order = MarkOrder::Off;
+    let mut school_order = false;
+    let mut flags = flags;
+    loop {
+        flags = match flags {
+            ["--mark-order", mode, rest @ ..] => {
+                mark_order = match *mode {
+                    "off" => MarkOrder::Off,
+                    "strokes" => MarkOrder::Strokes,
+                    "split" => MarkOrder::Split,
+                    _ => return Err("expected --mark-order off, strokes or split".into()),
+                };
+                rest
+            }
+            ["--school-order", rest @ ..] => {
+                school_order = true;
+                rest
+            }
+            _ => break,
+        };
+    }
     if !matches!(split, "train" | "valid" | "test") {
         return Err("expected train, valid or test".into());
     }
@@ -133,6 +157,7 @@ pub fn run(weights: &Path, corpus: &Path, split: &str, out: &Path, flags: &[&str
         let options = Options {
             languages: vec![decoder_lang.into()],
             max_candidates: 1,
+            mark_order,
         };
         let group = format!("{split}/{lang}");
         let index = fs::read_to_string(corpus.join(&group).join("index.jsonl"))?;
@@ -193,6 +218,11 @@ pub fn run(weights: &Path, corpus: &Path, split: &str, out: &Path, flags: &[&str
                 return Err(format!("profile/index mismatch for {}", row.path).into());
             }
             let truth = annotations.truth.ok_or("missing truth annotation")?;
+            if school_order {
+                let order = marks::school_order(&truth, &annotations.truth_spans, &doc.ink)
+                    .ok_or_else(|| format!("no truth spans for school order in {}", row.path))?;
+                doc.ink = order.apply(&doc.ink);
+            }
             if truth.contains(['\n', '\r']) {
                 return Err("line break in reference".into());
             }
@@ -224,7 +254,8 @@ pub fn run(weights: &Path, corpus: &Path, split: &str, out: &Path, flags: &[&str
         "samples": ids.len(), "corpus": corpus, "manifest_sha256": sha256(&data),
         "index_sha256": hashes, "weights": weights, "model_sha256": sha256(&bytes),
         "alphabet_sha256": sha256(&alphabet), "flip_y": nluk,
-        "decoder_languages": decoder_languages, "texts_sha256": texts
+        "decoder_languages": decoder_languages, "texts_sha256": texts,
+        "mark_order": format!("{mark_order:?}").to_lowercase(), "school_order": school_order
     });
     fs::write(out.join("run.json"), serde_json::to_vec_pretty(&run)?)?;
     Ok(())

@@ -10,5 +10,6 @@
 
 [Gesture report v2](gesture-report.md) is a separate local M5.3 prototype.
 The [maths vocabulary, LaTeX subset and label graphs v1](math-vocabulary.md) (M8.3) are internal formats for maths generation, metrics and recognition, not shared contracts.
+[Delayed marks v1](delayed-marks.md) (M2.6) specifies the stroke reordering inside the recogniser. It changes no shared contract.
 
 The specifications in the table are shared with `inkcommons-core`. They change only through an ADR and a version bump.
