@@ -540,8 +540,45 @@ pub fn score(dir: &Path, flags: &[&str]) -> Result<()> {
             }
         }
     }
+    println!("\ngroup\tcategory\tsamples\tonline_exact\tfused_exact\tfixed\tbroken\toffline_exact_where_online_wrong");
+    for (group, samples) in &decoded.groups {
+        for (category, keep) in CATEGORIES {
+            let mut row = [0usize; 6];
+            for (_, truth, hyps) in samples.iter().filter(|(_, t, _)| keep(t)) {
+                let top = |system| {
+                    ranking(system, hyps, weights)
+                        .first()
+                        .is_some_and(|t| exact(truth, t))
+                };
+                let (on, fu, off) = (top("online"), top("fused"), top("offline"));
+                for (i, v) in [true, on, fu, !on && fu, on && !fu, !on && off]
+                    .into_iter()
+                    .enumerate()
+                {
+                    row[i] += usize::from(v);
+                }
+            }
+            let [n, on, fu, fixed, broken, off] = row;
+            println!("{group}\t{category}\t{n}\t{on}\t{fu}\t{fixed}\t{broken}\t{off}");
+        }
+    }
     Ok(())
 }
+
+type Category = (&'static str, fn(&str) -> bool);
+
+/// Reference categories for the helps and hurts table. They overlap.
+const CATEGORIES: [Category; 4] = [
+    ("all", |_| true),
+    ("capital", |t| t.chars().any(char::is_uppercase)),
+    ("accent", |t| {
+        t.chars().any(inkcommons_eval::marks::accented)
+    }),
+    ("plain", |t| {
+        !t.chars()
+            .any(|c| c.is_uppercase() || inkcommons_eval::marks::accented(c))
+    }),
+];
 
 /// Weighted strict CER of the fused ranking over a fixed grid. The best
 /// point has the lowest weighted CER. Ties go to the smaller λ, then to the
