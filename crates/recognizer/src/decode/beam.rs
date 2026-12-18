@@ -325,7 +325,7 @@ impl Alphabet {
         options.validate()?;
         let options = options.effective();
         // Validate the unmasked input so masking cannot hide bad scores.
-        self.frames(log_probs)?;
+        let _ = self.frames(log_probs)?;
         let masked = self.mask(log_probs, options.output_type);
         let mut ranked = self.final_beam(self.frames(&masked)?, options)?;
         ranked.retain(|(text, _)| !text.is_empty());
