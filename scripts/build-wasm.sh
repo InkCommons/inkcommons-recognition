@@ -17,18 +17,21 @@ if command -v wasm-opt >/dev/null; then
 else
     cp "$raw" "$wasm"
 fi
-cp crates/wasm/js/{recognizer,persistence,collection}.{mjs,d.mts} "$out/"
+cargo build --locked --release --target-dir target --target "$target" -p inkcommons-wasm --example school_replay
+replay="target/$target/release/examples/school_replay.wasm"
+cp "$replay" "$out/school-replay.wasm"
+cp crates/wasm/js/{recognizer,persistence,collection,school-replay}.{mjs,d.mts} "$out/"
 {
     git rev-parse HEAD
-    git status --short -- crates/{wasm,inkml,recognizer} Cargo.{toml,lock} scripts/build-wasm.sh
+    git status --short -- crates/{wasm,inkml,recognizer,gesture} Cargo.{toml,lock} scripts/build-wasm.sh
     rustc -Vv
     cargo -V
     echo "target=$target release lto=true strip=symbols RUSTFLAGS=${RUSTFLAGS:-} wasm-opt=$opt"
-    sha256sum Cargo.{toml,lock} crates/{wasm,inkml,recognizer}/Cargo.toml crates/{wasm,inkml,recognizer}/src/*.rs \
-        crates/recognizer/src/{ctc,ctc/writer,decode,offline,page}/*.rs scripts/build-wasm.sh "$raw"
+    sha256sum Cargo.{toml,lock} crates/{wasm,inkml,recognizer,gesture}/Cargo.toml crates/{wasm,inkml,recognizer,gesture}/src/*.rs \
+        crates/recognizer/src/{ctc,ctc/writer,decode,offline,page}/*.rs crates/wasm/examples/school_replay.rs scripts/build-wasm.sh "$raw" "$replay"
     echo "raw_bytes=$(wc -c < "$raw")"
     cd "$out"
-    sha256sum recognizer.wasm {recognizer,persistence,collection}.{mjs,d.mts}
-    wc -c recognizer.{wasm,mjs} persistence.mjs collection.mjs
+    sha256sum recognizer.wasm school-replay.wasm {recognizer,persistence,collection,school-replay}.{mjs,d.mts}
+    wc -c recognizer.{wasm,mjs} persistence.mjs collection.mjs school-replay.{wasm,mjs}
     echo "wasm_gzip_bytes=$(gzip -9nc recognizer.wasm | wc -c)"
 } | tee "$out/build.txt"

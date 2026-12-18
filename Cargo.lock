@@ -274,6 +274,7 @@ dependencies = [
 name = "inkcommons-wasm"
 version = "0.1.0"
 dependencies = [
+ "inkcommons-gesture",
  "inkcommons-inkml",
  "inkcommons-recognizer",
  "serde",

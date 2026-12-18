@@ -16,6 +16,10 @@ Otherwise the package uses Cargo's stripped release artifact with LTO.
 [ADR 0010](../../docs/adr/0010-wasm-package.md) explains the boundary.
 See the [measurements and reproduction steps](../../eval/reports/m3.3-wasm-budget.md).
 
+The optional [school replay](../../docs/spec/school-replay.md) uses its own
+`school-replay.wasm` and `school-replay.mjs`. Load these only for a school
+example. The player runs without recognition weights.
+
 ## Use
 
 The host supplies local bytes. No files are fetched by the wrapper. Keep

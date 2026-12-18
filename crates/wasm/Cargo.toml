@@ -18,6 +18,7 @@ serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["float_roundtrip"] }
 
 [dev-dependencies]
+inkcommons-gesture = { path = "../gesture", features = ["serde"] }
 sha2 = "0.10"
 inkcommons-inkml = { path = "../inkml", features = ["profile"] }
 
@@ -28,4 +29,9 @@ page-probe = []
 # Private M7.4 probe, built separately to measure the image runtime alone.
 [[example]]
 name = "offline"
+crate-type = ["cdylib"]
+
+# Separate optional player. The line recognizer never links Cursive.
+[[example]]
+name = "school_replay"
 crate-type = ["cdylib"]
