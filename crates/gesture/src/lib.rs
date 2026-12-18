@@ -4,6 +4,7 @@
 mod alignment;
 mod evidence;
 mod geometry;
+pub mod replay;
 mod report;
 
 use alignment::{layout, Alignment, Layout};

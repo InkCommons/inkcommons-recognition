@@ -40,6 +40,8 @@ step "Synthetic corpus smoke test"
 mkdir -p data/generated
 synth_dir=$(mktemp -d data/generated/check.XXXXXXXX)
 trap 'rm -rf -- "$synth_dir"' EXIT
+cargo run --quiet --locked -p inkcommons-gesture --example school_replay -- été "$synth_dir/school"
+node crates/wasm/js/school-replay-test.mjs target/wasm "$synth_dir/school"
 cargo run --quiet --locked -p inkcommons-synth -- --config data/synth/default.toml \
   --texts data/texts.toml --out "$synth_dir/corpus" --limit 20
 test -s "$synth_dir/corpus/manifest.json"
