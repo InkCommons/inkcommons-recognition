@@ -10,7 +10,9 @@ The [M1.5 draft](../data/contribution-protocol.md) credited every
 volunteer under the shared name “InkCommons volunteers” and prohibited
 training on volunteer ink. On 2026-12-18 the maintainers decided to let
 each volunteer choose how they are credited and whether their ink may also
-train models. Both choices stay subject to the planned legal review. The
+train models. The capture page also exports words for personal use, such
+as the adaptation page or a private message to a maintainer, so exporting
+must never require agreeing to contribute. Both choices stay subject to the planned legal review. The
 protocol remains a draft, intake stays closed and nothing here opens
 collection.
 
@@ -32,10 +34,23 @@ means “without your name”, not untraceable.
 
 ### Uses
 
-- **Evaluation** is required to contribute. It covers the restricted test
-  set of M1.5.
-- **Training models** is optional, off by default and has its own unticked
-  checkbox. Refusing it has no other effect.
+Both boxes are optional and unticked. Export works with neither.
+
+- **No use ticked** — a personal export. The words are not a
+  contribution, and the page says so in one sentence.
+- **Evaluation** — consent to the restricted test set of M1.5. Only a ZIP
+  with evaluation ticked, sent under the published protocol once intake
+  opens, counts as a contribution.
+- **Training models** — an extra on top of evaluation, with its own
+  unticked box. It is available only while evaluation is ticked, and
+  unticking evaluation clears it. This keeps one rule: a contribution is
+  always evaluation, and training never comes alone. Refusing training has
+  no other effect.
+
+A ZIP sent before intake opens, or outside the published protocol, is not
+a contribution, whatever its boxes say. Intake still records consent
+through the M1.5 notice and receipt. The manifest only carries the choices
+made at export.
 
 Each writer has one split for all their ink, as in M1.5. Writers without
 the training opt-in are always in the test split. At each freeze, a seeded
@@ -56,7 +71,8 @@ M1.5 receipt, as easily as they contributed.
   be undone and released weights are not recalled. Their model cards list
   the training manifest, so the exclusion can be checked.
 - Withdrawing evaluation is a full M1.5 withdrawal: the ink, keys, name and
-  linked records are erased as the protocol describes.
+  linked records are erased as the protocol describes. It also withdraws
+  training.
 
 ### Storing and publishing names
 
@@ -80,6 +96,7 @@ The [capture interchange](0019-writer-sample-collections.md#private-interchange)
 moves to manifest version 2 with a required `contributor` object:
 
 ```json
+{ "version": 1, "credit": "anonymous", "uses": { "evaluation": false, "training": false } }
 { "version": 1, "credit": "anonymous", "uses": { "evaluation": true, "training": false } }
 { "version": 1, "credit": "named", "name": "Zoé M.", "uses": { "evaluation": true, "training": true } }
 ```
@@ -89,19 +106,23 @@ moves to manifest version 2 with a required `contributor` object:
   Unicode scalars, words of letters, numbers, punctuation or symbols with
   their combining marks, separated by single spaces. No control, format,
   private-use or unassigned characters.
-- `uses.evaluation` is always `true`. `uses.training` is a boolean.
+- `uses.evaluation` and `uses.training` are booleans. Both `false` is a
+  personal export. `training: true` requires `evaluation: true`.
 - Unknown keys are rejected in the manifest and the contributor object.
-- A version 1 manifest has no `contributor` and reads as anonymous,
-  evaluation only. Rewriting it produces version 2 with those defaults.
+- A version 1 manifest has no `contributor` and reads as a personal,
+  anonymous export with no uses: it was never collected under consent.
+  Rewriting it produces version 2 with those defaults.
   Older readers reject version 2, so a choice is never silently dropped.
 - Writing without a contributor uses the same defaults. Local tools that
-  merge ZIPs fall back to these defaults rather than combine choices.
+  merge ZIPs, such as the adaptation page, fall back to these defaults
+  rather than combine choices. This is the most restrictive setting.
 
 ## Consequences
 
 The volunteer can be credited without giving a real name, and training
 use becomes possible without changing the test set guarantee of M1.5.
-The consent forms gain a credit choice and a training box. The register
+Personal exports stay possible without any consent to contribute. The
+consent forms gain a credit choice and a training box. The register
 gains the name and the dated choices. A name can make a writer more
 identifiable to people who know them. The default keeps the earlier
 behaviour.

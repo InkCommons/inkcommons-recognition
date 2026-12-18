@@ -72,8 +72,8 @@ records from one, padded to at least four digits.
   file, prompt, corrected flag and pointer types.
   Keep local readings, flags, creation times, keys and split out of the ZIP.
   [ADR 0025](0025-contributor-credit-and-uses.md#capture-zip-manifest)
-  defines `contributor`. Version 1 has none and still reads, as anonymous
-  with evaluation only.
+  defines `contributor`. Version 1 has none and still reads, as a personal
+  export with no uses.
 
 Export only an explicit selection. Relabel a copy of the capture truth
 and regenerate references and manifest together. Preserve trace text

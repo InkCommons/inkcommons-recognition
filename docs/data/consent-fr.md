@@ -11,7 +11,9 @@ Aidez InkCommons à mesurer la précision de la reconnaissance d’écriture en
 français ou en anglais. Recopiez uniquement les mots ou les lignes proposés.
 Vous pouvez passer un texte, recommencer ou annuler avant l’envoi.
 Les trois premières cases sont nécessaires pour participer. La case
-d’entraînement et la mention de votre nom sont facultatives. Vous pouvez
+d’entraînement et la mention de votre nom sont facultatives. Exporter vos
+mots pour votre propre usage n’exige aucune case : seuls les tracés envoyés
+selon cette notice, une fois la collecte ouverte, sont une contribution. Vous pouvez
 refuser sans perdre l’accès au logiciel.
 
 Avec votre consentement (art. 6, par. 1, point a du RGPD), nous vérifions

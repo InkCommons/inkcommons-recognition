@@ -105,9 +105,10 @@ function languageFor(list, device) {
     return list === 'custom' ? 'und' : list;
 }
 
-// ADR 0025. Credit and uses chosen by the writer. A v1 manifest has no
-// contributor and reads as the defaults: anonymous, evaluation only.
-const defaultContributor = { version: 1, credit: 'anonymous', uses: { evaluation: true, training: false } };
+// ADR 0025. Credit and uses chosen by the writer. No use ticked means a
+// personal export, not a contribution. Training requires evaluation. A v1
+// manifest has no contributor and reads as a personal, anonymous export.
+const defaultContributor = { version: 1, credit: 'anonymous', uses: { evaluation: false, training: false } };
 const maxName = 64;
 // Words of letters, numbers, punctuation or symbols with their marks,
 // separated by single spaces. No control, format or private-use characters.
@@ -129,7 +130,8 @@ function contributorFor(value, normalize) {
     if (value === undefined) return structuredClone(defaultContributor);
     check(keys(value, ['version', 'credit', 'name', 'uses']) && keys(value.uses, ['evaluation', 'training']) &&
         (value.version === 1 || (normalize && value.version === undefined)) &&
-        value.uses.evaluation === true && typeof value.uses.training === 'boolean' &&
+        typeof value.uses.evaluation === 'boolean' && typeof value.uses.training === 'boolean' &&
+        (value.uses.evaluation || !value.uses.training) &&
         (value.credit === 'named') === ('name' in value) &&
         ['anonymous', 'named'].includes(value.credit), 'contributor');
     const contributor = { version: 1, credit: value.credit };
@@ -137,7 +139,7 @@ function contributorFor(value, normalize) {
         contributor.name = creditName(normalize && typeof value.name === 'string' ?
             value.name.normalize('NFC') : value.name);
     }
-    contributor.uses = { evaluation: true, training: value.uses.training };
+    contributor.uses = { evaluation: value.uses.evaluation, training: value.uses.training };
     return contributor;
 }
 
@@ -234,7 +236,7 @@ export async function readCaptureZip(file) {
 
 /**
  * Write selected samples as a v2 capture. Only capture fields leave the local
- * collection. Without a contributor, write the defaults: anonymous, evaluation only.
+ * collection. Without a contributor, write a personal export: anonymous, no uses.
  */
 export function writeCaptureZip({ list, device = 'unspecified', contributor, samples }) {
     const language = languageFor(list, device);

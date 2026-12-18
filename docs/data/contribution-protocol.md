@@ -100,9 +100,16 @@ subject to the legal review above.
   dataset credits. Never require a real name or check it as one. Explain
   that handwriting can identify a person, so “anonymous” means “without
   your name”, not untraceable.
-- **Uses.** Evaluation is required to contribute. Training models is
-  optional, off by default and has its own unticked box. Refusing it has
-  no other effect.
+- **Uses.** Both boxes are optional and unticked, and export works with
+  neither. With none ticked the ZIP is a personal export, not a
+  contribution. Evaluation is the contribution. Training models is an
+  extra on top of evaluation, with its own unticked box, available only
+  while evaluation is ticked. Refusing it has no other effect.
+- **What counts as a contribution.** Only a ZIP with evaluation ticked,
+  sent under the published protocol once intake opens, with the notice,
+  consent and receipt described below. Personal exports, ZIPs sent before
+  intake opens and capture files from before these choices (manifest
+  version 1) are never contributions.
 - **Changing or withdrawing.** Either choice can change at any time with
   the receipt. A credit change applies to the next published credits file.
   Withdrawing training excludes the ink from every later training run.
@@ -114,8 +121,9 @@ subject to the legal review above.
   deduplicated and sorted, never linked to writer keys, samples, languages,
   splits, dates or counts in any public output.
 - **Capture files.** The capture page writes both choices in the
-  `contributor` object of its ZIP manifest. Intake moves any name to the
-  register and keeps a manifest without it.
+  `contributor` object of its ZIP manifest. Intake rejects ZIPs without
+  evaluation, moves any name to the register and keeps a manifest without
+  it.
 
 ## Register the proposed cohort
 

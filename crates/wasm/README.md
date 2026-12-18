@@ -218,10 +218,12 @@ const zip = writeCaptureZip({ ...collection, samples });
   [ADR 0025](../../docs/adr/0025-contributor-credit-and-uses.md), for example
   `{ version: 1, credit: 'named', name: 'Zoé M.', uses: { evaluation: true,
   training: false } }`. `credit` is `anonymous` (no `name`) or `named`.
+  Both uses `false` is a personal export, not a contribution. Training
+  requires evaluation.
   The writer normalises the name to NFC and rejects control or format
   characters, extra spaces and names over 64 characters. Version 1 ZIPs
-  have no contributor and read as anonymous, evaluation only. Writing
-  without one uses those defaults. `inkmlDocument(strokes, truth, language)`
+  have no contributor and read as personal exports: anonymous, no uses.
+  Writing without one uses those defaults. `inkmlDocument(strokes, truth, language)`
   returns one capture-profile document for pad strokes, with `truth`
   already escaped for XML.
 - Only the capture page's store-only ZIP32 layout and exact InkML

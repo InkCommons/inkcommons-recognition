@@ -10,7 +10,9 @@
 Help InkCommons test how accurately software reads French or English
 handwriting. Copy only the words or lines shown. Skip, redo or cancel
 before sending. The first three boxes below are required to contribute.
-The training box and a named credit are optional. Participation is
+The training box and a named credit are optional. Exporting your words for
+your own use needs none of them: only samples you send under this notice,
+once collection opens, are a contribution. Participation is
 voluntary. Refusing has no effect on access to the software.
 
 With your consent (GDPR Art. 6(1)(a)), we check your samples and measure

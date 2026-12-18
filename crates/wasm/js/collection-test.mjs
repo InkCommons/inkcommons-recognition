@@ -33,16 +33,16 @@ const captureV1 = Buffer.from(
     'CAAAAAAAAAAAAAAAAADMAgAAcmVmcy50c3ZQSwECCgAKAAAAAAAAACEAMK8xDY0BAACNAQAADQAAAAAAAAAAAAAAAAD/AgAA' +
     'bWFuaWZlc3QuanNvblBLBQYAAAAAAwADAK4AAAC3BAAAAAA=', 'base64');
 
-const anonymous = { version: 1, credit: 'anonymous', uses: { evaluation: true, training: false } };
+const personal = { version: 1, credit: 'anonymous', uses: { evaluation: false, training: false } };
 
 export async function testCollection({ readCaptureZip, writeCaptureZip, inkmlDocument }, reader) {
     const file = writeCaptureZip(capture);
     assert.equal(file.type, 'application/zip');
     const bytes = new Uint8Array(await file.arrayBuffer());
     // Manifest v2 (ADR 0025). The v1 bytes matched the site's capture/export.js at d89eb2c.
-    assert.equal(createHash('sha256').update(bytes).digest('hex'), '4be8f985267a58e75c4023e45081d67c78356831e6356c07ce1386903b9a3807');
+    assert.equal(createHash('sha256').update(bytes).digest('hex'), '2fd7e9f35c7220c43e383233670bbe1587bd7588d211cea2fcc67d46e1f45277');
     const collection = await readCaptureZip(file);
-    assert.deepEqual(collection.contributor, anonymous);
+    assert.deepEqual(collection.contributor, personal);
     assert.equal(inkmlDocument(capture.samples[0].strokes, 'été', 'fr'), collection.samples[0].ink);
     const [first, second] = collection.samples;
     assert.equal(collection.language, 'fr');
@@ -82,18 +82,20 @@ async function testContributor({ readCaptureZip, writeCaptureZip }, collection) 
     const manifestOf = async c => JSON.parse((await unpack(writeCaptureZip({ ...collection, contributor: c })))
         .get('manifest.json'));
 
-    // Old ZIPs read as anonymous, evaluation only, and are rewritten as v2.
+    // Old ZIPs were never collected under consent: they read as personal exports.
     const old = await readCaptureZip(new Uint8Array(captureV1));
     assert.equal(old.samples[0].text, 'hi');
-    assert.deepEqual(old.contributor, anonymous);
+    assert.deepEqual(old.contributor, personal);
     assert.equal((await manifestOf(old.contributor)).version, 2);
 
     const manifest = await manifestOf(undefined);
     assert.deepEqual(Object.keys(manifest), ['version', 'list', 'language', 'device', 'units', 'contributor', 'samples']);
-    assert.deepEqual(manifest.contributor, anonymous);
+    assert.deepEqual(manifest.contributor, personal);
 
-    const training = { credit: 'anonymous', uses: { evaluation: true, training: true } };
-    assert.deepEqual(await contributorOf(training), { version: 1, ...training });
+    for (const uses of [{ evaluation: false, training: false }, { evaluation: true, training: false },
+        { evaluation: true, training: true }]) {
+        assert.deepEqual(await contributorOf({ credit: 'anonymous', uses }), { ...personal, uses });
+    }
     // Names are a free choice: pseudonyms, symbols and any script, normalised to NFC.
     for (const [name, stored] of [['Zoe\u0301 M.', 'Zoé M.'], ['ink_fox 42', 'ink_fox 42'], ['名前 ✍', '名前 ✍'],
         ['x'.repeat(64), 'x'.repeat(64)]]) {
@@ -104,7 +106,8 @@ async function testContributor({ readCaptureZip, writeCaptureZip }, collection) 
         { credit: 'anonymous', name: 'Ann', uses: { evaluation: true, training: false } },
         { credit: 'named', uses: { evaluation: true, training: false } },
         { credit: 'public', uses: { evaluation: true, training: false } },
-        { credit: 'anonymous', uses: { evaluation: false, training: false } },
+        { credit: 'anonymous', uses: { evaluation: false, training: true } },
+        { credit: 'anonymous', uses: { evaluation: 'yes', training: false } },
         { credit: 'anonymous', uses: { evaluation: true } },
         { credit: 'anonymous', uses: { evaluation: true, training: 'yes' } },
         { credit: 'anonymous', uses: { evaluation: true, training: false, profiling: false } },
@@ -130,6 +133,7 @@ async function testContributor({ readCaptureZip, writeCaptureZip }, collection) 
     };
     for (const edit of [m => { delete m.contributor; }, m => { m.version = 1; }, m => { m.version = 3; },
         m => { m.contributor.name = 'Ann'; }, m => { m.contributor.uses.training = 1; },
+        m => { m.contributor.uses.training = true; },
         m => { m.contributor.credit = 'named'; m.contributor.name = 'e\u0301'; }, m => { m.extra = true; }]) {
         await assert.rejects(readCaptureZip(await rewrite(edit)), /invalid capture/);
     }

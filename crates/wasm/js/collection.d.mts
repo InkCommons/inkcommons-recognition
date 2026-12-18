@@ -15,11 +15,13 @@ export interface CaptureSample {
     excluded?: boolean;
 }
 
-/** Uses allowed by the writer. Evaluation is required to contribute. Training is opt-in. */
-export interface ContributorUses {
-    evaluation: true;
-    training: boolean;
-}
+/**
+ * Uses allowed by the writer. Both false is a personal export, not a
+ * contribution. Training requires evaluation.
+ */
+export type ContributorUses =
+    | { evaluation: false; training: false }
+    | { evaluation: true; training: boolean };
 
 /**
  * How the writer is credited (ADR 0025). `anonymous` stores no name. `named`
@@ -34,14 +36,14 @@ export interface CaptureCollection {
     list: 'fr' | 'en' | 'custom';
     language: Language;
     device: 'unspecified' | 'phone' | 'tablet' | 'computer';
-    /** A v1 ZIP has none and reads as anonymous, evaluation only. */
+    /** A v1 ZIP has none and reads as a personal export: anonymous, no uses. */
     contributor: CaptureContributor;
     samples: CaptureSample[];
 }
 
 export function readCaptureZip(file: Blob | Uint8Array): Promise<CaptureCollection>;
 
-/** Omitting `contributor` writes the defaults: anonymous, evaluation only. Names are normalised to NFC. */
+/** Omitting `contributor` writes a personal export: anonymous, no uses. Names are normalised to NFC. */
 export function writeCaptureZip(collection: {
     list: CaptureCollection['list'];
     device?: CaptureCollection['device'];
