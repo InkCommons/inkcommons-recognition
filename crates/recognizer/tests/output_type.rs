@@ -1,13 +1,17 @@
 //! Output types: class masks, word resources and numeric LM scoring.
 use inkcommons_recognizer::decode::{
-    Alphabet, BeamOptions, Decoder, LanguageModel, Lexicon, OutputType, NUMERIC_LOG_PROB,
+    Alphabet, BeamOptions, Decoder, LanguageModel, Lexicon, OutputType, SymbolLm, NUMERIC_LOG_PROB,
 };
 use inkcommons_recognizer::{Ink, Model, Point, Recognition, Stroke};
 
 const ALPHABET: &str = "l\n1\no\n0\n+\n<blank>\n";
 
 fn decode(logp: &[f32], options: BeamOptions<'_>) -> Recognition {
-    let alphabet = Alphabet::from_bytes(ALPHABET.as_bytes()).unwrap();
+    decode_in(ALPHABET, logp, options)
+}
+
+fn decode_in(alphabet: &str, logp: &[f32], options: BeamOptions<'_>) -> Recognition {
+    let alphabet = Alphabet::from_bytes(alphabet.as_bytes()).unwrap();
     let frames = logp.len() / alphabet.classes().len();
     let ink = Ink {
         strokes: vec![Stroke {
@@ -269,4 +273,103 @@ fn the_numeric_log_prob_is_an_option() {
         assert!(options(invalid).validate().is_err());
     }
     assert!(options(0.).validate().is_ok());
+}
+
+/// « x + 1 » where the optical model reads the plus as a t (the live demo
+/// case of ADR 0030): x, then t (0.6) or + (0.4), then 1.
+fn plus_like_t() -> Vec<f32> {
+    [
+        [1., 0., 0., 0., 0.],
+        [0., 0.6, 0.4, 0., 0.],
+        [0., 0., 0., 1., 0.],
+    ]
+    .concat()
+    .into_iter()
+    .map(f32::ln)
+    .collect()
+}
+
+#[test]
+fn a_maths_lm_reads_x_plus_1_in_inline_math() {
+    const XT: &str = "x\nt\n+\n1\n<blank>\n";
+    // A maths LM: + after x is common, t after x is rare.
+    let lm = LanguageModel::from_bytes(
+        b"inkcommons-char-lm-v1\t-12\n-1\tx\n-3\tt\n-1\t+\n-1\t1\n-0.1\tx+\n-6\txt\n-0.2\t+1\n",
+    )
+    .unwrap();
+    let symbol = SymbolLm {
+        lm: &lm,
+        order: 4,
+        weight: 1.,
+        word_bonus: 0.,
+        char_bonus: 0.,
+        numeric_class: false,
+    };
+    let options = |output_type, symbol_lm| BeamOptions {
+        output_type,
+        symbol_lm,
+        ..Default::default()
+    };
+    let logp = plus_like_t();
+    // Without an LM the optical model wins: the reported bug.
+    assert_eq!(
+        best(&decode_in(XT, &logp, options(OutputType::InlineMath, None))),
+        "xt1"
+    );
+    // The maths LM scores + and 1 with its own n-grams and restores x+1.
+    let fixed = decode_in(XT, &logp, options(OutputType::InlineMath, Some(symbol)));
+    assert_eq!(best(&fixed), "x+1");
+    let mut readings: Vec<_> = fixed.candidates.iter().map(|c| c.text.as_str()).collect();
+    readings.sort();
+    assert_eq!(readings, ["x+1", "xt1"]);
+    // The same in alphanumeric would need +, which it cannot write.
+    assert_eq!(
+        best(&decode_in(
+            XT,
+            &logp,
+            options(OutputType::Alphanumeric, Some(symbol))
+        )),
+        "xt1"
+    );
+    // auto and text ignore the symbol LM.
+    assert_eq!(
+        best(&decode_in(
+            XT,
+            &logp,
+            options(OutputType::Auto, Some(symbol))
+        )),
+        "xt1"
+    );
+    // The language score follows the same path.
+    let score = options(OutputType::InlineMath, Some(symbol))
+        .language_score("x+1")
+        .unwrap();
+    assert!((score - (-1. - 0.1 - 0.2)).abs() < 1e-6, "{score}");
+    // With the numeric class, + and 1 take the class score instead.
+    let class = SymbolLm {
+        numeric_class: true,
+        ..symbol
+    };
+    let score = options(OutputType::InlineMath, Some(class))
+        .language_score("x+1")
+        .unwrap();
+    assert!(
+        (score - (-1. + 2. * NUMERIC_LOG_PROB)).abs() < 1e-6,
+        "{score}"
+    );
+    for invalid in [
+        SymbolLm { order: 0, ..symbol },
+        SymbolLm {
+            weight: -1.,
+            ..symbol
+        },
+        SymbolLm {
+            char_bonus: f32::NAN,
+            ..symbol
+        },
+    ] {
+        assert!(options(OutputType::InlineMath, Some(invalid))
+            .validate()
+            .is_err());
+    }
 }

@@ -27,6 +27,28 @@ pub struct BeamOptions<'a> {
     /// LM log probability of one numeric-class scalar, before `lm_weight`.
     /// Must be finite and at most zero. See [NUMERIC_LOG_PROB].
     pub numeric_log_prob: f64,
+    /// Score digits and operators as one class (ADR 0026). When false, the
+    /// LM scores every scalar with its own n-grams.
+    pub numeric_class: bool,
+    /// Character LM for output types without words (`number`,
+    /// `alphanumeric`, `inline-math`). Ignored by `auto` and `text`. See
+    /// ADR 0030.
+    pub symbol_lm: Option<SymbolLm<'a>>,
+}
+
+/// A character LM and its weights for output types without words. A maths
+/// LM trained on numeric and mixed text scores digits and operators with its
+/// own n-grams (`numeric_class: false`). See ADR 0030.
+#[derive(Clone, Copy, Debug)]
+pub struct SymbolLm<'a> {
+    pub lm: &'a LanguageModel,
+    /// Maximum suffix length in Unicode scalars. Must be positive.
+    pub order: usize,
+    pub weight: f32,
+    pub word_bonus: f32,
+    pub char_bonus: f32,
+    /// Score digits and operators as one class, as `auto` does with a prose LM.
+    pub numeric_class: bool,
 }
 
 impl Default for BeamOptions<'_> {
@@ -43,6 +65,8 @@ impl Default for BeamOptions<'_> {
             char_bonus: 0.0,
             output_type: OutputType::Auto,
             numeric_log_prob: NUMERIC_LOG_PROB,
+            numeric_class: true,
+            symbol_lm: None,
         }
     }
 }
@@ -61,49 +85,70 @@ impl BeamOptions<'_> {
             || self
                 .unknown_word_penalty
                 .is_some_and(|p| !p.is_finite() || p < 0.0)
+            || self.symbol_lm.is_some_and(|s| {
+                s.order == 0
+                    || !s.weight.is_finite()
+                    || s.weight < 0.0
+                    || !s.word_bonus.is_finite()
+                    || !s.char_bonus.is_finite()
+            })
         {
             return Err("invalid beam width or language scoring parameter");
         }
         Ok(())
     }
 
-    /// Drop the lexicon and LM when the output type reads no words.
+    /// Types without words drop the lexicon and the prose LM, and use the
+    /// symbol LM with its own weights if one is given.
     pub(crate) fn effective(self) -> Self {
         if self.output_type.uses_words() {
-            self
-        } else {
-            Self {
+            return self;
+        }
+        match self.symbol_lm {
+            Some(s) => Self {
+                lexicon: None,
+                lm: Some(s.lm),
+                lm_order: s.order,
+                lm_weight: s.weight,
+                word_bonus: s.word_bonus,
+                char_bonus: s.char_bonus,
+                numeric_class: s.numeric_class,
+                ..self
+            },
+            None => Self {
                 lexicon: None,
                 lm: None,
                 ..self
-            }
+            },
         }
+    }
+
+    /// The numeric class log probability, or None when the LM scores every scalar.
+    fn numeric(&self) -> Option<f64> {
+        self.numeric_class.then_some(self.numeric_log_prob)
     }
 
     /// The language terms that the beam adds to a complete text: weighted
     /// character LM log probabilities (with the numeric class scoring of
     /// ADR 0026), word and character bonuses. Use it with
     /// [Alphabet::ctc_score] to rescore candidates found elsewhere. Output
-    /// types without words drop the LM, as in the beam. Lexicon constraints
-    /// are not supported here.
+    /// types without words use the symbol LM or none, as in the beam.
+    /// Lexicon constraints are not supported here.
     pub fn language_score(&self, text: &str) -> Result<f64, &'static str> {
         let options = self.effective();
         if options.lexicon.is_some() {
             return Err("language score without a lexicon only");
         }
-        let terms = LanguageTerms::with_numeric(
-            text,
-            options.lm,
-            options.lm_order,
-            options.numeric_log_prob,
-        );
+        let terms =
+            LanguageTerms::with_numeric(text, options.lm, options.lm_order, options.numeric());
         Ok(terms.combine(options.lm_weight, options.word_bonus, options.char_bonus))
     }
 
     /// The weighted terms the beam adds to a complete text, one by one.
     /// Their sum equals [Self::language_score] up to rounding, plus the
     /// unknown word penalties of a lexicon. Output types without words drop
-    /// the lexicon and LM, as in the beam. For diagnostics (ADR 0029).
+    /// the lexicon and use the symbol LM or none, as in the beam. For
+    /// diagnostics (ADR 0029).
     pub fn score_parts(&self, text: &str) -> ScoreParts {
         let options = self.effective();
         let mut parts = ScoreParts::default();
@@ -133,9 +178,8 @@ impl BeamOptions<'_> {
             }
             if let Some(lm) = options.lm {
                 let prefix = &text[..i + c.len_utf8()];
-                let score =
-                    language_score(lm, prefix, c, options.lm_order, options.numeric_log_prob);
-                if class_scored(c, previous) {
+                let score = language_score(lm, prefix, c, options.lm_order, options.numeric());
+                if options.numeric_class && class_scored(c, previous) {
                     parts.numeric_chars += 1;
                     parts.numeric += weight * score;
                 } else {
@@ -211,15 +255,16 @@ impl LanguageTerms {
     /// Score each scalar given its prefix, as the beam does, including the
     /// numeric class scoring of ADR 0026.
     pub fn of(text: &str, lm: Option<&LanguageModel>, order: usize) -> Self {
-        Self::with_numeric(text, lm, order, NUMERIC_LOG_PROB)
+        Self::with_numeric(text, lm, order, Some(NUMERIC_LOG_PROB))
     }
 
-    /// As [LanguageTerms::of], with another numeric class log probability.
+    /// As [LanguageTerms::of], with another numeric class log probability,
+    /// or None to let the LM score every scalar with its own n-grams.
     pub fn with_numeric(
         text: &str,
         lm: Option<&LanguageModel>,
         order: usize,
-        numeric: f64,
+        numeric: Option<f64>,
     ) -> Self {
         let mut terms = Self::default();
         let mut previous: Option<char> = None;
@@ -259,8 +304,18 @@ fn class_scored(c: char, previous: Option<char>) -> bool {
     is_numeric_class(c) && !(c.is_ascii_digit() && previous.is_some_and(char::is_alphabetic))
 }
 
-/// Score the last scalar of `text`, which ends with `c`.
-fn language_score(lm: &LanguageModel, text: &str, c: char, order: usize, numeric: f64) -> f64 {
+/// Score the last scalar of `text`, which ends with `c`. Without a numeric
+/// class score, the LM scores every scalar in its full context.
+fn language_score(
+    lm: &LanguageModel,
+    text: &str,
+    c: char,
+    order: usize,
+    numeric: Option<f64>,
+) -> f64 {
+    let Some(numeric) = numeric else {
+        return lm.score(text, order);
+    };
     let body = &text[..text.len() - c.len_utf8()];
     if class_scored(c, body.chars().next_back()) {
         return numeric;
@@ -324,8 +379,7 @@ impl Prefix {
         extended.push_str(text);
         extended.push(c);
         if let Some(lm) = options.lm {
-            let score =
-                language_score(lm, &extended, c, options.lm_order, options.numeric_log_prob);
+            let score = language_score(lm, &extended, c, options.lm_order, options.numeric());
             self.language += f64::from(options.lm_weight) * score;
         }
         self.blank = ZERO;
