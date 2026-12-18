@@ -5,6 +5,7 @@ mod formula;
 mod images;
 mod math;
 mod prompts;
+mod special;
 
 use config::Config;
 use fastrand::Rng;
@@ -25,6 +26,7 @@ const RECIPE: &str = include_str!("../../../data/synth/recipe.toml");
 const USAGE: &str = "inksynth --out data/generated/<name> [--config FILE] [--texts FILE | --tiny] [--seed N] [--limit N] [--exclude-nluk-tokens FILE]
 inksynth images --out data/generated/<name> [same corpus options] [--lines 1..16] [--ruling seyes|lined|squared|small-squares|plain] [--capture clean|scan|photo]
 inksynth build-texts --raw DIR --recipe FILE --out FILE [--config FILE]
+inksynth build-special --texts FILE --exclude-nluk-tokens FILE --out FILE [--seed N]
 inksynth math --out data/generated/<name> [--config FILE] [--seed N] [--limit N]";
 
 #[derive(Default)]
@@ -39,6 +41,9 @@ fn main() -> Result<()> {
     let mut args = std::env::args().skip(1).peekable();
     if args.peek().map(String::as_str) == Some("build-texts") {
         return prompts::build(args.skip(1));
+    }
+    if args.peek().map(String::as_str) == Some("build-special") {
+        return special::build(args.skip(1));
     }
     if args.peek().map(String::as_str) == Some("math") {
         return math::main(args.skip(1));

@@ -100,6 +100,30 @@ impl StrokeOrder {
         })
     }
 
+    /// Pieces in the given order. Expects the pieces to cover every point of
+    /// every stroke of `ink` exactly once, each stroke in increasing order.
+    pub fn from_pieces(ink: &Ink, pieces: Vec<Piece>) -> Option<Self> {
+        let mut next = vec![0u32; ink.strokes.len()];
+        let mut seen = vec![false; ink.strokes.len()];
+        for p in &pieces {
+            let s = p.stroke as usize;
+            if *next.get(s)? != p.start || p.end < p.start {
+                return None;
+            }
+            if p.end as usize > ink.strokes[s].points.len() {
+                return None;
+            }
+            next[s] = p.end;
+            seen[s] = true;
+        }
+        let complete = next
+            .iter()
+            .zip(&ink.strokes)
+            .zip(&seen)
+            .all(|((&n, stroke), &seen)| seen && n as usize == stroke.points.len());
+        complete.then_some(Self { pieces })
+    }
+
     pub fn pieces(&self) -> &[Piece] {
         &self.pieces
     }

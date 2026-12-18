@@ -1,12 +1,13 @@
 //! Evaluation helpers for delayed diacritic marks (M2.6).
 //!
 //! [`school_order`] rewrites labelled synthetic ink into school order, with
-//! every separate mark written after the last body stroke of its word.
+//! every separate mark written after the last body stroke of its word, and
+//! [`letter_order`] writes each mark right after its letter instead.
 //! [`MarkTally`] scores how often accented letters, dotted letters and t
 //! survive recognition.
 
 use crate::metrics::normalize;
-use inkcommons_recognizer::marks::StrokeOrder;
+use inkcommons_recognizer::marks::{Piece, StrokeOrder};
 use inkcommons_recognizer::{Ink, Span};
 use std::collections::BTreeMap;
 use unicode_normalization::UnicodeNormalization;
@@ -16,6 +17,12 @@ use unicode_normalization::UnicodeNormalization;
 pub const MARKED: &[char] = &[
     'é', 'è', 'ê', 'ë', 'à', 'â', 'ù', 'û', 'ü', 'ç', 'î', 'ï', 'ô', 'É', 'À', 'Ç', 'i', 'j', 't',
 ];
+
+/// Also counted, for the capital and ligature rows of `inkrec score-marks`:
+/// every uppercase letter and the ligatures œ and æ.
+pub fn counted(c: char) -> bool {
+    MARKED.contains(&c) || c.is_uppercase() || matches!(c, 'œ' | 'æ')
+}
 
 /// Characters a misread accent tends to become.
 const APOSTROPHES: &[char] = &['\'', '’', '`', '´'];
@@ -123,6 +130,75 @@ pub fn school_order(truth: &str, spans: &[Span], ink: &Ink) -> Option<StrokeOrde
     StrokeOrder::from_order(ink, &order)
 }
 
+/// Order strokes as a writer who traces each mark right after its letter:
+/// the host body is cut just after the letter's last body point, the marks
+/// of that letter follow, and the body resumes as a new stroke. Marks are
+/// those of [`truth_marks`]. A mark that is already right after the end of
+/// its letter's stroke stays in place. Returns `None` without truth spans.
+pub fn letter_order(truth: &str, spans: &[Span], ink: &Ink) -> Option<StrokeOrder> {
+    let TruthMarks { host, .. } = truth_marks(truth, spans, ink)?;
+    let n = ink.strokes.len();
+    let whole = |s: usize| Piece {
+        stroke: s as u32,
+        start: 0,
+        end: ink.strokes[s].points.len() as u32,
+    };
+    // Insertion point of each mark: end of its letter's last body range.
+    let mut at: BTreeMap<(u32, u32), Vec<usize>> = BTreeMap::new();
+    let mut alone = vec![false; n];
+    for m in (0..n).filter(|&m| host[m].is_some()) {
+        let span = spans
+            .iter()
+            .find(|span| span.ink.iter().any(|r| r.stroke as usize == m))?;
+        // Ignore the single joining point a span can share with the next stroke.
+        let ranges: Vec<_> = span
+            .ink
+            .iter()
+            .filter(|r| host.get(r.stroke as usize).is_some_and(Option::is_none))
+            .collect();
+        let body = ranges
+            .iter()
+            .rev()
+            .find(|r| r.end > r.start + 1)
+            .or(ranges.last());
+        match body {
+            Some(r) => at.entry((r.stroke, r.end)).or_default().push(m),
+            None => alone[m] = true,
+        }
+    }
+    let mut pieces = Vec::with_capacity(n + at.len());
+    for s in 0..n {
+        if host[s].is_some() {
+            if alone[s] {
+                pieces.push(whole(s));
+            }
+            continue;
+        }
+        let len = ink.strokes[s].points.len() as u32;
+        let mut start = 0;
+        for (&(_, end), marks) in at.range((s as u32, 0)..=(s as u32, u32::MAX)) {
+            let end = end.min(len);
+            if end > start {
+                pieces.push(Piece {
+                    stroke: s as u32,
+                    start,
+                    end,
+                });
+                start = end;
+            }
+            pieces.extend(marks.iter().map(|&m| whole(m)));
+        }
+        if start < len || len == 0 {
+            pieces.push(Piece {
+                stroke: s as u32,
+                start,
+                end: len,
+            });
+        }
+    }
+    StrokeOrder::from_pieces(ink, pieces)
+}
+
 /// Per-letter counts over aligned reference and hypothesis texts.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Counts {
@@ -188,7 +264,7 @@ impl MarkTally {
                 };
             i -= 1;
             let c = r[i];
-            if MARKED.contains(&c) {
+            if counted(c) {
                 let counts = self.letters.entry(c).or_default();
                 counts.total += 1;
                 counts.correct += usize::from(aligned == Some(c));
@@ -216,9 +292,9 @@ impl MarkTally {
         }
     }
 
-    /// Sum of all accented letters.
+    /// Sum of the accented letters in [`MARKED`].
     pub fn accented(&self) -> Counts {
-        self.sum(accented)
+        self.sum(|c| MARKED.contains(&c) && accented(c))
     }
 
     pub fn sum(&self, keep: impl Fn(char) -> bool) -> Counts {

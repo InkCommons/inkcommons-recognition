@@ -7,10 +7,11 @@
 //! inkrec image-features corpus out
 //! inkrec math-symbols corpus out
 //! inkrec math-pairs corpus out
-//! inkrec batch model.safetensors corpus valid out [--mark-order off|strokes|split] [--school-order] [--beam WIDTH [--lm DIR ORDER WEIGHT WORD_BONUS [CHAR_BONUS] | --lexicon DIR COST]]
+//! inkrec batch model.safetensors corpus valid out [--mark-order off|strokes|split] [--school-order | --letter-order] [--beam WIDTH [--lm DIR ORDER WEIGHT WORD_BONUS [CHAR_BONUS] | --lexicon DIR COST]]
 //! inkrec score references.tsv hypotheses.tsv [--per-sample]
 //! inkrec score-marks references.tsv hypotheses.tsv
-//! inkrec mark-audit corpus split [--school-order]
+//! inkrec mark-audit corpus split [--school-order | --letter-order]
+//! inkrec truth-order corpus split school|letter out.tsv
 //! inkrec recognize model.safetensors line.inkml LANGUAGE [--lm FILE WEIGHT WORD_BONUS CHAR_BONUS] [--mark-order off|strokes|split] [--order LIST]
 //! inkrec score-math reference_dir hypothesis_dir [--per-file]
 //! ```
@@ -28,6 +29,7 @@ mod math_cli;
 mod pairs;
 mod recognize;
 mod symbols;
+mod truth_order;
 
 use inkcommons_eval::manifest;
 use inkcommons_eval::metrics::{Tally, Variant};
@@ -75,6 +77,10 @@ fn main() -> ExitCode {
         ["mark-audit", corpus, split, ref flags @ ..] => {
             audit::run(corpus.as_ref(), split, flags).map_err(|e| format!("mark-audit: {e}"))
         }
+        ["truth-order", corpus, split, kind, out] => {
+            truth_order::run(corpus.as_ref(), split, kind, out.as_ref())
+                .map_err(|e| format!("truth-order: {e}"))
+        }
         ["recognize", model, inkml, language, ref flags @ ..] => {
             recognize::run(model, inkml, language, flags).map_err(|e| format!("recognize: {e}"))
         }
@@ -91,10 +97,11 @@ fn main() -> ExitCode {
              inkrec math-symbols <corpus> <out>\n\
              inkrec math-pairs <corpus> <out>\n\
              inkrec batch <model.safetensors> <corpus> <split> <out> \
-             [--mark-order off|strokes|split] [--school-order] [--beam WIDTH [--lm DIR ORDER WEIGHT WORD_BONUS [CHAR_BONUS] | --lexicon DIR COST]]\n\
+             [--mark-order off|strokes|split] [--school-order | --letter-order] [--beam WIDTH [--lm DIR ORDER WEIGHT WORD_BONUS [CHAR_BONUS] | --lexicon DIR COST]]\n\
              inkrec score <references.tsv> <hypotheses.tsv> [--per-sample]\n\
              inkrec score-marks <references.tsv> <hypotheses.tsv>\n\
-             inkrec mark-audit <corpus> <split> [--school-order]\n\
+             inkrec mark-audit <corpus> <split> [--school-order | --letter-order]\n\
+             inkrec truth-order <corpus> <split> school|letter <out.tsv>\n\
              inkrec recognize <model.safetensors> <line.inkml> <language> \
              [--lm FILE WEIGHT WORD_BONUS CHAR_BONUS] [--mark-order off|strokes|split] [--order LIST]\n\
              inkrec score-math <reference_dir> <hypothesis_dir> [--per-file]"
@@ -196,9 +203,10 @@ fn score(references: &str, hypotheses: &str, per_sample: bool) -> Result<(), Str
     Ok(())
 }
 
-/// Strict per-letter accuracy for accented, dotted and barred letters.
+/// Strict per-letter accuracy for accented, dotted and barred letters, capitals
+/// and ligatures.
 fn score_marks(references: &str, hypotheses: &str) -> Result<(), String> {
-    use inkcommons_eval::marks::MarkTally;
+    use inkcommons_eval::marks::{accented, MarkTally, MARKED};
     let references = table(references)?;
     let hypotheses = table(hypotheses)?;
     let mut tally = MarkTally::default();
@@ -222,6 +230,16 @@ fn score_marks(references: &str, hypotheses: &str) -> Result<(), String> {
     }
     row("accented", tally.accented());
     row("dotted", tally.sum(|c| matches!(c, 'i' | 'j')));
-    row("all", tally.sum(|_| true));
+    row("all", tally.sum(|c| MARKED.contains(&c)));
+    row("capitals", tally.sum(char::is_uppercase));
+    row(
+        "accented_capitals",
+        tally.sum(|c| c.is_uppercase() && accented(c)),
+    );
+    row(
+        "ligatures",
+        tally.sum(|c| matches!(c, 'œ' | 'æ' | 'Œ' | 'Æ')),
+    );
+    row("cedilla", tally.sum(|c| matches!(c, 'ç' | 'Ç')));
     Ok(())
 }
