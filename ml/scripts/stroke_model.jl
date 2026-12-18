@@ -1,0 +1,85 @@
+#!/usr/bin/env -S julia --project=ml
+# Run from the repository root with julia --project=ml ml/scripts/stroke_model.jl --help
+#
+# M8.8: the two classifiers of the stroke model over the features written by
+# `inkrec math-pairs` (inkcommons_recognizer::stroke_graph, v1): stroke pairs
+# (none, merge or a relation in either direction) and symbols in context.
+# Same MLP and training loop as the M8.7 symbol classifier.
+include("symbols.jl")
+
+const STROKE_USAGE = """
+stroke_model.jl pairs|context --features DIR --out NEW_DIR [symbols.jl training options]
+DIR comes from inkrec math-pairs. Training uses train, early stopping valid,
+and the report test.
+"""
+
+"""
+Per class `[predicted, correct]`: precision is `correct / predicted`.
+"""
+function precision_counts(logits, y, classes)
+    counts = Dict(c => [0, 0] for c in classes)
+    for (i, c) in enumerate(y)
+        p = argmax(view(logits, :, i))
+        counts[classes[p]][1] += 1
+        counts[classes[p]][2] += p == c
+    end
+    return counts
+end
+
+"""
+Merge decisions as a binary task: precision and recall of `merge`, the edge
+that segmentation keeps.
+"""
+function merge_scores(logits, y, classes)
+    m = findfirst(==("merge"), classes)
+    isnothing(m) && return nothing
+    predicted = [argmax(view(logits, :, i)) == m for i in axes(logits, 2)]
+    truth = y .== m
+    tp = count(predicted .& truth)
+    return (; precision = tp / max(count(predicted), 1), recall = tp / max(count(truth), 1),
+            pairs = length(y), merges = count(truth))
+end
+
+function stroke_main(args)
+    !isempty(args) && args[1] in ("pairs", "context") || error(STROKE_USAGE)
+    kind = args[1]
+    o = symbol_options(args[2:end])
+    BLAS.set_num_threads(o.threads)
+    manifest_path = joinpath(o.features, "manifest.json")
+    manifest = JSON.parsefile(manifest_path)
+    manifest["features"] == "inkcommons-stroke-graph" && manifest["features_version"] == 1 ||
+        error("expected inkcommons-stroke-graph v1 features")
+    classes = String.(manifest[kind == "pairs" ? "pair_labels" : "classes"])
+    values = manifest[kind == "pairs" ? "pair_values" : "context_values"]
+    mkdir(o.out)
+    data = Dict(s => load_split(o.features, "$s.$kind", classes, values)
+                for s in ("train", "valid", "test"))
+    started = time()
+    run = train_symbols(data["train"], data["valid"], classes, o)
+    seconds = time() - started
+    metrics = Dict(map(("valid", "test")) do s
+        logits = scores(run.model, data[s][1])
+        s => (; evaluate(logits, data[s][2], classes)...,
+              precision = precision_counts(logits, data[s][2], classes),
+              merge = merge_scores(logits, data[s][2], classes))
+    end)
+    model_path = joinpath(o.out, "$kind.safetensors")
+    save_symbols(model_path, run.model, classes;
+                 metadata = (features = "inkcommons-stroke-graph", features_version = "1",
+                             kind, vocabulary = manifest["vocabulary"]))
+    write(joinpath(o.out, "metrics.json"), JSON.json(metrics))
+    write(joinpath(o.out, "run.json"), JSON.json((;
+        script = "ml/scripts/stroke_model.jl", kind, options = o, julia = string(VERSION),
+        flux = string(pkgversion(Flux)), features = o.features,
+        features_manifest_sha256 = digest(manifest_path),
+        features_sha256 = manifest["sha256"], engine_commit = manifest["engine_commit"],
+        counts = manifest["counts"], best_epoch = run.best_epoch, history = run.history,
+        training_seconds = seconds, model_sha256 = digest(model_path))))
+    t = metrics["test"]
+    println("$kind test top-1 $(round(t.top1; digits = 4)) macro top-1 ",
+            "$(round(t.macro_top1; digits = 4))",
+            isnothing(t.merge) ? "" :
+            " merge precision $(round(t.merge.precision; digits = 4)) recall $(round(t.merge.recall; digits = 4))")
+end
+
+abspath(PROGRAM_FILE) == (@__FILE__) && stroke_main(ARGS)

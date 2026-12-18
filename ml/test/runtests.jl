@@ -93,6 +93,7 @@ include("offline.jl")
 include("training.jl")
 include("writer_finetune.jl")
 include("symbols.jl")
+include("stroke_model.jl")
 
 module GapTests
 using Test
