@@ -34,7 +34,7 @@ Do not add `Co-Authored-By` lines, model names or "Generated with" footers to co
 | `crates/recognizer/` | Rust types, preprocessing, `Recognizer` trait, later the inference runtime | Rust |
 | `crates/inkml/` | InkML reader and writer (pure Rust, builds for WebAssembly) | Rust |
 | `crates/math/` | Maths symbol vocabulary, LaTeX subset and symbol label graphs (no dependencies, builds for WebAssembly) | Rust |
-| `crates/eval/` | `inkrec` command: CER and WER scoring, dataset manifest checks | Rust |
+| `crates/eval/` | `inkrec` command: CER and WER scoring, maths label graph metrics, dataset manifest checks | Rust |
 | `crates/fixtures/` | Generates `eval/fixtures/` from the InkCommons Cursive engine | Rust |
 | `ml/` | Julia package `InkCommonsML`: training, experiments, analysis | Julia |
 | `schema/` | JSON schemas of the shared contracts | Contracts |
@@ -66,6 +66,7 @@ cargo test --workspace        # Rust only
 julia --project=ml -e 'using Pkg; Pkg.test()'   # Julia only
 cargo run -p inkcommons-eval -- check-datasets data/datasets.toml   # dataset manifest check
 cargo run -p inkcommons-eval -- score refs.tsv hyps.tsv            # CER and WER
+cargo run -p inkcommons-eval -- score-math refs/ hyps/             # maths label graph metrics
 cargo run -p inkcommons-fixtures   # regenerate eval/fixtures/
 cargo build -p inkcommons-recognizer -p inkcommons-inkml --target wasm32-unknown-unknown
 ```

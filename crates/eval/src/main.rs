@@ -7,14 +7,18 @@
 //! inkrec image-features corpus out
 //! inkrec batch model.safetensors corpus valid out [--beam WIDTH [--lm DIR ORDER WEIGHT WORD_BONUS [CHAR_BONUS] | --lexicon DIR COST]]
 //! inkrec score references.tsv hypotheses.tsv [--per-sample]
+//! inkrec score-math reference_dir hypothesis_dir [--per-file]
 //! ```
 //!
 //! Score files are UTF-8, one sample per line: `id<TAB>text`.
 //! Missing hypotheses count as empty text.
+//! Maths graphs are `.lg` files paired by file stem. A missing hypothesis is
+//! scored as an empty graph.
 
 mod batch;
 mod images;
 mod lm;
+mod math_cli;
 
 use inkcommons_eval::manifest;
 use inkcommons_eval::metrics::{Tally, Variant};
@@ -52,13 +56,20 @@ fn main() -> ExitCode {
         }
         ["score", references, hypotheses] => score(references, hypotheses, false),
         ["score", references, hypotheses, "--per-sample"] => score(references, hypotheses, true),
+        ["score-math", references, hypotheses] => {
+            math_cli::run(references.as_ref(), hypotheses.as_ref(), false)
+        }
+        ["score-math", references, hypotheses, "--per-file"] => {
+            math_cli::run(references.as_ref(), hypotheses.as_ref(), true)
+        }
         _ => Err("usage: inkrec check-datasets <file>\n\
              inkrec check-texts <file> [--training-chars]\n\
              inkrec build-lm <texts.toml> <out> [--exclude-nluk FILE | --exclude-nluk-tokens FILE]\n\
              inkrec image-features <corpus> <out>\n\
              inkrec batch <model.safetensors> <corpus> <split> <out> \
              [--beam WIDTH [--lm DIR ORDER WEIGHT WORD_BONUS [CHAR_BONUS] | --lexicon DIR COST]]\n\
-             inkrec score <references.tsv> <hypotheses.tsv> [--per-sample]"
+             inkrec score <references.tsv> <hypotheses.tsv> [--per-sample]\n\
+             inkrec score-math <reference_dir> <hypothesis_dir> [--per-file]"
             .into()),
     };
     match result {

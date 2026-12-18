@@ -177,6 +177,102 @@ before each total. Rates are fractions rounded to four decimal places.
 The [Rust API](../crates/eval/src/metrics.rs) exposes `Variant::score` for
 both variants. The functions `normalize`, `cer` and `wer` use strict rules.
 
+## Maths metrics
+
+Maths results are scored on symbol label graphs over strokes
+([vocabulary v1](spec/math-vocabulary.md), `.lg` files). The definitions
+follow the published LgEval and CROHME papers. LgEval itself is
+CC BY-NC-SA, so it is neither used nor copied: the
+[Rust code](../crates/eval/src/math.rs) reimplements the definitions.
+
+- Zanibbi, Mouchère and Viard-Gaudin, "Evaluating Structural Pattern
+  Recognition for Handwritten Math via Primitive Label Graphs", DRR 2013,
+  §3. Primitive label graphs and Hamming distances.
+- Mouchère et al., "ICFHR 2014 Competition on Recognition of On-line
+  Handwritten Mathematical Expressions", §V. Symbol and relation recall and
+  precision.
+- Mouchère et al., "Advancing the State-of-the-Art for Handwritten Math
+  Recognition: the CROHME Competitions, 2011–2014", IJDAR 2016. Expression
+  rates within `k` label errors.
+
+### Primitive label graphs
+
+A label graph over `n` strokes has `n` node labels and `n (n − 1)` directed
+edge labels:
+- a node has the label of its symbol;
+- an edge is `*` (merge) between two strokes of one symbol;
+- an edge carries the relation (`Right`, `Sup` and so on) from every stroke
+  of a parent symbol to every stroke of its child;
+- other edges are `_`, no relation.
+
+Edges are the graph's relations only. The DRR 2013 figures also draw
+relations inherited along a baseline; our `.lg` files, like CROHME's, hold
+layout tree relations.
+
+Strokes in only one graph are absent (`?`) in the other. Edges from an
+absent stroke are `?`, and edges to it are `_` (DRR 2013, §3.1). A
+missing hypothesis is an empty graph. Hamming distances:
+
+| Distance | Counts |
+| --- | --- |
+| ΔC | Node labels that differ |
+| ΔS | Edges that differ where one graph says `*` (segmentation) |
+| ΔR | Other edges that differ (relations) |
+| ΔL = ΔS + ΔR | Edges that differ |
+| ΔB = ΔC + ΔL | All labels that differ |
+| ΔBn = ΔB / n² | Share of labels that differ, per expression |
+| ΔE = (ΔC / n + √(ΔS / (n (n − 1))) + √(ΔL / (n (n − 1)))) / 3 | Errors averaged over classification, segmentation and relations, per expression. ΔC / n for one stroke |
+
+### Symbols, relations and expressions
+
+A reference symbol is segmented when the hypothesis has a symbol with
+exactly the same strokes, and classified when its label also matches. A
+reference relation is found when both of its symbols are segmented and the
+hypothesis relates them in the same direction, and classified when the
+relation also matches. Recall divides by reference counts, precision by
+hypothesis counts. Counts are summed over the test set before dividing.
+
+An expression has the right **structure** when every symbol is segmented,
+every relation is found, and the hypothesis has nothing more. Its **label
+errors** are then the unclassified symbols plus the unclassified relations.
+The **expression rate** counts expressions with the right structure and no
+label error (ΔB = 0). **Within 1** and **within 2 errors** allow one or two
+label errors. An expression with the wrong structure is never within `k`
+errors, as in CROHME: no relabelling can fix it.
+
+The CROHME 2019 symbol-level graphs (symLG), which ignore segmentation, are
+not implemented: our recognisers output strokes.
+
+### Scoring two directories
+
+```sh
+cargo run --quiet --locked -p inkcommons-eval -- score-math \
+  eval/examples/math/references eval/examples/math/hypotheses --per-file
+```
+
+`.lg` files pair by file stem. A reference without a hypothesis counts in
+`missing` and scores as an empty graph. Hypotheses without a reference are
+ignored with a warning. Every symbol must own at least one stroke, and no
+stroke may belong to two symbols. `--per-file` prints one row per
+expression before the `metric<TAB>value` summary. Rates are fractions
+rounded to four decimal places. `mean_delta_bn` and `mean_delta_e` average
+the per-expression values.
+
+The [example](../eval/examples/math/) has three expressions, scored by hand:
+
+| Expression | Strokes | ΔC | ΔS | ΔR | ΔB | ΔBn | ΔE | Label errors |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| `2 + 2`, read right | 4 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| `2 + 7` read as `2 +` with a subscript `1` | 4 | 1 | 0 | 2 | 3 | 3/16 | (1/4 + √(2/12)) / 3 ≈ 0.2194 | 2 |
+| `x ^ 2` in three strokes, no hypothesis | 3 | 3 | 2 | 4 | 9 | 1 | (1 + √(2/6) + 1) / 3 ≈ 0.8591 | wrong structure |
+
+In the second row, stroke 4 changes label, and the two edges from the `+`
+strokes to it change from `Right` to `Sub`. In the third, every label is
+absent: 3 nodes and 6 edges, of which the 2 between the arcs of `x` were
+merges. Over the 8 reference symbols, 6 are segmented and 5 classified; over
+the 5 relations, 4 are found and 3 classified. One expression is right, one
+is within 2 errors, and two have the right structure.
+
 ## Report format
 
 Write one Markdown file per experiment under [eval/reports](../eval/reports/).

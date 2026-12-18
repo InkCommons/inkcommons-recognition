@@ -1,0 +1,6 @@
+# 2 + 1 with the 1 read as a subscript of +
+O, a, 2, 1.0, 1
+O, b, +, 1.0, 2, 3
+O, c, 1, 1.0, 4
+R, a, b, Right, 1.0
+R, b, c, Sub, 1.0
