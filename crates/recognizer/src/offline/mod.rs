@@ -18,27 +18,37 @@ struct Layer {
 }
 
 impl Layer {
-    // At the first and last frame, skip the weights covering zero padding.
-    fn apply(&self, input: &[f32], width: usize, conv: bool) -> Result<Vec<f32>, &'static str> {
+    /// With `dilation` d > 0: a width-three convolution over frames i - d, i
+    /// and i + d (previous, current, next), skipping the taps that fall on
+    /// zero padding, then ReLU. With d = 0: one affine map per frame (head).
+    fn apply(
+        &self,
+        input: &[f32],
+        width: usize,
+        dilation: usize,
+    ) -> Result<Vec<f32>, &'static str> {
         let frames = input.len() / width;
         let channels = self.bias.len();
+        let block = width * channels;
+        let frame = |j: usize| &input[j * width..(j + 1) * width];
         let mut output = vec![0.; channels * frames];
-        let radius = usize::from(conv);
         for (i, row) in output.chunks_exact_mut(channels).enumerate() {
             row.copy_from_slice(&self.bias);
-            let start = i.saturating_sub(radius);
-            let end = (i + radius + 1).min(frames);
-            let offset = radius.saturating_sub(i) * width * channels;
-            add_product(
-                row,
-                &input[start * width..end * width],
-                &self.weight[offset..],
-            );
+            if dilation == 0 {
+                add_product(row, frame(i), &self.weight);
+            } else {
+                let taps = [i.checked_sub(dilation), Some(i), Some(i + dilation)];
+                for (k, j) in taps.into_iter().enumerate() {
+                    if let Some(j) = j.filter(|&j| j < frames) {
+                        add_product(row, frame(j), &self.weight[k * block..(k + 1) * block]);
+                    }
+                }
+            }
             for value in row {
                 if !value.is_finite() {
                     return Err("non-finite projection");
                 }
-                if conv {
+                if dilation > 0 {
                     *value = value.max(0.);
                 }
             }
@@ -47,9 +57,32 @@ impl Layer {
     }
 }
 
+/// A supported convolutional layout (ADR 0021): identifier, channels per
+/// convolution and the dilation of each convolution.
+struct Layout {
+    architecture: &'static str,
+    channels: usize,
+    dilations: &'static [usize],
+}
+
+const LAYOUTS: [Layout; 2] = [
+    Layout {
+        architecture: "strip-ctc-v1",
+        channels: 80,
+        dilations: &[1, 1, 1, 1],
+    },
+    // M7.7b: receptive field of 29 frames (116 px) instead of 9.
+    Layout {
+        architecture: "strip-ctc-v2",
+        channels: 96,
+        dilations: &[1, 1, 2, 2, 4, 4],
+    },
+];
+
 /// A compact convolutional line encoder with the online CTC alphabet.
 pub struct OfflineRecognizer {
-    layers: Vec<Layer>,
+    /// Each convolution with its dilation.
+    layers: Vec<(Layer, usize)>,
     head: Layer,
     alphabet: Alphabet,
     model: Model,
@@ -57,13 +90,18 @@ pub struct OfflineRecognizer {
 }
 
 impl OfflineRecognizer {
-    /// Load the strip-ctc-v1 safetensors and matching UTF-8 alphabet.
+    /// Load strip-ctc-v1 or strip-ctc-v2 safetensors and the matching UTF-8
+    /// alphabet.
     pub fn from_bytes(bytes: &[u8], alphabet: &[u8]) -> Result<Self, &'static str> {
         let source = Weights::read(bytes, alphabet)?;
         let classes = source.alphabet.classes().len();
-        if source.field("architecture")? != "strip-ctc-v1"
-            || source.field("features")? != "rgb-strip-v1"
-            || source.count() != 10
+        let architecture = source.field("architecture")?;
+        let layout = LAYOUTS
+            .iter()
+            .find(|l| l.architecture == architecture)
+            .ok_or("unsupported image model")?;
+        if source.field("features")? != "rgb-strip-v1"
+            || source.count() != 2 * (layout.dilations.len() + 1)
             || source.alphabet.blank() != classes - 1
         {
             return Err("unsupported image model");
@@ -76,15 +114,13 @@ impl OfflineRecognizer {
                 bias: source.tensor(&format!("{name}.bias"), &[out])?.pack(),
             })
         };
+        let c = layout.channels;
         let mut layers = Vec::new();
-        for i in 0..4 {
-            layers.push(layer(
-                &format!("conv{i}"),
-                80,
-                3 * if i == 0 { 64 } else { 80 },
-            )?);
+        for (i, &dilation) in layout.dilations.iter().enumerate() {
+            let inputs = 3 * if i == 0 { 64 } else { c };
+            layers.push((layer(&format!("conv{i}"), c, inputs)?, dilation));
         }
-        let head = layer("head", classes, 80)?;
+        let head = layer("head", classes, c)?;
         Ok(Self {
             layers,
             head,
@@ -119,11 +155,13 @@ impl OfflineRecognizer {
         if frames.is_empty() || frames.len() > 1024 {
             return Err("invalid image frame count");
         }
-        let mut x = self.layers[0].apply(frames.as_flattened(), 64, true)?;
-        for layer in &self.layers[1..] {
-            x = layer.apply(&x, 80, true)?;
+        let mut x = frames.as_flattened().to_vec();
+        let mut width = 64;
+        for (layer, dilation) in &self.layers {
+            x = layer.apply(&x, width, *dilation)?;
+            width = layer.bias.len();
         }
-        self.head.apply(&x, 80, false)
+        self.head.apply(&x, width, 0)
     }
 
     /// Use width one without language resources for greedy decoding.
@@ -201,6 +239,52 @@ mod tests {
     use super::*;
 
     #[test]
+    fn dilated_convolution_matches_a_direct_sum_with_zero_padding() {
+        // Weight row k (input index, then output channel) as packed by
+        // `Tensor::pack`: [previous | current | next] blocks of `width`.
+        let (width, channels, frames) = (3, 2, 7);
+        let weight: Vec<f32> = (0..3 * width * channels)
+            .map(|i| ((i * 7919) % 23) as f32 / 23. - 0.5)
+            .collect();
+        let input: Vec<f32> = (0..width * frames)
+            .map(|i| ((i * 104_729) % 17) as f32 / 17. - 0.3)
+            .collect();
+        let layer = Layer {
+            weight,
+            bias: vec![0.1, -0.2],
+        };
+        for dilation in [1, 2, 4, 9] {
+            let got = layer.apply(&input, width, dilation).unwrap();
+            for i in 0..frames {
+                for c in 0..channels {
+                    let mut sum = layer.bias[c];
+                    for k in 0..3 {
+                        let j = i as isize + (k as isize - 1) * dilation as isize;
+                        if (0..frames as isize).contains(&j) {
+                            for d in 0..width {
+                                sum += input[j as usize * width + d]
+                                    * layer.weight[(k * width + d) * channels + c];
+                            }
+                        }
+                    }
+                    let want = sum.max(0.);
+                    assert!(
+                        (got[i * channels + c] - want).abs() < 1e-6,
+                        "{dilation} {i} {c}"
+                    );
+                }
+            }
+        }
+        // The head is a per-frame affine map without ReLU.
+        let head = Layer {
+            weight: vec![-1., 0., 0., 1., 0., 0.],
+            bias: vec![0., 0.5],
+        };
+        let out = head.apply(&input[..2 * width], width, 0).unwrap();
+        assert_eq!(out, [-input[0], 0.5 + input[1], -input[3], 0.5 + input[4]]);
+    }
+
+    #[test]
     fn both_paths_link_repeats_to_original_partial_frames() {
         // Pass a central stroke straight through four convolution layers.
         let layers = (0..4)
@@ -208,10 +292,13 @@ mod tests {
                 let width = if i == 0 { 64 } else { 80 };
                 let mut weight = vec![0.; 3 * width * 80];
                 weight[(width + if i == 0 { 16 } else { 0 }) * 80] = 1.;
-                Layer {
-                    weight,
-                    bias: vec![0.; 80],
-                }
+                (
+                    Layer {
+                        weight,
+                        bias: vec![0.; 80],
+                    },
+                    1,
+                )
             })
             .collect();
         let mut weight = vec![0.; 2 * 80];

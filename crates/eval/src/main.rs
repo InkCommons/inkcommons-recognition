@@ -20,6 +20,7 @@
 //! inkrec fuse-score out [--lambda L] [--lm-weight W] [--word-bonus B] [--char-bonus C] [--hyps DIR]
 //! inkrec fuse-grid DIR:GROUP=WEIGHT... --lambdas L,... --lm-weights W,...
 //! inkrec render-calibrate corpus split
+//! inkrec render-features recipe.toml root out
 //! ```
 //!
 //! Score files are UTF-8, one sample per line: `id<TAB>text`.
@@ -36,6 +37,7 @@ mod math_cli;
 mod math_recognize;
 mod pairs;
 mod recognize;
+mod render_features;
 mod symbols;
 mod truth_order;
 
@@ -108,6 +110,10 @@ fn main() -> ExitCode {
         ["render-calibrate", corpus, split] => {
             fuse::calibrate(corpus.as_ref(), split).map_err(|e| format!("render-calibrate: {e}"))
         }
+        ["render-features", recipe, root, out] => {
+            render_features::run(recipe.as_ref(), root.as_ref(), out.as_ref())
+                .map_err(|e| format!("render-features: {e}"))
+        }
         ["score", references, hypotheses] => score(references, hypotheses, false),
         ["score", references, hypotheses, "--per-sample"] => score(references, hypotheses, true),
         ["score-marks", references, hypotheses] => score_marks(references, hypotheses),
@@ -149,6 +155,7 @@ fn main() -> ExitCode {
              inkrec fuse-score <out> [--lambda L] [--lm-weight W] [--word-bonus B] [--char-bonus C] [--hyps DIR]\n\
              inkrec fuse-grid <DIR:GROUP=WEIGHT>... --lambdas L,... --lm-weights W,...\n\
              inkrec render-calibrate <corpus> <split>\n\
+             inkrec render-features <recipe.toml> <root> <out>\n\
              inkrec score-math <reference_dir> <hypothesis_dir> [--per-file]"
             .into()),
     };

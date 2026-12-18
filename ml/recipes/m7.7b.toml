@@ -1,0 +1,63 @@
+# M7.7b · Offline pilot: a stronger offline line model trained on the online
+# model's own ink, rendered clean by the recognition-time renderer. One seed,
+# gated (eval/reports/m7.7-online-offline-fusion.md, "Phase 2 plan" and
+# gates G1 and G2; frozen rule in ml/scripts/m77b_select.jl).
+#
+#   target/release/inkrec render-features ml/recipes/m7.7b.toml ROOT FEATURES
+#   julia --project=ml ml/scripts/m77b.jl ml/recipes/m7.7b.toml FEATURES OUT COMMIT
+#
+# Differences from the M7.7 plan, decided before training:
+#   - the online side is the M2.7b candidate, so the alphabet is its 133
+#     classes (126 + * < = > ^ × °), not the 126 of the preview;
+#   - the scan capture is the M7.3 plain-paper scan without its ±1° rotation
+#     (the strip features fit the slope);
+#   - threads: GEEKR9 option 2 (at most 10 threads), so one Julia worker with
+#     2 Julia threads (per-line CTC), 6 BLAS threads and 1 GC thread, not 1
+#     and 1; option 1 (<= 4 threads) is julia_threads = 1, blas_threads = 2;
+#   - the cache has 3.9 million frames per epoch, not the 2.9 million planned;
+#   - selection: mean validation CTC loss per view, equal weight per view, so
+#     the 245 real PluColl words weigh as much as each 500-line tablet view.
+
+[run]
+name = "m7.7b-offline-clean"
+seeds = [7]                  # pilot; [7, 17, 27] only if G1 and G2 pass
+julia_threads = 2           # plus one GC thread: --gcthreads=1
+blas_threads = 6            # 2 + 6 + 1 = 9 compute threads <= 10 (option 2)
+heap_size_hint = "4G"
+min_available_kib = 6291456  # pause below 6 GiB MemAvailable
+
+[data]
+features = "rgb-strip-v1"
+renderer = "inkcommons_recognizer::offline::render_ink"
+seed = 77
+spread_px = 10.8
+spread_jitter = [0.8, 1.25]  # log-uniform
+pen_width_px = [1.9, 3.3]    # uniform
+renders_per_sample = 3
+scan_share = 0.25
+alphabet = "models/m27b/release/m2.7b-candidate/model.alphabet.txt"
+train = [
+  { corpus = "data/generated/m24c/tablet", split = "train" },
+  { corpus = "data/generated/m26b/special", split = "train" },
+  { corpus = "data/generated/plucoll", split = "train", flip_y = true },
+]
+validation = [
+  { name = "plucoll-en", corpus = "data/generated/plucoll", group = "valid/en" },
+  { name = "tablet-fr", corpus = "data/generated/m24c/tablet", group = "valid/fr" },
+  { name = "tablet-en", corpus = "data/generated/m24c/tablet", group = "valid/en" },
+]
+
+[model]
+architecture = "strip-ctc-v2"
+channels = 96
+kernel = 3
+dilations = [1, 1, 2, 2, 4, 4]
+initial_blank_bias = 4.0
+
+[train]
+optimizer = "adam"
+batch = 32
+epochs = 30
+rate = [{ until = 20, value = 0.003 }, { until = 30, value = 0.001 }]
+select = "min_validation_loss"
+clip_norm = 5.0

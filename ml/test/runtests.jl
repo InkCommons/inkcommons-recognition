@@ -90,6 +90,7 @@ end
 include("model.jl")
 include("export.jl")
 include("offline.jl")
+include("m77b.jl")
 include("training.jl")
 include("writer_finetune.jl")
 include("symbols.jl")
