@@ -13,6 +13,11 @@
 //! views are rendered once with [RenderOptions::default], as at recognition
 //! time, so they match `inkrec fuse` exactly.
 //!
+//! M7.7c: a source may override `renders`, `spread_jitter` and
+//! `pen_width_px`, and add a slant `shear` and a horizontal `x_scale`, applied
+//! to a copy of the ink ([distort]). Their draws follow the M7.7b draws, so
+//! a source without overrides renders exactly as in M7.7b.
+//!
 //! Every draw comes from a counter-based generator keyed by the seed, the
 //! source, the sample and the render, so the cache does not depend on the
 //! processing order. The binary layout is the one of `image-features`: one
@@ -61,6 +66,16 @@ struct Source {
     /// here; the corpus reader flips NLUK ink as `inkrec fuse` does.
     #[serde(default)]
     flip_y: bool,
+    /// M7.7c overrides for this source. Unset fields use the `[data]`
+    /// values, and a source without overrides draws exactly as in M7.7b.
+    renders: Option<u32>,
+    spread_jitter: Option<[f32; 2]>,
+    pen_width_px: Option<[f32; 2]>,
+    /// Slant: `x -= k * y` with k uniform in this range (tangent of the
+    /// shear angle, y pointing down). Drawn after the M7.7b draws.
+    shear: Option<[f32; 2]>,
+    /// Horizontal scale, log-uniform in this range. Drawn after `shear`.
+    x_scale: Option<[f32; 2]>,
 }
 
 #[derive(Deserialize)]
@@ -107,32 +122,84 @@ impl Draws {
 pub struct Jitter {
     pub options: RenderOptions,
     pub scan: bool,
+    /// Geometry applied to a copy of the ink before rendering (M7.7c).
+    pub shear: f32,
+    pub x_scale: f32,
+}
+
+/// Source-level ranges, after applying the overrides.
+struct Ranges {
+    spread_jitter: [f32; 2],
+    pen_width_px: [f32; 2],
+    shear: Option<[f32; 2]>,
+    x_scale: Option<[f32; 2]>,
+}
+
+fn log_uniform([lo, hi]: [f32; 2], draws: &mut Draws) -> f64 {
+    let (lo, hi) = (f64::from(lo), f64::from(hi));
+    (lo.ln() + draws.unit() * (hi.ln() - lo.ln())).exp()
 }
 
 impl Data {
+    fn ranges(&self, src: Option<&Source>) -> Ranges {
+        Ranges {
+            spread_jitter: src
+                .and_then(|s| s.spread_jitter)
+                .unwrap_or(self.spread_jitter),
+            pen_width_px: src
+                .and_then(|s| s.pen_width_px)
+                .unwrap_or(self.pen_width_px),
+            shear: src.and_then(|s| s.shear),
+            x_scale: src.and_then(|s| s.x_scale),
+        }
+    }
+
+    /// Draws for a source without overrides, as in M7.7b.
+    #[cfg(test)]
     pub fn jitter(&self, draws: &mut Draws) -> Jitter {
-        let [lo, hi] = self.spread_jitter.map(f64::from);
-        let factor = (lo.ln() + draws.unit() * (hi.ln() - lo.ln())).exp();
-        let [pa, pb] = self.pen_width_px.map(f64::from);
+        self.jitter_with(&self.ranges(None), draws)
+    }
+
+    fn jitter_with(&self, ranges: &Ranges, draws: &mut Draws) -> Jitter {
+        let factor = log_uniform(ranges.spread_jitter, draws);
+        let [pa, pb] = ranges.pen_width_px.map(f64::from);
         let pen = pa + draws.unit() * (pb - pa);
         let scan = draws.unit() < self.scan_share;
+        let shear = ranges
+            .shear
+            .map_or(0., |[a, b]| f64::from(a) + draws.unit() * f64::from(b - a));
+        let x_scale = ranges.x_scale.map_or(1., |r| log_uniform(r, draws));
         Jitter {
             options: RenderOptions {
                 spread_px: (f64::from(self.spread_px) * factor) as f32,
                 pen_width_px: pen as f32,
             },
             scan,
+            shear: shear as f32,
+            x_scale: x_scale as f32,
         }
     }
 
     fn check(&self) -> Result<()> {
-        let [lo, hi] = self.spread_jitter;
-        let [pa, pb] = self.pen_width_px;
+        let valid = |r: &Ranges| {
+            let [lo, hi] = r.spread_jitter;
+            let [pa, pb] = r.pen_width_px;
+            0. < lo
+                && lo <= 1.
+                && 1. <= hi
+                && 0. < pa
+                && pa <= pb
+                && r.shear.is_none_or(|[a, b]| -1. <= a && a <= b && b <= 1.)
+                && r.x_scale.is_none_or(|[a, b]| 0. < a && a <= 1. && 1. <= b)
+        };
         if self.features != "rgb-strip-v1"
             || self.renderer != "inkcommons_recognizer::offline::render_ink"
             || self.spread_px != SPREAD_PX
-            || !(0. < lo && lo <= 1. && 1. <= hi)
-            || !(0. < pa && pa <= pb)
+            || !valid(&self.ranges(None))
+            || self
+                .train
+                .iter()
+                .any(|s| !valid(&self.ranges(Some(s))) || s.renders == Some(0))
             || !(0. ..=1.).contains(&self.scan_share)
             || self.renders_per_sample == 0
             || self.train.is_empty()
@@ -142,6 +209,16 @@ impl Data {
         }
         Ok(())
     }
+}
+
+/// A sheared and horizontally scaled copy: `x' = x_scale * (x - shear * y)`.
+/// The source ink is never modified.
+pub fn distort(ink: &Ink, shear: f32, x_scale: f32) -> Ink {
+    let mut copy = ink.clone();
+    for p in copy.strokes.iter_mut().flat_map(|s| &mut s.points) {
+        p.x = x_scale * (p.x - shear * p.y);
+    }
+    copy
 }
 
 /// The M7.3 `scan` capture on plain paper, without its ±1° rotation (the
@@ -210,7 +287,11 @@ fn write_sample(
     jitter: &Jitter,
     draws: &mut Draws,
 ) -> Result<bool> {
-    let raster = render_ink(ink, jitter.options)?;
+    let raster = if jitter.shear == 0. && jitter.x_scale == 1. {
+        render_ink(ink, jitter.options)?
+    } else {
+        render_ink(&distort(ink, jitter.shear, jitter.x_scale), jitter.options)?
+    };
     let (w, h) = (raster.width as usize, raster.height as usize);
     let rgb = if jitter.scan {
         scan(&raster.rgb, w, draws)
@@ -264,6 +345,8 @@ pub fn run(recipe: &Path, root: &Path, out: &Path) -> Result<()> {
             return Err(format!("flip_y does not match {}", src.corpus).into());
         }
         inputs.insert(format!("{}:{}", src.corpus, src.split), info);
+        let ranges = data.ranges(Some(src));
+        let renders = src.renders.unwrap_or(data.renders_per_sample);
         for (group, _, samples) in groups {
             let key = format!("{}:{group}", src.corpus);
             let (mut kept, mut short) = (0usize, 0usize);
@@ -275,9 +358,9 @@ pub fn run(recipe: &Path, root: &Path, out: &Path) -> Result<()> {
                     )
                     .into());
                 }
-                for r in 0..data.renders_per_sample {
+                for r in 0..renders {
                     let mut draws = Draws::new(&[data.seed, s as u64, i as u64, u64::from(r)]);
-                    let jitter = data.jitter(&mut draws);
+                    let jitter = data.jitter_with(&ranges, &mut draws);
                     scans += usize::from(jitter.scan);
                     if write_sample(&mut buf, &sample.ink, &sample.truth, &jitter, &mut draws)? {
                         kept += 1;
@@ -314,6 +397,8 @@ pub fn run(recipe: &Path, root: &Path, out: &Path) -> Result<()> {
         let clean = Jitter {
             options: RenderOptions::default(),
             scan: false,
+            shear: 0.,
+            x_scale: 1.,
         };
         let (mut kept, mut short) = (0usize, 0usize);
         for sample in &samples {
@@ -350,6 +435,9 @@ pub fn run(recipe: &Path, root: &Path, out: &Path) -> Result<()> {
         "inkrec": env!("CARGO_PKG_VERSION"), "features": "rgb-strip-v1",
         "recipe_sha256": sha256(source.as_bytes()), "alphabet_sha256": sha256(&alphabet_bytes),
         "seed": data.seed, "renders_per_sample": data.renders_per_sample,
+        "sources": data.train.iter().map(|s| json!({"corpus": s.corpus, "split": s.split,
+            "renders": s.renders, "spread_jitter": s.spread_jitter, "pen_width_px": s.pen_width_px,
+            "shear": s.shear, "x_scale": s.x_scale})).collect::<Vec<_>>(),
         "spread_px": data.spread_px, "spread_jitter": data.spread_jitter,
         "pen_width_px": data.pen_width_px, "scan_share": data.scan_share, "scans": scans,
         "inputs": inputs, "counts": counts, "dropped": dropped, "validation": views,
@@ -428,5 +516,81 @@ mod tests {
         assert!((mass(&clean) - mass(&noisy)).abs() < 0.25 * mass(&clean));
         assert_eq!(needed("bonne"), 6);
         assert_eq!(needed(""), 0);
+    }
+
+    fn source(overrides: bool) -> Source {
+        Source {
+            corpus: "c".into(),
+            split: "train".into(),
+            flip_y: false,
+            renders: overrides.then_some(9),
+            spread_jitter: overrides.then_some([0.7, 1.4]),
+            pen_width_px: overrides.then_some([1.6, 3.6]),
+            shear: overrides.then_some([-0.3, 0.3]),
+            x_scale: overrides.then_some([0.85, 1.15]),
+        }
+    }
+
+    #[test]
+    fn sources_without_overrides_draw_as_m77b_and_overrides_stay_in_range() {
+        let mut d = data();
+        let plain = source(false);
+        for i in 0..200 {
+            let key = [77, 0, i, 1];
+            let m77b = d.jitter(&mut Draws::new(&key));
+            let m77c = d.jitter_with(&d.ranges(Some(&plain)), &mut Draws::new(&key));
+            assert_eq!(m77b, m77c);
+            assert_eq!((m77c.shear, m77c.x_scale), (0., 1.));
+        }
+        let real = source(true);
+        let ranges = d.ranges(Some(&real));
+        let (mut sheared, mut wide) = (0, 0);
+        for i in 0..2000 {
+            let key = [77, 2, i, 4];
+            let j = d.jitter_with(&ranges, &mut Draws::new(&key));
+            // The first draws are shared with M7.7b; only the ranges differ.
+            assert_eq!(j.scan, d.jitter(&mut Draws::new(&key)).scan);
+            let factor = j.options.spread_px / SPREAD_PX;
+            assert!((0.7 - 1e-6..=1.4 + 1e-6).contains(&factor));
+            assert!((1.6..=3.6).contains(&j.options.pen_width_px));
+            assert!((-0.3..=0.3).contains(&j.shear));
+            assert!((0.85 - 1e-6..=1.15 + 1e-6).contains(&j.x_scale));
+            sheared += usize::from(j.shear.abs() > 0.15);
+            wide += usize::from(j.x_scale > 1.07);
+        }
+        // P(|shear| > 0.15) = 0.5; P(x_scale > 1.07) = ln(1.15 / 1.07) / ln(1.15 / 0.85) = 0.24.
+        assert!(
+            (900..1100).contains(&sheared) && (380..580).contains(&wide),
+            "{sheared} {wide}"
+        );
+        d.train = vec![real];
+        d.validation = vec![View {
+            name: "v".into(),
+            corpus: "c".into(),
+            group: "valid/en".into(),
+        }];
+        assert!(d.check().is_ok());
+        d.train[0].shear = Some([0.4, -0.4]);
+        assert!(d.check().is_err());
+        d.train[0].shear = None;
+        d.train[0].renders = Some(0);
+        assert!(d.check().is_err());
+    }
+
+    #[test]
+    fn distort_shears_a_copy_and_keeps_the_ink() {
+        let ink = Ink {
+            strokes: vec![Stroke {
+                points: vec![Point::new(0., 0.), Point::new(0., 10.)],
+            }],
+        };
+        let before = ink.clone();
+        let d = distort(&ink, 0.2, 1.5);
+        assert_eq!(ink, before);
+        assert_eq!(
+            (d.strokes[0].points[1].x, d.strokes[0].points[1].y),
+            (-3., 10.)
+        );
+        assert_eq!(d.strokes[0].points[0].x, 0.);
     }
 }

@@ -1,5 +1,5 @@
-# M7.7b · Offline pilot: the strip-ctc-v2 dilated temporal CNN, trained on
-# clean renders of the online model's own ink (ml/recipes/m7.7b.toml).
+# M7.7b and M7.7c · Offline pilots: the strip-ctc-v2 dilated temporal CNN, trained on
+# clean renders of the online model's own ink (ml/recipes/m7.7b.toml, m7.7c.toml).
 #
 #   julia --project=ml ml/scripts/m77b.jl RECIPE FEATURES OUT COMMIT [SEED] [--resume]
 #
@@ -185,6 +185,10 @@ function thread_gate()
     return BLAS.get_num_threads()
 end
 
+# The selection criterion: the mean over views (M7.7b) or one view (M7.7c).
+selection_score(per_view, ::Nothing) = sum(last, per_view) / length(per_view)
+selection_score(per_view, view::AbstractString) = Dict(per_view)[view]
+
 # Learning rate of `epoch` from [{until, value}, ...], `until` inclusive.
 function rate_at(schedule, epoch)
     for row in schedule
@@ -198,8 +202,11 @@ function train_v2(recipe_path, root, out, training_commit; seed = nothing, resum
     run_cfg, model_cfg, train_cfg = recipe["run"], recipe["model"], recipe["train"]
     model_cfg["architecture"] == "strip-ctc-v2" && model_cfg["kernel"] == 3 ||
         error("unsupported model")
-    train_cfg["optimizer"] == "adam" && train_cfg["select"] == "min_validation_loss" ||
+    train_cfg["optimizer"] == "adam" &&
+        train_cfg["select"] in ("min_validation_loss", "min_view_loss") ||
         error("unsupported training settings")
+    # M7.7b: mean over views. M7.7c: the loss of one view (train.select_view).
+    select_view = train_cfg["select"] == "min_view_loss" ? train_cfg["select_view"] : nothing
     seed = something(seed, first(run_cfg["seeds"]))
     # Thread counts are not settings: a resumed run may use fewer (option 1).
     Threads.nthreads() <= run_cfg["julia_threads"] || error("more Julia threads than the recipe")
@@ -220,11 +227,14 @@ function train_v2(recipe_path, root, out, training_commit; seed = nothing, resum
     end
     length(training) == sum(values(data["counts"])) || error("incomplete training split")
     views = [(v["name"], v["samples"]) for v in data["validation"]]
+    select_view === nothing || select_view in first.(views) || error("no view $select_view")
     settings = (; root, recipe_sha256 = digest(recipe_path), training_commit, seed,
         epochs = train_cfg["epochs"], batch_size = train_cfg["batch"], rate = train_cfg["rate"],
         clip_norm = train_cfg["clip_norm"], channels = model_cfg["channels"],
         dilations = model_cfg["dilations"], blank_bias = model_cfg["initial_blank_bias"],
-        architecture = "strip-ctc-v2", selection = "mean over validation views of CTC per scalar",
+        architecture = "strip-ctc-v2",
+        selection = select_view === nothing ? "mean over validation views of CTC per scalar" :
+            "validation CTC per scalar of view $select_view",
         julia = string(VERSION), json = string(pkgversion(JSON)),
         script_sha256 = digest(@__FILE__), base_sha256 = digest(joinpath(@__DIR__, "offline.jl")),
         writer_sha256 = digest(joinpath(@__DIR__, "../src/safetensors.jl")),
@@ -260,7 +270,7 @@ function train_v2(recipe_path, root, out, training_commit; seed = nothing, resum
         loss /= seen
         model = folded_v2(state.net)
         per_view = view_losses(model, valid, views)
-        dev = sum(last, per_view) / length(per_view)
+        dev = selection_score(per_view, select_view)
         if dev < state.best[]
             state.best[] = dev
             state.epoch[] = epoch
