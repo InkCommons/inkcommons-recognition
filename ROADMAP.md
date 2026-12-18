@@ -119,7 +119,7 @@ Recognise handwriting that exists only as images: photos, scans, PDFs. See [ADR 
 | M7.3 | Synthetic line and page images rendered from engine ink: pen width, ruling, noise, blur, perspective | here `crates/` | M7.1 | done |
 | M7.4 | Baseline offline line recogniser (convolutional encoder with CTC), trained in Julia, Rust runtime, shared decoder | here `ml/`, `crates/` | M7.2, M7.3 | review |
 | M7.5 | Page to line segmentation for images | here `crates/` | M7.4 | todo |
-| M7.6 | Feasibility study: recover pen trajectories from images to reuse the online and gesture pipelines | here `docs/research/` | M7.1 | todo |
+| M7.6 | [Feasibility study](docs/research/m7.6-trajectory-recovery.md) on recovering pen trajectories for the online and gesture pipelines. See the [M7.6b graph experiment](eval/reports/m7.6b-graph-recovery.md) | here `docs/research/` | M7.1 | todo |
 
 ### M8 · Mathematics
 

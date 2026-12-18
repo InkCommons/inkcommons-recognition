@@ -14,6 +14,7 @@ cargo clippy --workspace --all-targets --locked \
 
 step "Rust tests"
 cargo test --workspace --locked
+cargo test --locked -p inkcommons-trace --example recovery
 cargo test --locked -p inkcommons-recognizer -p inkcommons-inkml -p inkcommons-gesture \
   --features inkcommons-inkml/profile,inkcommons-gesture/serde
 
@@ -25,6 +26,7 @@ cargo build --locked --target wasm32-unknown-unknown \
   --features inkcommons-inkml/profile,inkcommons-gesture/serde
 
 cargo build --locked --target wasm32-unknown-unknown -p inkcommons-wasm --example offline
+cargo build --locked --target wasm32-unknown-unknown -p inkcommons-trace --example trace
 
 step "WebAssembly package and native parity in Node"
 ./scripts/build-wasm.sh target/wasm
