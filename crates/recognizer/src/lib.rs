@@ -1,7 +1,8 @@
 //! Handwriting recognition for InkCommons.
 //!
 //! Use [`Recognizer`] for pen trajectories and [`offline`] for RGB8 lines.
-//! Image alignments use the standalone [`v2`] result contract. The crate builds
+//! Image alignments use the standalone [`v2`] result contract and maths regions
+//! the [`math`] result contract. The crate builds
 //! for native targets and `wasm32-unknown-unknown`. See `ROADMAP.md` for the plan.
 //!
 //! The ink passed to a [`Recognizer`] is read only. Results refer to strokes and
@@ -10,6 +11,7 @@
 mod ctc;
 pub mod decode;
 mod ink;
+pub mod math;
 pub mod metrics;
 pub mod offline;
 pub mod page;

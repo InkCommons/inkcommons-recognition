@@ -5,9 +5,9 @@ use core::fmt;
 use core::ops::Range;
 use std::collections::BTreeMap;
 
-use crate::latex;
 use crate::tree::{Node, Row, Scripts};
 use crate::vocabulary::{ScriptPlacement, Symbol};
+use crate::{latex, mathml};
 
 /// Spatial relation from a parent symbol to a child symbol.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -310,6 +310,30 @@ impl LabelGraph {
     /// Canonical LaTeX of a valid graph.
     pub fn canonical_latex(&self) -> Result<String, GraphError> {
         self.to_tree().map(|row| latex::canonical(&row))
+    }
+
+    /// Presentation MathML of a valid graph, as defined by maths result v1.
+    pub fn mathml(&self) -> Result<String, GraphError> {
+        self.to_tree().map(|row| mathml::write(&row))
+    }
+
+    /// Whether a valid graph is already canonical: symbols in reading order
+    /// and canonical relations, so that it equals its [`normalized`] form up
+    /// to edge order.
+    ///
+    /// [`normalized`]: LabelGraph::normalized
+    pub fn is_canonical(&self) -> Result<bool, GraphError> {
+        let normalized = self.normalized()?;
+        let same_symbols = normalized
+            .symbols
+            .iter()
+            .zip(&self.symbols)
+            .all(|(a, b)| a.symbol == b.symbol);
+        let mut edges = self.edges.clone();
+        let mut expected = normalized.edges;
+        edges.sort();
+        expected.sort();
+        Ok(same_symbols && edges == expected)
     }
 
     /// The same layout with canonical relations and symbol order, keeping

@@ -16,6 +16,7 @@ serde = ["dep:serde"]
 # Keep this crate free of C or C++ dependencies, threads, file system and
 # network access so that it builds for wasm32-unknown-unknown.
 [dependencies]
+inkcommons-math = { path = "../math" }
 oxilangtag = "0.1"
 unicode-normalization = "0.1"
 serde = { version = "1", features = ["derive"], optional = true }

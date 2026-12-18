@@ -10,3 +10,5 @@ publish = false
 
 [dependencies]
 inkcommons-cursive.workspace = true
+inkcommons-math = { path = "../math" }
+serde_json = "1"

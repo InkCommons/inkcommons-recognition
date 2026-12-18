@@ -1,0 +1,78 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/InkCommons/inkcommons-recognition/main/schema/inkml-math-annotation.v1.json",
+  "title": "InkCommons inkcommons-math annotation v1",
+  "description": "JSON inside the InkML annotation of type inkcommons-math. See docs/spec/math-result.md for stroke ownership and graph checks.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "regions"],
+  "properties": {
+    "version": { "const": 1 },
+    "regions": {
+      "type": "array",
+      "description": "Maths regions in any order. Regions do not share strokes.",
+      "items": { "$ref": "#/$defs/region" }
+    }
+  },
+  "$defs": {
+    "region": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["strokes", "truth", "result"],
+      "properties": {
+        "strokes": {
+          "type": "array",
+          "description": "Physical trace ordinals of the document, in recogniser input order.",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "$ref": "recognition-result.v1.json#/$defs/index" }
+        },
+        "truth": {
+          "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/truth" }]
+        },
+        "result": {
+          "description": "A final snapshot with region-local stroke indices.",
+          "oneOf": [
+            { "type": "null" },
+            {
+              "allOf": [
+                { "$ref": "math-result.v1.json" },
+                { "properties": { "partial": { "const": false } } }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    "truth": {
+      "type": "object",
+      "description": "Reference label graph with region-local stroke indices. Every region stroke belongs whole to exactly one symbol.",
+      "additionalProperties": false,
+      "required": ["symbols", "relations", "latex"],
+      "properties": {
+        "symbols": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["label", "ink"],
+            "properties": {
+              "label": { "$ref": "math-result.v1.json#/$defs/label" },
+              "ink": {
+                "type": "array",
+                "minItems": 1,
+                "items": { "$ref": "recognition-result.v1.json#/$defs/inkRange" }
+              }
+            }
+          }
+        },
+        "relations": {
+          "type": "array",
+          "items": { "$ref": "math-result.v1.json#/$defs/relation" }
+        },
+        "latex": { "type": "string", "minLength": 1 }
+      }
+    }
+  }
+}

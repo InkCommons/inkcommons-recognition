@@ -25,6 +25,7 @@ end
 end
 
 include("result_v2.jl")
+include("math_result.jl")
 
 @testset "InkML annotation profile v1" begin
     span = InkCommonsML.Span(InkCommonsML.character, (start = 0, stop = 1), [InkCommonsML.InkRange(1, 0, 1)])
