@@ -190,6 +190,58 @@ generator and RNG sequence.
   uses 100 Hz and disables interior drops. The synthetic dynamics determine
   sample density. A real device need not keep every letter endpoint.
 
+## Special words with capitals, œ/æ and ç
+
+The main word pools are lowercase, so capitals appear only at the start of
+lines. [`data/texts-special.toml`](../../data/texts-special.toml) adds a
+separate register for M2.6b ([issue #126](https://github.com/InkCommons/inkcommons-recognition/issues/126)).
+`inksynth build-special` ([source](../../crates/synth/src/special.rs))
+respells words of the **same split** of `data/texts.toml`:
+
+- every word with an accented initial (É, À, Ç, Ô, Œ…) or containing œ, æ
+  or ç, capitalised, and the œ/æ/ç words also in capitals;
+- up to 1,000 short words (2–9 letters) in capitals, accented words first,
+  and up to 1,600 other words capitalised, per language (an eighth of these
+  quotas for validation and test);
+- short lines of three of these words, so the register has lines too.
+
+Only capitals in the recogniser alphabet are produced (no Ä or Ö). Train
+words drop every word whose close form matches a token of any validation
+or test prompt in either language, or one of the 210 PluColl NLUK
+spellings. Validation drops close forms of test tokens and NLUK spellings.
+A close form folds case, accents and œ/æ as in lenient scoring, also drops
+a final `s`, `x`, `e` or `es`, and applies to the whole word and to each of
+its letter runs of three letters or more. `ml/scripts/m26b.jl` repeats this
+audit on the actual training labels. No new text source enters: the prompts
+stay MIT and derive from the public-domain books recorded in
+`data/texts.toml`, whose entries the register repeats.
+
+| Language | Train words | Valid words | Test words | Train / valid / test lines |
+| --- | ---: | ---: | ---: | ---: |
+| French | 3,098 | 396 | 419 | 516 / 66 / 69 |
+| English | 2,600 | 325 | 325 | 433 / 54 / 54 |
+
+```bash
+target/release/inksynth build-special --texts data/texts.toml \
+  --exclude-nluk-tokens data/generated/m24c/nluk.txt --out data/texts-special.toml
+```
+
+The M2.6b corpus used the M2.4c tablet profile with 7,000 samples, seed
+2606, word probability 0.85 and the same split seed, so validation uses
+the anglaise hand and test the connected hand.
+
+## Mark orders from truth spans
+
+`inkrec truth-order CORPUS SPLIT school|letter OUT.tsv` exports two
+rewritings of labelled ink as point ranges of the original strokes:
+**school** puts every separate mark after the last body stroke of its word.
+**letter** puts it right after its letter: the body is cut after the
+letter's last body point (ignoring a single joining point on the next
+stroke), the mark follows, and the body resumes as a new stroke. `inkrec
+batch` and `inkrec mark-audit` accept `--school-order` and `--letter-order`.
+In the M2.4c tablet validation and test sets, 65–80% of marks already follow their letter
+with a body break. The letter order changes 24–33% of the samples.
+
 ## Limitations
 
 The lists reflect nineteenth-century fiction. They include proper names,

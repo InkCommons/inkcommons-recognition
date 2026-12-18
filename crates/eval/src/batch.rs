@@ -97,7 +97,10 @@ pub fn run(weights: &Path, corpus: &Path, split: &str, out: &Path, flags: &[&str
     };
     // PluColl supplies no LM text. Bind external resources to the checked-in
     // synthetic training register, keeping the existing sidecar hash checks.
-    let texts = if nluk {
+    // The special-word register (M2.6b) only respells words of that register
+    // and records its hash, so it binds to the same resources.
+    let special = sha256(include_bytes!("../../../data/texts-special.toml"));
+    let texts = if nluk || manifest["texts_sha256"] == json!(special) {
         json!(sha256(include_bytes!("../../../data/texts.toml")))
     } else {
         manifest["texts_sha256"].clone()

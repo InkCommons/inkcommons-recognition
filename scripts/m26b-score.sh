@@ -35,7 +35,7 @@ for pair in "$@"; do
   name=${pair%%=*} model=${pair#*=}
   for mode in off strokes; do
     for order in native school letter; do
-      flag=""
+      flag=-
       [ "$order" = school ] && flag=--school-order
       [ "$order" = letter ] && flag=--letter-order
       echo "$name $model tablet $tablet $order $mode $flag"
@@ -43,20 +43,22 @@ for pair in "$@"; do
         echo "$name $model special $special $order $mode $flag"
       fi
     done
-    echo "$name $model plucoll $plucoll native $mode"
+    echo "$name $model plucoll $plucoll native $mode -"
   done
 done > "$tasks"
 run_one() {
-  local name=$1 model=$2 corpus=$3 path=$4 order=$5 mode=$6 flag=${7:-}
+  local name=$1 model=$2 corpus=$3 path=$4 order=$5 mode=$6 flag=$7
+  [ "$flag" = - ] && flag=""
   local dir=$OUT/$name/$corpus-$order/$mode
   [ -e "$dir/run.json" ] && return 0
   rm -rf "$dir"
   mkdir -p "$(dirname "$dir")"
   # shellcheck disable=SC2086
-  "$INKREC" batch "$model" "$path" "$SPLIT" "$dir" --mark-order "$mode" $flag $DECODER > /dev/null
+  "$INKREC" batch "$model" "$path" "$SPLIT" "$dir" --mark-order "$mode" $flag $DECODER > /dev/null ||
+    { echo "failed: $dir" >&2; return 1; }
 }
 export -f run_one
-export OUT=$out SPLIT=$split INKREC=$inkrec DECODER=$decoder
+export OUT="$out" SPLIT="$split" INKREC="$inkrec" DECODER="$decoder"
 xargs -P "$jobs" -L 1 bash -c 'run_one "$@"' _ < "$tasks"
 rm "$tasks"
 

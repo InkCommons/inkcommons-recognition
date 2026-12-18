@@ -227,3 +227,23 @@ fn explicit_orders_must_be_permutations() {
         }
     );
 }
+
+#[test]
+fn pieces_must_cover_each_stroke_once_in_order() {
+    let line = ink(vec![body(0.0, 2.0), accent(0.3)]);
+    let n = line.strokes[0].points.len() as u32;
+    let piece = |stroke, start, end| Piece { stroke, start, end };
+    let after_letter = vec![piece(0, 0, 3), piece(1, 0, 3), piece(0, 3, n)];
+    let order = StrokeOrder::from_pieces(&line, after_letter.clone()).unwrap();
+    assert_eq!(order.pieces(), &after_letter[..]);
+    assert_eq!(order.apply(&line).strokes.len(), 3);
+    for wrong in [
+        vec![piece(0, 3, n), piece(1, 0, 3), piece(0, 0, 3)],
+        vec![piece(0, 0, 3), piece(1, 0, 3)],
+        vec![piece(0, 0, n), piece(1, 0, 3), piece(1, 0, 3)],
+        vec![piece(0, 0, n + 1), piece(1, 0, 3)],
+        vec![piece(0, 0, n), piece(2, 0, 0)],
+    ] {
+        assert!(StrokeOrder::from_pieces(&line, wrong).is_none());
+    }
+}

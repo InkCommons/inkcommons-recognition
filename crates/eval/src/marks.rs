@@ -307,3 +307,67 @@ impl MarkTally {
         out
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use inkcommons_recognizer::{InkRange, Point, SpanKind, Stroke};
+
+    fn span(c: u32, ranges: &[(u32, u32, u32)]) -> Span {
+        Span {
+            kind: SpanKind::Character,
+            chars: c..c + 1,
+            ink: ranges
+                .iter()
+                .map(|&(stroke, start, end)| InkRange { stroke, start, end })
+                .collect(),
+        }
+    }
+
+    #[test]
+    fn letter_order_cuts_the_body_after_the_marked_letter() {
+        // « été » as one body (points 0–5 é, 5–10 t, 10–15 é) with the two
+        // accents and the t bar written after the word.
+        let stroke = |n: usize| Stroke {
+            points: (0..n).map(|i| Point::new(i as f32, 0.0)).collect(),
+        };
+        let ink = Ink {
+            strokes: vec![stroke(15), stroke(3), stroke(2), stroke(3)],
+        };
+        let spans = [
+            span(0, &[(0, 0, 5), (1, 0, 3)]),
+            span(1, &[(0, 5, 10), (2, 0, 2)]),
+            span(2, &[(0, 10, 15), (3, 0, 3)]),
+        ];
+        let order = letter_order("été", &spans, &ink).unwrap();
+        let pieces: Vec<_> = order
+            .pieces()
+            .iter()
+            .map(|p| (p.stroke, p.start, p.end))
+            .collect();
+        assert_eq!(
+            pieces,
+            [
+                (0, 0, 5),
+                (1, 0, 3),
+                (0, 5, 10),
+                (2, 0, 2),
+                (0, 10, 15),
+                (3, 0, 3)
+            ]
+        );
+        // School order keeps them after the word, as written here.
+        assert!(school_order("été", &spans, &ink).unwrap().is_identity());
+        // A single joining point on the next stroke does not move the cut.
+        // « éa »: é ends stroke 0 and shares the first point of stroke 1.
+        let joined = [
+            span(0, &[(0, 0, 15), (1, 0, 1), (2, 0, 2)]),
+            span(1, &[(1, 1, 4)]),
+        ];
+        let ink2 = Ink {
+            strokes: vec![stroke(15), stroke(4), stroke(2)],
+        };
+        let order = letter_order("éa", &joined, &ink2).unwrap();
+        assert_eq!(order.strokes(), [0, 2, 1]);
+    }
+}
