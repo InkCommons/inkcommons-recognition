@@ -9,7 +9,7 @@ pub use writer::{
     WriterStep,
 };
 
-use crate::decode::{Alphabet, BeamOptions, Decoder, ForcedAlignment};
+use crate::decode::{Alphabet, BeamOptions, Decoder, ForcedAlignment, OutputType};
 use crate::marks::{delayed_marks, MarkOrder, StrokeOrder};
 use crate::preprocess::{preprocess, FeatureConfig, Features};
 use crate::{Error, Ink, Model, Options, Recognition, Recognizer, Span};
@@ -110,6 +110,7 @@ impl CtcRecognizer {
         let line = self.encode(ink, options)?;
         let beam = BeamOptions {
             max_candidates: options.max_candidates,
+            output_type: options.output_type,
             ..Default::default()
         };
         let mut result = line
@@ -132,7 +133,8 @@ impl CtcRecognizer {
     }
 
     /// Decode with custom search and language resources. The request's
-    /// `options.max_candidates` takes precedence over `beam.max_candidates`.
+    /// `options.max_candidates` and `options.output_type` take precedence
+    /// over the same fields of `beam`.
     pub fn recognize_with_beam(
         &self,
         ink: &Ink,
@@ -158,6 +160,7 @@ impl CtcRecognizer {
             log_probs: self.log_probs(&line.features.rows)?,
             line,
             max_candidates: options.max_candidates,
+            output_type: options.output_type,
         })
     }
 }
@@ -207,6 +210,7 @@ struct EncodedLine<'a> {
     log_probs: Vec<f32>,
     line: Line,
     max_candidates: usize,
+    output_type: OutputType,
 }
 
 impl EncodedLine<'_> {
@@ -230,6 +234,7 @@ impl EncodedLine<'_> {
 
     fn decode(&self, ink: &Ink, mut beam: BeamOptions<'_>) -> Result<Recognition, Error> {
         beam.max_candidates = self.max_candidates;
+        beam.output_type = self.output_type;
         let mut result = self
             .decoder()
             .beam_search(

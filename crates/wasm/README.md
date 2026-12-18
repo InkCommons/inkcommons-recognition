@@ -94,10 +94,37 @@ const result = await english.recognize(strokes, options);
 | `wordBonus` | Added at the start of each non-whitespace run | 1.5 | 0 |
 | `charBonus` | Added per collapsed Unicode scalar, including spaces | 1 | 0 |
 | `markOrder` | [Delayed marks](../../docs/spec/delayed-marks.md): `strokes`, `off` or experimental `split` | `strokes` | `strokes` |
+| `outputType` | [Output type](#output-types): `auto`, `text`, `number`, `alphanumeric` or `inline-math` | `auto` | `auto` |
 
 With `markOrder: 'strokes'` an accent, dot or bar written after the rest of
 the word is read just after its host stroke. Spans still refer to the
 original stroke indices. Use `off` to read the ink in writing order.
+
+### Output types
+
+`outputType` limits what a reading may contain ([ADR 0026](../../docs/adr/0026-output-types.md)).
+
+| `outputType` | May emit | Lexicon and LM |
+| --- | --- | --- |
+| `auto` (default) | Everything in the alphabet | Yes. Digits and operators are scored as one class, so the LM does not turn « 10 » into « lo » |
+| `text` | Letters, spaces and word punctuation | Yes |
+| `number` | Digits, space and `, . - − +` | Ignored |
+| `alphanumeric` | ASCII letters, digits, space and `- / .` | Ignored |
+| `inline-math` | Digits, ASCII letters, operators, relations, brackets and unit signs, in one line | Ignored |
+
+```js
+const amount = await reader.recognize(strokes, { outputType: 'number' });
+amount.outputType; // 'number', not serialised: JSON.stringify(amount) is a result v1
+```
+
+Types that ignore the lexicon and LM also use the defaults without an LM
+(beam 16, no bonuses), and reject `lmOrder` and `lmWeight`. They allow
+`greedy: true` even when an LM is loaded. Each result carries the type used
+as a non-enumerable `outputType`. Store it with the other decoder settings:
+result v1 has no field for it. `OUTPUT_TYPES` lists the accepted names.
+A type only removes characters. It cannot read a digit the model never
+learned: see the [M2.7 baseline](../../eval/reports/m2.7-digits-baseline.md).
+Two-dimensional formulas belong to the separate maths recogniser.
 
 Weights and bonuses must be finite float32 values. Negative bonuses are
 penalties. Each override is independent. A zero LM weight leaves the bonuses

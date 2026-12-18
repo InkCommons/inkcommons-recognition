@@ -78,6 +78,7 @@ fn options(mode: MarkOrder) -> Options {
         languages: vec!["fr".into()],
         max_candidates: 3,
         mark_order: mode,
+        ..Default::default()
     }
 }
 

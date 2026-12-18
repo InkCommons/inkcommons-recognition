@@ -1,4 +1,5 @@
-use super::{align, path::log_add, Alphabet, LanguageModel, Lexicon};
+use super::output::is_numeric_class;
+use super::{align, path::log_add, Alphabet, LanguageModel, Lexicon, OutputType};
 use std::collections::BTreeMap;
 use std::slice::ChunksExact;
 
@@ -20,6 +21,9 @@ pub struct BeamOptions<'a> {
     pub word_bonus: f32,
     /// Added once per collapsed Unicode scalar, including whitespace.
     pub char_bonus: f32,
+    /// Classes the search may emit. Types without words ignore the lexicon
+    /// and LM. See [OutputType].
+    pub output_type: OutputType,
 }
 
 impl Default for BeamOptions<'_> {
@@ -34,6 +38,7 @@ impl Default for BeamOptions<'_> {
             lm_weight: 1.0,
             word_bonus: 0.0,
             char_bonus: 0.0,
+            output_type: OutputType::Auto,
         }
     }
 }
@@ -56,6 +61,19 @@ impl BeamOptions<'_> {
         Ok(())
     }
 
+    /// Drop the lexicon and LM when the output type reads no words.
+    pub(crate) fn effective(self) -> Self {
+        if self.output_type.uses_words() {
+            self
+        } else {
+            Self {
+                lexicon: None,
+                lm: None,
+                ..self
+            }
+        }
+    }
+
     pub(crate) fn is_greedy(&self) -> bool {
         self.width == 1
             && self.max_candidates > 0
@@ -67,6 +85,34 @@ impl BeamOptions<'_> {
 }
 
 const ZERO: f64 = f64::NEG_INFINITY;
+
+/// LM log probability of one scalar of the numeric class (digits and maths
+/// operators): a uniform choice among ten digits. The prose LM does not score
+/// these scalars, and later scalars do not see them as context. A digit right
+/// after a letter is the exception: it stays inside the word and the LM
+/// scores it as before, so look-alike digits (l and 1, o and 0) do not
+/// break into words. See ADR 0026.
+pub const NUMERIC_LOG_PROB: f64 = -std::f64::consts::LN_10;
+
+fn class_scored(c: char, previous: Option<char>) -> bool {
+    is_numeric_class(c) && !(c.is_ascii_digit() && previous.is_some_and(char::is_alphabetic))
+}
+
+/// Score the last scalar of `text`, which ends with `c`.
+fn language_score(lm: &LanguageModel, text: &str, c: char, order: usize) -> f64 {
+    let body = &text[..text.len() - c.len_utf8()];
+    if class_scored(c, body.chars().next_back()) {
+        return NUMERIC_LOG_PROB;
+    }
+    // The context starts after the last class-scored scalar within reach.
+    let start = body
+        .char_indices()
+        .rev()
+        .take(order.saturating_sub(1))
+        .find(|&(i, s)| class_scored(s, body[..i].chars().next_back()))
+        .map_or(0, |(i, s)| i + s.len_utf8());
+    lm.score(&text[start..], order)
+}
 
 // The language score depends only on the collapsed text. Keep it separate
 // from the two acoustic sums so repeats and blanks never pay it twice.
@@ -117,7 +163,8 @@ impl Prefix {
         extended.push_str(text);
         extended.push(c);
         if let Some(lm) = options.lm {
-            self.language += f64::from(options.lm_weight) * lm.score(&extended, options.lm_order);
+            let score = language_score(lm, &extended, c, options.lm_order);
+            self.language += f64::from(options.lm_weight) * score;
         }
         self.blank = ZERO;
         self.label = ZERO;

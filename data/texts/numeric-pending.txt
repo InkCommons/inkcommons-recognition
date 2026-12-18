@@ -1,0 +1,755 @@
+# Prompts held back until the engine writes every scalar. language<TAB>prompt
+en	0.9 cm²
+en	1,10±0,5
+en	1,11±0,3
+en	1,11±0,7
+en	1,4±0,5
+en	10,11±0,6
+en	10,1±0,9
+en	10,6±0,5
+en	10,8±0,8
+en	108÷12=9
+en	108÷9=12
+en	10÷1=10
+en	10÷5=2
+en	11 cm²
+en	11,11 ± 0,8
+en	11,11±0,3
+en	11,1±0,9
+en	11,2±0,5
+en	11,2±0,7
+en	11,3±0,8
+en	11,3±0,9
+en	11,4±0,2
+en	11,5±0,9
+en	11,6 ± 0,5
+en	11,6±0,1
+en	11,9±0,4
+en	110÷10=11
+en	12 ÷ 1 = 12
+en	12,1 ± 0,6
+en	12,12 ± 0,5
+en	12,5±0,7
+en	12,6±0,2
+en	12,7 ± 0,4
+en	12,7±0,9
+en	12,8±0,8
+en	120÷10=12
+en	120÷12=10
+en	12÷2=6
+en	12÷3=4
+en	132÷11=12
+en	132÷12=11
+en	14÷7=2
+en	15÷3=5
+en	168 m²
+en	16÷2=8
+en	16÷4=4
+en	1797 cm²
+en	18÷9=2
+en	2,12±0,2
+en	2,1±0,6
+en	2,5 ± 0,2
+en	2,6 ± 0,8
+en	2,6±0,1
+en	2,6±0,7
+en	2,8±0,9
+en	2,9±0,7
+en	20 cm²
+en	20÷10=2
+en	20÷4=5
+en	20÷5=4
+en	24÷4=6
+en	26 m³
+en	28 m³
+en	2954 m²
+en	3,11 ± 0,5
+en	3,3±0,3
+en	3,3±0,5
+en	3,5±0,2
+en	30 ÷ 6 = 5
+en	30.4 µm
+en	30÷5=6
+en	322.9 m²
+en	32÷8=4
+en	355.59 m²
+en	35÷5=7
+en	36 ÷ 12 = 3
+en	36÷3=12
+en	36÷4=9
+en	36÷9=4
+en	384.3 µm
+en	3÷3=1
+en	4,11±0,1
+en	4,2±0,3
+en	4,3±0,7
+en	4,6 ± 0,4
+en	4.3 µm
+en	4.38 m³
+en	413.3 m²
+en	4223 m³
+en	42÷6=7
+en	42÷7=6
+en	43.34 m²
+en	44÷4=11
+en	45 ÷ 9 = 5
+en	45÷9=5
+en	48÷12=4
+en	48÷8=6
+en	4÷2=2
+en	5 cm²
+en	5,10±0,7
+en	5,1±0,6
+en	5,2±0,9
+en	5,5±0,1
+en	5,5±0,6
+en	5,7±0,9
+en	5.0 m³
+en	5.6 m²
+en	50 m³
+en	50÷5=10
+en	595579 µm
+en	5÷1=5
+en	6,10 ± 0,4
+en	6,10±0,1
+en	6,10±0,2
+en	6,12±0,9
+en	6,1±0,3
+en	6,1±0,7
+en	6,3 ± 0,2
+en	6,3±0,9
+en	6,4±0,3
+en	6,4±0,6
+en	6,5±0,2
+en	6,7 ± 0,5
+en	6,8±0,5
+en	6,9±0,2
+en	60 ÷ 6 = 10
+en	6018 m²
+en	60÷12=5
+en	61.65 cm²
+en	626 µm
+en	63÷7=9
+en	63÷9=7
+en	64÷8=8
+en	7 m³
+en	7,10±0,6
+en	7,11±0,4
+en	7,1±0,5
+en	7,4 ± 0,1
+en	7,4±0,4
+en	7,4±0,5
+en	7,5 ± 0,4
+en	7.50 µm
+en	70 ÷ 7 = 10
+en	70÷10=7
+en	72 ÷ 9 = 8
+en	72.32 µm
+en	72÷12=6
+en	72÷6=12
+en	754 µm
+en	77 ÷ 11 = 7
+en	77÷11=7
+en	7÷7=1
+en	8,11±0,8
+en	8,2 ± 0,1
+en	8,2±0,3
+en	8,8 ± 0,9
+en	80 ÷ 8 = 10
+en	80÷8=10
+en	81÷9=9
+en	82 µm
+en	827.2 cm²
+en	84626 cm²
+en	8770 m³
+en	88÷8=11
+en	8÷1=8
+en	9,1 ± 0,5
+en	9,11±0,5
+en	9,4±0,2
+en	9,4±0,6
+en	9,5±0,8
+en	9,6 ± 0,8
+en	9,7 ± 0,8
+en	9,8±0,1
+en	9.9 cm²
+en	90÷10=9
+en	913430 cm²
+en	94 µm
+en	95 m³
+en	96 ÷ 12 = 8
+en	96÷12=8
+en	99÷9=11
+en	9÷1=9
+en	Solve 10,4 ± 0,9
+en	Solve 108 ÷ 12 = 9
+en	Solve 11,8 ± 0,4
+en	Solve 12 ÷ 2 = 6
+en	Solve 12,12 ± 0,3
+en	Solve 12,12 ± 0,7
+en	Solve 12,4 ± 0,1
+en	Solve 12,7 ± 0,3
+en	Solve 14 ÷ 2 = 7
+en	Solve 14 ÷ 7 = 2
+en	Solve 18 ÷ 3 = 6
+en	Solve 20 ÷ 4 = 5
+en	Solve 21 ÷ 7 = 3
+en	Solve 28 ÷ 7 = 4
+en	Solve 3 ÷ 1 = 3
+en	Solve 30 ÷ 10 = 3
+en	Solve 30 ÷ 3 = 10
+en	Solve 35 ÷ 5 = 7
+en	Solve 36 ÷ 12 = 3
+en	Solve 36 ÷ 3 = 12
+en	Solve 40 ÷ 4 = 10
+en	Solve 42 ÷ 6 = 7
+en	Solve 44 ÷ 11 = 4
+en	Solve 48 ÷ 8 = 6
+en	Solve 5,11 ± 0,7
+en	Solve 5,5 ± 0,7
+en	Solve 6,1 ± 0,8
+en	Solve 66 ÷ 11 = 6
+en	Solve 70 ÷ 10 = 7
+en	Solve 8 ÷ 8 = 1
+en	Solve 8,7 ± 0,6
+en	Solve 9,10 ± 0,4
+en	Solve 90 ÷ 10 = 9
+en	Solve 96 ÷ 12 = 8
+en	Solve 96 ÷ 8 = 12
+en	Solve a ⩽ 7
+en	Solve a² + b² = c²
+en	Solve a² = 100
+en	Solve a² = 144
+en	Solve b ≤ 3
+en	Solve b² = 64
+en	Solve k ≤ 11
+en	Solve k ≥ 2
+en	Solve k ⩽ 4
+en	Solve k ⩽ 7
+en	Solve k² = 1
+en	Solve k² = 25
+en	Solve n ≤ 1
+en	Solve n ≤ 11
+en	Solve n ≤ 2
+en	Solve n² = 1
+en	Solve n² = 100
+en	Solve n² = 121
+en	Solve n² = 64
+en	Solve t ⩽ 11
+en	Solve t² = 16
+en	Solve t² = 64
+en	Solve x ≤ 10
+en	Solve x ⩽ 5
+en	Solve y ⩾ 9
+en	Solve y² = 1
+en	Solve y² = 4
+en	Solve y² = 64
+en	a ≤ 3
+en	a ≥ 9
+en	a ⩽ 11
+en	a² + b² = c²
+en	a² = 16
+en	a²+b²=c²
+en	a²=1
+en	a²=100
+en	a²=121
+en	a²=16
+en	a²=49
+en	a²=64
+en	a²=9
+en	a≤2
+en	a≤8
+en	a≥3
+en	a⩽8
+en	a⩾7
+en	b ≥ 4
+en	b ≥ 9
+en	b² = 49
+en	b² = 64
+en	b² = 81
+en	b²=144
+en	b²=16
+en	b²=25
+en	b²=4
+en	b²=49
+en	b²=9
+en	b≤7
+en	b≤9
+en	b≥3
+en	b≥8
+en	b⩽1
+en	b⩾11
+en	b⩾12
+en	k ≤ 5
+en	k ≤ 9
+en	k ⩽ 10
+en	k ⩽ 11
+en	k ⩽ 2
+en	k ⩽ 4
+en	k² = 4
+en	k²=1
+en	k²=121
+en	k²=144
+en	k²=36
+en	k²=49
+en	k²=81
+en	k²=9
+en	k≤12
+en	k≤6
+en	k≥6
+en	k⩽7
+en	k⩽9
+en	k⩾11
+en	k⩾7
+en	n ≥ 8
+en	n ⩽ 6
+en	n ⩾ 12
+en	n² = 64
+en	n²=1
+en	n²=121
+en	n²=144
+en	n²=4
+en	n²=49
+en	n²=64
+en	n²=81
+en	n²=9
+en	n≤7
+en	n≤8
+en	n≥5
+en	n⩽10
+en	n⩽11
+en	n⩽2
+en	n⩾12
+en	n⩾2
+en	t ≤ 3
+en	t ≥ 5
+en	t ⩾ 6
+en	t² = 16
+en	t² = 25
+en	t² = 49
+en	t² = 64
+en	t² = 81
+en	t²=1
+en	t²=121
+en	t²=49
+en	t²=64
+en	t²=9
+en	t≤1
+en	t≤7
+en	t≥12
+en	t⩽10
+en	t⩾10
+en	t⩾2
+en	t⩾3
+en	t⩾9
+en	x ⩽ 6
+en	x² = 36
+en	x²=1
+en	x²=100
+en	x²=121
+en	x²=16
+en	x²=36
+en	x²=4
+en	x²=49
+en	x≥10
+en	x≥3
+en	x⩾12
+en	x⩾6
+en	x⩾7
+en	x⩾8
+en	y ⩽ 11
+en	y² = 1
+en	y²=100
+en	y²=121
+en	y²=144
+en	y²=36
+en	y²=4
+en	y²=64
+en	y²=81
+en	y≤4
+en	y≤5
+en	y≥5
+en	y≥8
+en	y⩽3
+en	y⩽4
+en	y⩽8
+en	y⩾2
+en	y⩾3
+fr	0,16 m²
+fr	0,37 m²
+fr	0,89 µm
+fr	1 m³
+fr	1,0 µm
+fr	1,10 ± 0,6
+fr	1,2±0,8
+fr	1,5±0,5
+fr	1,73 cm²
+fr	1,8±0,7
+fr	1,9±0,5
+fr	1,9±0,8
+fr	10 ÷ 2 = 5
+fr	10,11±0,4
+fr	10,2 ± 0,5
+fr	10,4±0,2
+fr	10,6±0,7
+fr	10,7±0,6
+fr	10,7±0,8
+fr	100÷10=10
+fr	108÷9=12
+fr	10÷5=2
+fr	11,11±0,1
+fr	11,28 cm²
+fr	11,4±0,8
+fr	11,5 ± 0,6
+fr	11,6 ± 0,7
+fr	11,7±0,5
+fr	11,9±0,4
+fr	110÷10=11
+fr	12 ÷ 1 = 12
+fr	12 ÷ 3 = 4
+fr	12,10±0,3
+fr	12,10±0,9
+fr	12,32 m²
+fr	12,6±0,2
+fr	12,7±0,9
+fr	120÷10=12
+fr	121 ÷ 11 = 11
+fr	12÷12=1
+fr	12÷4=3
+fr	1343 cm²
+fr	14 ÷ 7 = 2
+fr	15 ÷ 5 = 3
+fr	16,6 m³
+fr	16÷4=4
+fr	18,18 m²
+fr	18÷2=9
+fr	18÷9=2
+fr	2,1 ± 0,5
+fr	2,10±0,4
+fr	2,11±0,3
+fr	2,3±0,8
+fr	2,4±0,1
+fr	2,4±0,5
+fr	2,5±0,2
+fr	2,7±0,5
+fr	2,8±0,5
+fr	2,9±0,1
+fr	2,9±0,9
+fr	20 ÷ 4 = 5
+fr	20÷10=2
+fr	21÷7=3
+fr	27÷3=9
+fr	29 cm²
+fr	3 m²
+fr	3,10 ± 0,8
+fr	3,1±0,2
+fr	3,2±0,2
+fr	3,2±0,6
+fr	3,2±0,7
+fr	3,3±0,6
+fr	3,7 ± 0,7
+fr	3,7±0,1
+fr	3,8±0,2
+fr	3,8±0,6
+fr	3,8±0,9
+fr	30÷6=5
+fr	33,6 cm²
+fr	336,24 m²
+fr	33÷11=3
+fr	35÷5=7
+fr	36 ÷ 6 = 6
+fr	3683 µm
+fr	36÷12=3
+fr	36÷3=12
+fr	36÷4=9
+fr	36÷6=6
+fr	36÷9=4
+fr	373,0 cm²
+fr	375,2 m²
+fr	3÷3=1
+fr	4 ÷ 2 = 2
+fr	4,11±0,4
+fr	4,11±0,9
+fr	4,1±0,5
+fr	4,1±0,6
+fr	4,2 ± 0,5
+fr	4,2±0,5
+fr	4,2±0,6
+fr	4,3±0,7
+fr	4,47 m²
+fr	4,4±0,2
+fr	4,6±0,3
+fr	4,7±0,6
+fr	4,9±0,7
+fr	40÷8=5
+fr	44÷4=11
+fr	45 ÷ 9 = 5
+fr	45÷5=9
+fr	473 m³
+fr	48÷8=6
+fr	499 m³
+fr	4÷4=1
+fr	5,09 m²
+fr	5,10±0,4
+fr	5,12±0,3
+fr	5,1±0,6
+fr	5,2 ± 0,6
+fr	5,3±0,9
+fr	5,4±0,3
+fr	5,6±0,3
+fr	5,74 µm
+fr	5,8±0,2
+fr	5,8±0,9
+fr	5,9 ± 0,8
+fr	5209070 cm²
+fr	523,94 m²
+fr	541 µm
+fr	54÷6=9
+fr	54÷9=6
+fr	6 cm²
+fr	6 ÷ 2 = 3
+fr	6,1 ± 0,5
+fr	6,10±0,9
+fr	6,2 ± 0,5
+fr	6,42 cm²
+fr	6,4±0,9
+fr	6,5 µm
+fr	6,7±0,5
+fr	6,8±0,2
+fr	6,9±0,2
+fr	60,5 µm
+fr	63÷7=9
+fr	64÷8=8
+fr	686 cm²
+fr	6÷2=3
+fr	6÷3=2
+fr	6÷6=1
+fr	7,10±0,7
+fr	7,1±0,8
+fr	7,3 ± 0,3
+fr	7,3±0,9
+fr	7,4±0,9
+fr	7,6 m³
+fr	7,81 m³
+fr	7,9 ± 0,2
+fr	70 ÷ 10 = 7
+fr	70 ÷ 7 = 10
+fr	704,1 m²
+fr	72 m³
+fr	7823 cm²
+fr	79 µm
+fr	7÷1=7
+fr	8,0 m³
+fr	8,1 ± 0,1
+fr	8,12±0,5
+fr	8,17 cm²
+fr	8,6 ± 0,3
+fr	8,8±0,7
+fr	820,7 µm
+fr	833764 m²
+fr	836,3 µm
+fr	85374 m²
+fr	88÷8=11
+fr	8÷8=1
+fr	9 m³
+fr	9 µm
+fr	9,12±0,6
+fr	9,2 m²
+fr	9,3±0,2
+fr	9,4 ± 0,5
+fr	9,43 cm²
+fr	9,6±0,4
+fr	9,6±0,8
+fr	9,8 ± 0,4
+fr	90÷10=9
+fr	9384 µm
+fr	965,33 m³
+fr	9876 m³
+fr	99÷11=9
+fr	Calcule 1,10 ± 0,1
+fr	Calcule 1,6 ± 0,4
+fr	Calcule 10 ÷ 2 = 5
+fr	Calcule 10 ÷ 5 = 2
+fr	Calcule 10,12 ± 0,6
+fr	Calcule 10,3 ± 0,2
+fr	Calcule 10,9 ± 0,8
+fr	Calcule 11,10 ± 0,2
+fr	Calcule 11,3 ± 0,7
+fr	Calcule 12,12 ± 0,4
+fr	Calcule 12,12 ± 0,8
+fr	Calcule 14 ÷ 2 = 7
+fr	Calcule 14 ÷ 7 = 2
+fr	Calcule 18 ÷ 2 = 9
+fr	Calcule 2 ÷ 2 = 1
+fr	Calcule 2,7 ± 0,2
+fr	Calcule 21 ÷ 3 = 7
+fr	Calcule 21 ÷ 7 = 3
+fr	Calcule 24 ÷ 12 = 2
+fr	Calcule 24 ÷ 8 = 3
+fr	Calcule 28 ÷ 4 = 7
+fr	Calcule 3,8 ± 0,2
+fr	Calcule 32 ÷ 4 = 8
+fr	Calcule 4,1 ± 0,2
+fr	Calcule 42 ÷ 6 = 7
+fr	Calcule 5 ÷ 1 = 5
+fr	Calcule 5,12 ± 0,9
+fr	Calcule 5,2 ± 0,9
+fr	Calcule 54 ÷ 6 = 9
+fr	Calcule 6,3 ± 0,5
+fr	Calcule 6,3 ± 0,9
+fr	Calcule 7,12 ± 0,4
+fr	Calcule 72 ÷ 6 = 12
+fr	Calcule 84 ÷ 12 = 7
+fr	Calcule 88 ÷ 8 = 11
+fr	Calcule 9,2 ± 0,3
+fr	Calcule 9,3 ± 0,7
+fr	Calcule 90 ÷ 9 = 10
+fr	Calcule a ≤ 7
+fr	Calcule a ≥ 9
+fr	Calcule a ⩽ 10
+fr	Calcule a ⩽ 4
+fr	Calcule a ⩾ 5
+fr	Calcule a² + b² = c²
+fr	Calcule a² = 100
+fr	Calcule a² = 25
+fr	Calcule a² = 4
+fr	Calcule b ≥ 7
+fr	Calcule b ⩾ 1
+fr	Calcule b² = 100
+fr	Calcule b² = 121
+fr	Calcule b² = 4
+fr	Calcule b² = 81
+fr	Calcule k ≤ 2
+fr	Calcule k ≤ 7
+fr	Calcule k ≥ 11
+fr	Calcule k ⩾ 11
+fr	Calcule k² = 121
+fr	Calcule k² = 81
+fr	Calcule n ≤ 8
+fr	Calcule n ⩾ 11
+fr	Calcule n ⩾ 6
+fr	Calcule n² = 144
+fr	Calcule n² = 16
+fr	Calcule n² = 25
+fr	Calcule n² = 4
+fr	Calcule t ⩾ 12
+fr	Calcule t ⩾ 6
+fr	Calcule t² = 36
+fr	Calcule t² = 81
+fr	Calcule x² = 100
+fr	Calcule x² = 4
+fr	Calcule x² = 9
+fr	Calcule y ≥ 1
+fr	Calcule y ⩽ 11
+fr	Calcule y ⩽ 4
+fr	Calcule y ⩾ 8
+fr	a ≥ 3
+fr	a ≥ 5
+fr	a ⩽ 2
+fr	a² + b² = c²
+fr	a² = 25
+fr	a²+b²=c²
+fr	a²=1
+fr	a²=144
+fr	a²=25
+fr	a²=36
+fr	a²=4
+fr	a²=64
+fr	a²=81
+fr	a²=9
+fr	a≤2
+fr	a≤7
+fr	a⩽11
+fr	a⩽2
+fr	a⩽4
+fr	a⩽7
+fr	a⩾10
+fr	a⩾9
+fr	b ≥ 12
+fr	b ⩽ 10
+fr	b² = 4
+fr	b²=121
+fr	b²=16
+fr	b²=25
+fr	b²=36
+fr	b²=4
+fr	b²=81
+fr	b²=9
+fr	b≤2
+fr	b≤5
+fr	b≥5
+fr	b⩽1
+fr	b⩾3
+fr	b⩾4
+fr	b⩾7
+fr	k ≤ 8
+fr	k ≥ 10
+fr	k ≥ 11
+fr	k ⩽ 12
+fr	k ⩾ 10
+fr	k² = 9
+fr	k²=1
+fr	k²=121
+fr	k²=144
+fr	k²=25
+fr	k²=64
+fr	k²=9
+fr	k≤11
+fr	k≤3
+fr	k≥3
+fr	k≥5
+fr	k⩽4
+fr	k⩾6
+fr	n ⩽ 12
+fr	n² = 121
+fr	n²=1
+fr	n²=121
+fr	n²=144
+fr	n²=25
+fr	n²=4
+fr	n≤4
+fr	n≤5
+fr	n≥12
+fr	n≥4
+fr	n≥7
+fr	n⩽7
+fr	t ≤ 9
+fr	t ⩽ 11
+fr	t ⩾ 12
+fr	t² = 100
+fr	t² = 9
+fr	t²=1
+fr	t²=121
+fr	t²=144
+fr	t²=36
+fr	t²=4
+fr	t²=81
+fr	t⩽10
+fr	t⩽4
+fr	t⩾10
+fr	x ≤ 9
+fr	x ≥ 12
+fr	x ⩾ 12
+fr	x ⩾ 5
+fr	x ⩾ 7
+fr	x² = 9
+fr	x²=100
+fr	x²=144
+fr	x²=36
+fr	x≤7
+fr	x⩽11
+fr	x⩽4
+fr	x⩾4
+fr	y ≤ 4
+fr	y ⩾ 4
+fr	y² = 100
+fr	y² = 25
+fr	y²=16
+fr	y²=64
+fr	y²=81
+fr	y≤11
+fr	y≤5
+fr	y≤6
+fr	y≥7
+fr	y⩾10
+fr	y⩾9

@@ -4,11 +4,13 @@
 mod align;
 mod beam;
 mod language;
+mod output;
 mod path;
 
 pub use align::ForcedAlignment;
-pub use beam::BeamOptions;
+pub use beam::{BeamOptions, NUMERIC_LOG_PROB};
 pub use language::{LanguageModel, Lexicon};
+pub use output::OutputType;
 use std::collections::BTreeMap;
 
 use crate::{Candidate, Ink, Model, Recognition, RESULT_VERSION};
@@ -95,6 +97,8 @@ impl Decoder<'_> {
 
     /// Search distinct prefixes, then rescore survivors with the full CTC
     /// forward sum. Inputs have the same layout as for [Self::greedy].
+    /// Classes outside `options.output_type` are masked first, and types
+    /// without words ignore the lexicon and LM.
     pub fn beam_search(
         &self,
         log_probs: &[f32],
@@ -103,8 +107,12 @@ impl Decoder<'_> {
         options: BeamOptions<'_>,
     ) -> Result<Recognition, &'static str> {
         options.validate()?;
+        let options = options.effective();
         if options.is_greedy() {
-            return self.greedy(log_probs, index_map, ink);
+            // Validate the unmasked input so masking cannot hide bad scores.
+            let _ = self.alphabet.rows(log_probs, index_map, ink)?;
+            let masked = self.alphabet.mask(log_probs, options.output_type);
+            return self.greedy(&masked, index_map, ink);
         }
         self.ranked(log_probs, index_map, ink, options, false)
     }
@@ -117,7 +125,13 @@ impl Decoder<'_> {
         options: BeamOptions<'_>,
         dense_best: bool,
     ) -> Result<Recognition, &'static str> {
+        let options = options.effective();
         let rows = self.alphabet.rows(log_probs, index_map, ink)?;
+        let masked = self.alphabet.mask(log_probs, options.output_type);
+        let rows = match &masked {
+            std::borrow::Cow::Owned(scores) => scores.chunks_exact(self.alphabet.classes.len()),
+            std::borrow::Cow::Borrowed(_) => rows,
+        };
         let mut dense = dense_best.then_some(ink);
         let candidates = self
             .alphabet

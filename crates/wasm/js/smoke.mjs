@@ -12,7 +12,7 @@ const persistence = await import(pathToFileURL(dir + '/persistence.mjs'));
 const wasm = readFileSync(dir + '/recognizer.wasm');
 const module = new WebAssembly.Module(wasm);
 assert.deepEqual(WebAssembly.Module.imports(module), []);
-const { xml, weights, alphabet, beam, greedy, lm, tuned, custom, marks } = JSON.parse(readFileSync(0));
+const { xml, weights, alphabet, beam, greedy, lm, tuned, custom, marks, outputs } = JSON.parse(readFileSync(0));
 const files = { weights: Uint8Array.from(weights), alphabet: Buffer.from(alphabet) };
 const reader = await createRecognizer(wasm, files);
 await testCollection(await import(pathToFileURL(dir + '/collection.mjs')), reader);
@@ -91,6 +91,42 @@ for (const bad of [
     await assert.rejects(scoring.recognize(strokes, bad));
     await assert.rejects(scoring.createSession(bad));
     await assert.rejects(writer.recognizeInkML(xml, bad));
+}
+
+// Output types: native and Wasm agree, the type is recorded without being
+// serialised, and types without words ignore a loaded lexicon and LM.
+const { OUTPUT_TYPES } = await import(pathToFileURL(dir + '/recognizer.mjs'));
+assert.deepEqual([...OUTPUT_TYPES].sort(), Object.keys(outputs).sort());
+assert.equal(result.outputType, 'auto');
+assert.deepEqual(JSON.parse(JSON.stringify(result)), { ...result });
+for (const outputType of OUTPUT_TYPES) {
+    const read = await reader.recognize(strokes, { outputType });
+    delta = Math.max(delta, compare(read, outputs[outputType].beam));
+    assert.equal(read.outputType, outputType);
+    assert.ok(!Object.keys(read).includes('outputType'));
+    assert.deepEqual(await reader.recognize(strokes, { outputType, greedy: true }), outputs[outputType].greedy);
+    const session = await reader.createSession({ outputType });
+    for (const stroke of strokes) {
+        await session.addStroke({ x: stroke.map(p => p.x), y: stroke.map(p => p.y) });
+    }
+    const preview = await session.preview();
+    assert.equal(preview.outputType, outputType);
+    assert.deepEqual(preview, { ...outputs[outputType].greedy, partial: true });
+    assert.deepEqual(await session.finish(), read);
+    if (outputType !== 'auto' && outputType !== 'text') {
+        // The LM and lexicon are dropped, with their defaults and options.
+        assert.deepEqual(await scoring.recognize(strokes, { outputType }), read);
+        assert.deepEqual(await scoring.recognize(strokes, { outputType, greedy: true }),
+            outputs[outputType].greedy);
+        await assert.rejects(scoring.recognize(strokes, { outputType, lmWeight: 1 }), /LM/);
+    }
+}
+assert.deepEqual(outputs.auto.beam, beam);
+assert.ok(outputs.auto.beam.candidates.some(c => c.text.includes('é')));
+assert.ok(outputs.number.beam.candidates.length === 0);
+for (const bad of ['Number', 'digits', '', 1]) {
+    await assert.rejects(reader.recognize(strokes, { outputType: bad }), /outputType/);
+    await assert.rejects(reader.createSession({ outputType: bad }), /outputType/);
 }
 writer.dispose();
 await assert.rejects(reader.createSession({ lmOrder: 4 }), /LM/);

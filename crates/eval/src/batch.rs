@@ -2,7 +2,7 @@
 use crate::truth_order::TruthOrder;
 use crate::{images, lm, sha256, CliResult as Result};
 use inkcommons_inkml::profile;
-use inkcommons_recognizer::decode::{BeamOptions, LanguageModel, Lexicon};
+use inkcommons_recognizer::decode::{BeamOptions, LanguageModel, Lexicon, OutputType};
 use inkcommons_recognizer::marks::MarkOrder;
 use inkcommons_recognizer::{offline::OfflineRecognizer, v2::ImageSource, CtcRecognizer, Options};
 use serde::Deserialize;
@@ -37,6 +37,7 @@ pub fn run(weights: &Path, corpus: &Path, split: &str, out: &Path, flags: &[&str
     // Stroke order switches come first and are recorded in run.json.
     let mut mark_order = MarkOrder::Off;
     let mut truth_order = None;
+    let mut output_type = OutputType::Auto;
     let mut flags = flags;
     loop {
         flags = match flags {
@@ -47,6 +48,12 @@ pub fn run(weights: &Path, corpus: &Path, split: &str, out: &Path, flags: &[&str
                     "split" => MarkOrder::Split,
                     _ => return Err("expected --mark-order off, strokes or split".into()),
                 };
+                rest
+            }
+            ["--output-type", name, rest @ ..] => {
+                output_type = OutputType::from_name(name).ok_or(
+                    "expected --output-type auto, text, number, alphanumeric or inline-math",
+                )?;
                 rest
             }
             ["--school-order", rest @ ..] => {
@@ -100,7 +107,11 @@ pub fn run(weights: &Path, corpus: &Path, split: &str, out: &Path, flags: &[&str
     // The special-word register (M2.6b) only respells words of that register
     // and records its hash, so it binds to the same resources.
     let special = sha256(include_bytes!("../../../data/texts-special.toml"));
-    let texts = if nluk || manifest["texts_sha256"] == json!(special) {
+    // The M2.7 numeric evaluation register shares no normalised prompt with
+    // the prose register (inksynth numeric-texts), so prose resources apply.
+    let numeric_eval =
+        manifest["texts_sha256"] == sha256(include_bytes!("../../../data/texts-numeric-eval.toml"));
+    let texts = if nluk || manifest["texts_sha256"] == json!(special) || numeric_eval {
         json!(sha256(include_bytes!("../../../data/texts.toml")))
     } else {
         manifest["texts_sha256"].clone()
@@ -165,6 +176,7 @@ pub fn run(weights: &Path, corpus: &Path, split: &str, out: &Path, flags: &[&str
             languages: vec![decoder_lang.into()],
             max_candidates: 1,
             mark_order,
+            output_type,
         };
         let group = format!("{split}/{lang}");
         let index = fs::read_to_string(corpus.join(&group).join("index.jsonl"))?;
@@ -264,7 +276,8 @@ pub fn run(weights: &Path, corpus: &Path, split: &str, out: &Path, flags: &[&str
         "alphabet_sha256": sha256(&alphabet), "flip_y": nluk,
         "decoder_languages": decoder_languages, "texts_sha256": texts,
         "mark_order": format!("{mark_order:?}").to_lowercase(), "school_order": truth_order == Some(TruthOrder::School),
-        "truth_order": truth_order.map(|k| format!("{k:?}").to_lowercase())
+        "truth_order": truth_order.map(|k| format!("{k:?}").to_lowercase()),
+        "output_type": output_type.name()
     });
     fs::write(out.join("run.json"), serde_json::to_vec_pretty(&run)?)?;
     Ok(())
