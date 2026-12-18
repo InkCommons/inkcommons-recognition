@@ -1,6 +1,8 @@
 //! Offline recognition for one upright RGB8 line. See ADR 0021.
 mod features;
+mod render;
 pub use features::image_features;
+pub use render::{render_ink, vertical_spread, Raster, RenderOptions, SPREAD_PX};
 
 use crate::decode::{greedy_path, log_softmax, Alphabet, BeamOptions};
 use crate::{
@@ -90,6 +92,26 @@ impl OfflineRecognizer {
             model: source.model,
             languages: source.languages,
         })
+    }
+
+    /// The CTC classes, shared with the online reader.
+    pub fn alphabet(&self) -> &Alphabet {
+        &self.alphabet
+    }
+
+    /// Natural log probabilities of an upright packed RGB8 line, one row per
+    /// four-pixel frame, in the layout of [Alphabet::n_best] and
+    /// [Alphabet::ctc_score].
+    pub fn log_probs(
+        &self,
+        rgb: &[u8],
+        width: usize,
+        height: usize,
+    ) -> Result<Vec<f32>, &'static str> {
+        let frames = image_features(rgb, width, height)?;
+        let mut scores = self.logits(&frames)?;
+        log_softmax(&mut scores, self.alphabet.classes().len());
+        Ok(scores)
     }
 
     /// Row-major unnormalized scores for a preprocessed line.

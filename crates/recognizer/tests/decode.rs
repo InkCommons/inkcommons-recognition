@@ -620,3 +620,62 @@ fn forced_alignment_rejects_bad_inputs_and_unreachable_final_states() {
         )
         .is_err());
 }
+
+#[test]
+fn n_best_scores_are_forced_ctc_scores_plus_language_terms() {
+    let lm = LanguageModel::from_bytes(
+        "inkcommons-char-lm-v1\t-3\n-0.5\ta\n-1\tb\n-0.2\tab\n-2\t \n".as_bytes(),
+    )
+    .unwrap();
+    let alphabet = Alphabet::from_bytes("a\nb\n \n1\n<blank>\n".as_bytes()).unwrap();
+    // A seeded pseudo-random 6-frame matrix, normalised per row. The digit
+    // exercises the numeric class scoring of ADR 0026.
+    let mut state = 12345_u64;
+    let mut logp = Vec::new();
+    for _ in 0..6 {
+        let row: Vec<f32> = (0..5)
+            .map(|_| {
+                state = state
+                    .wrapping_mul(6364136223846793005)
+                    .wrapping_add(1442695040888963407);
+                0.05 + (state >> 40) as f32 / (1u64 << 24) as f32
+            })
+            .collect();
+        let sum: f32 = row.iter().sum();
+        logp.extend(row.iter().map(|p| (p / sum).ln()));
+    }
+    let options = BeamOptions {
+        width: 8,
+        max_candidates: 8,
+        lm: Some(&lm),
+        lm_order: 2,
+        lm_weight: 0.35,
+        word_bonus: 1.5,
+        char_bonus: 1.0,
+        ..Default::default()
+    };
+    let n_best = alphabet.n_best(&logp, options).unwrap();
+    assert!(n_best.len() > 3);
+    assert!(n_best.windows(2).all(|w| w[0].1 >= w[1].1));
+    for (text, score) in &n_best {
+        let forced = alphabet.ctc_score(&logp, text).unwrap();
+        let language = options.language_score(text).unwrap();
+        assert!((forced + language - score).abs() < 1e-4, "{text}");
+    }
+    // Empty text is the all-blank path; too many labels are impossible.
+    let blank: f64 = logp.chunks(5).map(|r| f64::from(r[4])).sum();
+    assert!(n_best.iter().any(|(t, _)| t.contains('1')));
+    assert!((alphabet.ctc_score(&logp, "").unwrap() - blank).abs() < 1e-9);
+    assert_eq!(
+        alphabet.ctc_score(&logp, "abababa").unwrap(),
+        f64::NEG_INFINITY
+    );
+    assert!(alphabet.ctc_score(&logp, "z").is_err());
+    assert!(alphabet.ctc_score(&logp[..6], "a").is_err());
+    let lexicon = Lexicon::new(["ab"]).unwrap();
+    let with_lexicon = BeamOptions {
+        lexicon: Some(&lexicon),
+        ..options
+    };
+    assert!(with_lexicon.language_score("ab").is_err());
+}
