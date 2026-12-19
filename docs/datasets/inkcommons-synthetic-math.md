@@ -222,6 +222,23 @@ inside two-stroke symbols, `stroke_gap` [0, 0.6]), `math-m811b-d.toml`
 gaps and a stronger wander than any arm; only its valid split is used, for
 selection. The M8.11b remote run (`scripts/m811b/`) writes them.
 
+## Grammar 2 and function names letter by letter (M8.11e)
+
+`[formula] grammar = "inksynth-math-2"` adds five templates to the 20 of
+`inksynth-math-1`: definite integrals with bounds and their differential,
+named functions (`\sin`, `\cos`, `\tan`, `\log`, `\ln`, `\exp`), Greek
+quantities, capitals in fractions and conditions. Any line equal to a
+formula of the held-out lists 1 to 4 (`data/prompts/`) is dropped, and the
+page is drawn again if no line is left. Without the key, the grammar is
+`inksynth-math-1` and earlier configs write the same pages and ink.
+
+`[formula] function_letters` (default 0) is the share of pages whose
+function names are written as separate letters, with the gaps between
+letters closed to 5 to 25 % of the name height. The truth keeps one
+symbol per name. The M8.11e config is `math-m811e.toml` (arm A realism,
+seed 8115, `function_letters` 0.5, the five new templates weighted 3),
+pinned to the cursive commit of [its rule](../../eval/thresholds/m8.11e.toml).
+
 ## Isolated symbols
 
 `inkrec math-symbols` turns a run into isolated symbol samples for the

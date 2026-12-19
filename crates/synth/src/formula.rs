@@ -1,15 +1,59 @@
-//! Seeded page generator `inksynth-math-1`. A page is a short piece of
-//! coherent mathematics: an equation solved step by step, a derivative or an
-//! integral worked out, related identities, a formula applied to numbers.
-//! Every value is computed, so each line is true. Lines are written in LaTeX
-//! here and read with the vocabulary v1 parser. They carry the project's
-//! licence and need no external source.
+//! Seeded page generators `inksynth-math-1` and `inksynth-math-2`. A page is
+//! a short piece of coherent mathematics: an equation solved step by step, a
+//! derivative or an integral worked out, related identities, a formula
+//! applied to numbers. Grammar 1 computes every value, so each line is true.
+//! Grammar 2 (M8.11e) adds templates for integrals with bounds, named
+//! functions, Greek letters and capitals in fractions, and never draws a
+//! formula of a held-out prompt list. Lines are written in LaTeX here and read
+//! with the vocabulary v1 parser. They carry the project's licence and need
+//! no external source.
 
 use fastrand::Rng;
 use inkcommons_math::{latex, Node, Row};
+use std::collections::BTreeSet;
+use std::sync::OnceLock;
 
-/// Name recorded in manifests. Change it whenever sampling changes.
+/// Name of grammar 1, recorded in manifests. Change it whenever sampling
+/// changes.
 pub const GRAMMAR: &str = "inksynth-math-1";
+
+/// Name of grammar 2 (M8.11e).
+pub const GRAMMAR_2: &str = "inksynth-math-2";
+
+/// A page grammar: which templates are drawn, and whether held-out formulas
+/// are refused.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Grammar {
+    /// `inksynth-math-1`: the first 20 templates, as before.
+    One,
+    /// `inksynth-math-2`: every template; a line of a held-out prompt list
+    /// (maths lists 1 to 4) is left out of its page.
+    Two,
+}
+
+impl Grammar {
+    pub fn from_name(name: &str) -> Option<Self> {
+        match name {
+            GRAMMAR => Some(Self::One),
+            GRAMMAR_2 => Some(Self::Two),
+            _ => None,
+        }
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::One => GRAMMAR,
+            Self::Two => GRAMMAR_2,
+        }
+    }
+
+    fn templates(self) -> &'static [(&'static str, Template)] {
+        match self {
+            Self::One => &TEMPLATES[..GRAMMAR_1_TEMPLATES],
+            Self::Two => TEMPLATES,
+        }
+    }
+}
 
 /// Bounds of each line.
 #[derive(Clone, Copy, Debug)]
@@ -28,6 +72,9 @@ pub struct Page {
 }
 
 type Template = fn(&mut Rng) -> Vec<String>;
+
+/// Templates of grammar 1: the first entries of [`TEMPLATES`].
+const GRAMMAR_1_TEMPLATES: usize = 20;
 
 const TEMPLATES: &[(&str, Template)] = &[
     ("linear-equation", linear_equation),
@@ -50,28 +97,69 @@ const TEMPLATES: &[(&str, Template)] = &[
     ("arithmetic", arithmetic),
     ("pythagoras", pythagoras),
     ("differential-equation", differential_equation),
+    // Grammar 2 only.
+    ("integral-bounds", integral_bounds),
+    ("named-functions", named_functions),
+    ("greek-quantities", greek_quantities),
+    ("capital-fractions", capital_fractions),
+    ("conditions", conditions),
 ];
 
-/// Template names, in sampling order.
-pub fn template_names() -> impl Iterator<Item = &'static str> {
-    TEMPLATES.iter().map(|(name, _)| *name)
+/// Template names of a grammar, in sampling order.
+pub fn template_names(grammar: Grammar) -> impl Iterator<Item = &'static str> {
+    grammar.templates().iter().map(|(name, _)| *name)
 }
 
-/// Sample one page. Every line respects `limits`. Templates are drawn
-/// uniformly, or in proportion to `weights` (one per template, in the order
-/// of [`template_names`]) when given.
-pub fn sample(rng: &mut Rng, limits: Limits, weights: Option<&[f64]>) -> Page {
+/// Canonical forms of every prompt of the held-out maths lists (versions 1 to
+/// 4 of `inkcommons-math-prompts`): test and dev formulas that no synthetic
+/// line of grammar 2 may be.
+pub fn held_out() -> &'static BTreeSet<String> {
+    static HELD: OnceLock<BTreeSet<String>> = OnceLock::new();
+    HELD.get_or_init(|| {
+        use inkcommons_eval::math_prompts;
+        (1..=4)
+            .flat_map(|v| {
+                math_prompts::list_in(math_prompts::LIST_ID, v)
+                    .expect("known list")
+                    .prompts
+            })
+            .map(|p| p.canonical)
+            .collect()
+    })
+}
+
+/// Sample one page. Every line respects `limits`. Templates of `grammar` are
+/// drawn uniformly, or in proportion to `weights` (one per template, in the
+/// order of [`template_names`]) when given. Grammar 2 leaves out the lines that
+/// are held-out formulas, and draws again a page left empty.
+pub fn sample(rng: &mut Rng, limits: Limits, weights: Option<&[f64]>, grammar: Grammar) -> Page {
+    let templates = grammar.templates();
     loop {
         let index = match weights {
-            None => rng.usize(..TEMPLATES.len()),
+            None => rng.usize(..templates.len()),
             Some(w) => weighted(rng, w),
         };
-        let (template, make) = TEMPLATES[index];
-        let texts = make(rng);
-        let lines: Vec<Row> = texts
+        let (template, make) = templates[index];
+        let mut texts = make(rng);
+        let mut lines: Vec<Row> = texts
             .iter()
             .map(|line| latex::parse(line).unwrap_or_else(|e| panic!("{template}: {line}: {e}")))
             .collect();
+        if grammar == Grammar::Two {
+            // Leave out the lines that are held-out formulas; the rest of the
+            // page stays.
+            let keep: Vec<bool> = lines
+                .iter()
+                .map(|row| !held_out().contains(&latex::canonical(row)))
+                .collect();
+            let mut k = keep.iter();
+            texts.retain(|_| *k.next().expect("one per line"));
+            let mut k = keep.iter();
+            lines.retain(|_| *k.next().expect("one per line"));
+            if lines.is_empty() {
+                continue;
+            }
+        }
         if lines
             .iter()
             .all(|row| row.symbol_count() <= limits.max_symbols && depth(row) <= limits.max_depth)
@@ -92,7 +180,6 @@ pub fn sample(rng: &mut Rng, limits: Limits, weights: Option<&[f64]>) -> Page {
 
 /// Index drawn in proportion to `weights` (non-negative, positive sum).
 fn weighted(rng: &mut Rng, weights: &[f64]) -> usize {
-    debug_assert_eq!(weights.len(), TEMPLATES.len());
     let mut x = rng.f64() * weights.iter().sum::<f64>();
     for (i, w) in weights.iter().enumerate() {
         if x < *w {
@@ -887,11 +974,210 @@ fn differential_equation(rng: &mut Rng) -> Vec<String> {
     }
 }
 
+// Templates of `inksynth-math-2` (M8.11e), drawn only with that grammar:
+// integrals with bounds and their differential, named functions written as
+// whole names, Greek letters and capitals in fractions, which M8.11d reads
+// poorly. Lines are definitions and identities with random names, so they
+// need no computed value. Lines of a held-out prompt list are left out
+// (see `held_out`).
+
+/// A capital used as a quantity. `O` reads as a zero.
+fn capital(rng: &mut Rng) -> &'static str {
+    const CAPITALS: &[&str] = &[
+        "A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M", "N", "P", "Q", "R", "S",
+        "T", "U", "V", "W", "X", "Y", "Z",
+    ];
+    pick(rng, CAPITALS)
+}
+
+/// A Greek letter of vocabulary v1, as a quantity, the rarer ones of grammar
+/// 1 twice as often.
+fn greek(rng: &mut Rng) -> &'static str {
+    const GREEK: &[&str] = &[
+        "\\alpha",
+        "\\beta",
+        "\\gamma",
+        "\\delta",
+        "\\epsilon",
+        "\\theta",
+        "\\lambda",
+        "\\mu",
+        "\\rho",
+        "\\sigma",
+        "\\tau",
+        "\\phi",
+        "\\omega",
+        "\\Delta",
+        "\\Omega",
+        // Twice: grammar 1 rarely writes them.
+        "\\tau",
+        "\\rho",
+        "\\delta",
+        "\\epsilon",
+        "\\phi",
+    ];
+    pick(rng, GREEK)
+}
+
+/// A named function of vocabulary v1.
+fn function(rng: &mut Rng) -> &'static str {
+    pick(rng, &["\\sin", "\\cos", "\\tan", "\\ln", "\\log", "\\exp"])
+}
+
+/// An integrand in `v`.
+fn integrand(rng: &mut Rng, v: &str) -> String {
+    let k = rng.i64(2..=5);
+    let n = rng.i64(2..=4);
+    let g = greek(rng);
+    match rng.usize(..12) {
+        0 => format!("\\sin {v}"),
+        1 => format!("\\cos ( {k} {v} )"),
+        2 => format!("e ^ {{ - {v} }}"),
+        3 => format!("\\frac {{ 1 }} {{ {v} }}"),
+        4 => format!("{v} ^ {{ {n} }}"),
+        5 => format!("f ( {v} )"),
+        6 => format!("\\exp ( - {g} {v} )"),
+        7 => format!("( {v} + {k} )"),
+        8 => format!("\\sin ( \\omega {v} + \\phi )"),
+        9 => format!("\\cos ^ {{ 2 }} {v}"),
+        10 => format!("\\ln {v}"),
+        _ => format!("{} ( {v} )", pick(rng, &["g", "h", "u", "p", "i"])),
+    }
+}
+
+/// Integrals with bounds, their differential and a mean value.
+fn integral_bounds(rng: &mut Rng) -> Vec<String> {
+    let v = pick(rng, &["x", "x", "t", "t", "u", "s", "\\theta"]);
+    let big = capital(rng);
+    let (a, b) = match rng.usize(..10) {
+        0 => ("0".to_string(), "1".to_string()),
+        1 => ("0".to_string(), big.to_string()),
+        2 => ("a".to_string(), "b".to_string()),
+        3 => ("- \\pi".to_string(), "\\pi".to_string()),
+        4 => ("0".to_string(), "\\frac { \\pi } { 2 }".to_string()),
+        5 => ("1".to_string(), "e".to_string()),
+        6 => ("0".to_string(), "+ \\infty".to_string()),
+        7 => (format!("{v} _ {{ 1 }}"), format!("{v} _ {{ 2 }}")),
+        8 => ("0".to_string(), "\\tau".to_string()),
+        _ => ("0".to_string(), "2 \\pi".to_string()),
+    };
+    let f = integrand(rng, v);
+    let name = capital(rng);
+    let mut lines = vec![
+        format!("{name} = \\int _ {{ {a} }} ^ {{ {b} }} {f} d {v}"),
+        format!("\\int _ {{ {a} }} ^ {{ {b} }} {} d {v}", integrand(rng, v)),
+        format!(
+            "\\frac {{ 1 }} {{ {big} }} \\int _ {{ 0 }} ^ {{ {big} }} {} d {v}",
+            integrand(rng, v)
+        ),
+        format!("\\int _ {{ {a} }} ^ {{ {b} }} \\frac {{ d {v} }} {{ {v} ^ {{ 2 }} }}"),
+        format!("{} = [ F ( {v} ) ] _ {{ {a} }} ^ {{ {b} }}", capital(rng)),
+    ];
+    rng.shuffle(&mut lines);
+    lines.truncate(rng.usize(2..=4));
+    lines
+}
+
+/// Named functions: definitions, derivatives, inverse and second derivative.
+fn named_functions(rng: &mut Rng) -> Vec<String> {
+    let x = pick(rng, &["x", "x", "t", "u"]);
+    let (a, b) = (rng.i64(2..=9), rng.i64(1..=9));
+    let g = greek(rng);
+    let f = pick(rng, &["f", "g", "h", "y"]);
+    let amp = capital(rng);
+    let base = pick(rng, &["2", "3", "5", "10", "a", "b"]);
+    let mut lines = vec![
+        format!("{f} ( {x} ) = \\ln ( {a} {x} + {b} )"),
+        format!("{f} ' ( {x} ) = \\frac {{ {a} }} {{ {a} {x} + {b} }}"),
+        format!("{f} ( {x} ) = \\exp ( - {g} {x} )"),
+        format!("{f} ( {x} ) = {amp} \\sin ( \\omega {x} + \\phi )"),
+        format!("{f} ' ( {x} ) = {amp} \\omega \\cos ( \\omega {x} + \\phi )"),
+        format!("{f} ' ' ( {x} ) = - \\omega ^ {{ 2 }} {f} ( {x} )"),
+        format!("\\log _ {{ {base} }} ( {x} {f} ) = \\log _ {{ {base} }} {x} + \\log _ {{ {base} }} {f}"),
+        format!("\\tan {x} = \\frac {{ \\sin {x} }} {{ \\cos {x} }}"),
+        format!("{f} ( {x} ) = \\tan ( {a} {x} )"),
+        format!("{f} ( {x} ) = {amp} \\exp ( {a} {x} )"),
+        format!("\\sin ^ {{ - 1 }} ( {x} ) + \\cos ^ {{ - 1 }} ( {x} ) = \\frac {{ \\pi }} {{ 2 }}"),
+        format!("{} ( {g} ) = {}", function(rng), pick(rng, &["0", "1", "- 1", "\\frac { 1 } { 2 }"])),
+        format!("\\exp ( {x} ) \\neq 0"),
+        format!("{f} ( {x} ) = {} ^ {{ {a} }} {x}", function(rng)),
+    ];
+    rng.shuffle(&mut lines);
+    lines.truncate(rng.usize(2..=4));
+    lines
+}
+
+/// Greek letters as quantities, with capitals in fractions.
+fn greek_quantities(rng: &mut Rng) -> Vec<String> {
+    let mut lines = Vec::new();
+    for _ in 0..rng.usize(2..=4) {
+        let (g, h) = (greek(rng), greek(rng));
+        let (p, q, r) = (capital(rng), capital(rng), capital(rng));
+        let k = rng.i64(2..=9);
+        lines.push(match rng.usize(..9) {
+            0 => format!("{g} = \\frac {{ {p} }} {{ {q} }}"),
+            1 => format!("{g} = \\frac {{ {p} {q} }} {{ {r} }}"),
+            2 => format!("{g} = \\frac {{ {k} \\pi }} {{ {p} }}"),
+            3 => format!("\\Delta {p} = {q} \\Delta {r}"),
+            4 => format!("{g} = {h} {p}"),
+            5 => format!("{g} _ {{ {k} }} = \\frac {{ {h} }} {{ \\sqrt {{ {k} }} }}"),
+            6 => format!("{p} = \\frac {{ {g} {q} }} {{ {r} }}"),
+            7 => format!("{g} ' = \\frac {{ \\pi }} {{ {k} }} - {h}"),
+            _ => format!(
+                "{p} = {q} {r} {} {g}",
+                pick(rng, &["\\cos", "\\sin", "\\tan"])
+            ),
+        });
+    }
+    lines
+}
+
+/// Capitals in the numerator and the denominator of fractions.
+fn capital_fractions(rng: &mut Rng) -> Vec<String> {
+    let mut lines = Vec::new();
+    for _ in 0..rng.usize(2..=4) {
+        let (p, q, r, s) = (capital(rng), capital(rng), capital(rng), capital(rng));
+        let x = unknown(rng);
+        let k = rng.i64(2..=9);
+        lines.push(match rng.usize(..8) {
+            0 => format!("{x} = \\frac {{ {p} }} {{ {q} }}"),
+            1 => format!("{x} = \\frac {{ 1 }} {{ {p} }}"),
+            2 => format!("\\frac {{ {p} _ {{ 1 }} }} {{ {q} _ {{ 1 }} }} = \\frac {{ {p} _ {{ 2 }} }} {{ {q} _ {{ 2 }} }}"),
+            3 => format!("\\frac {{ {p} {q} }} {{ {r} {s} }} = \\frac {{ {k} }} {{ {} }}", k + 1),
+            4 => format!("{p} = \\frac {{ {q} ^ {{ 2 }} }} {{ {r} }}"),
+            5 => format!("{p} = \\frac {{ {k} }} {{ {q} {r} }}"),
+            6 => format!("{x} = \\frac {{ 1 }} {{ {k} \\pi \\sqrt {{ {p} {q} }} }}"),
+            _ => format!("{p} = \\frac {{ {q} }} {{ {r} _ {{ {s} }} }}"),
+        });
+    }
+    lines
+}
+
+/// Inequalities and conditions with Greek letters and `\neq`.
+fn conditions(rng: &mut Rng) -> Vec<String> {
+    let x = unknown(rng);
+    let a = pick(rng, &["a", "b", "c", "0", "1", "2"]);
+    let k = rng.i64(2..=9);
+    let mut lines = vec![
+        format!("| {x} - {a} | < \\delta"),
+        format!("0 < \\epsilon < \\frac {{ 1 }} {{ {k} }}"),
+        format!("{x} \\neq {a}"),
+        "\\delta > 0".to_string(),
+        format!("\\exp ( - {x} ) > 0"),
+        format!("| f ( {x} ) - f ( {a} ) | < \\epsilon"),
+        format!("{} \\neq {}", greek(rng), greek(rng)),
+        format!("\\tau \\geq {k} \\rho"),
+    ];
+    rng.shuffle(&mut lines);
+    lines.truncate(rng.usize(2..=4));
+    lines
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use inkcommons_math::{LabelGraph, Symbol};
-    use std::collections::BTreeSet;
+    use std::collections::{BTreeMap, BTreeSet};
 
     const LIMITS: Limits = Limits {
         max_depth: 4,
@@ -912,7 +1198,7 @@ mod tests {
         let mut seen = BTreeSet::new();
         let mut templates = BTreeSet::new();
         for _ in 0..6000 {
-            let page = sample(&mut rng, LIMITS, None);
+            let page = sample(&mut rng, LIMITS, None, Grammar::One);
             templates.insert(page.template);
             for row in &page.lines {
                 assert!(row.symbol_count() <= LIMITS.max_symbols);
@@ -927,7 +1213,7 @@ mod tests {
                 }
             }
         }
-        assert_eq!(templates.len(), TEMPLATES.len());
+        assert_eq!(templates.len(), GRAMMAR_1_TEMPLATES);
         let missing: Vec<_> = Symbol::all()
             .map(Symbol::latex)
             .filter(|l| !seen.contains(l))
@@ -946,7 +1232,7 @@ mod tests {
         let mut found = BTreeSet::new();
         for seed in 0..4 {
             let mut rng = Rng::with_seed(4000 + seed);
-            for (name, make) in TEMPLATES {
+            for (name, make) in Grammar::One.templates() {
                 for _ in 0..2000 {
                     for line in make(&mut rng) {
                         let text = latex::canonical(&latex::parse(&line).unwrap());
@@ -1023,21 +1309,21 @@ mod tests {
 
     #[test]
     fn weights_choose_the_templates() {
-        let names: Vec<&str> = template_names().collect();
+        let names: Vec<&str> = template_names(Grammar::One).collect();
         let mut weights = vec![0.0; names.len()];
         let integral = names.iter().position(|n| *n == "integral").unwrap();
         weights[integral] = 2.0;
         let mut rng = Rng::with_seed(5);
         for _ in 0..20 {
             assert_eq!(
-                sample(&mut rng, LIMITS, Some(&weights)).template,
+                sample(&mut rng, LIMITS, Some(&weights), Grammar::One).template,
                 "integral"
             );
         }
         // Equal weights still reach every template.
         let even = vec![1.0; names.len()];
         let seen: std::collections::BTreeSet<&str> = (0..400)
-            .map(|_| sample(&mut rng, LIMITS, Some(&even)).template)
+            .map(|_| sample(&mut rng, LIMITS, Some(&even), Grammar::One).template)
             .collect();
         assert_eq!(seen.len(), names.len());
     }
@@ -1047,11 +1333,61 @@ mod tests {
         let run = |seed| {
             let mut rng = Rng::with_seed(seed);
             (0..30)
-                .flat_map(|_| sample(&mut rng, LIMITS, None).lines)
+                .flat_map(|_| sample(&mut rng, LIMITS, None, Grammar::One).lines)
                 .map(|row| latex::canonical(&row))
                 .collect::<Vec<_>>()
         };
         assert_eq!(run(3), run(3));
         assert_ne!(run(3), run(4));
+    }
+
+    #[test]
+    fn grammar_two_draws_every_template_covers_the_targets_and_no_held_out_formula() {
+        assert_eq!(Grammar::from_name(GRAMMAR_2), Some(Grammar::Two));
+        assert_eq!(Grammar::from_name("inksynth-math-9"), None);
+        assert_eq!(template_names(Grammar::One).count(), GRAMMAR_1_TEMPLATES);
+        assert_eq!(template_names(Grammar::Two).count(), TEMPLATES.len());
+        let held = held_out();
+        assert_eq!(held.len(), 40 + 40 + 40 + 60);
+        let mut rng = Rng::with_seed(11);
+        let (mut templates, mut tokens) = (BTreeSet::new(), BTreeMap::new());
+        let mut lines = 0;
+        for _ in 0..4000 {
+            let page = sample(&mut rng, LIMITS, None, Grammar::Two);
+            templates.insert(page.template);
+            for row in &page.lines {
+                let text = latex::canonical(row);
+                assert!(!held.contains(&text), "held-out formula drawn: {text}");
+                lines += 1;
+                for t in text.split_whitespace().collect::<BTreeSet<_>>() {
+                    *tokens.entry(t.to_string()).or_insert(0usize) += 1;
+                }
+            }
+        }
+        let missing: Vec<_> = template_names(Grammar::Two)
+            .filter(|t| !templates.contains(t))
+            .collect();
+        assert!(missing.is_empty(), "never drawn: {missing:?}");
+        // The symbols grammar 1 rarely writes (fd750952's census: under 0.2 %
+        // of lines each) are now in at least 1 % of lines.
+        for t in [
+            r"\int",
+            r"\sin",
+            r"\cos",
+            r"\tan",
+            r"\ln",
+            r"\log",
+            r"\exp",
+            r"\tau",
+            r"\rho",
+            r"\delta",
+            r"\epsilon",
+            r"\neq",
+            r"\omega",
+            r"\phi",
+        ] {
+            let n = tokens.get(t).copied().unwrap_or(0);
+            assert!(n * 100 >= lines, "{t}: {n} of {lines} lines");
+        }
     }
 }
