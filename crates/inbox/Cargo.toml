@@ -1,0 +1,27 @@
+[package]
+name = "inkcommons-inbox"
+description = "Check, classify and file volunteer capture ZIPs, from the command line or a private upload page"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish = false
+
+[lib]
+name = "inkcommons_inbox"
+
+[[bin]]
+name = "inkinbox"
+path = "src/main.rs"
+
+# Native maintainer tool, Unix only (file modes, /dev/urandom). Never part of
+# the WebAssembly build. No HTTP client and no outbound network.
+[dependencies]
+inkcommons-eval = { path = "../eval" }
+inkcommons-inkml = { path = "../inkml" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+tiny_http = { version = "0.12", default-features = false }
+toml = "1.2"

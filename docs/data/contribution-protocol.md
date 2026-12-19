@@ -233,7 +233,10 @@ publish: **`s.celles+inkcommons@gmail.com`**.
    `licence` and `contributor.uses`. Reject anything else, as well as
    e-mails without a ZIP, and reply to say so. Store accepted ZIPs only in
    restricted storage under ignored paths, never in Git, issues, CI or the
-   Hub. Move any credit name to the consent register.
+   Hub. Move any credit name to the consent register. `inkinbox`
+   runs these checks and files the ZIP ([ingest.md](ingest.md)).
+   It quarantines personal and unlicensed exports for the maintainer to
+   decide instead of discarding them.
 5. **Metadata kept.** From the ZIP: InkML traces (X, Y, relative time T,
    pressure F), the prompt and reference text, correction flags, language,
    list, device category, pointer types, the `contributor` object (credit,

@@ -1,0 +1,27 @@
+# systemd user unit template for the private upload page. Not installed by
+# anything: copy it, adjust the paths and enable it yourself (docs/data/ingest.md).
+#
+#   cargo install --locked --path crates/inbox --root ~/.local
+#   cp crates/inbox/inkinbox.service ~/.config/systemd/user/
+#   systemctl --user daemon-reload
+#   systemctl --user enable --now inkinbox.service
+[Unit]
+Description=InkCommons private intake page (inkinbox serve)
+After=network.target
+
+[Service]
+Type=simple
+Environment=INKCOMMONS_INGEST_CONFIG=%h/.config/inkcommons/ingest.toml
+# cargo is needed only when maths ZIPs rebuild the corpus (rebuild_math).
+Environment=PATH=%h/.cargo/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=%h/.local/bin/inkinbox serve
+Restart=on-failure
+RestartSec=5
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=full
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+
+[Install]
+WantedBy=default.target

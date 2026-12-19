@@ -201,6 +201,9 @@ rate and symbol and relation recall and precision keep their meaning.
    scripts/add-math-capture.sh ~/Downloads/inkcommons-math-capture-set2-dev.zip
    ```
 
+   `inkinbox ingest` or its upload page runs the same steps after filing
+   the ZIP in the private store ([ingest.md](ingest.md)).
+
 4. Or put the ZIPs, unchanged, in `data/raw/inkcommons-volunteer-math/`,
    then convert and score (split `test` or `valid`):
 
