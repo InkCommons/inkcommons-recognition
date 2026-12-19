@@ -2,7 +2,7 @@
 //! (manifest v1 and v2, `crates/wasm/js/collection.mjs`) and the maths
 //! capture (`docs/data/math-capture.md`). The InkML goes through the
 //! repository's parser; nothing in the archive is executed or followed.
-use inkcommons_eval::math_prompts::{self, LIST_ID};
+use inkcommons_eval::math_prompts;
 use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
@@ -79,7 +79,8 @@ pub struct Capture {
     pub samples: Vec<Sample>,
     pub run: Option<Run>,
     pub pressure: Option<(f32, f32)>,
-    /// Maths only: split of the prompt list (`test` or `valid`).
+    /// Maths only: split of the prompt list (`test`, `valid`, or `eval-extra`
+    /// for the Evaluate page's list, never used for selection or testing).
     pub split: Option<&'static str>,
 }
 
@@ -813,17 +814,17 @@ fn math(files: &BTreeMap<String, Vec<u8>>, m: &Map<String, Value>) -> Check<Capt
         .and_then(Value::as_str)
         .filter(|d| matches!(*d, "unspecified" | "computer" | "phone" | "tablet"))
         .ok_or("device")?;
-    // The prompt list decides the split: list 1 is test, list 2 dev (valid).
+    // The prompt list decides the split: lists 1 and 3 are test, list 2 dev
+    // (valid), the Evaluate page's list (math-eval-v1) eval-extra.
     let prompts = &m["prompts"];
     let version = prompts["version"].as_u64().unwrap_or(0) as u32;
-    let split = math_prompts::split(version);
+    let list_id = prompts["list"].as_str().unwrap_or_default();
+    let split = math_prompts::split_in(list_id, version);
     ensure(
-        keys(prompts, &["list", "version", "sha256"])
-            && prompts["list"] == LIST_ID
-            && split.is_some(),
+        keys(prompts, &["list", "version", "sha256"]) && split.is_some(),
         "prompt list name or version",
     )?;
-    let source = math_prompts::source(version).expect("checked");
+    let source = math_prompts::source_in(list_id, version).expect("checked");
     let digest = format!("{:x}", Sha256::digest(source));
     ensure(
         prompts["sha256"] == digest.as_str(),
@@ -845,7 +846,7 @@ fn math(files: &BTreeMap<String, Vec<u8>>, m: &Map<String, Value>) -> Check<Capt
     )?;
     let refs: Vec<&str> = text(files, "refs.tsv")?.lines().collect();
     ensure(refs.len() == entries.len(), "refs.tsv lines")?;
-    let list = math_prompts::list_version(version).expect("checked");
+    let list = math_prompts::list_in(list_id, version).expect("checked");
     let mut pressure = None;
     let mut samples = Vec::new();
     for (i, s) in entries.iter().enumerate() {
@@ -917,7 +918,7 @@ fn math(files: &BTreeMap<String, Vec<u8>>, m: &Map<String, Value>) -> Check<Capt
     Ok(Capture {
         kind: Kind::Math,
         manifest_version: 1,
-        list: format!("math-v{version}"),
+        list: math_prompts::name_in(list_id, version).expect("checked"),
         language: "und".into(),
         device: device.into(),
         input,

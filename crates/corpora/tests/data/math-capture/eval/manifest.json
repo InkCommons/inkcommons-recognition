@@ -1,0 +1,112 @@
+{
+  "confirmation": "formula",
+  "contributor": {
+    "credit": "anonymous",
+    "uses": {
+      "evaluation": true,
+      "training": false
+    },
+    "version": 1
+  },
+  "device": "tablet",
+  "input": {
+    "guessed": "finger",
+    "method": "finger"
+  },
+  "kind": "math",
+  "language": "und",
+  "licence": {
+    "accepted": true,
+    "id": "CC-BY-4.0",
+    "url": "https://creativecommons.org/licenses/by/4.0/legalcode.en"
+  },
+  "prompts": {
+    "list": "inkcommons-math-eval-prompts",
+    "sha256": "caff013a00c405983b234c63544c7b737ec26ca7f45305142725b12b7bc22139",
+    "version": 1
+  },
+  "publishable": true,
+  "samples": [
+    {
+      "confirmed": true,
+      "file": "formula-0001.inkml",
+      "guides": {
+        "baselineY": 96.92,
+        "lineHeight": 138.46,
+        "unit": "CSS px",
+        "xHeight": 36
+      },
+      "id": "formula-0001",
+      "latex": "2 y + 5 \\leq 1 3",
+      "pointerTypes": [
+        "pen",
+        "pen",
+        "pen",
+        "pen",
+        "pen",
+        "pen",
+        "pen",
+        "pen",
+        "pen"
+      ],
+      "prompt": "e03"
+    },
+    {
+      "confirmed": true,
+      "file": "formula-0002.inkml",
+      "guides": {
+        "baselineY": 96.92,
+        "lineHeight": 138.46,
+        "unit": "CSS px",
+        "xHeight": 36
+      },
+      "id": "formula-0002",
+      "latex": "\\sqrt { 1 2 } = 2 \\sqrt { 3 }",
+      "pointerTypes": [
+        "pen",
+        "pen",
+        "pen",
+        "pen",
+        "pen",
+        "pen",
+        "pen",
+        "pen"
+      ],
+      "prompt": "e17"
+    },
+    {
+      "confirmed": true,
+      "file": "formula-0003.inkml",
+      "guides": {
+        "baselineY": 96.92,
+        "lineHeight": 138.46,
+        "unit": "CSS px",
+        "xHeight": 36
+      },
+      "id": "formula-0003",
+      "latex": "f ( x ) = 3 x - 2",
+      "pointerTypes": [
+        "pen",
+        "pen",
+        "pen",
+        "pen",
+        "pen",
+        "pen",
+        "pen",
+        "pen",
+        "pen",
+        "pen",
+        "pen",
+        "pen"
+      ],
+      "prompt": "e29"
+    }
+  ],
+  "units": {
+    "F": "PointerEvent.pressure",
+    "T": "ms from first point of sample",
+    "X": "CSS px",
+    "Y": "CSS px"
+  },
+  "version": 1
+}

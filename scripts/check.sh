@@ -71,6 +71,9 @@ diff -r "$synth_dir/math-capture" crates/corpora/tests/data/math-capture/license
 cargo run --quiet --locked -p inkcommons-synth -- math-capture --list 2 --out "$synth_dir/math-capture-dev" \
   --prompts d13,d37 --seed 5 --hand ecole --input stylus-screen --guides 40
 diff -r "$synth_dir/math-capture-dev" crates/corpora/tests/data/math-capture/dev
+cargo run --quiet --locked -p inkcommons-synth -- math-capture --list eval --out "$synth_dir/math-capture-eval" \
+  --prompts e03,e17,e29 --seed 9 --hand ecole --input finger --guides 36
+diff -r "$synth_dir/math-capture-eval" crates/corpora/tests/data/math-capture/eval
 # The inbox tests read capture ZIPs written by the site's own writer.
 node crates/wasm/js/site-capture-zips.mjs "$synth_dir/site-zips"
 diff -r "$synth_dir/site-zips" crates/inbox/tests/data/site

@@ -525,3 +525,51 @@ fn maths_pressure_is_checked_against_the_ink() {
     );
     assert!(reasons(&r).contains("pressure"), "{r}");
 }
+
+#[test]
+fn maths_sessions_of_the_evaluate_list_go_to_their_own_split() {
+    let ctx = context("math-eval");
+    let r = ingest_bytes(
+        &ctx,
+        &math_eval_zip(),
+        "inkcommons-evaluate-math.zip",
+        "alice",
+    );
+    assert_eq!(r["status"], "accepted", "{r}");
+    assert_eq!(r["kind"], "math");
+    assert_eq!(r["list"], "math-eval-v1");
+    // Never test or valid: prompts seen on the Evaluate page stay apart.
+    assert_eq!(r["split"], "eval-extra");
+    assert_eq!(r["input"], "finger");
+    assert_eq!(r["destination"], "captures/2026-01-02-math-eval-v1");
+    // An evaluate list that claims a capture list's prompt, an unknown
+    // version or another list's hash is rejected.
+    type Edit = fn(&mut Value);
+    let cases: [(&str, Edit, &str); 3] = [
+        (
+            "prompt",
+            |m| m["samples"][0]["prompt"] = "d13".into(),
+            "not in list",
+        ),
+        (
+            "version",
+            |m| m["prompts"]["version"] = 2.into(),
+            "prompt list",
+        ),
+        (
+            "hash",
+            |m| m["prompts"]["sha256"] = "0".repeat(64).into(),
+            "sha256",
+        ),
+    ];
+    for (name, edit, reason) in cases {
+        let r = ingest_bytes(
+            &context("math-eval-bad"),
+            &edited(&math_eval_zip(), edit),
+            "a.zip",
+            "bob",
+        );
+        assert_eq!(r["status"], "rejected", "{name}: {r}");
+        assert!(reasons(&r).contains(reason), "{name}: {r}");
+    }
+}

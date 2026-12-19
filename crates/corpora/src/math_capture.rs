@@ -1,12 +1,14 @@
 //! Maths capture exports of the website (M8.14): ZIPs, or their extracted
 //! directories, of formulas written from the prompt list. Only samples that
 //! are publishable (CC BY 4.0 accepted and evaluation ticked) and confirmed
-//! by the writer are converted, list 1 sessions to test and list 2 sessions to
-//! valid (the dev split). References are layout-only label graphs of
+//! by the writer are converted, list 1 and 3 sessions to test, list 2 sessions
+//! to valid (the dev split) and sessions of the Evaluate page's list
+//! (`math-eval-v1`) to `eval-extra`, a split never used for model selection or
+//! testing. References are layout-only label graphs of
 //! the canonical LaTeX: the writer confirms the formula, not which strokes
 //! belong to which symbol. See docs/data/math-capture.md.
 use crate::{hash, Inputs, Result};
-use inkcommons_eval::math_prompts::{self, LIST_ID};
+use inkcommons_eval::math_prompts;
 use inkcommons_math::{lg, LabelGraph};
 use inkcommons_recognizer::math::{MathAnnotation, MathRegion};
 use inkcommons_recognizer::Ink;
@@ -163,13 +165,12 @@ fn session(files: &BTreeMap<String, String>, counts: &mut Counts) -> Result<Vec<
         "manifest version",
     )?;
     check(m["confirmation"] == "formula", "confirmation")?;
-    // The prompt list decides the split: list 1 is test, list 2 dev (valid).
+    // The prompt list decides the split: lists 1 and 3 are test, list 2 dev
+    // (valid), the Evaluate page's list eval-extra.
     let version = m["prompts"]["version"].as_u64().unwrap_or(0) as u32;
-    let split = math_prompts::split(version);
-    check(
-        m["prompts"]["list"] == LIST_ID && split.is_some(),
-        "prompt list",
-    )?;
+    let list_id = m["prompts"]["list"].as_str().unwrap_or_default();
+    let split = math_prompts::split_in(list_id, version);
+    check(split.is_some(), "prompt list")?;
     let split = split.expect("checked");
     check(
         m["units"]
@@ -220,7 +221,7 @@ fn session(files: &BTreeMap<String, String>, counts: &mut Counts) -> Result<Vec<
         counts.unpublishable += samples.len();
         return Ok(Vec::new());
     }
-    let list = math_prompts::list_version(version).expect("checked");
+    let list = math_prompts::list_in(list_id, version).expect("checked");
     let mut out = Vec::new();
     for (i, s) in samples.iter().enumerate() {
         let id = format!("formula-{:04}", i + 1);
@@ -492,19 +493,19 @@ fn write(
             .push_str(&format!("{row}\n"));
         *prompts.entry(&f.prompt).or_default() += 1;
         *methods.entry(f.input).or_default() += 1;
-        versions.insert(math_prompts::version_of(&f.prompt).expect("checked prompt"));
+        versions.insert(math_prompts::list_of(&f.prompt).expect("checked prompt"));
     }
     for (split, index) in &indexes {
         fs::write(out.join(split).join("index.jsonl"), index)?;
     }
     fs::write(out.join("LICENSE"), NOTICE)?;
     let count = |split: &str| formulas.iter().filter(|f| f.split == split).count();
-    let lists: Vec<Value> = [1, 2, 3]
+    let lists: Vec<Value> = math_prompts::LISTS
         .into_iter()
-        .map(|v| {
-            let text = math_prompts::source(v).expect("known list");
-            json!({"list": LIST_ID, "version": v, "sha256": hash(text),
-                   "split": math_prompts::split(v), "used": versions.contains(&v)})
+        .map(|(list, v)| {
+            let text = math_prompts::source_in(list, v).expect("known list");
+            json!({"list": list, "version": v, "sha256": hash(text),
+                   "split": math_prompts::split_in(list, v), "used": versions.contains(&(list, v))})
         })
         .collect();
     let manifest = json!({
@@ -516,7 +517,7 @@ fn write(
         "licence_url": LICENCE_URL,
         "prompts": lists,
         "split": {"rule": "by-prompt-list-v1", "test": count("test"), "train": 0,
-                  "valid": count("valid")},
+                  "valid": count("valid"), "eval-extra": count(math_prompts::EVAL_SPLIT)},
         "reference": "layout-only label graphs of the canonical LaTeX (no stroke assignment)",
         "sessions": counts.sessions,
         "formulas": formulas.len(),
