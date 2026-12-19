@@ -1,0 +1,68 @@
+{
+  "confirmation": "formula",
+  "contributor": {
+    "credit": "anonymous",
+    "uses": {
+      "evaluation": true,
+      "training": false
+    },
+    "version": 1
+  },
+  "device": "tablet",
+  "kind": "math",
+  "language": "und",
+  "licence": {
+    "accepted": true,
+    "id": "CC-BY-4.0",
+    "url": "https://creativecommons.org/licenses/by/4.0/legalcode.en"
+  },
+  "prompts": {
+    "list": "inkcommons-math-prompts",
+    "sha256": "69050d79a7da7d2913399f1e08d2f0646aaaf27abf47857d4d584dd6462e6a5e",
+    "version": 2
+  },
+  "publishable": true,
+  "samples": [
+    {
+      "confirmed": true,
+      "file": "formula-0001.inkml",
+      "id": "formula-0001",
+      "latex": "3 ^ { 4 } = 8 1",
+      "pointerTypes": [
+        "pen",
+        "pen",
+        "pen",
+        "pen",
+        "pen",
+        "pen",
+        "pen"
+      ],
+      "prompt": "d13"
+    },
+    {
+      "confirmed": true,
+      "file": "formula-0002.inkml",
+      "id": "formula-0002",
+      "latex": "a = \\frac { \\Delta v } { \\Delta t }",
+      "pointerTypes": [
+        "pen",
+        "pen",
+        "pen",
+        "pen",
+        "pen",
+        "pen",
+        "pen",
+        "pen",
+        "pen"
+      ],
+      "prompt": "d37"
+    }
+  ],
+  "units": {
+    "F": "PointerEvent.pressure",
+    "T": "ms from first point of sample",
+    "X": "CSS px",
+    "Y": "CSS px"
+  },
+  "version": 1
+}

@@ -13,7 +13,7 @@ use sha2::{Digest, Sha256};
 use std::fs;
 use std::path::PathBuf;
 
-const USAGE: &str = "inksynth math-capture --out NEW_DIR --prompts m01,m02 [--seed N] [--hand NAME] [--no-licence] [--no-evaluation]";
+const USAGE: &str = "inksynth math-capture --out NEW_DIR --prompts m01,m02 [--seed N] [--hand NAME] [--no-licence] [--no-evaluation] [--list 1|2]";
 
 /// CSS pixels per engine unit, close to a formula written on a phone.
 const SCALE: f64 = 40.0;
@@ -70,7 +70,7 @@ fn document(traces: &[String], latex: &str, prompt: &str) -> String {
 
 pub fn main(mut args: impl Iterator<Item = String>) -> Result<()> {
     let (mut out, mut ids, mut seed, mut hand) = (None, None, 7u64, FrenchHand::Connected);
-    let (mut licence, mut evaluation) = (true, true);
+    let (mut licence, mut evaluation, mut version) = (true, true, 1u32);
     while let Some(flag) = args.next() {
         let mut value = || args.next().ok_or(USAGE);
         match flag.as_str() {
@@ -87,12 +87,13 @@ pub fn main(mut args: impl Iterator<Item = String>) -> Result<()> {
             }
             "--no-licence" => licence = false,
             "--no-evaluation" => evaluation = false,
+            "--list" => version = value()?.parse()?,
             _ => return Err(USAGE.into()),
         }
     }
     let out = out.ok_or(USAGE)?;
     let ids = ids.ok_or(USAGE)?;
-    let list = math_prompts::list();
+    let list = math_prompts::list_version(version).ok_or("unknown list version")?;
     fs::create_dir(&out)?;
     let options = FormulaOptions {
         hand,
@@ -134,7 +135,7 @@ pub fn main(mut args: impl Iterator<Item = String>) -> Result<()> {
         "version": 1,
         "kind": "math",
         "prompts": {"list": LIST_ID, "version": list.version,
-                    "sha256": format!("{:x}", Sha256::digest(math_prompts::LIST))},
+                    "sha256": format!("{:x}", Sha256::digest(math_prompts::source(version).expect("known list")))},
         "language": "und",
         "device": "tablet",
         "units": {"X": "CSS px", "Y": "CSS px", "T": "ms from first point of sample",

@@ -336,7 +336,7 @@ fn detexify_rejects_text_options_and_a_symbol_list_that_disagrees() {
 }
 
 #[test]
-fn maths_captures_keep_only_publishable_confirmed_formulas_all_in_test() {
+fn maths_captures_keep_only_publishable_confirmed_formulas_split_by_prompt_list() {
     let out = output("math-capture");
     // Only an approved entry converts: an unregistered id is refused.
     let err = run(
@@ -359,13 +359,26 @@ fn maths_captures_keep_only_publishable_confirmed_formulas_all_in_test() {
     .unwrap();
     let read = |p: &str| fs::read_to_string(out.join(p)).unwrap();
     let manifest: Value = serde_json::from_str(&read("manifest.json")).unwrap();
-    assert_eq!(manifest["formulas"], 3);
-    assert_eq!(manifest["sessions"], 2);
+    assert_eq!(manifest["formulas"], 5);
+    assert_eq!(manifest["sessions"], 3);
     // The second session did not accept CC BY 4.0: excluded.
     assert_eq!(manifest["excluded"]["unpublishable_formulas"], 1);
-    assert_eq!(manifest["split"]["rule"], "all-test-v1");
+    // The prompt list decides the split: list 1 is test, list 2 dev (valid).
+    assert_eq!(manifest["split"]["rule"], "by-prompt-list-v1");
+    assert_eq!(manifest["split"]["test"], 3);
+    assert_eq!(manifest["split"]["valid"], 2);
     assert_eq!(manifest["licence"], "CC-BY-4.0");
-    assert!(!out.join("train").exists() && !out.join("valid").exists());
+    assert!(!out.join("train").exists());
+    let dev: Vec<Value> = read("valid/index.jsonl")
+        .lines()
+        .map(|l| serde_json::from_str(l).unwrap())
+        .collect();
+    let ids: Vec<(u64, &str)> = dev
+        .iter()
+        .map(|r| (r["id"].as_u64().unwrap(), r["prompt"].as_str().unwrap()))
+        .collect();
+    assert_eq!(ids, [(4, "d13"), (5, "d37")]);
+    assert_eq!(dev[1]["path"], "valid/00000005.inkml");
     let rows: Vec<Value> = read("test/index.jsonl")
         .lines()
         .map(|l| serde_json::from_str(l).unwrap())
@@ -392,10 +405,9 @@ fn maths_captures_keep_only_publishable_confirmed_formulas_all_in_test() {
         &["--test-fixtures"],
     )
     .unwrap();
-    assert_eq!(
-        read("test/index.jsonl"),
-        fs::read_to_string(again.join("test/index.jsonl")).unwrap()
-    );
+    for index in ["test/index.jsonl", "valid/index.jsonl"] {
+        assert_eq!(read(index), fs::read_to_string(again.join(index)).unwrap());
+    }
     fs::remove_dir_all(&out).unwrap();
     fs::remove_dir_all(&again).unwrap();
 }

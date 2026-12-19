@@ -1,7 +1,8 @@
 //! Maths capture exports of the website (M8.14): ZIPs, or their extracted
 //! directories, of formulas written from the prompt list. Only samples that
 //! are publishable (CC BY 4.0 accepted and evaluation ticked) and confirmed
-//! by the writer are converted. References are layout-only label graphs of
+//! by the writer are converted, list 1 sessions to test and list 2 sessions to
+//! valid (the dev split). References are layout-only label graphs of
 //! the canonical LaTeX: the writer confirms the formula, not which strokes
 //! belong to which symbol. See docs/data/math-capture.md.
 use crate::{hash, Inputs, Result};
@@ -11,12 +12,12 @@ use inkcommons_recognizer::math::{MathAnnotation, MathRegion};
 use inkcommons_recognizer::Ink;
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
+use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 
 pub const LICENCE_ID: &str = "CC-BY-4.0";
 pub const LICENCE_URL: &str = "https://creativecommons.org/licenses/by/4.0/legalcode.en";
-const SPLIT: &str = "test";
 const MAX_ZIP: usize = 64 * 1024 * 1024;
 
 /// Notice for the converted set.
@@ -104,6 +105,7 @@ pub fn unzip(bytes: &[u8]) -> Result<BTreeMap<String, String>> {
 
 /// One written formula, ready for output.
 struct Formula {
+    split: &'static str,
     session: String,
     sample: String,
     prompt: String,
@@ -147,10 +149,14 @@ fn session(files: &BTreeMap<String, String>, counts: &mut Counts) -> Result<Vec<
         "manifest version",
     )?;
     check(m["confirmation"] == "formula", "confirmation")?;
+    // The prompt list decides the split: list 1 is test, list 2 dev (valid).
+    let version = m["prompts"]["version"].as_u64().unwrap_or(0) as u32;
+    let split = math_prompts::split(version);
     check(
-        m["prompts"]["list"] == LIST_ID && m["prompts"]["version"] == 1,
+        m["prompts"]["list"] == LIST_ID && split.is_some(),
         "prompt list",
     )?;
+    let split = split.expect("checked");
     check(
         m["units"]
             == json!({"X": "CSS px", "Y": "CSS px", "T": "ms from first point of sample",
@@ -199,7 +205,7 @@ fn session(files: &BTreeMap<String, String>, counts: &mut Counts) -> Result<Vec<
         counts.unpublishable += samples.len();
         return Ok(Vec::new());
     }
-    let list = math_prompts::list();
+    let list = math_prompts::list_version(version).expect("checked");
     let mut out = Vec::new();
     for (i, s) in samples.iter().enumerate() {
         let id = format!("formula-{:04}", i + 1);
@@ -241,6 +247,7 @@ fn session(files: &BTreeMap<String, String>, counts: &mut Counts) -> Result<Vec<
             "strokes",
         )?;
         out.push(Formula {
+            split,
             session: key.clone(),
             sample: id,
             prompt: prompt.into(),
@@ -289,14 +296,20 @@ fn sessions(inputs: &mut Inputs) -> Result<Vec<BTreeMap<String, String>>> {
 pub fn convert(inputs: &mut Inputs, out: &Path, source: Value) -> Result<usize> {
     let mut counts = Counts::default();
     let mut formulas = Vec::new();
+    let mut keys = BTreeSet::new();
     for files in sessions(inputs)? {
+        let manifest = files.get("manifest.json").ok_or("manifest.json missing")?;
+        if !keys.insert(hash(manifest)) {
+            return Err("the same capture session is in the input twice".into());
+        }
         formulas.extend(session(&files, &mut counts)?);
     }
     if counts.sessions == 0 {
         return Err("no maths capture in the input".into());
     }
     // Deterministic order, independent of file names and walk order.
-    formulas.sort_by(|a, b| (&a.session, &a.sample).cmp(&(&b.session, &b.sample)));
+    formulas
+        .sort_by(|a, b| (a.split, &a.session, &a.sample).cmp(&(b.split, &b.session, &b.sample)));
     fs::create_dir(out)?;
     let result = write(out, &formulas, &counts, source, inputs);
     if result.is_err() {
@@ -312,13 +325,17 @@ fn write(
     source: Value,
     inputs: &Inputs,
 ) -> Result<usize> {
-    let dir = out.join(SPLIT);
-    fs::create_dir(&dir)?;
-    let mut index = String::new();
+    let mut indexes = BTreeMap::<&str, String>::new();
     let mut prompts = BTreeMap::<&str, usize>::new();
+    let mut versions = BTreeSet::new();
+    // Formulas are sorted by split, so identifiers are unique across splits.
     for (n, f) in formulas.iter().enumerate() {
         let id = n + 1;
         let name = format!("{id:08}");
+        let dir = out.join(f.split);
+        if !indexes.contains_key(f.split) {
+            fs::create_dir(&dir)?;
+        }
         let region = MathRegion {
             strokes: (0..f.ink.strokes.len() as u32).collect(),
             truth: None,
@@ -341,17 +358,32 @@ fn write(
         let mut graph = LabelGraph::from_latex(&f.latex)?;
         graph.symbols.iter_mut().for_each(|s| s.source = None);
         fs::write(dir.join(format!("{name}.lg")), lg::write(&graph))?;
+        let split = f.split;
         let row = json!({
-            "id": id, "path": format!("{SPLIT}/{name}.inkml"), "reference": format!("{SPLIT}/{name}.lg"),
+            "id": id, "path": format!("{split}/{name}.inkml"), "reference": format!("{split}/{name}.lg"),
             "prompt": f.prompt, "latex": [f.latex], "strokes": f.ink.strokes.len(),
             "session": f.session, "training": f.training,
         });
-        index.push_str(&format!("{row}\n"));
+        indexes
+            .entry(split)
+            .or_default()
+            .push_str(&format!("{row}\n"));
         *prompts.entry(&f.prompt).or_default() += 1;
+        versions.insert(if split == "test" { 1 } else { 2 });
     }
-    fs::write(dir.join("index.jsonl"), &index)?;
+    for (split, index) in &indexes {
+        fs::write(out.join(split).join("index.jsonl"), index)?;
+    }
     fs::write(out.join("LICENSE"), NOTICE)?;
-    let list = math_prompts::list();
+    let count = |split: &str| formulas.iter().filter(|f| f.split == split).count();
+    let lists: Vec<Value> = [1, 2]
+        .into_iter()
+        .map(|v| {
+            let text = math_prompts::source(v).expect("known list");
+            json!({"list": LIST_ID, "version": v, "sha256": hash(text),
+                   "split": math_prompts::split(v), "used": versions.contains(&v)})
+        })
+        .collect();
     let manifest = json!({
         "version": 1,
         "kind": "math",
@@ -359,8 +391,9 @@ fn write(
         "dataset": source,
         "licence": LICENCE_ID,
         "licence_url": LICENCE_URL,
-        "prompts": {"list": LIST_ID, "version": list.version, "sha256": hash(math_prompts::LIST)},
-        "split": {"rule": "all-test-v1", "test": formulas.len(), "train": 0, "valid": 0},
+        "prompts": lists,
+        "split": {"rule": "by-prompt-list-v1", "test": count("test"), "train": 0,
+                  "valid": count("valid")},
         "reference": "layout-only label graphs of the canonical LaTeX (no stroke assignment)",
         "sessions": counts.sessions,
         "formulas": formulas.len(),
@@ -368,7 +401,7 @@ fn write(
                      "unpublishable_formulas": counts.unpublishable,
                      "unconfirmed_formulas": counts.unconfirmed},
         "prompt_counts": prompts,
-        "index_sha256": hash(&index),
+        "index_sha256": indexes.iter().map(|(s, i)| (s.to_string(), hash(i))).collect::<BTreeMap<_, _>>(),
         "inputs_sha256": inputs.fingerprint()?,
     });
     fs::write(
