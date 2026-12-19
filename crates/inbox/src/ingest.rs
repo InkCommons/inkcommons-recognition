@@ -193,6 +193,7 @@ fn consent(c: &Capture, zip: &str, sum: &str, date: &str, user: &str, status: &s
     let title = match (c.kind, &c.run) {
         (Kind::Math, _) => "Maths capture".to_string(),
         (Kind::Multiline, _) => "Multi-line capture".to_string(),
+        (Kind::Line, _) => "Held-out line capture".to_string(),
         (Kind::Words, Some(r)) => format!("Evaluate-page export ({} set)", r.set),
         (Kind::Words, None) => "Word capture".to_string(),
     };
@@ -225,6 +226,14 @@ fn consent(c: &Capture, zip: &str, sum: &str, date: &str, user: &str, status: &s
             c.list,
             c.language,
             c.samples.iter().filter(|s| s.split == Some("test")).count(),
+            c.device
+        ),
+        Kind::Line => format!(
+            "- {} lines, {} confirmed per line. Prompt list {} (split {}), device \"{}\". Evaluation only, never training; private.",
+            c.samples.len(),
+            c.confirmed(),
+            c.list,
+            if c.split == Some("test") { "test" } else { "dev" },
             c.device
         ),
         Kind::Words => format!(
@@ -434,6 +443,8 @@ pub fn ingest_bytes(ctx: &Context, bytes: &[u8], original: &str, user: &str) -> 
         report["corpus"] = match capture.kind {
             Kind::Math => feed_math(ctx, bytes, &sum),
             Kind::Multiline => feed_multiline(ctx, bytes, &sum),
+            // Held-out line captures stay private: no corpus.
+            Kind::Line => Value::Null,
             Kind::Words => Value::Null,
         };
     }
@@ -455,6 +466,7 @@ fn folder_set(c: &Capture) -> String {
     match c.kind {
         Kind::Math => c.list.trim_start_matches("math-").to_string(),
         Kind::Multiline => c.list.trim_start_matches("multiline-").to_string(),
+        Kind::Line => c.list.trim_start_matches("line-").to_string(),
         Kind::Words => c.set_name(),
     }
 }

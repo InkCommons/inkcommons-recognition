@@ -38,13 +38,14 @@ pub fn valid_id(id: &str) -> bool {
     }
 }
 
-/// A sample id as written by the pages: `word-NNNN`, `formula-NNNN` or
-/// `lines-NNNN`.
+/// A sample id as written by the pages: `word-NNNN`, `formula-NNNN`,
+/// `lines-NNNN` or `line-NNNN`.
 pub fn valid_sample(id: &str) -> bool {
     let digits = id
         .strip_prefix("word-")
         .or_else(|| id.strip_prefix("formula-"))
-        .or_else(|| id.strip_prefix("lines-"));
+        .or_else(|| id.strip_prefix("lines-"))
+        .or_else(|| id.strip_prefix("line-"));
     digits.is_some_and(|d| (4..=6).contains(&d.len()) && d.bytes().all(|b| b.is_ascii_digit()))
 }
 

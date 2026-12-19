@@ -26,7 +26,7 @@ at = "2026-12-19T14:02:11Z"        # UTC
 by = "maintainer"                  # proxy user, "token", or "<login> (cli)"
 capture = "2026-12-19-words-symbols"   # capture id, see below
 zip_sha256 = "…64 hex digits…"     # the bytes the decision applies to
-kind = "words"                     # words, math or multiline
+kind = "words"                     # words, math, multiline or line
 route = "eval"                     # eval, train, exclude or clear
 split = "eval-private"             # eval only: eval-private, test or dev
 samples = ["word-0001", "word-0002"]
@@ -54,7 +54,7 @@ The page and the server check every decision against the capture:
 | Route | Allowed when |
 | --- | --- |
 | `eval` | the contributor ticked *evaluation* (`contributor.uses.evaluation`); the split is given explicitly |
-| `train` | the contributor ticked *training*; not for maths captures on a test or dev prompt list, nor for multi-line captures; not for samples currently in the `test` or `dev` split (clear them first) |
+| `train` | the contributor ticked *training*; not for maths captures on a test or dev prompt list, nor for multi-line or held-out line captures; not for samples currently in the `test` or `dev` split (clear them first) |
 | `exclude`, `clear` | always |
 
 - **Splits.** `eval-private` is the everyday private evaluation set. `test`
@@ -75,6 +75,11 @@ The page and the server check every decision against the capture:
   marked for training. Each sample goes to the split of its prompt, `dev`
   or `test`; a decision naming samples of both is refused, so a capture
   mixing them is routed in two decisions.
+- **Held-out line prompts are splits, per capture.** A held-out line
+  capture ([line-heldout-capture.md](line-heldout-capture.md)) is
+  evaluation only: never marked for training. Every sample of a capture is
+  on a prompt of the capture's split, so its only evaluation split is `dev`
+  or `test`.
 - **The maintainer's own ink.** Captures listed in `own_captures` in the
   configuration ([ingest.md](ingest.md#configuration)) count as allowing
   evaluation and training, privately. They are never published.

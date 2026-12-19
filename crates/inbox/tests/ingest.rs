@@ -871,3 +871,66 @@ fn multiline_writing_times_are_optional_and_checked() {
         assert!(reasons(&r).contains(why), "{why}: {r}");
     }
 }
+
+#[test]
+fn held_out_line_zips_are_filed_privately_by_split() {
+    let ctx = context("line");
+    let r = ingest_bytes(
+        &ctx,
+        &line_zip("dev", &["h01", "h49", "h66"], false),
+        "inkcommons-line-heldout-capture.zip",
+        "alice",
+    );
+    assert_eq!(r["status"], "accepted", "{r}");
+    assert_eq!(r["kind"], "line");
+    assert_eq!(r["list"], "line-heldout-v1");
+    assert_eq!(r["split"], "valid");
+    assert_eq!(r["destination"], "captures/2026-01-02-line-heldout-v1");
+    // No corpus: held-out lines stay private.
+    assert!(r["corpus"].is_null(), "{r}");
+    let consent = fs::read_to_string(
+        ctx.private_root
+            .join("captures/2026-01-02-line-heldout-v1/CONSENT.md"),
+    )
+    .unwrap();
+    assert!(consent.contains("# Held-out line capture"), "{consent}");
+    assert!(
+        consent.contains("3 lines") && consent.contains("(split dev)"),
+        "{consent}"
+    );
+    let r = ingest_bytes(&ctx, &line_zip("test", &["h09"], false), "l.zip", "alice");
+    assert_eq!(r["status"], "accepted", "{r}");
+    assert_eq!(r["split"], "test");
+}
+
+#[test]
+fn held_out_line_zips_are_checked_against_the_prompt_list() {
+    type Edit = fn(&mut Value);
+    let cases: [(&str, Edit); 7] = [
+        ("text, category or outputType", |m| {
+            m["samples"][0]["text"] = json!("b  d")
+        }),
+        ("text, category or outputType", |m| {
+            m["samples"][1]["outputType"] = json!("text")
+        }),
+        ("text, category or outputType", |m| {
+            m["samples"][0]["category"] = json!("words")
+        }),
+        ("not a test prompt", |m| m["split"] = json!("test")),
+        ("lang", |m| m["samples"][0]["lang"] = json!("en")),
+        ("sha256", |m| m["prompts"]["sha256"] = json!("0".repeat(64))),
+        ("not in the list", |m| {
+            m["samples"][0]["prompt"] = json!("h99")
+        }),
+    ];
+    for (n, (why, edit)) in cases.into_iter().enumerate() {
+        let r = ingest_bytes(
+            &context(&format!("line-bad-{n}")),
+            &edited(&line_zip("dev", &["h01", "h49"], false), edit),
+            "l.zip",
+            "bob",
+        );
+        assert_eq!(r["status"], "rejected", "{why}: {r}");
+        assert!(reasons(&r).contains(why), "{why}: {r}");
+    }
+}

@@ -168,6 +168,10 @@ pub fn reserved(c: &crate::capture::Capture) -> Option<&'static str> {
         // capture with any test-prompt sample counts as test.
         (Kind::Multiline, Some("test")) => Some("test"),
         (Kind::Multiline, _) => Some("dev"),
+        // Held-out line captures (line-heldout-v1): one split per capture,
+        // evaluation only.
+        (Kind::Line, Some("test")) => Some("test"),
+        (Kind::Line, _) => Some("dev"),
         _ => None,
     }
 }

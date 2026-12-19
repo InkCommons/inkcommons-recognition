@@ -44,6 +44,7 @@ step "Text prompt pools"
 # Every offered prompt fits the model alphabet and its reading type.
 cargo run --quiet --locked -p inkcommons-eval -- text-prompts data/prompts/text-v2 "$(mktemp)" >/dev/null
 cargo run --quiet --locked -p inkcommons-eval -- multiline-prompts data/prompts/multiline-v1.toml "$(mktemp)" >/dev/null
+cargo run --quiet --locked -p inkcommons-eval -- line-prompts data/prompts/line-heldout-v1.toml "$(mktemp)" >/dev/null
 
 step "Synthetic corpus smoke test"
 mkdir -p data/generated

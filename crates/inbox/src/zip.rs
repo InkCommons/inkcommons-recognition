@@ -62,6 +62,7 @@ pub fn expected_name(name: &str) -> bool {
         || numbered("word-")
         || numbered("formula-")
         || numbered("lines-")
+        || numbered("line-")
 }
 
 /// Read every entry. Errors are short reasons safe to show to the uploader.

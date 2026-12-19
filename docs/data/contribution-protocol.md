@@ -299,6 +299,17 @@ kind `multiline` and per-sample confirmation; see
 evaluation only: dev prompts go to the `valid` split, test prompts to
 `test`, and none to training.
 
+## Held-out lines
+
+The held-out line mode of the capture page (`?set=line-heldout`, and
+`&split=test` for the test prompts) follows the multi-line protocol with the
+prompt list `data/prompts/line-heldout-v1.toml`, the kind `line` and
+per-sample confirmation; see
+[line-heldout-capture.md](line-heldout-capture.md). The prompts are in no
+text prompt pool, so they evaluate a line model trained on word and
+Evaluate captures. Its captures are for evaluation only, never training,
+and stay private.
+
 ## Collection by e-mail
 
 Maintainer decision of 2026-12-19. The website has no server, so

@@ -2,6 +2,7 @@
 
 pub mod capture_times;
 pub mod decimals;
+pub mod line_prompts;
 pub mod manifest;
 pub mod marks;
 pub mod math;
