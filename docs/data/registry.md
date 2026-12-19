@@ -67,11 +67,29 @@ The page and the server check every decision against the capture:
   [math-capture.md](math-capture.md)): its only evaluation split is `test`
   or `dev` respectively, and it is never marked for training. A capture of
   the Evaluate page's list `math-eval-v1` (intake split `eval-extra`,
-  prompts disjoint from test and dev) goes to `eval-private` only, and to
-  training if the contributor allowed it.
+  prompts disjoint from test and dev) is not reserved: its only evaluation
+  split is `eval-private`, and it may be marked for training when the
+  contributor allowed training (`contributor.uses.training`).
 - **The maintainer's own ink.** Captures listed in `own_captures` in the
   configuration ([ingest.md](ingest.md#configuration)) count as allowing
   evaluation and training, privately. They are never published.
+
+## Recording from the command line
+
+Decisions are recorded from the page, or with the same rules from the
+command line, which writes `by` as `<login> (cli)` (or `--by NAME`):
+
+```sh
+inkinbox registry route ID --route train --note "why"                 # every sample of the capture
+inkinbox registry route ID --route eval --split eval-private --samples formula-0001,formula-0002
+inkinbox registry route ID --route eval --split test --confirm-test   # test is read once only
+inkinbox registry route ID --route clear --samples word-0003
+```
+
+The command checks the contributor's uses, the reserved splits and the
+other rules above, prints the decision as one JSON line (capture, route,
+split, sample count, time, author) and exits with an error without writing
+anything when a rule refuses it. Never edit `registry.toml` by hand.
 
 ## Reading it
 

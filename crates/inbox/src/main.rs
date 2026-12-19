@@ -15,6 +15,8 @@ usage:
   inkinbox models status|fetch [TAG...] [--config FILE]   pinned model bundles in [analysis] model_cache
   inkinbox models import TAG FILE... [--config FILE]     reuse local copies, matched by SHA-256
   inkinbox registry list [--route eval|train|exclude] [--config FILE]   current routes, one JSON line per sample
+  inkinbox registry route ID --route eval|train|exclude|clear [--split S] [--samples A,B] [--note TEXT]
+      [--confirm-test] [--by NAME] [--config FILE]   record a decision, with the page's rules
 
 The configuration defaults to $INKCOMMONS_INGEST_CONFIG, else
 ~/.config/inkcommons/ingest.toml. $INKCOMMONS_PRIVATE overrides private_root.
@@ -28,6 +30,11 @@ struct Args {
     allow_any: bool,
     rotate: bool,
     route: Option<String>,
+    split: Option<String>,
+    samples: Option<String>,
+    note: Option<String>,
+    confirm_test: bool,
+    by: Option<String>,
     files: Vec<PathBuf>,
 }
 
@@ -42,6 +49,11 @@ fn parse() -> Result<Args, String> {
         allow_any: false,
         rotate: false,
         route: None,
+        split: None,
+        samples: None,
+        note: None,
+        confirm_test: false,
+        by: None,
         files: Vec::new(),
     };
     while let Some(a) = it.next() {
@@ -53,6 +65,11 @@ fn parse() -> Result<Args, String> {
             "--allow-any-address" => args.allow_any = true,
             "--rotate" => args.rotate = true,
             "--route" => args.route = Some(value("--route")?),
+            "--split" => args.split = Some(value("--split")?),
+            "--samples" => args.samples = Some(value("--samples")?),
+            "--note" => args.note = Some(value("--note")?),
+            "--by" => args.by = Some(value("--by")?),
+            "--confirm-test" => args.confirm_test = true,
             "-h" | "--help" => return Err(USAGE.into()),
             s if s.starts_with('-') => return Err(format!("unknown option {s}\n{USAGE}")),
             s => args.files.push(s.into()),
@@ -219,6 +236,40 @@ fn main_inner() -> Result<ExitCode, String> {
                 }
                 _ => return Err(USAGE.into()),
             }
+            Ok(ExitCode::SUCCESS)
+        }
+        "registry" if args.files.first().is_some_and(|f| f.as_os_str() == "route") => {
+            let [_, id] = args.files.as_slice() else {
+                return Err(USAGE.into());
+            };
+            let route = registry::Route::parse(args.route.as_deref().ok_or("--route is required")?)
+                .ok_or("unknown --route")?;
+            let config = Config::load(&path)?;
+            let ctx = context(&config)?;
+            let l = inkcommons_inbox::store::open(&ctx, &id.to_string_lossy())?;
+            let request = registry::Request {
+                route,
+                split: args.split.clone(),
+                samples: args
+                    .samples
+                    .as_deref()
+                    .map(|s| s.split(',').map(|v| v.trim().to_string()).collect()),
+                confirm_test: args.confirm_test,
+                note: args.note.clone().unwrap_or_default(),
+            };
+            let by = args
+                .by
+                .clone()
+                .or_else(|| std::env::var("USER").ok())
+                .unwrap_or_else(|| "maintainer".into());
+            let d = registry::decide(&ctx.private_root, &l, &request, &format!("{by} (cli)"))?;
+            println!(
+                "{}",
+                serde_json::json!({
+                    "capture": d.capture, "route": d.route.as_str(), "split": d.split,
+                    "samples": d.samples.len(), "at": d.at, "by": d.by,
+                })
+            );
             Ok(ExitCode::SUCCESS)
         }
         "registry" => {

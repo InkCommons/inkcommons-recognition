@@ -463,7 +463,8 @@ refuses it: training needs *training* in `contributor.uses`, evaluation
 needs *evaluation*. Maths captures on a test list (`math-v1`, `math-v3`) or
 the dev list (`math-v2`) can only go to that split and never to training;
 captures of the Evaluate page's list (`math-eval-v1`, intake split
-`eval-extra`) go to `eval-private` only. Decisions go
+`eval-extra`) are evaluated in `eval-private` only, and may be marked for
+training when the contributor allowed it. Decisions go
 to the private registry `$INKCOMMONS_PRIVATE/registry.toml`, with time,
 author and history; its format and the command that reads it are in
 [registry.md](registry.md).

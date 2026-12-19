@@ -156,7 +156,10 @@ pub fn routes(r: &Registry, l: &Loaded) -> BTreeMap<String, Current> {
 }
 
 /// The reserved split a maths capture's prompt list belongs to: lists 1 and
-/// 3 are test, list 2 dev. Such captures never go to training.
+/// 3 (`math-v1`, `math-v3`) are test, list 2 (`math-v2`) dev. Such captures
+/// never go to training. The Evaluate page's list (`math-eval-v1`, intake
+/// split `eval-extra`) is not reserved: it may go to `eval-private` and,
+/// when the contributor allowed training, to training.
 pub fn reserved(c: &crate::capture::Capture) -> Option<&'static str> {
     match (c.kind, c.split) {
         (Kind::Math, Some("test")) => Some("test"),
@@ -245,6 +248,8 @@ pub fn check(r: &Registry, l: &Loaded, req: &Request) -> Result<Vec<String>, Str
             if !c.training {
                 return Err("the contributor did not allow training".into());
             }
+            // Only the reserved test and dev lists are barred; math-eval-v1
+            // trains like any other capture whose contributor allowed it.
             if reserved(c).is_some() {
                 return Err(
                     "this maths capture uses a reserved test or dev prompt list: not for training"
