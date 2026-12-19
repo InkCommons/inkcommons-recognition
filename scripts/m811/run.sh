@@ -13,6 +13,9 @@ trap 'touch "$top/done"' EXIT
   echo "pgid $(ps -o pgid= $$ | tr -d ' ')"
   echo "run $$"
 } >> "$top/pids"
+# Resolve the Julia binary before env.sh moves HOME: juliaup would
+# otherwise install a new Julia under the work directory.
+JULIA=$(julia --startup-file=no -e 'print(joinpath(Sys.BINDIR, "julia"))')
 source scripts/m811/env.sh
 start_kib=$(awk '/MemAvailable/ { print $2 }' /proc/meminfo)
 echo "start MemAvailable $start_kib KiB $(date -u)" >> "$top/progress.log"
@@ -22,10 +25,10 @@ echo "start MemAvailable $start_kib KiB $(date -u)" >> "$top/progress.log"
 ! grep -q -e inkcommons-private -e captures -e volunteer "$top/inputs.sha256" ||
   { echo "private input listed, not starting" >&2; exit 1; }
 {
-  date -u; cat "$top/COMMIT"; grep -m1 'model name' /proc/cpuinfo; nproc; julia --version
+  date -u; cat "$top/COMMIT"; grep -m1 "model name" /proc/cpuinfo; nproc; "$JULIA" --version
 } > "$top/platform.log"
 export OPENBLAS_NUM_THREADS=3
-nice -n 19 julia -t1,0 --gcthreads=1 --project=ml -e 'using Pkg; Pkg.instantiate(); Pkg.precompile()'
+nice -n 19 "$JULIA" -t1,0 --gcthreads=1 --project=ml -e 'using Pkg; Pkg.instantiate(); Pkg.precompile()'
 sha256sum ml/Manifest.toml >> "$top/platform.log"
 available() { awk '/MemAvailable/ { print $2 }' /proc/meminfo; }
 wait_memory() { while (( $(available) < 9000000 )); do sleep 15; done; }
@@ -50,7 +53,7 @@ while read -r kind arm seed features extra; do
     cmd=(ml/scripts/stroke_model.jl "$kind" --features "$g/$features" "${x[@]}" --out "$out" --seed "$seed"
          --threads 3 --batch-size "$batch" --epochs 40 --patience 6)
   fi
-  nice -n 19 julia -t1,0 --gcthreads=1 --startup-file=no --heap-size-hint=4G --project=ml "${cmd[@]}" \
+  nice -n 19 "$JULIA" -t1,0 --gcthreads=1 --startup-file=no --heap-size-hint=4G --project=ml "${cmd[@]}" \
     > "$out.log" 2>&1 &
   running+=("$!")
   echo "julia $! $kind $arm $seed" >> "$top/pids"
