@@ -259,6 +259,7 @@ fn session(files: &BTreeMap<String, String>, counts: &mut Counts) -> Result<Vec<
                 && doc.ink.strokes.iter().all(|t| !t.points.is_empty()),
             "strokes",
         )?;
+        pressure_matches(s, &doc.ink)?;
         out.push(Formula {
             split,
             session: key.clone(),
@@ -284,6 +285,32 @@ fn short_text(text: &str) -> bool {
             c.is_control()
                 || matches!(c, '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2060}'..='\u{2064}' | '\u{feff}')
         })
+}
+
+/// The optional `pressure` of a sample, `{ "min", "max" }` of its F channel,
+/// must match the ink. Equal values flag a device that reported no pressure,
+/// such as a pen reaching the browser as a mouse. Older captures have none.
+fn pressure_matches(sample: &Value, ink: &Ink) -> Result<()> {
+    let Some(range) = sample.get("pressure") else {
+        return Ok(());
+    };
+    let values = ink
+        .strokes
+        .iter()
+        .flat_map(|s| &s.points)
+        .filter_map(|p| p.pressure);
+    let (min, max) = values.fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), f| {
+        (lo.min(f as f64), hi.max(f as f64))
+    });
+    let close = |key: &str, value: f64| {
+        range[key]
+            .as_f64()
+            .is_some_and(|v| (v - value).abs() < 1e-6)
+    };
+    check(
+        range.as_object().is_some_and(|o| o.len() == 2) && close("min", min) && close("max", max),
+        "pressure",
+    )
 }
 
 /// The writer's input method, or "unknown" for captures written before it.
@@ -499,6 +526,37 @@ mod tests {
         body.extend(start.to_le_bytes());
         body.extend([0, 0]);
         body
+    }
+
+    #[test]
+    fn pressure_ranges_must_match_the_ink() {
+        let point = |f| inkcommons_recognizer::Point {
+            x: 0.0,
+            y: 0.0,
+            t: Some(0.0),
+            pressure: Some(f),
+        };
+        let ink = Ink {
+            strokes: vec![inkcommons_recognizer::Stroke {
+                points: vec![point(0.25), point(0.5), point(0.0)],
+            }],
+        };
+        assert!(
+            pressure_matches(&json!({}), &ink).is_ok(),
+            "older captures have none"
+        );
+        assert!(pressure_matches(&json!({"pressure": {"min": 0, "max": 0.5}}), &ink).is_ok());
+        for bad in [
+            json!({"min": 0, "max": 0.25}),
+            json!({"min": 0}),
+            json!({"min": 0, "max": 0.5, "mean": 0.2}),
+            json!("flat"),
+        ] {
+            assert!(
+                pressure_matches(&json!({ "pressure": bad }), &ink).is_err(),
+                "{bad}"
+            );
+        }
     }
 
     #[test]

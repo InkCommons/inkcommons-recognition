@@ -13,8 +13,34 @@ export interface CaptureSample {
     pointerTypes: PointerType[];
     language: Language;
     excluded?: boolean;
+    /** Lowest and highest pressure of the ink. Derived from the ink, also for older ZIPs. */
+    pressure?: { min: number; max: number };
+    /** The drawn prompt, with `CaptureCollection.draw`: all three or none. */
+    promptId?: string;
+    category?: PromptCategory;
+    /** The reading type the page used for this prompt. */
+    outputType?: CaptureReading['outputType'];
     /** The evaluate page's reading of this sample, if any. */
     reading?: CaptureReading;
+}
+
+/** Categories of the text prompt pools (data/prompts/text-v2 in InkCommons Recognition). */
+export type PromptCategory = 'letters' | 'words' | 'sentences' | 'numbers' | 'symbols';
+export const promptCategories: readonly PromptCategory[];
+
+/** A run drawn at random from a prompt pool, reproducible from the seed. */
+export interface CaptureDraw {
+    pool: string;
+    version: number;
+    /** SHA-256 of the pool's category files. */
+    sha256: string;
+    category: PromptCategory | 'mixed';
+    /** 32-bit unsigned seed. */
+    seed: number;
+    /** Number of prompts drawn; samples may be fewer (skipped prompts). */
+    count: number;
+    /** Distinct prompt ids, in drawing order. */
+    ids: string[];
 }
 
 /** How the writer wrote (M1.5). `detail`, a short free text without personal or brand information, goes with `other` only. */
@@ -48,6 +74,8 @@ export interface CaptureRun {
     cer: number;
     threshold: { exact: number; cer: number };
     low: boolean;
+    /** Exact readings and CER per category, when every sample names its category. */
+    categories?: Partial<Record<PromptCategory, { count: number; exact: number; cer: number }>>;
 }
 
 /**
@@ -76,6 +104,8 @@ export interface CaptureCollection {
     /** `{ method: 'unknown' }` for ZIPs written before the input method. */
     input: CaptureInput | { method: 'unknown' };
     run: CaptureRun | null;
+    /** null for captures not drawn from a prompt pool. */
+    draw: CaptureDraw | null;
     /** The writer licensed the ink under CC BY 4.0. False when the manifest has no licence. */
     licenceAccepted: boolean;
     /** CC BY 4.0 accepted and evaluation allowed. A ZIP without a licence is not publishable. */
@@ -103,6 +133,8 @@ export function writeCaptureZip(collection: {
     licenceAccepted?: boolean;
     /** Omitted, null or `{ method: 'unknown' }` writes no input. */
     input?: CaptureInput | { method: 'unknown' } | null;
+    /** Needed by samples that carry a prompt id. */
+    draw?: CaptureDraw | null;
     /** Needs a reading on every sample. */
     run?: CaptureRun | null;
     samples: readonly (CaptureSample | { text: string; prompt?: string; strokes: readonly PadStroke[] })[];

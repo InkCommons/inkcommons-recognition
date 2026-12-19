@@ -1,0 +1,69 @@
+# InkCommons prompt pool text-v2: symbols. Symbols, inline maths and alphanumeric codes.
+# Written by the InkCommons project and dedicated to the public domain under
+# CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/). See README.md.
+# Every character is in the alphabet of the pinned preview model
+# (alphabet.txt) and allowed by the prompt's output type; `inkrec
+# text-prompts` checks both.
+version = 2
+category = "symbols"
+output_type = "inline-math"
+
+prompt = [
+  # Single symbols
+  { id = "y001", text = "+" },
+  { id = "y002", text = "-" },
+  { id = "y003", text = "×" },
+  { id = "y004", text = "=" },
+  { id = "y005", text = "<" },
+  { id = "y006", text = ">" },
+  { id = "y007", text = "°" },
+  { id = "y008", text = "%" },
+  { id = "y009", text = "€" },
+  { id = "y010", text = "&", output_type = "auto" },
+  { id = "y011", text = "/" },
+  { id = "y012", text = "(" },
+  { id = "y013", text = ")" },
+  { id = "y014", text = "*" },
+  { id = "y015", text = "^" },
+  # Inline maths
+  { id = "y016", text = "3 + 4 = 7" },
+  { id = "y017", text = "9 - 2 = 7" },
+  { id = "y018", text = "6 × 7" },
+  { id = "y019", text = "a < b" },
+  { id = "y020", text = "x > 0" },
+  { id = "y021", text = "20 °C" },
+  { id = "y022", text = "-5 °C" },
+  { id = "y023", text = "10 €" },
+  { id = "y024", text = "x^2" },
+  { id = "y025", text = "2^10" },
+  { id = "y026", text = "3 * 4" },
+  { id = "y027", text = "(a + b)" },
+  { id = "y028", text = "(x - 1)" },
+  { id = "y029", text = "a/b" },
+  { id = "y030", text = "1/2" },
+  { id = "y031", text = "x+1" },
+  { id = "y032", text = "y = 2x + 3" },
+  { id = "y033", text = "90°" },
+  { id = "y034", text = "45° + 45° = 90°" },
+  { id = "y035", text = "2 × (3 + 4)" },
+  { id = "y036", text = "x^2 + y^2" },
+  { id = "y037", text = "15 % × 80" },
+  { id = "y038", text = "a = b" },
+  # Mixed with &
+  { id = "y039", text = "R&D", output_type = "auto" },
+  { id = "y040", text = "A&B", output_type = "auto" },
+  { id = "y041", text = "Tom & Jerry", output_type = "auto" },
+  # Alphanumeric codes
+  { id = "y042", text = "A4", output_type = "alphanumeric" },
+  { id = "y043", text = "2nd", output_type = "alphanumeric" },
+  { id = "y044", text = "3rd", output_type = "alphanumeric" },
+  { id = "y045", text = "CO2", output_type = "alphanumeric" },
+  { id = "y046", text = "H2O", output_type = "alphanumeric" },
+  { id = "y047", text = "n°3", output_type = "inline-math" },
+  { id = "y048", text = "10h30", output_type = "alphanumeric" },
+  { id = "y049", text = "B12", output_type = "alphanumeric" },
+  { id = "y050", text = "4x4", output_type = "alphanumeric" },
+  { id = "y051", text = "M25", output_type = "alphanumeric" },
+  { id = "y052", text = "Q1", output_type = "alphanumeric" },
+  { id = "y053", text = "A-12", output_type = "alphanumeric" },
+]

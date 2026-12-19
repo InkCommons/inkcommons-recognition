@@ -291,7 +291,7 @@ const zip = writeCaptureZip({ ...collection, samples });
 ```
 
 - `readCaptureZip(Blob | Uint8Array)` returns `{ list, language, device,
-  input, contributor, licenceAccepted, publishable, run,
+  input, draw, contributor, licenceAccepted, publishable, run,
   samples }`. Each sample has original InkML in `ink`, confirmed `text`,
   `language`, `prompt` and `pointerTypes`. To relabel, change `text` on
   a copy. To merge, review duplicates and conflicts as in ADR 0019.
@@ -324,7 +324,18 @@ const zip = writeCaptureZip({ ...collection, samples });
   type and decoding settings), and `run` summarises an evaluate run (date,
   set, counts, exact matches, CER, threshold). All are optional and
   described in the [contribution protocol](../../docs/data/contribution-protocol.md#input-method-and-readings).
-  Writing without one uses those defaults. `inkmlDocument(strokes, truth, language)`
+  Writing without one uses those defaults.
+- Each written sample records `pressure: { min, max }`, derived from the
+  ink's F channel; equal values flag a device that reported no pressure.
+  Readers check it when present and derive it for older ZIPs.
+- `draw: { pool, version, sha256, category, seed, count, ids }` records a
+  run drawn at random from the text prompt pools
+  ([text-prompts.md](../../docs/data/text-prompts.md)): `category` is one of
+  `promptCategories` or `mixed`, and `ids` lists the drawn prompt ids. Each
+  sample of such a run may carry `promptId`, `category` and `outputType`
+  (all three or none), and `run.categories` breaks exact readings and CER
+  down by category. ZIPs without them read with `draw: null`.
+  `inkmlDocument(strokes, truth, language)`
   returns one capture-profile document for pad strokes, with `truth`
   already escaped for XML.
 - Only the capture page's store-only ZIP32 layout and exact InkML

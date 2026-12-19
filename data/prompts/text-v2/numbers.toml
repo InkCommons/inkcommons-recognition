@@ -1,0 +1,95 @@
+# InkCommons prompt pool text-v2: numbers. Integers, decimals, negatives, thousands, dates, times, phone-like groups, percentages and money.
+# Written by the InkCommons project and dedicated to the public domain under
+# CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/). See README.md.
+# Every character is in the alphabet of the pinned preview model
+# (alphabet.txt) and allowed by the prompt's output type; `inkrec
+# text-prompts` checks both.
+version = 2
+category = "numbers"
+output_type = "number"
+
+prompt = [
+  # Integers
+  { id = "n001", text = "7" },
+  { id = "n002", text = "0" },
+  { id = "n003", text = "13" },
+  { id = "n004", text = "42" },
+  { id = "n005", text = "58" },
+  { id = "n006", text = "100" },
+  { id = "n007", text = "365" },
+  { id = "n008", text = "1789" },
+  { id = "n009", text = "2026" },
+  { id = "n010", text = "31415" },
+  { id = "n011", text = "9" },
+  { id = "n012", text = "86" },
+  { id = "n013", text = "404" },
+  { id = "n014", text = "1001" },
+  # Decimals with a comma and with a point
+  { id = "n015", text = "3,14" },
+  { id = "n016", text = "0,5" },
+  { id = "n017", text = "12,75" },
+  { id = "n018", text = "2,5" },
+  { id = "n019", text = "3.14" },
+  { id = "n020", text = "0.25" },
+  { id = "n021", text = "99.9" },
+  { id = "n022", text = "1.5" },
+  # Negatives
+  { id = "n023", text = "-4" },
+  { id = "n024", text = "-12" },
+  { id = "n025", text = "-0,5" },
+  { id = "n026", text = "-273.15" },
+  { id = "n027", text = "-1" },
+  # Thousands
+  { id = "n028", text = "1 000" },
+  { id = "n029", text = "25 000" },
+  { id = "n030", text = "1 234 567" },
+  { id = "n031", text = "10 000" },
+  # Thousands with a comma
+  { id = "n032", text = "1,000", language = "en" },
+  { id = "n033", text = "12,500", language = "en" },
+  # Dates
+  { id = "n034", text = "2026-12-19" },
+  { id = "n035", text = "1969-07-20" },
+  # Dates, day first
+  { id = "n036", text = "19/12/2026", language = "fr", output_type = "alphanumeric" },
+  { id = "n037", text = "14/07/1789", language = "fr", output_type = "alphanumeric" },
+  { id = "n038", text = "01/01/2000", language = "fr", output_type = "alphanumeric" },
+  # Dates, month first
+  { id = "n039", text = "12/19/2026", language = "en", output_type = "alphanumeric" },
+  { id = "n040", text = "07/04/1776", language = "en", output_type = "alphanumeric" },
+  { id = "n041", text = "01/01/2000", language = "en", output_type = "alphanumeric" },
+  # Times
+  { id = "n042", text = "10:30", output_type = "auto" },
+  { id = "n043", text = "23:59", output_type = "auto" },
+  { id = "n044", text = "07:45", output_type = "auto" },
+  { id = "n045", text = "0:05", output_type = "auto" },
+  # Phone-like groups
+  { id = "n046", text = "555 0123" },
+  { id = "n047", text = "12 34 56" },
+  # Phone-like groups
+  { id = "n048", text = "06 12 34 56 78", language = "fr" },
+  { id = "n049", text = "+33 6 12 34 56 78", language = "fr" },
+  # Phone-like groups
+  { id = "n050", text = "020 7946 0000", language = "en" },
+  { id = "n051", text = "+44 20 7946 0000", language = "en" },
+  # Percentages
+  { id = "n052", text = "100%", output_type = "inline-math" },
+  { id = "n053", text = "50 %", output_type = "inline-math" },
+  # Percentages
+  { id = "n054", text = "45 %", language = "fr", output_type = "inline-math" },
+  { id = "n055", text = "12,5 %", language = "fr", output_type = "inline-math" },
+  # Percentages
+  { id = "n056", text = "45%", language = "en", output_type = "inline-math" },
+  { id = "n057", text = "0.5%", language = "en", output_type = "inline-math" },
+  # Money
+  { id = "n058", text = "3 €", output_type = "inline-math" },
+  { id = "n059", text = "€5", output_type = "inline-math" },
+  # Money
+  { id = "n060", text = "12,50 €", language = "fr", output_type = "inline-math" },
+  { id = "n061", text = "1 000 €", language = "fr", output_type = "inline-math" },
+  { id = "n062", text = "0,99 €", language = "fr", output_type = "inline-math" },
+  # Money
+  { id = "n063", text = "€12.50", language = "en", output_type = "inline-math" },
+  { id = "n064", text = "€0.99", language = "en", output_type = "inline-math" },
+  { id = "n065", text = "€1,000", language = "en", output_type = "inline-math" },
+]

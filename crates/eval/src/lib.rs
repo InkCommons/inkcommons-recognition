@@ -6,4 +6,5 @@ pub mod math;
 pub mod math_prompts;
 pub mod metrics;
 pub mod page;
+pub mod text_prompts;
 pub mod texts;

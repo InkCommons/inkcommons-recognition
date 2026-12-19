@@ -185,8 +185,65 @@ function readingFor(value) {
         decoding: settingsFor(value.decoding) };
 }
 
+// Prompts drawn at random from the text prompt pools of InkCommons
+// Recognition (data/prompts/text-v2, docs/data/text-prompts.md). `draw`
+// records the pool, its version and hash, the seed and the drawn prompt ids,
+// so a run can be drawn again and compared. Each sample may then name its
+// prompt id, category and the reading type used for it. All optional.
+export const promptCategories = ['letters', 'words', 'sentences', 'numbers', 'symbols'];
+const drawCategories = [...promptCategories, 'mixed'];
+const promptId = /^[a-z]\d{3}$/;
+
+function drawFor(value) {
+    check(keys(value, ['pool', 'version', 'sha256', 'category', 'seed', 'count', 'ids']) &&
+        typeof value.pool === 'string' && /^[a-z][a-z0-9-]{0,63}$/.test(value.pool) &&
+        Number.isInteger(value.version) && value.version >= 1 &&
+        typeof value.sha256 === 'string' && /^[0-9a-f]{64}$/.test(value.sha256) &&
+        drawCategories.includes(value.category) &&
+        Number.isInteger(value.seed) && value.seed >= 0 && value.seed <= 0xffffffff &&
+        Number.isInteger(value.count) && value.count >= 1 && value.count <= 1000 &&
+        Array.isArray(value.ids) && value.ids.length === value.count &&
+        value.ids.every(id => typeof id === 'string' && promptId.test(id)) &&
+        new Set(value.ids).size === value.count, 'draw');
+    const { pool, version, sha256, category, seed, count, ids } = value;
+    return { pool, version, sha256, category, seed, count, ids: [...ids] };
+}
+
+// The drawn prompt of a sample: its id, category and reading type, all or none.
+function drawnFor(sample, draw) {
+    const fields = ['promptId', 'category', 'outputType'];
+    const present = fields.filter(k => k in sample);
+    if (!present.length) return undefined;
+    check(present.length === 3 && draw && draw.ids.includes(sample.promptId) &&
+        promptCategories.includes(sample.category) &&
+        (draw.category === 'mixed' || draw.category === sample.category) &&
+        outputTypes.includes(sample.outputType) &&
+        (!sample.reading || sample.reading.outputType === sample.outputType), 'drawn prompt');
+    return { promptId: sample.promptId, category: sample.category, outputType: sample.outputType };
+}
+
+function drawnSamples(samples, draw) {
+    const drawn = samples.map(s => drawnFor(s, draw));
+    const ids = drawn.filter(Boolean).map(d => d.promptId);
+    check(new Set(ids).size === ids.length && samples.length <= (draw?.count ?? Infinity), 'drawn prompts');
+    return drawn;
+}
+
+// Exact readings and CER per category, when every sample names its category.
+function categoriesFor(value, samples) {
+    check(keys(value, promptCategories) && samples.every(s => s.drawn), 'run categories');
+    const expected = {};
+    for (const { drawn } of samples) expected[drawn.category] = (expected[drawn.category] ?? 0) + 1;
+    check(Object.keys(value).length === Object.keys(expected).length &&
+        Object.entries(value).every(([category, v]) => keys(v, ['count', 'exact', 'cer']) &&
+            v.count === expected[category] && Number.isInteger(v.exact) && v.exact >= 0 &&
+            v.exact <= v.count && finite(v.cer)), 'run categories');
+    return Object.fromEntries(promptCategories.filter(c => c in value).map(c =>
+        [c, { count: value[c].count, exact: value[c].exact, cer: value[c].cer }]));
+}
+
 function runFor(value, samples) {
-    check(keys(value, ['at', 'set', 'count', 'skipped', 'exact', 'cer', 'threshold', 'low']) &&
+    check(keys(value, ['at', 'set', 'count', 'skipped', 'exact', 'cer', 'threshold', 'low', 'categories']) &&
         typeof value.at === 'string' && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(value.at) &&
         !Number.isNaN(Date.parse(value.at)) && typeof value.set === 'string' && /^[a-z][a-z-]{0,31}$/.test(value.set) &&
         Number.isInteger(value.count) && value.count === samples.length && samples.every(s => s.reading) &&
@@ -194,8 +251,10 @@ function runFor(value, samples) {
         Number.isInteger(value.exact) && value.exact >= 0 && value.exact <= value.count && finite(value.cer) &&
         keys(value.threshold, ['exact', 'cer']) && finite(value.threshold?.exact, 0, 1) &&
         finite(value.threshold?.cer, 0, 1) && typeof value.low === 'boolean', 'run');
-    return { at: value.at, set: value.set, count: value.count, skipped: value.skipped, exact: value.exact,
+    const run = { at: value.at, set: value.set, count: value.count, skipped: value.skipped, exact: value.exact,
         cer: value.cer, threshold: { exact: value.threshold.exact, cer: value.threshold.cer }, low: value.low };
+    if ('categories' in value) run.categories = categoriesFor(value.categories, samples);
+    return run;
 }
 
 function keys(object, allowed) {
@@ -269,6 +328,21 @@ function validateXml(ink, language, pointerTypes) {
     return truth;
 }
 
+// Lowest and highest pressure (F channel) of a sample. Equal values mean the
+// device reported none or a constant, as when a pen reaches the browser as a
+// mouse. Derived from the ink, so a manifest can't contradict it.
+function pressureOf(ink) {
+    let min = Infinity, max = -Infinity;
+    for (const [, trace] of ink.matchAll(/<trace xml:id="t\d+">([^<]*)<\/trace>/g)) {
+        for (const point of trace.split(', ')) {
+            const f = Number(point.split(' ')[3]);
+            if (f < min) min = f;
+            if (f > max) max = f;
+        }
+    }
+    return { min, max };
+}
+
 function metadata(prompt, pointerTypes) {
     label(prompt);
     check(Array.isArray(pointerTypes) && pointerTypes.every(t =>
@@ -299,9 +373,9 @@ export async function readCaptureZip(file) {
     const files = unzip(file instanceof Blob ? new Uint8Array(await file.arrayBuffer()) : file);
     const manifest = JSON.parse(files.get('manifest.json'));
     const { version, list, language, device, samples } = manifest;
-    check(keys(manifest, ['version', 'list', 'language', 'device', 'input', 'units', 'samples',
+    check(keys(manifest, ['version', 'list', 'language', 'device', 'input', 'draw', 'units', 'samples',
         'contributor', 'licence', 'publishable', 'run']) &&
-        (version === 1 ? ['contributor', 'licence', 'publishable', 'input', 'run'].every(k => !(k in manifest)) :
+        (version === 1 ? ['contributor', 'licence', 'publishable', 'input', 'draw', 'run'].every(k => !(k in manifest)) :
             version === 2 && 'contributor' in manifest) &&
         language === languageFor(list, device) &&
         Object.keys(units).every(k => manifest.units?.[k] === units[k]) &&
@@ -311,20 +385,26 @@ export async function readCaptureZip(file) {
     const contributor = contributorFor(manifest.contributor, false);
     const licenceAccepted = licenceFor(manifest, contributor);
     const input = 'input' in manifest ? inputFor(manifest.input, false) : { method: 'unknown' };
-    check(samples.every(s => keys(s, ['id', 'file', 'prompt', 'corrected', 'pointerTypes', 'reading'])), 'sample fields');
+    check(samples.every(s => keys(s, ['id', 'file', 'prompt', 'corrected', 'pointerTypes', 'pressure', 'promptId',
+        'category', 'outputType', 'reading'])), 'sample fields');
+    const draw = 'draw' in manifest ? drawFor(manifest.draw) : null;
     const readings = samples.map(s => ('reading' in s ? readingFor(s.reading) : undefined));
-    const run = 'run' in manifest ? runFor(manifest.run, readings.map(reading => ({ reading }))) : null;
-    return { list, language, device, input, contributor, licenceAccepted,
+    const drawn = drawnSamples(samples.map((s, i) => ({ ...s, reading: readings[i] })), draw);
+    const run = 'run' in manifest ? runFor(manifest.run, readings.map((reading, i) => ({ reading, drawn: drawn[i] }))) : null;
+    return { list, language, device, input, draw, contributor, licenceAccepted,
         publishable: publishable(contributor, licenceAccepted), run,
-        samples: samples.map(({ id, file, prompt, corrected, pointerTypes }, i) => {
+        samples: samples.map(({ id, file, prompt, corrected, pointerTypes, pressure }, i) => {
         metadata(prompt, pointerTypes);
         check(id === wordId(i) && file === id + '.inkml' && files.has(file) &&
             refs[i].startsWith(id + '\t'), 'sample');
         const text = refs[i].slice(id.length + 1);
         const ink = files.get(file);
         check(corrected === (text !== prompt) && validateXml(ink, language, pointerTypes) === label(text), 'truth');
-        return readings[i] ? { ink, text, prompt, pointerTypes, language, reading: readings[i] } :
-            { ink, text, prompt, pointerTypes, language };
+        const range = pressureOf(ink);
+        check(pressure === undefined || (keys(pressure, ['min', 'max']) && pressure.min === range.min &&
+            pressure.max === range.max), 'pressure');
+        return { ink, text, prompt, pointerTypes, pressure: range, language, ...drawn[i],
+            ...(readings[i] ? { reading: readings[i] } : {}) };
     }) };
 }
 
@@ -334,7 +414,7 @@ export async function readCaptureZip(file) {
  * `licenceAccepted` records the writer's CC BY 4.0 licence. Without it the
  * manifest has no licence and is not publishable.
  */
-export function writeCaptureZip({ list, device = 'unspecified', input, contributor,
+export function writeCaptureZip({ list, device = 'unspecified', input, draw, contributor,
     licenceAccepted = false, run, samples }) {
     const language = languageFor(list, device);
     check(Array.isArray(samples) && samples.length && samples.length <= 65532, 'sample count');
@@ -343,11 +423,20 @@ export function writeCaptureZip({ list, device = 'unspecified', input, contribut
     const manifest = { version: 2, list, language, device };
     // An "unknown" method, as read from an old ZIP, is written as no input.
     if (input !== undefined && input !== null && input.method !== 'unknown') manifest.input = inputFor(input, true);
+    const drawn = draw === undefined || draw === null ? null : drawFor(draw);
+    if (drawn) manifest.draw = drawn;
     Object.assign(manifest, { units, contributor: who });
     if (licenceAccepted) manifest.licence = { ...licence, accepted: true };
     manifest.publishable = publishable(who, licenceAccepted);
     const readings = samples.map(s => (s.reading === undefined || s.reading === null ? undefined : readingFor(s.reading)));
-    if (run !== undefined && run !== null) manifest.run = runFor(run, readings.map(reading => ({ reading })));
+    const prompts = drawnSamples(samples.map((s, i) => {
+        const fields = Object.fromEntries(['promptId', 'category', 'outputType']
+            .filter(k => s[k] !== undefined && s[k] !== null).map(k => [k, s[k]]));
+        return { ...fields, reading: readings[i] };
+    }), drawn);
+    if (run !== undefined && run !== null) {
+        manifest.run = runFor(run, readings.map((reading, i) => ({ reading, drawn: prompts[i] })));
+    }
     manifest.samples = [];
     const files = [], refs = [];
     for (const [i, sample] of samples.entries()) {
@@ -365,7 +454,7 @@ export function writeCaptureZip({ list, device = 'unspecified', input, contribut
         const id = wordId(i), file = id + '.inkml';
         files.push([file, ink.replace(/<annotation type="truth">[^<]*/, () => '<annotation type="truth">' + truth)]);
         refs.push(id + '\t' + text + '\n');
-        const entry = { id, file, prompt, corrected: text !== prompt, pointerTypes };
+        const entry = { id, file, prompt, corrected: text !== prompt, pointerTypes, pressure: pressureOf(ink), ...prompts[i] };
         if (readings[i]) entry.reading = readings[i];
         manifest.samples.push(entry);
     }

@@ -1,0 +1,28 @@
+# InkCommons prompt pool text-v2: future. Prompts with characters outside the alphabet of the current model. The pages never offer them; each names the category it will join.
+# Written by the InkCommons project and dedicated to the public domain under
+# CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/). See README.md.
+# Every character is in the alphabet of the pinned preview model
+# (alphabet.txt) and allowed by the prompt's output type; `inkrec
+# text-prompts` checks both.
+version = 2
+category = "future"
+output_type = "auto"
+
+prompt = [
+  # Division sign
+  { id = "f001", text = "÷", target = "symbols" },
+  { id = "f002", text = "6 ÷ 2 = 3", target = "symbols" },
+  { id = "f003", text = "12 ÷ 4", target = "symbols" },
+  # Dollar
+  { id = "f004", text = "$", target = "symbols" },
+  { id = "f005", text = "$5", target = "numbers" },
+  { id = "f006", text = "50 $", target = "numbers" },
+  { id = "f007", text = "$12.99", target = "numbers" },
+  # At sign
+  { id = "f008", text = "@", target = "symbols" },
+  { id = "f009", text = "a@b", target = "symbols" },
+  # Number sign
+  { id = "f010", text = "#", target = "symbols" },
+  { id = "f011", text = "#1", target = "symbols" },
+  { id = "f012", text = "C#", target = "symbols" },
+]
