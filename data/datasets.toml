@@ -424,7 +424,7 @@ status = "approved"
 reviewer = "Sébastien Celles"
 licence = "ODbL-1.0"
 licence_url = "https://github.com/kirel/detexify-data/blob/master/odbl-10.txt"
-checked = "2026-12-18"
+checked = "2026-12-19"
 access = "Google Drive folder linked from the repository README"
 writers = "Unknown, anonymous web users"
 samples = "Isolated symbols labelled by LaTeX command, count not stated"
@@ -439,6 +439,13 @@ ODbL duties and the same open question about the drawings as hwrt. The repositor
 example.json shows a CouchDB view with 342,410 rows, which is not a release count.
 Most of hwrt comes from this source, so approve only one of the two for training
 or deduplicate first. Mouse and touch input in a browser.
+Re-checked on 2026-12-19 for M8.11: the README still states the ODbL and links
+odbl-10.txt, unchanged since the repository's last commit (daf0cab, 2021-09-19).
+M8.11 trains on the train split only (context and isolated symbol classifiers),
+keeps valid for selection and does not use test. A model trained on it is a
+Produced Work under ODbL 4.3: its card carries the notice "Contains information
+from the Detexify training data, made available under the ODbL 1.0". hwrt is not
+used, so the two sources are not mixed.
 """
 
 # Volunteer maths ink written from the prompt list on the capture page (M8.14).

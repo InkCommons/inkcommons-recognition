@@ -40,6 +40,10 @@ pub struct MathConfig {
     pub page: PageConfig,
     pub writer: Writer<Bounds>,
     pub augmentation: Augmentation<Bounds>,
+    /// M8.11 realism variations of each formula line, see `realism.rs`.
+    /// Absent (the default) draws nothing, so earlier corpora are unchanged.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub realism: Option<crate::realism::Realism>,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -103,6 +107,9 @@ impl MathConfig {
                 "need positive counts, max_depth 1..=8, max_symbols 1..=512, script_scale within [0.4, 1], line_gap within [0, 4], indent within [0, 8], pause_ms within [0, 10000], ornate_capitals and text_lines within [0, 1] and unit_space within [0, 2]"
                     .into(),
             );
+        }
+        if let Some(r) = &self.realism {
+            r.validate()?;
         }
         check_bounds(&self.writer, &self.augmentation)
     }
@@ -404,6 +411,10 @@ pub fn sample(
     // One writer, one sitting: the same distortion on every line.
     let aug_seed = rng.u64(..);
     let mut noise = Rng::with_seed(aug_seed);
+    // Realism draws from its own stream, so that the rest of the page is the
+    // same with or without it.
+    let mut realism_rng = Rng::with_seed(aug_seed ^ 0x5245_414c_4953_4d00);
+    let mut realistic = Vec::new();
     let aug = cfg.augmentation.draw(&mut noise);
     let [glo, ghi] = cfg.page.line_gap;
     let [plo, phi] = cfg.page.pause_ms;
@@ -432,6 +443,15 @@ pub fn sample(
                 for p in line.points.iter_mut().filter(|p| p.letter >= first) {
                     p.x += gap;
                 }
+            }
+            if let Some(r) = &cfg.realism {
+                let line = lines.last_mut().expect("a line");
+                realistic.push(crate::realism::apply(
+                    &mut line.points,
+                    &line.graph,
+                    r,
+                    &mut realism_rng,
+                ));
             }
         }
         let line = lines.last_mut().expect("a line");
@@ -490,6 +510,10 @@ pub fn sample(
         "ornate_capitals": ornate_capitals,
         "lines": provenance, "augmentation_seed": aug_seed, "augmentation": aug,
     });
+    let mut source = source;
+    if cfg.realism.is_some() {
+        source["realism_lines"] = json!(realistic);
+    }
     let xml = inkcommons_inkml::math::write(&ink, &annotation, &[("source", &source.to_string())])?;
     Ok(Sample {
         xml,

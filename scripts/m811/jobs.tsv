@@ -1,0 +1,12 @@
+pairs	baseline	9	math-v1-pairs
+pairs	a	9	math-realism-v1-pairs
+context	a	8	math-realism-v1-pairs
+context	b	8	math-v1-pairs	detexify-v1-pairs
+context	ab	8	math-realism-v1-pairs	detexify-v1-pairs
+context	baseline	9	math-v1-pairs
+context	a	9	math-realism-v1-pairs
+context	b	9	math-v1-pairs	detexify-v1-pairs
+context	ab	9	math-realism-v1-pairs	detexify-v1-pairs
+symbols	-	7	math-v1-symbols	detexify-v1-symbols
+symbols	-	8	math-v1-symbols	detexify-v1-symbols
+symbols	-	9	math-v1-symbols	detexify-v1-symbols

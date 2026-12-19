@@ -18,7 +18,8 @@ fn load(dir: &Path, name: &str) -> Result<SymbolMlp> {
     Ok(SymbolMlp::from_bytes(&weights, &alphabet)?)
 }
 
-/// Write `references/`, `hypotheses/` (best candidate) and `run.json` into
+/// Write `references/`, `hypotheses/` (best candidate), `latex.tsv` (canonical
+/// LaTeX of each reference and first reading) and `run.json` into
 /// the new directory `out`. Files are named `<page>-<line>.lg`. With
 /// `candidates` above 1, `run.json` also gives the share of lines whose
 /// reference is among the first `k` candidates, for each `k`.
@@ -49,6 +50,8 @@ pub fn run(
     fs::create_dir(out.join("references"))?;
     fs::create_dir(out.join("hypotheses"))?;
     let (mut lines, mut seconds, mut slowest) = (0usize, 0f64, 0f64);
+    // Canonical LaTeX of each reference and first reading, by file stem.
+    let mut latex = String::from("id\treference\thypothesis\n");
     for row in index.lines() {
         let row: Value = serde_json::from_str(row)?;
         let path = row["path"].as_str().ok_or("index row without a path")?;
@@ -137,6 +140,15 @@ pub fn run(
             let name = format!("{page:08}-{l}.lg");
             fs::write(out.join("references").join(&name), lg::write(&reference))?;
             fs::write(out.join("hypotheses").join(&name), lg::write(&hypothesis))?;
+            let tex = |g: &LabelGraph| {
+                g.canonical_latex()
+                    .unwrap_or_else(|e| format!("(invalid: {e})"))
+            };
+            latex.push_str(&format!(
+                "{page:08}-{l}\t{}\t{}\n",
+                tex(&reference),
+                tex(&hypothesis)
+            ));
             lines += 1;
         }
     }
@@ -151,6 +163,7 @@ pub fn run(
         "mean_candidates": offered as f64 / lines.max(1) as f64,
         "top_k_exact": found.iter().map(|&f| f as f64 / lines.max(1) as f64).collect::<Vec<_>>(),
     });
+    fs::write(out.join("latex.tsv"), latex)?;
     fs::write(out.join("run.json"), serde_json::to_vec_pretty(&run)?)?;
     println!(
         "{lines} lines in {seconds:.1} s (slowest {:.1} ms), exact within the first k: {:?}",

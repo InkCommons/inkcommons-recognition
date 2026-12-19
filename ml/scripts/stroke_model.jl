@@ -9,8 +9,12 @@ include("symbols.jl")
 
 const STROKE_USAGE = """
 stroke_model.jl pairs|context --features DIR --out NEW_DIR [symbols.jl training options]
+stroke_model.jl evaluate --model context.safetensors --features DIR --out NEW_FILE [--split valid]
 DIR comes from inkrec math-pairs. Training uses train, early stopping valid,
-and the report test.
+and the report test. --extra-train DIR (context only) adds the train context
+rows of DIR, for example real Detexify symbols. evaluate scores a context
+model on the context rows of one split of DIR, over every class and over the
+classes present in the split only.
 """
 
 """
@@ -40,7 +44,36 @@ function merge_scores(logits, y, classes)
             pairs = length(y), merges = count(truth))
 end
 
+function context_evaluate(args)
+    flags = Dict(zip(args[1:2:end], args[2:2:end]))
+    iseven(length(args)) && length(flags) * 2 == length(args) &&
+        issubset(keys(flags), ("--model", "--features", "--out", "--split")) &&
+        all(haskey.(Ref(flags), ("--model", "--features", "--out"))) || error(STROKE_USAGE)
+    split = get(flags, "--split", "valid")
+    ispath(flags["--out"]) && error("$(flags["--out"]) exists")
+    manifest_path = joinpath(flags["--features"], "manifest.json")
+    manifest = JSON.parsefile(manifest_path)
+    manifest["features"] == "inkcommons-stroke-graph" && manifest["features_version"] == 1 ||
+        error("expected inkcommons-stroke-graph v1 features")
+    model, classes = load_symbols(flags["--model"])
+    classes == String.(manifest["classes"]) || error("model and features differ in classes")
+    x, y = load_split(flags["--features"], "$split.context", classes, manifest["context_values"])
+    logits = scores(model, x)
+    present = falses(length(classes))
+    present[unique(y)] .= true
+    within = copy(logits)
+    within[.!present, :] .= -Inf32
+    result = (; split, model = flags["--model"], model_sha256 = digest(flags["--model"]),
+              features = flags["--features"], features_manifest_sha256 = digest(manifest_path),
+              classes_present = count(present), all = evaluate(logits, y, classes),
+              within = evaluate(within, y, classes))
+    write(flags["--out"], JSON.json(result))
+    println("$split: $(result.all.samples) symbols, top-1 $(round(result.all.top1; digits = 4)) ",
+            "within present classes $(round(result.within.top1; digits = 4))")
+end
+
 function stroke_main(args)
+    !isempty(args) && args[1] == "evaluate" && return context_evaluate(args[2:end])
     !isempty(args) && args[1] in ("pairs", "context") || error(STROKE_USAGE)
     kind = args[1]
     o = symbol_options(args[2:end])
@@ -54,6 +87,8 @@ function stroke_main(args)
     mkdir(o.out)
     data = Dict(s => load_split(o.features, "$s.$kind", classes, values)
                 for s in ("train", "valid", "test"))
+    kind == "context" && (data["train"] = with_extra(data["train"], o, "train.context", classes, values))
+    kind == "pairs" && !isnothing(o.extra_train) && error("--extra-train applies to context only")
     started = time()
     run = train_symbols(data["train"], data["valid"], classes, o)
     seconds = time() - started
@@ -73,6 +108,9 @@ function stroke_main(args)
         flux = string(pkgversion(Flux)), features = o.features,
         features_manifest_sha256 = digest(manifest_path),
         features_sha256 = manifest["sha256"], engine_commit = manifest["engine_commit"],
+        extra_train_manifest_sha256 = isnothing(o.extra_train) ? nothing :
+            digest(joinpath(o.extra_train, "manifest.json")),
+        train_rows = length(data["train"][2]),
         counts = manifest["counts"], best_epoch = run.best_epoch, history = run.history,
         training_seconds = seconds, model_sha256 = digest(model_path))))
     t = metrics["test"]
