@@ -29,7 +29,13 @@ pub(crate) fn load(dir: &Path, name: &str) -> Result<SymbolMlp> {
 /// only the rows whose prompt belongs to that prompt list version are read:
 /// in the volunteer maths corpus, lists 1 and 3 share the `test` split.
 /// With `prior`, a LaTeX prior file and its weight, readings are rescored
-/// (M8.11c, [`Rescoring`]).
+/// (M8.11c, [`Rescoring`]). `pairs` and `context` may each list several
+/// comma-separated directories, one per member of a seed ensemble: their
+/// probabilities are averaged, or with `fuse` each member reads alone and
+/// the n-best lists are merged by LaTeX, scored by the mean of the members'
+/// scores. With `structure`, a penalty `P` in `[0, 1]`, candidates are
+/// ranked after multiplying their score by `P` per structure violation
+/// ([`inkcommons_recognizer::math_structure`]).
 #[allow(clippy::too_many_arguments)]
 pub fn run(
     pairs: &Path,
@@ -41,6 +47,8 @@ pub fn run(
     score: bool,
     list: Option<u32>,
     prior: Option<(&Path, f32)>,
+    fuse: bool,
+    structure: Option<f32>,
 ) -> Result<()> {
     if !matches!(split, "train" | "valid" | "test") {
         return Err("split must be train, valid or test".into());
@@ -50,10 +58,10 @@ pub fn run(
     }
     let mut found = vec![0usize; candidates];
     let mut offered = 0usize;
-    // Exploration knobs: comma-separated model directories form a seed
-    // ensemble (mean probabilities), INKREC_FUSE_NBEST=1 reads with each
-    // member alone and fuses the n-best lists by LaTeX (mean score), and
-    // INKREC_STRUCTURE=P applies the structure penalty P.
+    // Comma-separated model directories form a seed ensemble: by default the
+    // members' probabilities are averaged; with `fuse`, each member reads
+    // alone and the n-best lists are merged by LaTeX (mean score, 0 when a
+    // member lacks the reading).
     let dirs = |p: &Path| -> Vec<std::path::PathBuf> {
         p.to_string_lossy()
             .split(',')
@@ -68,10 +76,9 @@ pub fn run(
     for (p, c) in pair_dirs.iter().zip(&context_dirs) {
         members.push((load(p, "pairs")?, load(c, "context")?));
     }
-    let fuse = std::env::var("INKREC_FUSE_NBEST").is_ok_and(|v| v == "1");
-    let structure: Option<f32> = std::env::var("INKREC_STRUCTURE")
-        .ok()
-        .and_then(|v| v.parse().ok());
+    if fuse && pair_dirs.len() < 2 {
+        return Err("--fuse-nbest needs at least two model directories".into());
+    }
     let singles: Vec<StrokeModel> = if fuse {
         pair_dirs
             .iter()

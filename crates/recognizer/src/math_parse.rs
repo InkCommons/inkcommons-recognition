@@ -988,6 +988,16 @@ mod tests {
         for c in &many.candidates {
             assert_eq!(candidate_graph(c).canonical_latex().unwrap(), c.latex);
         }
+
+        // A structure penalty of 0 puts readings without violations first.
+        let clean = |c: &MathCandidate| crate::math_structure::violations(&candidate_graph(c)) == 0;
+        let ranked = recognize_n_ranked(&model, &ink, &[3, 1, 2], &id, 5, None, Some(0.)).unwrap();
+        ranked.validate_for(&region).unwrap();
+        let flags: Vec<bool> = ranked.candidates.iter().map(clean).collect();
+        assert!(flags.windows(2).all(|w| w[0] >= w[1]), "{flags:?}");
+        // Without a penalty the ranking is that of recognize_n.
+        let same = recognize_n_ranked(&model, &ink, &[3, 1, 2], &id, 5, None, None).unwrap();
+        assert_eq!(same, many);
     }
 
     #[test]

@@ -524,5 +524,33 @@ pub(crate) mod tests {
             .all(|p| (p - uniform).abs() < 1e-6));
         let symbol = model.score_symbol(&ink, &[0, 1], &[1], scale).unwrap();
         assert_eq!(symbol.len(), classes);
+
+        // A seed ensemble averages the members' probabilities: a member
+        // sure of the first label and a uniform one give half of each.
+        let sure = {
+            let mut bias = vec![0.; labels.len()];
+            bias[0] = 100.;
+            let bytes = export_with(
+                &[(
+                    labels.len(),
+                    PAIR_FEATURES,
+                    vec![0.; labels.len() * PAIR_FEATURES],
+                    bias,
+                )],
+                SYMBOL_MLP_ARCHITECTURE,
+                graph,
+                r#","kind":"pairs""#,
+            );
+            SymbolMlp::from_bytes(&bytes, pair_text.as_bytes()).unwrap()
+        };
+        assert!(StrokeModel::ensemble(Vec::new()).is_err());
+        assert!(StrokeModel::ensemble(vec![(context(graph), pairs(graph))]).is_err());
+        let both =
+            StrokeModel::ensemble(vec![(pairs(graph), context(graph)), (sure, context(graph))])
+                .unwrap();
+        let (_, mixed) = both.score_pairs(&ink, &[0, 1]).unwrap();
+        let p = &mixed[0].probabilities;
+        assert!((p[0] - (1. + uniform) / 2.).abs() < 1e-5);
+        assert!(p[1..].iter().all(|q| (q - uniform / 2.).abs() < 1e-5));
     }
 }
