@@ -22,7 +22,10 @@ fn load(dir: &Path, name: &str) -> Result<SymbolMlp> {
 /// LaTeX of each reference and first reading) and `run.json` into
 /// the new directory `out`. Files are named `<page>-<line>.lg`. With
 /// `candidates` above 1, `run.json` also gives the share of lines whose
-/// reference is among the first `k` candidates, for each `k`.
+/// reference is among the first `k` candidates, for each `k`. With `list`,
+/// only the rows whose prompt belongs to that prompt list version are read:
+/// in the volunteer maths corpus, lists 1 and 3 share the `test` split.
+#[allow(clippy::too_many_arguments)]
 pub fn run(
     pairs: &Path,
     context: &Path,
@@ -31,6 +34,7 @@ pub fn run(
     out: &Path,
     candidates: usize,
     score: bool,
+    list: Option<u32>,
 ) -> Result<()> {
     if !matches!(split, "train" | "valid" | "test") {
         return Err("split must be train, valid or test".into());
@@ -54,6 +58,14 @@ pub fn run(
     let mut latex = String::from("id\treference\thypothesis\n");
     for row in index.lines() {
         let row: Value = serde_json::from_str(row)?;
+        if let Some(list) = list {
+            let prompt = row["prompt"]
+                .as_str()
+                .ok_or("--list needs index rows with a prompt")?;
+            if inkcommons_eval::math_prompts::version_of(prompt) != Some(list) {
+                continue;
+            }
+        }
         let path = row["path"].as_str().ok_or("index row without a path")?;
         let page = row["id"].as_u64().ok_or("index row without an id")?;
         if !Path::new(path)
@@ -156,7 +168,7 @@ pub fn run(
         Ok(sha256(&fs::read(dir.join(format!("{name}.safetensors")))?))
     };
     let run = json!({
-        "inkrec": env!("CARGO_PKG_VERSION"), "corpus": root, "split": split,
+        "inkrec": env!("CARGO_PKG_VERSION"), "corpus": root, "split": split, "list": list,
         "index_sha256": sha256(index.as_bytes()), "pairs_sha256": digest(pairs, "pairs")?,
         "context_sha256": digest(context, "context")?, "lines": lines,
         "seconds": seconds, "slowest_seconds": slowest, "candidates": candidates,

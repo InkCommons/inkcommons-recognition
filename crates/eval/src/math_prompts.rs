@@ -1,5 +1,6 @@
 //! Maths prompts for volunteer contributions (M8.14): the lists in
-//! `data/prompts/math-v1.toml` (test set) and `math-v2.toml` (dev set), their
+//! `data/prompts/math-v1.toml` (M8.11 test set), `math-v2.toml` (dev set) and
+//! `math-v3.toml` (M8.12 test set), their
 //! checks and the copy used by the capture
 //! page of the website. See `docs/data/math-capture.md`.
 
@@ -15,22 +16,30 @@ pub const LIST: &str = include_str!("../../../data/prompts/math-v1.toml");
 /// List version 2, the dev set: new formulas, none of them in version 1.
 pub const LIST_V2: &str = include_str!("../../../data/prompts/math-v2.toml");
 
+/// List version 3, the M8.12 test set: new formulas, none of them in versions
+/// 1 and 2.
+pub const LIST_V3: &str = include_str!("../../../data/prompts/math-v3.toml");
+
 /// Source of a list version.
 pub fn source(version: u32) -> Option<&'static str> {
     match version {
         1 => Some(LIST),
         2 => Some(LIST_V2),
+        3 => Some(LIST_V3),
         _ => None,
     }
 }
 
 /// The split of `inkcommons-volunteer-math` that sessions of a list version
-/// belong to: version 1 is the held-out test set, version 2 the dev set
-/// (`valid`, the name of the dev split in this repository).
+/// belong to: versions 1 and 3 are held-out test sets, version 2 the dev set
+/// (`valid`, the name of the dev split in this repository). Both test lists
+/// share the `test` split; readers choose one with [`version_of`] (for
+/// example `inkrec math-recognize --list 3`).
 pub fn split(version: u32) -> Option<&'static str> {
     match version {
         1 => Some("test"),
         2 => Some("valid"),
+        3 => Some("test"),
         _ => None,
     }
 }
@@ -40,8 +49,14 @@ fn prefix(version: u32) -> Option<char> {
     match version {
         1 => Some('m'),
         2 => Some('d'),
+        3 => Some('t'),
         _ => None,
     }
+}
+
+/// The list version of a prompt identifier, from its prefix.
+pub fn version_of(id: &str) -> Option<u32> {
+    (1..=3).find(|&v| prefix(v).is_some_and(|c| id.starts_with(c)))
 }
 
 /// Identifier of the list in capture manifests.
@@ -92,8 +107,8 @@ impl Prompts {
     }
 }
 
-/// Read and check a list: version 1 or 2, identifiers `m` (version 1) or `d`
-/// (version 2) and two or more digits,
+/// Read and check a list: version 1, 2 or 3, identifiers `m` (version 1), `d`
+/// (version 2) or `t` (version 3) and two or more digits,
 /// unique, known topics, and LaTeX that parses into the subset of vocabulary v1
 /// with a canonical form that differs between prompts.
 pub fn parse(text: &str) -> Result<Prompts, Vec<String>> {
@@ -239,13 +254,41 @@ mod tests {
             );
         }
         assert_eq!(
-            (split(1), split(2), split(3)),
-            (Some("test"), Some("valid"), None)
+            (split(1), split(2), split(3), split(4)),
+            (Some("test"), Some("valid"), Some("test"), None)
         );
         // A list 2 id in a list 1 file, and the reverse, are refused.
         assert!(parse(&LIST.replacen("id = \"m01\"", "id = \"d01\"", 1)).is_err());
         assert!(parse(&LIST_V2.replacen("id = \"d01\"", "id = \"m01\"", 1)).is_err());
     }
+    #[test]
+    fn list_three_is_new_and_covers_the_same_topics_as_list_two() {
+        let one = parse(LIST).unwrap();
+        let two = parse(LIST_V2).unwrap();
+        let three = parse(LIST_V3).unwrap_or_else(|e| panic!("{}", e.join("\n")));
+        assert_eq!(three.version, 3);
+        assert_eq!(three.prompts.len(), 40);
+        assert!(three.prompts.iter().all(|p| p.id.starts_with('t')));
+        for topic in TOPICS {
+            let count = |l: &Prompts| l.prompts.iter().filter(|p| p.topic == *topic).count();
+            assert_eq!(count(&three), count(&two), "{topic}");
+        }
+        for p in &three.prompts {
+            assert!(
+                [&one, &two]
+                    .iter()
+                    .all(|l| l.prompts.iter().all(|q| q.canonical != p.canonical)),
+                "{} repeats list 1 or 2",
+                p.id
+            );
+        }
+        assert_eq!(
+            ["m01", "d40", "t07", "x01"].map(version_of),
+            [Some(1), Some(2), Some(3), None]
+        );
+        assert!(parse(&LIST_V3.replacen("id = \"t01\"", "id = \"m01\"", 1)).is_err());
+    }
+
     #[test]
     fn the_site_module_carries_canonical_latex_and_mathml() {
         let module = site_module(LIST, "abc").unwrap();

@@ -463,7 +463,7 @@ licence_url = "https://creativecommons.org/licenses/by/4.0/legalcode.en"
 checked = "2026-12-19"
 access = "Capture ZIPs exported locally from the website's maths capture mode, kept under data/raw/"
 writers = "1 in the first set (the maintainer)"
-samples = "Test: 40 formulas, one per prompt of list v1. Dev: list v2, up to 40 per session"
+samples = "Test: 40 formulas, one per prompt of list v1 (M8.11), and list v3 (M8.12). Dev: list v2, up to 40 per session"
 uses = { training = "prohibited", evaluation = "allowed", commercial = "allowed" }
 notes = """
 Approved by the maintainer on 2026-12-19 for evaluation as a test set, commercial use
@@ -474,7 +474,9 @@ confirms each formula as written ("I wrote this formula as shown"), not each sym
 references are layout-only label graphs, scored by layout (symLG), so segmentation
 is not measured. The prompt list in each session manifest decides the split:
 list v1 sessions are the held-out test split, list v2 sessions (data/prompts/math-v2.toml)
-the dev split (valid) for M8.11. Nothing is ever trained or tuned on the test split.
+the dev split (valid) for M8.11. List v3 sessions (data/prompts/math-v3.toml) also go to
+the test split, as the M8.12 test, and are read apart with --list 3; list v1 is not read
+again after M8.11. Nothing is ever trained or tuned on the test split.
 Prompts are the MIT list data/prompts/math-v1.toml. Handwriting is personal data
 (docs/data/contribution-protocol.md): keep inputs and outputs private. Publication
 of the ink needs the maintainer's explicit go. Never include ink captured outside

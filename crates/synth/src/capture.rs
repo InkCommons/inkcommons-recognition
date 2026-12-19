@@ -13,7 +13,7 @@ use sha2::{Digest, Sha256};
 use std::fs;
 use std::path::PathBuf;
 
-const USAGE: &str = "inksynth math-capture --out NEW_DIR --prompts m01,m02 [--seed N] [--hand NAME] [--no-licence] [--no-evaluation] [--list 1|2] [--input METHOD] [--guides X_HEIGHT]";
+const USAGE: &str = "inksynth math-capture --out NEW_DIR --prompts m01,m02 [--seed N] [--hand NAME] [--no-licence] [--no-evaluation] [--list 1|2|3] [--input METHOD] [--guides X_HEIGHT]";
 
 /// CSS pixels per engine unit, close to a formula written on a phone.
 const SCALE: f64 = 40.0;

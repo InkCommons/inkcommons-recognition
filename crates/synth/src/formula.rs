@@ -52,10 +52,21 @@ const TEMPLATES: &[(&str, Template)] = &[
     ("differential-equation", differential_equation),
 ];
 
-/// Sample one page. Every line respects `limits`.
-pub fn sample(rng: &mut Rng, limits: Limits) -> Page {
+/// Template names, in sampling order.
+pub fn template_names() -> impl Iterator<Item = &'static str> {
+    TEMPLATES.iter().map(|(name, _)| *name)
+}
+
+/// Sample one page. Every line respects `limits`. Templates are drawn
+/// uniformly, or in proportion to `weights` (one per template, in the order
+/// of [`template_names`]) when given.
+pub fn sample(rng: &mut Rng, limits: Limits, weights: Option<&[f64]>) -> Page {
     loop {
-        let (template, make) = TEMPLATES[rng.usize(..TEMPLATES.len())];
+        let index = match weights {
+            None => rng.usize(..TEMPLATES.len()),
+            Some(w) => weighted(rng, w),
+        };
+        let (template, make) = TEMPLATES[index];
         let texts = make(rng);
         let lines: Vec<Row> = texts
             .iter()
@@ -77,6 +88,22 @@ pub fn sample(rng: &mut Rng, limits: Limits) -> Page {
             };
         }
     }
+}
+
+/// Index drawn in proportion to `weights` (non-negative, positive sum).
+fn weighted(rng: &mut Rng, weights: &[f64]) -> usize {
+    debug_assert_eq!(weights.len(), TEMPLATES.len());
+    let mut x = rng.f64() * weights.iter().sum::<f64>();
+    for (i, w) in weights.iter().enumerate() {
+        if x < *w {
+            return i;
+        }
+        x -= w;
+    }
+    weights
+        .iter()
+        .rposition(|w| *w > 0.0)
+        .expect("positive sum")
 }
 
 /// Top-level nodes of `row` preceded by `~` in `source`.
@@ -885,7 +912,7 @@ mod tests {
         let mut seen = BTreeSet::new();
         let mut templates = BTreeSet::new();
         for _ in 0..6000 {
-            let page = sample(&mut rng, LIMITS);
+            let page = sample(&mut rng, LIMITS, None);
             templates.insert(page.template);
             for row in &page.lines {
                 assert!(row.symbol_count() <= LIMITS.max_symbols);
@@ -970,11 +997,32 @@ mod tests {
     }
 
     #[test]
+    fn weights_choose_the_templates() {
+        let names: Vec<&str> = template_names().collect();
+        let mut weights = vec![0.0; names.len()];
+        let integral = names.iter().position(|n| *n == "integral").unwrap();
+        weights[integral] = 2.0;
+        let mut rng = Rng::with_seed(5);
+        for _ in 0..20 {
+            assert_eq!(
+                sample(&mut rng, LIMITS, Some(&weights)).template,
+                "integral"
+            );
+        }
+        // Equal weights still reach every template.
+        let even = vec![1.0; names.len()];
+        let seen: std::collections::BTreeSet<&str> = (0..400)
+            .map(|_| sample(&mut rng, LIMITS, Some(&even)).template)
+            .collect();
+        assert_eq!(seen.len(), names.len());
+    }
+
+    #[test]
     fn sampling_is_deterministic() {
         let run = |seed| {
             let mut rng = Rng::with_seed(seed);
             (0..30)
-                .flat_map(|_| sample(&mut rng, LIMITS).lines)
+                .flat_map(|_| sample(&mut rng, LIMITS, None).lines)
                 .map(|row| latex::canonical(&row))
                 .collect::<Vec<_>>()
         };
