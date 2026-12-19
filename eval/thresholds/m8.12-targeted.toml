@@ -1,0 +1,107 @@
+# M8.12: targeted synthetic ink for the remaining M8.11 errors.
+#
+# Rules and acceptance thresholds, committed before any training of the arms
+# below. Every choice (arm, seed, checkpoint, threshold) is made on
+# validation data only: synthetic validation corpora and the real dev set
+# (prompt list v2). The real test sets are held out:
+# - list v1 (M8.11 test, read once in M8.11) is not read again in M8.12;
+# - list v3 (data/prompts/math-v3.toml, a new capture by the maintainer) is
+#   the final test of M8.12, read exactly once, at the end, with the winner
+#   and the M8.11 preview, by `scripts/m8.12.sh test` (`--list 3`).
+# Nothing is trained, tuned, selected or thresholded on either test list.
+#
+# Driver: scripts/m8.12.sh (corpora, train, validate, dev, select, test).
+# Selection: ml/scripts/m8_12_select.jl, which applies the rules of this file
+# to the validation results and writes the winner.
+
+[targets]
+# The three M8.11 error kinds on the real test set (eval/reports/m8.11-real-gap.md):
+# - large operators and function names: none of the 8 formulas with a sum,
+#   an integral or a limit was read; \sum, \prod, \lim, \sin, \tan and \log
+#   misread;
+# - split two-stroke symbols: 18 of 40 readings had more symbols than the
+#   reference (\to as "- >", d x);
+# - drift into exponents: 90 of 388 reference symbols at a place the reading
+#   does not have, mostly long formulas pushed into a superscript.
+
+[data]
+# Synthetic training corpora (inksynth math, 10,000 pages each, seed 42,
+# split seed 1729). Each arm changes math-realism.toml (M8.11 arm A) in one
+# documented way; nothing else differs.
+o_corpus = "data/synth/math-m812-o.toml"      # O: operator and function templates weighted 3 (derivative and statistics 2)
+s_corpus = "data/synth/math-m812-s.toml"      # S: stroke_gap [0, 0.6] (M8.11 [0, 0.35]), stroke_shift 0.2 (0.12)
+d_corpus = "data/synth/math-m812-d.toml"      # D: baseline_wander 0.08 (new, 0 in M8.11)
+osd_corpus = "data/synth/math-m812-osd.toml"  # OSD: O, S and D together
+# No Detexify and no real ink in training: every arm is synthetic only (MIT),
+# like the M8.11 preview.
+
+[arms]
+# Pair model features / context model features.
+baseline = { pairs = "math-realism-v1", context = "math-realism-v1" }  # the M8.11 arm A models, not retrained
+o = { pairs = "math-m812-o-v1", context = "math-m812-o-v1" }
+s = { pairs = "math-m812-s-v1", context = "math-m812-s-v1" }
+d = { pairs = "math-m812-d-v1", context = "math-m812-d-v1" }
+osd = { pairs = "math-m812-osd-v1", context = "math-m812-osd-v1" }
+
+[training]
+# Same model and loop as M8.8 and M8.11 (symbol-mlp-v1, two hidden layers of
+# 256 units), so the size stays within the 1 MiB budget of ADR 0033.
+seeds = [7, 8, 9]
+pairs = { epochs = 40, patience = 6, batch_size = 1024, rate = 0.001, hidden = 256 }
+context = { epochs = 40, patience = 6, batch_size = 256, rate = 0.001, hidden = 256 }
+# Checkpoint: the epoch with the best top-1 on the valid split of the arm's
+# own training corpus (hand anglaise), as in M8.8 and M8.11.
+# The baseline arm is the M8.11 arm A, seeds 7, 8 and 9, as trained in M8.11
+# (models/m8.11/a/<seed>/); seed 7 is the published m8.11-math-preview.
+
+[validation]
+# Every arm and seed is read end to end (math-recognize --candidates 5) on:
+synthetic = "math-v1:valid"                  # V1, hand anglaise, engine layout (guard)
+realism = "math-realism-valid-v1:valid"      # V2, the frozen M8.11 realism validation
+targeted = "math-m812-valid-v1:valid"        # V5, data/synth/math-m812-valid.toml
+# V5 weights the targeted templates and draws wider stroke gaps and a
+# stronger baseline wander than any arm, with another seed (812). Its valid
+# pages share no formula with any training page (content split, split_seed
+# 1729), and it is frozen with this file.
+#
+# Real dev set (V4): prompt list v2 (d01-d40), the `valid` split of
+# inkcommons-volunteer-math, the same 40 formulas as in M8.11. Used for
+# selection only, never for training.
+real_dev = "inkcommons-volunteer-math:valid"
+# Diagnostics, reported but not in the score: V4 by family (sums and
+# products, integrals, limits, functions, others) and the three target error
+# kinds counted on V4 as in the M8.11 report.
+
+[selection]
+# Scores per arm are means over its three seeds.
+# 1. Guard: an arm whose V1 exact rate is more than 2.0 points below the
+#    baseline arm's is not eligible.
+v1_max_drop_points = 2.0
+# 2. Score: S = mean(V2 exact rate, V5 exact rate, V4 symbol recall,
+#    V4 relation recall, V4 within-2 rate), V4 by layout as in M8.11.
+# 3. Winner: the eligible arm with the highest S. When arms are within
+#    1.0 point of S, the one with fewer changes wins (baseline < o = s = d <
+#    osd), then the higher V5 exact rate, then the order o, s, d.
+tie_points = 1.0
+# 4. Released checkpoint: the winner's seed with the highest S. The other two
+#    seeds are reported for spread.
+
+[acceptance]
+# On validation, the winner must reach (means over seeds):
+v1_exact_min = 0.90                  # M8.11 arm A: 0.9530
+v5_exact_gain_min_points = 5.0       # targeted validation, against the baseline arm
+v4_within2_not_below_baseline = true # the real dev within-2 rate does not fall
+# If the winner is the baseline, or another winner misses one of these, the
+# report says so and proposes no new model: m8.11-math-preview stays.
+#
+# Real test, list v3, read once with the winner and with the M8.11 preview
+# (arm A seed 7: pairs a4c94cee..., context 11b595ce...). The report gives
+# the M8.11 tables (overall, by family, by error kind) for both. An
+# improvement is claimed only if the winner reads at least 4 more formulas of
+# 40 within two errors than the preview and its symbol recall is at least 5
+# points higher. These thresholds decide the wording of the report, not the
+# choice of model. If the list v3 capture is not available, the report gives
+# validation results only and claims nothing about real handwriting.
+test_within2_gain_min = 4
+test_symbol_recall_gain_min_points = 5.0
+test_list = 3
