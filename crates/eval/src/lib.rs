@@ -14,5 +14,6 @@ pub mod multiline_prompts;
 pub mod multiline_score;
 pub mod page;
 pub mod rulings;
+pub mod session_capture;
 pub mod text_prompts;
 pub mod texts;

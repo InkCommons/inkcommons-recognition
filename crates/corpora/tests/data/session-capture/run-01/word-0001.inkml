@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ink xmlns="http://www.w3.org/2003/InkML">
+  <context>
+    <traceFormat>
+      <channel name="X" type="decimal"/>
+      <channel name="Y" type="decimal"/>
+      <channel name="T" type="decimal" units="ms"/>
+      <channel name="F" type="decimal"/>
+    </traceFormat>
+    <timestamp xml:id="start" timeString="2026-12-19T10:04:10.250Z"/>
+  </context>
+  <annotation type="truth">42</annotation>
+  <annotation type="source">inkcommons-capture</annotation>
+  <annotation type="language">fr</annotation>
+  <annotation type="inkcommons-profile" encoding="application/json">{"version":1,"traceIds":["t0"],"truthSpans":[],"recognition":null}</annotation>
+  <trace xml:id="t0">20 60 0 1, 27 67.57323886327107 16 1, 34 68.18367684143114 32 0</trace>
+</ink>

@@ -579,3 +579,185 @@ fn multiline_captures_go_to_valid_and_test_by_prompt_split_never_train() {
     fs::remove_dir_all(&out).unwrap();
     fs::remove_dir_all(&again).unwrap();
 }
+
+/// A store-only ZIP of a directory's files, names relative and `/`-separated,
+/// as the site writes them (no compression, no directory entries).
+fn store_zip(dir: &Path) -> Vec<u8> {
+    fn crc32(bytes: &[u8]) -> u32 {
+        let mut crc = !0u32;
+        for &b in bytes {
+            crc ^= b as u32;
+            for _ in 0..8 {
+                crc = if crc & 1 != 0 {
+                    (crc >> 1) ^ 0xEDB8_8320
+                } else {
+                    crc >> 1
+                };
+            }
+        }
+        !crc
+    }
+    let mut names = Vec::new();
+    let mut stack = vec![dir.to_path_buf()];
+    while let Some(d) = stack.pop() {
+        for e in fs::read_dir(&d).unwrap() {
+            let p = e.unwrap().path();
+            if p.is_dir() {
+                stack.push(p);
+            } else {
+                names.push(p);
+            }
+        }
+    }
+    names.sort();
+    let (mut body, mut central) = (Vec::new(), Vec::new());
+    for path in &names {
+        let name = path
+            .strip_prefix(dir)
+            .unwrap()
+            .to_str()
+            .unwrap()
+            .replace('\\', "/");
+        let data = fs::read(path).unwrap();
+        let (crc, size, offset) = (crc32(&data), data.len() as u32, body.len() as u32);
+        let common = |v: &mut Vec<u8>| {
+            v.extend([20, 0, 0, 0, 0, 0, 0, 0, 0x21, 0]);
+            v.extend(crc.to_le_bytes());
+            v.extend(size.to_le_bytes());
+            v.extend(size.to_le_bytes());
+            v.extend((name.len() as u16).to_le_bytes());
+            v.extend([0, 0]);
+        };
+        body.extend(0x0403_4b50u32.to_le_bytes());
+        common(&mut body);
+        body.extend(name.as_bytes());
+        body.extend(&data);
+        central.extend(0x0201_4b50u32.to_le_bytes());
+        central.extend([20, 0]);
+        common(&mut central);
+        central.extend([0; 8]);
+        central.extend([0; 4]);
+        central.extend(offset.to_le_bytes());
+        central.extend(name.as_bytes());
+    }
+    let start = body.len() as u32;
+    let n = names.len() as u16;
+    body.extend(&central);
+    body.extend(0x0605_4b50u32.to_le_bytes());
+    body.extend([0, 0, 0, 0]);
+    body.extend(n.to_le_bytes());
+    body.extend(n.to_le_bytes());
+    body.extend((central.len() as u32).to_le_bytes());
+    body.extend(start.to_le_bytes());
+    body.extend([0, 0]);
+    body
+}
+
+#[test]
+fn session_captures_convert_run_by_run_with_the_single_run_rules() {
+    // The synthetic session (docs/data/session-capture.md): a words run, a
+    // maths run on list 2 (dev) and a multi-line run on p01, p08 (dev) and
+    // p09 (test). Each converter takes its own runs; the words run is skipped.
+    let read = |out: &Path, p: &str| fs::read_to_string(out.join(p)).unwrap();
+    let rows = |out: &Path, split: &str| -> Vec<Value> {
+        read(out, &format!("{split}/index.jsonl"))
+            .lines()
+            .map(|l| serde_json::from_str(l).unwrap())
+            .collect()
+    };
+    let zipped = output("session-zip-input");
+    fs::create_dir_all(&zipped).unwrap();
+    fs::write(
+        zipped.join("session.zip"),
+        store_zip(Path::new("tests/data/session-capture")),
+    )
+    .unwrap();
+    for input in ["tests/data/session-capture", zipped.to_str().unwrap()] {
+        let out = output("session-math");
+        run(
+            "math-capture",
+            "inkcommons-volunteer-math",
+            input,
+            &out,
+            &[],
+        )
+        .unwrap();
+        let manifest: Value = serde_json::from_str(&read(&out, "manifest.json")).unwrap();
+        assert_eq!(manifest["formulas"], 2, "{input}");
+        assert_eq!(manifest["split"]["valid"], 2);
+        assert!(rows(&out, "valid")
+            .iter()
+            .all(|r| r["split"].is_null() || r["split"] == "valid"));
+        fs::remove_dir_all(&out).unwrap();
+
+        let out = output("session-lines");
+        run(
+            "multiline-capture",
+            "inkcommons-volunteer-multiline",
+            input,
+            &out,
+            &[],
+        )
+        .unwrap();
+        let manifest: Value = serde_json::from_str(&read(&out, "manifest.json")).unwrap();
+        assert_eq!(manifest["samples"], 3, "{input}");
+        assert_eq!(manifest["split"]["valid"], 2);
+        assert_eq!(manifest["split"]["test"], 1);
+        assert!(rows(&out, "test")
+            .iter()
+            .all(|r| r["split"] == "test" && r["prompt"] == "p09"));
+        fs::remove_dir_all(&out).unwrap();
+    }
+    // The same session given twice, or a run that restates the licence, is refused.
+    let twice = output("session-twice");
+    fs::create_dir_all(&twice).unwrap();
+    let bytes = store_zip(Path::new("tests/data/session-capture"));
+    fs::write(twice.join("a.zip"), &bytes).unwrap();
+    fs::write(twice.join("b.zip"), &bytes).unwrap();
+    let out = output("session-twice-out");
+    let err = run(
+        "multiline-capture",
+        "inkcommons-volunteer-multiline",
+        twice.to_str().unwrap(),
+        &out,
+        &[],
+    )
+    .unwrap_err();
+    assert!(err.contains("twice"), "{err}");
+    assert!(!out.exists());
+    let broken = output("session-broken");
+    let copy = broken.join("session");
+    for entry in ["manifest.json", "run-01", "run-02", "run-03"] {
+        let from = Path::new("tests/data/session-capture").join(entry);
+        if from.is_dir() {
+            fs::create_dir_all(copy.join(entry)).unwrap();
+            for f in fs::read_dir(&from).unwrap() {
+                let f = f.unwrap().path();
+                fs::copy(&f, copy.join(entry).join(f.file_name().unwrap())).unwrap();
+            }
+        } else {
+            fs::create_dir_all(&copy).unwrap();
+            fs::copy(&from, copy.join(entry)).unwrap();
+        }
+    }
+    let run_manifest = copy.join("run-03/manifest.json");
+    let mut m: Value = serde_json::from_str(&fs::read_to_string(&run_manifest).unwrap()).unwrap();
+    m["licence"] = serde_json::json!({"id": "CC-BY-4.0"});
+    fs::write(&run_manifest, m.to_string()).unwrap();
+    let err = run(
+        "multiline-capture",
+        "inkcommons-volunteer-multiline",
+        broken.to_str().unwrap(),
+        &out,
+        &[],
+    )
+    .unwrap_err();
+    assert!(
+        err.contains("licence belongs to the session manifest"),
+        "{err}"
+    );
+    assert!(!out.exists());
+    for dir in [zipped, twice, broken] {
+        fs::remove_dir_all(dir).unwrap();
+    }
+}

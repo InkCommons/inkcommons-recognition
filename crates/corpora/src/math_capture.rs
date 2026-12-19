@@ -9,7 +9,7 @@
 //! the canonical LaTeX: the writer confirms the formula, not which strokes
 //! belong to which symbol. See docs/data/math-capture.md.
 use crate::{hash, Inputs, Result};
-use inkcommons_eval::{capture_times, decimals, math_prompts, math_reading};
+use inkcommons_eval::{capture_times, decimals, math_prompts, math_reading, session_capture};
 use inkcommons_math::{lg, LabelGraph};
 use inkcommons_recognizer::math::{MathAnnotation, MathRegion};
 use inkcommons_recognizer::Ink;
@@ -73,6 +73,27 @@ fn allowed(name: &str) -> bool {
     };
     // Maths formulas and multi-line samples; each kind checks its own names.
     matches!(name, "manifest.json" | "refs.tsv") || numbered("formula-") || numbered("lines-")
+}
+
+/// A file of a session run (`run-NN/<name>`, docs/data/session-capture.md):
+/// any capture's file names, since a session may hold words and held-out
+/// line runs these converters skip.
+fn allowed_in_run(name: &str) -> bool {
+    let Some((dir, file)) = name.split_once('/') else {
+        return false;
+    };
+    let run = dir
+        .strip_prefix("run-")
+        .is_some_and(|n| n.len() == 2 && n.bytes().all(|b| b.is_ascii_digit()));
+    let numbered = file
+        .strip_suffix(".inkml")
+        .and_then(|f| f.split_once('-'))
+        .is_some_and(|(p, n)| {
+            matches!(p, "word" | "formula" | "lines" | "line")
+                && (4..=5).contains(&n.len())
+                && n.bytes().all(|b| b.is_ascii_digit())
+        });
+    run && (matches!(file, "manifest.json" | "refs.tsv") || numbered)
 }
 
 /// A check shared by the maths and multi-line captures.
@@ -161,7 +182,7 @@ pub fn unzip(bytes: &[u8]) -> Result<BTreeMap<String, String>> {
         let at = offset + 30 + name_len + extra;
         check_capture(at + size <= start, "entry length")?;
         let name = std::str::from_utf8(&bytes[offset + 30..offset + 30 + name_len])?;
-        check_capture(allowed(name), "file name")?;
+        check_capture(allowed(name) || allowed_in_run(name), "file name")?;
         let data = &bytes[at..at + size];
         check_capture(crc32(data) == u32_at(offset + 14), "CRC")?;
         let text = String::from_utf8(data.to_vec())?;
@@ -477,33 +498,104 @@ pub(crate) fn input_method(m: &Value) -> Result<&'static str> {
 
 /// Every session of the input: `*.zip` files and directories with a
 /// `manifest.json`.
-pub(crate) fn sessions(inputs: &mut Inputs) -> Result<Vec<BTreeMap<String, String>>> {
+/// The runs of `kind` of a session (docs/data/session-capture.md), each as a
+/// single-run capture completed with the session's shared keys.
+fn runs_of(files: BTreeMap<String, String>, kind: &str) -> Result<Vec<BTreeMap<String, String>>> {
+    let bytes = files
+        .into_iter()
+        .map(|(n, t)| (n, t.into_bytes()))
+        .collect();
+    let session = session_capture::expand(&bytes)?;
+    let mut out = Vec::new();
+    for run in session.runs.into_iter().filter(|r| r.kind == kind) {
+        let mut files = BTreeMap::new();
+        for (name, data) in run.files {
+            check_capture(allowed(&name), "file name")?;
+            files.insert(name, String::from_utf8(data)?);
+        }
+        out.push(files);
+    }
+    Ok(out)
+}
+
+/// The captures of `kind` (`math` or `multiline`) in the input: single-run
+/// ZIPs and extracted directories, and the runs of that kind of session ZIPs
+/// or extracted session directories (docs/data/session-capture.md), each
+/// completed with the session's shared keys and checked like a single-run
+/// capture. Other runs are skipped.
+pub(crate) fn sessions(inputs: &mut Inputs, kind: &str) -> Result<Vec<BTreeMap<String, String>>> {
     let mut out = Vec::new();
     for zip in inputs.paths("zip") {
-        out.push(unzip(&inputs.read_bytes(&zip)?)?);
+        let files = unzip(&inputs.read_bytes(&zip)?)?;
+        let manifest: Value =
+            serde_json::from_str(files.get("manifest.json").ok_or("manifest.json missing")?)?;
+        if session_capture::is_session(&manifest) {
+            out.extend(runs_of(files, kind)?);
+        } else {
+            check_capture(files.keys().all(|n| allowed(n)), "file name")?;
+            out.push(files);
+        }
     }
-    for manifest in inputs.paths("json") {
-        if manifest.file_name().and_then(|n| n.to_str()) != Some("manifest.json") {
+    let manifests: Vec<PathBuf> = inputs
+        .paths("json")
+        .into_iter()
+        .filter(|p| p.file_name().and_then(|n| n.to_str()) == Some("manifest.json"))
+        .collect();
+    // Extracted session directories: their runs are read with the session.
+    let mut session_dirs = BTreeSet::new();
+    for manifest in &manifests {
+        if session_capture::is_session(&serde_json::from_str(&inputs.read(manifest)?)?) {
+            session_dirs.insert(manifest.parent().map(Path::to_path_buf).unwrap_or_default());
+        }
+    }
+    for manifest in manifests {
+        let dir = manifest.parent().map(Path::to_path_buf).unwrap_or_default();
+        if dir.parent().is_some_and(|p| session_dirs.contains(p))
+            && dir
+                .file_name()
+                .and_then(|n| n.to_str())
+                .is_some_and(|n| n.starts_with("run-"))
+        {
             continue;
         }
-        let dir = manifest.parent().map(Path::to_path_buf).unwrap_or_default();
+        let session = session_dirs.contains(&dir);
         let mut files = BTreeMap::new();
         let names: Vec<PathBuf> = inputs
             .paths("inkml")
             .into_iter()
             .chain(inputs.paths("tsv"))
-            .chain([manifest.clone()])
-            .filter(|p| p.parent() == Some(dir.as_path()))
+            .chain(inputs.paths("json"))
+            .filter(|p| {
+                p.parent() == Some(dir.as_path())
+                    || (session && p.parent().and_then(Path::parent) == Some(dir.as_path()))
+            })
             .collect();
         for path in names {
             let name = path
-                .file_name()
+                .strip_prefix(&dir)
+                .ok()
                 .and_then(|n| n.to_str())
-                .ok_or("file name")?;
-            check_capture(allowed(name), "file name")?;
-            files.insert(name.to_string(), inputs.read(&path)?);
+                .ok_or("file name")?
+                .replace(std::path::MAIN_SEPARATOR, "/");
+            if !session && path.extension().is_some_and(|e| e == "json") && name != "manifest.json"
+            {
+                continue;
+            }
+            check_capture(
+                if session {
+                    name == "manifest.json" || allowed_in_run(&name)
+                } else {
+                    allowed(&name)
+                },
+                "file name",
+            )?;
+            files.insert(name, inputs.read(&path)?);
         }
-        out.push(files);
+        if session {
+            out.extend(runs_of(files, kind)?);
+        } else {
+            out.push(files);
+        }
     }
     Ok(out)
 }
@@ -513,7 +605,7 @@ pub fn convert(inputs: &mut Inputs, out: &Path, source: Value) -> Result<usize> 
     let mut counts = Counts::default();
     let mut formulas = Vec::new();
     let mut keys = BTreeSet::new();
-    for files in sessions(inputs)? {
+    for files in sessions(inputs, "math")? {
         let manifest = files.get("manifest.json").ok_or("manifest.json missing")?;
         if !keys.insert(hash(manifest)) {
             return Err("the same capture session is in the input twice".into());
