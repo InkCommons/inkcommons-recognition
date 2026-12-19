@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<base href="{{BASE}}">
+<title>InkCommons intake</title>
+<link rel="stylesheet" href="app.css">
+<script src="app.js" defer></script>
+</head>
+<body>
+<header>
+  <h1 data-i18n="title">InkCommons intake</h1>
+  <nav><button type="button" id="lang" data-i18n="other">Français</button></nav>
+</header>
+<main>
+  <section id="login">
+    <h2 data-i18n="login">Sign in</h2>
+    <p data-i18n="loginHelp">Paste the upload token. It stays in this tab only.</p>
+    <form id="login-form">
+      <label><span data-i18n="token">Token</span>
+        <input type="password" id="token" autocomplete="off" spellcheck="false"></label>
+      <button type="submit" data-i18n="signIn">Sign in</button>
+    </form>
+    <p id="login-error" class="error" role="alert"></p>
+  </section>
+  <section id="upload" hidden>
+    <p id="who"></p>
+    <h2 data-i18n="upload">Upload capture ZIPs</h2>
+    <div id="drop" tabindex="0">
+      <p data-i18n="drop">Drop ZIPs here, or</p>
+      <label class="button"><span data-i18n="choose">choose files</span>
+        <input type="file" id="files" accept=".zip,application/zip" multiple></label>
+    </div>
+    <table id="results" hidden>
+      <thead><tr><th data-i18n="file">File</th><th data-i18n="status">Status</th>
+        <th data-i18n="samples">Samples</th><th data-i18n="reasons">Reasons</th>
+        <th data-i18n="destination">Folder</th></tr></thead>
+      <tbody></tbody>
+    </table>
+    <h2 data-i18n="recent">Recent ingests</h2>
+    <div id="totals"></div>
+    <table id="recent">
+      <thead><tr><th data-i18n="at">Time (UTC)</th><th data-i18n="status">Status</th>
+        <th data-i18n="kind">Kind</th><th data-i18n="samples">Samples</th><th data-i18n="uses">Uses</th>
+        <th data-i18n="input">Input</th><th data-i18n="by">By</th><th data-i18n="destination">Folder</th></tr></thead>
+      <tbody></tbody>
+    </table>
+  </section>
+</main>
+<footer><p data-i18n="privacy">Private service. Nothing leaves this machine. Publication of any ink needs a separate explicit go.</p></footer>
+</body>
+</html>

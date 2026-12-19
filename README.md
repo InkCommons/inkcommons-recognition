@@ -20,6 +20,7 @@ Status: foundations (milestone M0). See [ROADMAP.md](ROADMAP.md).
 | `crates/eval` | `inkrec` command: CER/WER scoring, dataset manifest checks |
 | `crates/fixtures` | Synthetic fixtures from the InkCommons Cursive engine |
 | `crates/synth` | `inksynth` generator and [synthetic dataset card](docs/datasets/inkcommons-synthetic.md) |
+| `crates/inbox` | `inkinbox`: intake of volunteer capture ZIPs and the private upload page ([docs](docs/data/ingest.md)) |
 | `ml/` | Julia package `InkCommonsML` |
 | `data/datasets.toml` | Dataset candidates and licence review |
 | `data/texts.toml` | Licensed French and English prompts for synthesis |
@@ -33,6 +34,21 @@ Status: foundations (milestone M0). See [ROADMAP.md](ROADMAP.md).
 rustup target add wasm32-unknown-unknown
 ./scripts/check.sh
 cargo run -p inkcommons-eval -- score refs.tsv hyps.tsv
+```
+
+## Private intake (maintainer)
+
+Volunteer capture ZIPs are checked, classified (accepted, quarantined or
+rejected) and filed in the maintainer's private store by `inkinbox`, from the
+command line or a small upload page behind the maintainer's reverse proxy.
+Nothing is installed or started automatically. See
+[docs/data/ingest.md](docs/data/ingest.md) for the configuration, security
+limits, proxy examples and the systemd user unit template.
+
+```sh
+cargo run --locked --release -p inkcommons-inbox -- token     # create the upload token (mode 600)
+scripts/serve-ingest.sh                                       # serve on 127.0.0.1:8737
+cargo run --locked --release -p inkcommons-inbox -- ingest a.zip b.zip
 ```
 
 ## Contributing

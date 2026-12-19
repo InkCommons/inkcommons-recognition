@@ -89,6 +89,7 @@ in the dialect of the word capture (ADR 0019):
   "prompts": { "list": "inkcommons-math-prompts", "version": 1, "sha256": "…" },
   "language": "und",
   "device": "unspecified | phone | tablet | computer",
+  "input": { "method": "stylus-screen", "guessed": "stylus-screen" },
   "units": { "X": "CSS px", "Y": "CSS px", "T": "ms from first point of sample", "F": "PointerEvent.pressure" },
   "contributor": { "version": 1, "credit": "anonymous", "uses": { "evaluation": true, "training": false } },
   "licence": { "id": "CC-BY-4.0", "url": "https://creativecommons.org/licenses/by/4.0/legalcode.en", "accepted": true },
@@ -96,11 +97,25 @@ in the dialect of the word capture (ADR 0019):
   "confirmation": "formula",
   "samples": [
     { "id": "formula-0001", "file": "formula-0001.inkml", "prompt": "m04",
-      "latex": "x ^ { 2 } - 5 x + 6 = 0", "confirmed": true, "pointerTypes": ["pen"] }
+      "latex": "x ^ { 2 } - 5 x + 6 = 0", "confirmed": true, "pointerTypes": ["pen"],
+      "pressure": { "min": 0.12, "max": 0.71 } }
   ]
 }
 ```
 
+`pressure` (optional) is the lowest and highest pressure of the sample's
+ink while writing: points with pressure 0 (lift points, such as the pen-up
+point at the end of each stroke) are left out, and a sample with only such
+points gives 0 to 0. The loader checks it against the InkML when present, with
+the same rule (`Ink::pressure_range`), and also accepts the earlier
+definition that included lift points.
+`input` is the input method the writer confirmed before export, with the
+page's guess, as in the word capture
+([input method and readings](contribution-protocol.md#input-method-and-readings)):
+`method` and `guessed` are one of `finger`, `stylus-screen`, `pen-tablet`,
+`mouse`, `trackpad` and `other`, and `detail` (only with `other`) is a short
+free text without personal or brand information. A manifest without
+`input` reads as method `unknown`.
 `licence` and `publishable` have the same form and rule as in the word
 capture (ADR 0025), which writes `licence` only when it is accepted.
 `contributor` is the object of the word capture (ADR 0025); a named credit
@@ -131,7 +146,7 @@ manifest.json     dataset approval, prompt list hash, split rule, counts,
                   exclusions, input and index hashes
 LICENSE           CC BY 4.0 notice
 test/index.jsonl  id, path, reference, prompt, latex (one per region),
-                  strokes, session, training
+                  strokes, session, training, input
 test/<id>.inkml   ink with an inkcommons-math annotation: one region over
                   every stroke, truth null
 test/<id>.lg      layout-only reference label graph of the canonical LaTeX
@@ -146,6 +161,11 @@ sorting by split, session (a hash of the session manifest) and sample
 identifier, so the same inputs give
 the same bytes in any order. A later rule that sends some writers to train
 must keep a writer once in test in test, as M1.5 requires.
+
+The `input` column of each index row is the session's input method, or
+`unknown` for a session without one, and the output manifest counts formulas
+per method in `input_methods`. The `detail` text of method `other` is never
+copied to the output.
 
 Credit names are never copied to the output.
 
@@ -184,6 +204,9 @@ rate and symbol and relation recall and precision keep their meaning.
    ```sh
    scripts/add-math-capture.sh ~/Downloads/inkcommons-math-capture-set2-dev.zip
    ```
+
+   `inkinbox ingest` or its upload page runs the same steps after filing
+   the ZIP in the private store ([ingest.md](ingest.md)).
 
 4. Or put the ZIPs, unchanged, in `data/raw/inkcommons-volunteer-math/`,
    then convert and score (split `test` or `valid`):

@@ -138,6 +138,64 @@ subject to the legal review above.
   publishable**: intake rejects it as a contribution, whatever its uses
   say. Personal and adaptation exports never carry a licence.
 
+## Input method and readings
+
+Maintainer decision of 2026-12-19. Both additions are optional in the
+format, so older capture files stay valid.
+
+- **Input method.** Before any export, the capture, evaluation and maths
+  pages ask how the ink was written: finger, stylus on the screen (tablet,
+  phone, pen display or 2-in-1 laptop), graphics tablet without a screen,
+  mouse, trackpad or other. The page preselects a guess from the pointer
+  types of the samples and the screen's coarse or fine pointer, and the
+  writer confirms or changes it. A hint shows when the choice does not
+  match the pointer types recorded, without blocking export. The manifest
+  records
+  `"input": { "method": "finger | stylus-screen | pen-tablet | mouse | trackpad | other", "detail": "…", "guessed": "…" }`.
+  `guessed` is the page's guess, kept to measure how often it is wrong.
+  `detail` is present only with `other`: a short free text (at most 64
+  characters, same characters as a credit name). The page asks for no
+  personal or brand information in it, and intake erases a detail that
+  contains either. No device model, make or brand is ever asked for.
+  `device` (unspecified, phone, tablet, computer) is kept as before.
+- **Older files.** A ZIP without `input` (manifest version 1, or version 2
+  written before this field) reads as method `unknown`. Readers never guess
+  it afterwards.
+- **Readings.** Evaluation ZIPs may keep, for each sample, what the model
+  read: `"reading": { "text", "errors", "cer", "model": { "id", "revision" }, "outputType", "decoding" }`,
+  where `errors` is the edit distance to the prompt, `cer` is `errors`
+  divided by the prompt length, `revision` is the Hugging Face commit of the
+  model (or `local` for a model loaded from disk) and `decoding` holds the
+  settings of the run (beam width, language model and similar). A
+  manifest `run` summarises the session:
+  `"run": { "at", "set", "count", "skipped", "exact", "cer", "threshold": { "exact", "cer" }, "low" }`,
+  with `at` an ISO 8601 UTC time and `count` equal to the number of
+  samples, each carrying a reading. Readings are recognition annotations:
+  intake stores them separately from the ink (step 5 below) and they never
+  change the reference text.
+- **Pressure range.** Each sample records `"pressure": { "min", "max" }`, the
+  lowest and highest value of its F channel while writing, next to
+  `pointerTypes`. Lift points are left out: points with pressure 0, which a
+  PointerEvent reports when no button is pressed (`buttons == 0`), as for the
+  pen-up point that ends each stroke. If every point has pressure 0 the range
+  is 0 to 0. Readers recompute the range from the ink with this rule, also
+  for older ZIPs; a stored range that still includes the lift points (the
+  earlier definition) is accepted, and one matching neither is rejected. Equal
+  values mean the device reported no pressure or a constant one. With
+  `pointerTypes` of `mouse` and a pen input method, that tells a pen reaching
+  the browser as a mouse (tablet driver in mouse or relative mode) from real
+  mouse input. Readers check it against the ink; older files have none.
+- **Drawn prompts.** Runs drawn from the text prompt pools record the
+  pool, its hash, the seed and the drawn prompt ids in `draw`, and each
+  sample its prompt id, category and reading type
+  ([text-prompts.md](text-prompts.md)). The prompts were written by the
+  project (CC0 1.0) and every character is in the model alphabet.
+- **Metadata kept.** Input method, guess and readings go into the restricted
+  submission record and, for maths, the converted corpus index (`input`
+  column) and manifest (`input_methods` counts). They are used to report
+  results by input method and to check the guess. A `detail` text is never
+  copied to a corpus.
+
 ## Maths formulas (M8.14)
 
 The maths mode of the capture page follows this protocol with three
@@ -181,7 +239,10 @@ publish: **`s.celles+inkcommons@gmail.com`**.
    `licence` and `contributor.uses`. Reject anything else, as well as
    e-mails without a ZIP, and reply to say so. Store accepted ZIPs only in
    restricted storage under ignored paths, never in Git, issues, CI or the
-   Hub. Move any credit name to the consent register.
+   Hub. Move any credit name to the consent register. `inkinbox`
+   runs these checks and files the ZIP ([ingest.md](ingest.md)).
+   It quarantines personal and unlicensed exports for the maintainer to
+   decide instead of discarding them.
 5. **Metadata kept.** From the ZIP: InkML traces (X, Y, relative time T,
    pressure F), the prompt and reference text, correction flags, language,
    list, device category, pointer types, the `contributor` object (credit,
@@ -253,6 +314,8 @@ creates no entry or approval.
    time T, with pressure F only where available and enabled. Keep units,
    sampling information, language, word or line label, prompt ID and
    reference text.
+   Ask for the input method as described in
+   [input method and readings](#input-method-and-readings).
    Offer optional broad device class (tablet, phone, pen display, other),
    handedness, age band (18–29, 30–49, 50+) and writing system or school
    handwriting model if known, to check test coverage. Use fixed choices

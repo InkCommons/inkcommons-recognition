@@ -1,0 +1,20 @@
+body { font: 16px/1.5 system-ui, sans-serif; margin: 0 auto; max-width: 70rem; padding: 0 1rem; color: #1b1b1b; background: #fafafa; }
+header { display: flex; justify-content: space-between; align-items: center; }
+h1 { font-size: 1.4rem; }
+h2 { font-size: 1.1rem; margin-top: 2rem; }
+#drop { border: 2px dashed #888; border-radius: .5rem; padding: 2rem; text-align: center; }
+#drop.over { border-color: #0b5; background: #efe; }
+input[type=file] { position: absolute; left: -9999px; }
+.button, button { display: inline-block; padding: .3rem .8rem; border: 1px solid #555; border-radius: .3rem; background: #fff; cursor: pointer; font: inherit; }
+table { border-collapse: collapse; width: 100%; margin-top: 1rem; font-size: .9rem; }
+th, td { border-bottom: 1px solid #ddd; padding: .3rem .5rem; text-align: left; vertical-align: top; }
+.accepted { color: #075; font-weight: 600; }
+.quarantined { color: #a60; font-weight: 600; }
+.rejected, .error { color: #b00; font-weight: 600; }
+#totals span { display: inline-block; margin-right: 1.5rem; }
+footer { margin: 3rem 0 1rem; color: #666; font-size: .85rem; }
+@media (prefers-color-scheme: dark) {
+  body { background: #161616; color: #e8e8e8; }
+  .button, button { background: #222; color: #eee; }
+  th, td { border-color: #333; }
+}

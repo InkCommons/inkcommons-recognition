@@ -1,0 +1,310 @@
+//! Ingest of synthetic capture ZIPs into a temporary private root.
+mod common;
+
+use common::*;
+use inkcommons_inbox::ingest::{ingest_bytes, ingest_file, read_log, recent};
+use inkcommons_inbox::util;
+use inkcommons_inbox::zip;
+use serde_json::Value;
+use std::fs;
+
+fn reasons(report: &Value) -> String {
+    report["reasons"].to_string()
+}
+
+#[test]
+fn a_good_words_zip_is_filed_with_consent_and_indexed() {
+    let ctx = context("words");
+    let r = ingest_bytes(
+        &ctx,
+        &words_zip(true, true, true, true),
+        "inkcommons-evaluate.zip",
+        "alice",
+    );
+    assert_eq!(r["status"], "accepted", "{r}");
+    assert_eq!(r["kind"], "words");
+    assert_eq!(r["destination"], "captures/2026-01-02-words-words");
+    assert_eq!(r["samples"], 2);
+    assert_eq!(r["run"]["exact"], 1);
+    assert_eq!(r["run"]["cer"], 0.125);
+    assert_eq!(r["pressure"]["min"], 0.25);
+    assert_eq!(r["pressure"]["max"], 0.5);
+    assert_eq!(r["input"], "stylus-screen");
+    assert_eq!(r["corpus"]["rows"], 2);
+    // The credit name stays out of the report and the log.
+    assert!(!r.to_string().contains("Test Writer"));
+    let dir = ctx.private_root.join("captures/2026-01-02-words-words");
+    assert_eq!(util::mode(&dir).unwrap(), 0o700);
+    assert_eq!(
+        util::mode(&dir.join("inkcommons-evaluate.zip")).unwrap(),
+        0o600
+    );
+    let sums = fs::read_to_string(dir.join("SHA256SUMS")).unwrap();
+    assert_eq!(
+        sums,
+        format!(
+            "{}  inkcommons-evaluate.zip\n",
+            r["sha256"].as_str().unwrap()
+        )
+    );
+    let consent = fs::read_to_string(dir.join("CONSENT.md")).unwrap();
+    for part in [
+        "Uploaded by: alice",
+        "\"Test Writer\"",
+        "CC BY 4.0",
+        "evaluation and training",
+        "stylus-screen",
+        "1/2 exact, CER 12.5%",
+        "separate explicit go",
+    ] {
+        assert!(consent.contains(part), "{part}\n{consent}");
+    }
+    let index = fs::read_to_string(ctx.words_index()).unwrap();
+    assert_eq!(index.lines().count(), 2);
+    let row: Value = serde_json::from_str(index.lines().nth(1).unwrap()).unwrap();
+    assert_eq!(row["text"], "chats");
+    assert_eq!(row["language"], "fr");
+    assert_eq!(row["training"], true);
+    assert_eq!(row["reading_cer"], 0.25);
+    assert_eq!(read_log(&ctx).len(), 1);
+    let summary = recent(&ctx, 10);
+    assert_eq!(summary["samples_accepted"]["input"]["stylus-screen"], 2);
+    assert_eq!(
+        summary["samples_accepted"]["uses"]["evaluation+training"],
+        2
+    );
+}
+
+#[test]
+fn a_v1_words_zip_without_run_files_under_its_list() {
+    let ctx = context("words-plain");
+    let r = ingest_bytes(&ctx, &words_zip(true, false, true, false), "a.zip", "bob");
+    assert_eq!(r["status"], "accepted", "{r}");
+    assert_eq!(r["destination"], "captures/2026-01-02-words-fr");
+    assert!(r["run"].is_null());
+    // The same set again on the same day goes to a new folder, after a change.
+    let mut m = words_manifest(true, false, true, false);
+    m["device"] = "phone".into();
+    let r = ingest_bytes(&ctx, &words_zip_from(&m), "a.zip", "bob");
+    assert_eq!(r["destination"], "captures/2026-01-02-words-fr-2", "{r}");
+}
+
+#[test]
+fn good_maths_zips_go_to_their_list() {
+    let ctx = context("math");
+    let r = ingest_bytes(&ctx, &math_v1_zip(), "inkcommons-math-capture.zip", "alice");
+    assert_eq!(r["status"], "accepted", "{r}");
+    assert_eq!(r["kind"], "math");
+    assert_eq!(r["list"], "math-v1");
+    assert_eq!(r["split"], "test");
+    assert_eq!(r["confirmed"], 3);
+    assert_eq!(r["destination"], "captures/2026-01-02-math-v1");
+    assert_eq!(r["corpus"]["math_corpus"], "skipped");
+    let r = ingest_bytes(&ctx, &math_v2_zip(), "set2.zip", "alice");
+    assert_eq!(r["status"], "accepted", "{r}");
+    assert_eq!(r["split"], "valid");
+    assert_eq!(r["input"], "stylus-screen");
+    assert_eq!(r["destination"], "captures/2026-01-02-math-v2");
+    let consent = fs::read_to_string(
+        ctx.private_root
+            .join("captures/2026-01-02-math-v2/CONSENT.md"),
+    )
+    .unwrap();
+    assert!(
+        consent.contains("Prompt list math-v2 (split valid)"),
+        "{consent}"
+    );
+    assert!(consent.contains("anonymous"));
+}
+
+#[test]
+fn a_maths_zip_is_copied_to_an_ignored_raw_folder() {
+    let ctx0 = context("math-feed");
+    let checkout = ctx0.private_root.join("checkout");
+    fs::create_dir_all(checkout.join("crates/corpora")).unwrap();
+    fs::write(
+        checkout.join(".gitignore"),
+        "/data/raw/\n/data/generated/\n",
+    )
+    .unwrap();
+    let git = std::process::Command::new("git")
+        .arg("init")
+        .arg("-q")
+        .arg(&checkout)
+        .status();
+    if !git.is_ok_and(|s| s.success()) {
+        return; // No git on this machine: nothing to check.
+    }
+    let mut ctx = ctx0.clone();
+    ctx.private_root = ctx0.private_root.join("private");
+    ctx.checkout = Some(checkout.clone());
+    ctx.rebuild_math = false;
+    let r = ingest_bytes(&ctx, &math_v1_zip(), "m.zip", "alice");
+    assert_eq!(r["corpus"]["raw"], "copied", "{r}");
+    let sum = r["sha256"].as_str().unwrap();
+    let copy = checkout.join(format!(
+        "data/raw/inkcommons-volunteer-math/{}.zip",
+        &sum[..16]
+    ));
+    assert_eq!(fs::read(copy).unwrap(), math_v1_zip());
+    // A tracked raw folder is refused.
+    fs::write(checkout.join(".gitignore"), "").unwrap();
+    let r = ingest_bytes(&ctx, &math_v2_zip(), "m2.zip", "alice");
+    assert_eq!(r["corpus"]["math_corpus"], "error", "{r}");
+}
+
+#[test]
+fn personal_and_unlicensed_zips_are_quarantined() {
+    let ctx = context("personal");
+    let r = ingest_bytes(
+        &ctx,
+        &words_zip(false, false, false, false),
+        "mine.zip",
+        "alice",
+    );
+    assert_eq!(r["status"], "quarantined", "{r}");
+    assert!(reasons(&r).contains("personal export"));
+    let folder = r["destination"].as_str().unwrap();
+    assert!(
+        folder.starts_with("ingest/quarantine/2026-01-02-words-"),
+        "{folder}"
+    );
+    let note = fs::read_to_string(ctx.private_root.join(folder).join("NOTE.md")).unwrap();
+    assert!(note.contains("quarantined") && note.contains("Uploaded by: alice"));
+    assert!(!ctx
+        .private_root
+        .join("captures")
+        .read_dir()
+        .unwrap()
+        .any(|_| true));
+    assert!(!ctx.words_index().exists());
+    let r = ingest_bytes(&ctx, &math_unlicensed_zip(), "m.zip", "alice");
+    assert_eq!(r["status"], "quarantined", "{r}");
+    assert!(reasons(&r).contains("without the CC BY 4.0 licence"));
+}
+
+#[test]
+fn duplicates_are_rejected_wherever_they_were_filed() {
+    let ctx = context("dup");
+    let bytes = words_zip(true, false, true, false);
+    assert_eq!(
+        ingest_bytes(&ctx, &bytes, "a.zip", "u")["status"],
+        "accepted"
+    );
+    let r = ingest_bytes(&ctx, &bytes, "b.zip", "u");
+    assert_eq!(r["status"], "rejected");
+    assert!(
+        reasons(&r).contains("duplicate") && reasons(&r).contains("2026-01-02-words-fr"),
+        "{r}"
+    );
+    // Also against folders filed by hand, through their SHA256SUMS.
+    let ctx2 = context("dup-hand");
+    let manual = ctx2.private_root.join("captures/2026-01-01-manual");
+    fs::create_dir_all(&manual).unwrap();
+    let sum = r["sha256"].as_str().unwrap();
+    fs::write(manual.join("SHA256SUMS"), format!("{sum}  x.zip\n")).unwrap();
+    let r = ingest_bytes(&ctx2, &bytes, "b.zip", "u");
+    assert!(reasons(&r).contains("captures/2026-01-01-manual"), "{r}");
+    // A quarantined ZIP is a duplicate too.
+    let personal = words_zip(false, false, false, false);
+    assert_eq!(
+        ingest_bytes(&ctx, &personal, "p.zip", "u")["status"],
+        "quarantined"
+    );
+    assert_eq!(
+        ingest_bytes(&ctx, &personal, "p.zip", "u")["status"],
+        "rejected"
+    );
+}
+
+#[test]
+fn traversal_unknown_names_and_bombs_are_rejected_and_not_stored() {
+    let ctx = context("hostile");
+    let manifest = serde_json::to_vec(&words_manifest(true, false, true, false)).unwrap();
+    for (name, why) in [
+        ("../word-0001.inkml", "path traversal"),
+        ("/tmp/word-0001.inkml", "path traversal"),
+        ("evil.sh", "unexpected file name"),
+    ] {
+        let bytes = zip::write(&[
+            (name, b"x"),
+            ("refs.tsv", b""),
+            ("manifest.json", &manifest),
+        ]);
+        let r = ingest_bytes(&ctx, &bytes, "x.zip", "u");
+        assert_eq!(r["status"], "rejected");
+        assert!(reasons(&r).contains(why), "{r}");
+    }
+    // A deflate-style bomb: a tiny archive declaring a huge entry.
+    let mut bomb = words_zip(true, false, true, false);
+    let end = bomb.len() - 22;
+    let start = u32::from_le_bytes(bomb[end + 16..end + 20].try_into().unwrap()) as usize;
+    bomb[start + 10] = 8;
+    bomb[start + 24..start + 28].copy_from_slice(&u32::MAX.to_le_bytes());
+    let r = ingest_bytes(&ctx, &bomb, "bomb.zip", "u");
+    assert_eq!(r["status"], "rejected");
+    // An oversized upload and an oversized entry.
+    let mut small = ctx.clone();
+    small.limits.max_zip = 1000;
+    let path = ctx.private_root.join("big.zip");
+    fs::write(&path, words_zip(true, false, true, false)).unwrap();
+    let r = ingest_file(&small, &path, "big.zip", "u");
+    assert!(reasons(&r).contains("larger than 1000 bytes"), "{r}");
+    let mut tight = ctx.clone();
+    tight.limits.max_entry = 100;
+    let r = ingest_bytes(&tight, &words_zip(true, false, true, true), "e.zip", "u");
+    assert!(reasons(&r).contains("file larger than 100 bytes"), "{r}");
+    // Nothing was filed; the log only holds the rejections.
+    assert!(!ctx
+        .private_root
+        .join("captures")
+        .read_dir()
+        .unwrap()
+        .any(|_| true));
+    assert!(read_log(&ctx).iter().all(|e| e["status"] == "rejected"));
+}
+
+#[test]
+fn inconsistent_manifests_are_rejected_with_reasons() {
+    let ctx = context("invalid");
+    type Change = Box<dyn Fn(&mut Value)>;
+    let cases: Vec<(Change, &str)> = vec![
+        (Box::new(|m| m["publishable"] = false.into()), "publishable"),
+        (
+            Box::new(|m| {
+                m["contributor"]["uses"] =
+                    serde_json::json!({"evaluation": false, "training": true})
+            }),
+            "contributor",
+        ),
+        (Box::new(|m| m["version"] = 3.into()), "manifest version"),
+        (
+            Box::new(|m| m["input"]["method"] = "pen".into()),
+            "input method",
+        ),
+        (
+            Box::new(|m| m["samples"][1]["corrected"] = false.into()),
+            "corrected",
+        ),
+        (Box::new(|m| m["run"]["count"] = 3.into()), "run summary"),
+        (Box::new(|m| m["extra"] = 1.into()), "manifest fields"),
+    ];
+    for (change, why) in cases {
+        let mut m = words_manifest(true, true, true, true);
+        change(&mut m);
+        let r = ingest_bytes(&ctx, &words_zip_from(&m), "x.zip", "u");
+        assert_eq!(r["status"], "rejected", "{why}");
+        assert!(reasons(&r).contains(why), "{why}: {r}");
+    }
+    // A maths manifest whose prompt list hash is not this repository's.
+    let mut files = zip::read(&math_v2_zip(), &Default::default()).unwrap();
+    let mut m: Value = serde_json::from_slice(&files["manifest.json"]).unwrap();
+    m["prompts"]["sha256"] = "0".repeat(64).into();
+    files.insert("manifest.json".into(), serde_json::to_vec(&m).unwrap());
+    let entries: Vec<(&str, &[u8])> = files
+        .iter()
+        .map(|(k, v)| (k.as_str(), v.as_slice()))
+        .collect();
+    let r = ingest_bytes(&ctx, &zip::write(&entries), "m.zip", "u");
+    assert!(reasons(&r).contains("sha256"), "{r}");
+}

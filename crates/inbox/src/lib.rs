@@ -1,0 +1,13 @@
+//! Intake of volunteer capture ZIPs (M1.5, M8.14): check untrusted ZIPs,
+//! classify them as accepted, quarantined or rejected, file them in the
+//! private store and feed the private corpora. `inkinbox serve` adds a small
+//! upload page for the maintainer. See docs/data/ingest.md.
+#[cfg(not(unix))]
+compile_error!("inkcommons-inbox is a Unix maintainer tool");
+
+pub mod capture;
+pub mod config;
+pub mod ingest;
+pub mod server;
+pub mod util;
+pub mod zip;

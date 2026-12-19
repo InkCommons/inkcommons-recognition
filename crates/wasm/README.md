@@ -291,7 +291,8 @@ const zip = writeCaptureZip({ ...collection, samples });
 ```
 
 - `readCaptureZip(Blob | Uint8Array)` returns `{ list, language, device,
-  contributor, licenceAccepted, publishable, samples }`. Each sample has original InkML in `ink`, confirmed `text`,
+  input, draw, contributor, licenceAccepted, publishable, run,
+  samples }`. Each sample has original InkML in `ink`, confirmed `text`,
   `language`, `prompt` and `pointerTypes`. To relabel, change `text` on
   a copy. To merge, review duplicates and conflicts as in ADR 0019.
   Group exports by list and device. `writeCaptureZip` returns a Blob,
@@ -315,7 +316,30 @@ const zip = writeCaptureZip({ ...collection, samples });
   with `licenceAccepted` and `publishable` false. `publishable(contributor,
   accepted)` and `licence` are exported for hosts. See
   [ADR 0025](../../docs/adr/0025-contributor-credit-and-uses.md#licence-in-the-capture-zip-manifest).
-  Writing without one uses those defaults. `inkmlDocument(strokes, truth, language)`
+- `input: { method, detail?, guessed }` records how the writer wrote, one
+  of `inputMethods` (`finger`, `stylus-screen`, `pen-tablet`, `mouse`,
+  `trackpad`, `other` with a short `detail`). ZIPs without it read as
+  `{ method: 'unknown' }`. Each sample may carry the evaluate
+  page's `reading` (text, `errors`, `cer`, model id and revision, output
+  type and decoding settings), and `run` summarises an evaluate run (date,
+  set, counts, exact matches, CER, threshold). All are optional and
+  described in the [contribution protocol](../../docs/data/contribution-protocol.md#input-method-and-readings).
+  Writing without one uses those defaults.
+- Each written sample records `pressure: { min, max }`, derived from the
+  ink's F channel while writing: points with pressure 0 (lift points, such as
+  pen up) are left out, and only-zero ink gives 0 to 0. Readers recompute it
+  from the ink, so older ZIPs read with the same rule; a stored range that
+  still includes lift points (the earlier definition) is accepted. Equal values flag a
+  device that reported no pressure.
+  Readers check it when present and derive it for older ZIPs.
+- `draw: { pool, version, sha256, category, seed, count, ids }` records a
+  run drawn at random from the text prompt pools
+  ([text-prompts.md](../../docs/data/text-prompts.md)): `category` is one of
+  `promptCategories` or `mixed`, and `ids` lists the drawn prompt ids. Each
+  sample of such a run may carry `promptId`, `category` and `outputType`
+  (all three or none), and `run.categories` breaks exact readings and CER
+  down by category. ZIPs without them read with `draw: null`.
+  `inkmlDocument(strokes, truth, language)`
   returns one capture-profile document for pad strokes, with `truth`
   already escaped for XML.
 - Only the capture page's store-only ZIP32 layout and exact InkML
@@ -492,8 +516,10 @@ async function readLine(strokes, show, handleError) {
 `math.wasm` and `math.mjs` read handwritten formulas into
 [maths result v1](../../docs/spec/math-result.md) objects: symbols with
 their strokes, relations, canonical LaTeX and MathML ([ADR 0033](../../docs/adr/0033-wasm-math-module.md)).
-They need the pair and context models of the M8.8 stroke model. Check them
-against native Rust with
+They need the pair and context models of the M8.8 stroke model. Their
+[draft model card](../../docs/models/m8.10-math-preview.md) lists the files
+and hashes; they are not on the Hub yet. Check the module against native
+Rust with
 
 ```sh
 cargo run --quiet --locked -p inkcommons-wasm --example math_smoke | node crates/wasm/js/math-smoke.mjs target/wasm

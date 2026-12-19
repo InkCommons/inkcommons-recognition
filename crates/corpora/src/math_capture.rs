@@ -16,6 +16,16 @@ use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+/// How the writer wrote, chosen on the capture page (M1.5). Captures written
+/// before it convert with the method "unknown".
+pub const INPUT_METHODS: [&str; 6] = [
+    "finger",
+    "stylus-screen",
+    "pen-tablet",
+    "mouse",
+    "trackpad",
+    "other",
+];
 pub const LICENCE_ID: &str = "CC-BY-4.0";
 pub const LICENCE_URL: &str = "https://creativecommons.org/licenses/by/4.0/legalcode.en";
 const MAX_ZIP: usize = 64 * 1024 * 1024;
@@ -112,6 +122,7 @@ struct Formula {
     latex: String,
     ink: Ink,
     training: bool,
+    input: &'static str,
 }
 
 #[derive(Default)]
@@ -132,6 +143,7 @@ fn session(files: &BTreeMap<String, String>, counts: &mut Counts) -> Result<Vec<
         "prompts",
         "language",
         "device",
+        "input",
         "units",
         "contributor",
         "licence",
@@ -190,6 +202,7 @@ fn session(files: &BTreeMap<String, String>, counts: &mut Counts) -> Result<Vec<
     // Recompute: never trust the flag alone.
     let publishable = accepted && evaluation;
     check(m["publishable"] == publishable, "publishable flag")?;
+    let input = input_method(&m)?;
     let samples = m["samples"]
         .as_array()
         .ok_or("invalid maths capture: samples")?;
@@ -246,6 +259,7 @@ fn session(files: &BTreeMap<String, String>, counts: &mut Counts) -> Result<Vec<
                 && doc.ink.strokes.iter().all(|t| !t.points.is_empty()),
             "strokes",
         )?;
+        pressure_matches(s, &doc.ink)?;
         out.push(Formula {
             split,
             session: key.clone(),
@@ -254,9 +268,80 @@ fn session(files: &BTreeMap<String, String>, counts: &mut Counts) -> Result<Vec<
             latex: latex.into(),
             ink: doc.ink,
             training,
+            input,
         });
     }
     Ok(out)
+}
+
+/// A short free text from the page: 1 to 64 characters, no control or
+/// format characters, no leading, trailing or double spaces.
+fn short_text(text: &str) -> bool {
+    let count = text.chars().count();
+    (1..=64).contains(&count)
+        && text.trim() == text
+        && !text.contains("  ")
+        && !text.chars().any(|c| {
+            c.is_control()
+                || matches!(c, '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2060}'..='\u{2064}' | '\u{feff}')
+        })
+}
+
+/// The optional `pressure` of a sample, `{ "min", "max" }` of its F channel
+/// while writing (lift points, with pressure 0, left out: `Ink::pressure_range`),
+/// must match the ink. Equal values flag a device that reported no pressure,
+/// such as a pen reaching the browser as a mouse. Older captures have none.
+fn pressure_matches(sample: &Value, ink: &Ink) -> Result<()> {
+    let Some(range) = sample.get("pressure") else {
+        return Ok(());
+    };
+    let (min, max) = ink
+        .pressure_range()
+        .map_or((f64::NAN, f64::NAN), |(lo, hi)| (lo as f64, hi as f64));
+    // Captures written before lift points were left out kept every point.
+    let (old_min, old_max) = ink
+        .strokes
+        .iter()
+        .flat_map(|s| &s.points)
+        .filter_map(|p| p.pressure)
+        .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), f| {
+            (lo.min(f as f64), hi.max(f as f64))
+        });
+    let close = |key: &str, value: f64| {
+        range[key]
+            .as_f64()
+            .is_some_and(|v| (v - value).abs() < 1e-6)
+    };
+    check(
+        range.as_object().is_some_and(|o| o.len() == 2)
+            && ((close("min", min) && close("max", max))
+                || (close("min", old_min) && close("max", old_max))),
+        "pressure",
+    )
+}
+
+/// The writer's input method, or "unknown" for captures written before it.
+/// `detail` goes with "other" only and is not carried into the corpus.
+fn input_method(m: &Value) -> Result<&'static str> {
+    let Some(input) = m.get("input") else {
+        return Ok("unknown");
+    };
+    let object = input.as_object().ok_or("invalid maths capture: input")?;
+    let known = |v: &Value| INPUT_METHODS.iter().find(|&&k| v == k).copied();
+    let method = known(&input["method"]);
+    check(
+        object
+            .keys()
+            .all(|k| matches!(k.as_str(), "method" | "detail" | "guessed"))
+            && method.is_some()
+            && known(&input["guessed"]).is_some()
+            && (method == Some("other")) == object.contains_key("detail")
+            && object
+                .get("detail")
+                .is_none_or(|d| d.as_str().is_some_and(short_text)),
+        "input",
+    )?;
+    Ok(method.expect("checked"))
 }
 
 /// Every session of the input: `*.zip` files and directories with a
@@ -328,6 +413,7 @@ fn write(
     let mut indexes = BTreeMap::<&str, String>::new();
     let mut prompts = BTreeMap::<&str, usize>::new();
     let mut versions = BTreeSet::new();
+    let mut methods = BTreeMap::<&str, usize>::new();
     // Formulas are sorted by split, so identifiers are unique across splits.
     for (n, f) in formulas.iter().enumerate() {
         let id = n + 1;
@@ -362,13 +448,14 @@ fn write(
         let row = json!({
             "id": id, "path": format!("{split}/{name}.inkml"), "reference": format!("{split}/{name}.lg"),
             "prompt": f.prompt, "latex": [f.latex], "strokes": f.ink.strokes.len(),
-            "session": f.session, "training": f.training,
+            "session": f.session, "training": f.training, "input": f.input,
         });
         indexes
             .entry(split)
             .or_default()
             .push_str(&format!("{row}\n"));
         *prompts.entry(&f.prompt).or_default() += 1;
+        *methods.entry(f.input).or_default() += 1;
         versions.insert(if split == "test" { 1 } else { 2 });
     }
     for (split, index) in &indexes {
@@ -401,6 +488,7 @@ fn write(
                      "unpublishable_formulas": counts.unpublishable,
                      "unconfirmed_formulas": counts.unconfirmed},
         "prompt_counts": prompts,
+        "input_methods": methods,
         "index_sha256": indexes.iter().map(|(s, i)| (s.to_string(), hash(i))).collect::<BTreeMap<_, _>>(),
         "inputs_sha256": inputs.fingerprint()?,
     });
@@ -445,6 +533,69 @@ mod tests {
         body.extend(start.to_le_bytes());
         body.extend([0, 0]);
         body
+    }
+
+    #[test]
+    fn pressure_ranges_must_match_the_ink() {
+        let point = |f| inkcommons_recognizer::Point {
+            x: 0.0,
+            y: 0.0,
+            t: Some(0.0),
+            pressure: Some(f),
+        };
+        let ink = Ink {
+            strokes: vec![inkcommons_recognizer::Stroke {
+                points: vec![point(0.25), point(0.5), point(0.0)],
+            }],
+        };
+        assert!(
+            pressure_matches(&json!({}), &ink).is_ok(),
+            "older captures have none"
+        );
+        // The lift point, with pressure 0, is left out of the minimum.
+        assert!(pressure_matches(&json!({"pressure": {"min": 0.25, "max": 0.5}}), &ink).is_ok());
+        // Captures from before that rule kept it, and still load.
+        assert!(pressure_matches(&json!({"pressure": {"min": 0, "max": 0.5}}), &ink).is_ok());
+        for bad in [
+            json!({"min": 0.25, "max": 0.25}),
+            json!({"min": 0, "max": 0.25}),
+            json!({"min": 0}),
+            json!({"min": 0, "max": 0.5, "mean": 0.2}),
+            json!("flat"),
+        ] {
+            assert!(
+                pressure_matches(&json!({ "pressure": bad }), &ink).is_err(),
+                "{bad}"
+            );
+        }
+    }
+
+    #[test]
+    fn input_methods_are_checked_and_default_to_unknown() {
+        assert_eq!(input_method(&json!({})).unwrap(), "unknown");
+        for method in INPUT_METHODS.iter().filter(|m| **m != "other") {
+            let m = json!({"input": {"method": method, "guessed": "mouse"}});
+            assert_eq!(input_method(&m).unwrap(), *method);
+        }
+        let other = json!({"input": {"method": "other", "detail": "Toe", "guessed": "finger"}});
+        assert_eq!(input_method(&other).unwrap(), "other");
+        for bad in [
+            json!("mouse"),
+            json!({"method": "pen", "guessed": "mouse"}),
+            json!({"method": "mouse"}),
+            json!({"method": "mouse", "guessed": "unknown"}),
+            json!({"method": "other", "guessed": "mouse"}),
+            json!({"method": "other", "detail": "", "guessed": "mouse"}),
+            json!({"method": "other", "detail": "a\u{200b}b", "guessed": "mouse"}),
+            json!({"method": "other", "detail": "x".repeat(65), "guessed": "mouse"}),
+            json!({"method": "mouse", "detail": "x", "guessed": "mouse"}),
+            json!({"method": "mouse", "guessed": "mouse", "extra": 1}),
+        ] {
+            let err = input_method(&json!({ "input": bad })).unwrap_err();
+            assert!(err.to_string().contains("input"), "{bad}");
+        }
+        assert!(short_text("Voice control"));
+        assert!(!short_text(" x") && !short_text("a  b") && !short_text("a\nb"));
     }
 
     #[test]
