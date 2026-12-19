@@ -2,7 +2,7 @@
 //! (manifest v1 and v2, `crates/wasm/js/collection.mjs`) and the maths
 //! capture (`docs/data/math-capture.md`). The InkML goes through the
 //! repository's parser; nothing in the archive is executed or followed.
-use inkcommons_eval::{decimals, math_prompts, math_reading};
+use inkcommons_eval::{capture_times, decimals, math_prompts, math_reading};
 use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
@@ -330,16 +330,21 @@ fn sample_pressure(s: &Value, ranges: Option<[(f32, f32); 2]>) -> Check<()> {
 }
 
 /// Parse one InkML document and check its annotations, stroke count and
-/// the sample's optional pressure range.
+/// the sample's optional pressure range, and its context timestamp
+/// against the sample's `startedAt`.
 fn ink(
     files: &BTreeMap<String, Vec<u8>>,
     file: &str,
     annotations: &[(&str, &str)],
     sample: &Value,
+    started: Option<&str>,
     strokes: usize,
     pressure: &mut Option<(f32, f32)>,
 ) -> Check<usize> {
     let doc = inkcommons_inkml::read(text(files, file)?).map_err(|e| format!("{file}: {e}"))?;
+    // The T channel counts from the timestamp; it equals the manifest's
+    // startedAt and is there only with it (docs/spec/inkml-profile.md).
+    capture_times::inkml(text(files, file)?, started).map_err(|e| format!("{file}: {e}"))?;
     for (kind, value) in annotations {
         ensure(
             doc.annotation(kind) == Some(value),
@@ -740,6 +745,8 @@ fn words(files: &BTreeMap<String, Vec<u8>>, m: &Map<String, Value>) -> Check<Cap
                     "reading",
                     "adaptedReading",
                     "lang",
+                    "startedAt",
+                    "endedAt",
                 ],
             ) && s["id"] == id.as_str()
                 && s["file"] == file.as_str(),
@@ -760,6 +767,8 @@ fn words(files: &BTreeMap<String, Vec<u8>>, m: &Map<String, Value>) -> Check<Cap
         // The page language, optional: the text keeps the decimal comma or
         // point it was written with.
         decimals::lang(s).map_err(|e| format!("{id}: {e}"))?;
+        // When it was written, UTC, optional (both or neither).
+        let times = capture_times::sample(s).map_err(|e| format!("{id}: {e}"))?;
         let pointers = pointer_types(s).map_err(|e| format!("{id}: {e}"))?;
         guides(s).map_err(|e| format!("{id}: {e}"))?;
         let strokes = ink(
@@ -771,6 +780,7 @@ fn words(files: &BTreeMap<String, Vec<u8>>, m: &Map<String, Value>) -> Check<Cap
                 ("language", language),
             ],
             s,
+            times.as_ref().map(|t| t.0.as_str()),
             pointers,
             &mut pressure,
         )?;
@@ -904,6 +914,8 @@ fn math(files: &BTreeMap<String, Vec<u8>>, m: &Map<String, Value>) -> Check<Capt
                     "reading",
                     "lang",
                     "model_shown",
+                    "startedAt",
+                    "endedAt",
                 ],
             ) && s["id"] == id.as_str()
                 && s["file"] == file.as_str()
@@ -921,6 +933,8 @@ fn math(files: &BTreeMap<String, Vec<u8>>, m: &Map<String, Value>) -> Check<Capt
         // language requires (docs/data/math-capture.md). Never rewritten.
         let lang = decimals::lang(s).map_err(|e| format!("{id}: {e}"))?;
         decimals::model_shown(s).map_err(|e| format!("{id}: {e}"))?;
+        // When it was written, UTC, optional (both or neither).
+        let times = capture_times::sample(s).map_err(|e| format!("{id}: {e}"))?;
         decimals::check_math_latex(latex, &expected.canonical, lang)
             .map_err(|e| format!("{id}: {e}"))?;
         ensure(
@@ -947,6 +961,7 @@ fn math(files: &BTreeMap<String, Vec<u8>>, m: &Map<String, Value>) -> Check<Capt
                     ("source", "inkcommons-math-capture"),
                 ],
                 s,
+                times.as_ref().map(|t| t.0.as_str()),
                 pointers,
                 &mut pressure,
             )?

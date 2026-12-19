@@ -67,6 +67,7 @@ const strings = {
     capturedAt: 'Captured', receivedAt: 'Received', decisionAt: 'Decision', analysedAt: 'Analysed',
     reservedTest: 'reserved for the test', assumedUtc: 'stored without offset, read as UTC',
     capturedRun: 'end of the Evaluate run', capturedFile: 'export time in the file name',
+    capturedSamples: 'first pen-down to last pen-up of the samples',
     dates: 'Dates', sortBy: 'Sort by this date',
     lineCol: 'Line', expectedLine: 'Expected', lineBoxes: 'line boxes',
     linesMismatch: 'line counts differ, so each line is shown without a score',
@@ -135,6 +136,7 @@ const strings = {
     capturedAt: 'Capturé le', receivedAt: 'Reçu le', decisionAt: 'Décision', analysedAt: 'Analysé le',
     reservedTest: 'réservé au test', assumedUtc: 'stocké sans décalage horaire, lu comme UTC',
     capturedRun: 'fin de la session Évaluer', capturedFile: 'heure d’export dans le nom du fichier',
+    capturedSamples: 'du premier posé au dernier levé de stylo des échantillons',
     dates: 'Dates', sortBy: 'Trier sur cette date',
     lineCol: 'Ligne', expectedLine: 'Attendu', lineBoxes: 'cadres de lignes',
     linesMismatch: 'nombres de lignes différents : chaque ligne est montrée sans score',
@@ -518,7 +520,7 @@ function dash() {
 
 // Writing time: one date, or a range when first and last fall on different local days.
 function capturedNode(c) {
-  const note = c ? t(c.basis === 'run' ? 'capturedRun' : 'capturedFile') : null;
+  const note = c ? t({ run: 'capturedRun', samples: 'capturedSamples' }[c.basis] ?? 'capturedFile') : null;
   const last = timeNode(c?.last, note);
   if (!last) return dash();
   const first = timeNode(c.first, note);

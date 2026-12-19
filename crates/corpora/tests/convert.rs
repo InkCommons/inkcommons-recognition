@@ -413,6 +413,23 @@ fn maths_captures_keep_only_publishable_confirmed_formulas_split_by_prompt_list(
     assert!(dev
         .iter()
         .all(|r| r.get("lang").is_none() && r.get("model_shown").is_none()));
+    // Writing times are copied unchanged (UTC) when the page recorded them.
+    let times: Vec<(&str, &str)> = dev
+        .iter()
+        .map(|r| {
+            (
+                r["startedAt"].as_str().unwrap(),
+                r["endedAt"].as_str().unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        times,
+        [
+            ("2026-12-19T09:00:00.000Z", "2026-12-19T09:00:02.513Z"),
+            ("2026-12-19T09:01:00.000Z", "2026-12-19T09:01:03.436Z")
+        ]
+    );
     assert_eq!(dev[1]["path"], "valid/00000008.inkml");
     let rows: Vec<Value> = read("test/index.jsonl")
         .lines()
@@ -420,6 +437,9 @@ fn maths_captures_keep_only_publishable_confirmed_formulas_split_by_prompt_list(
         .collect();
     let prompts: Vec<&str> = rows.iter().map(|r| r["prompt"].as_str().unwrap()).collect();
     assert_eq!(prompts, ["m04", "m24", "m36"]);
+    assert!(rows
+        .iter()
+        .all(|r| r.get("startedAt").is_none() && r.get("endedAt").is_none()));
     assert!(rows.iter().all(|r| r["input"] == "unknown"));
     assert!(
         rows.iter().all(|r| r.get("guides").is_none()),

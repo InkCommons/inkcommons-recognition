@@ -304,7 +304,7 @@ guess.
 
 | Date | Source |
 | --- | --- |
-| Captured | When the ink was written: `run.at` of an Evaluate run (the end of the run), or the export stamp in the name of a raw InkML file from the demo page (`inkcommons-YYYY-MM-DDTHH-MM-SS.inkml`, UTC). Capture pages record no writing time, so their captures show « — ». A range is shown when the first and last times fall on different days. |
+| Captured | When the ink was written: the first `startedAt` to the last `endedAt` of the samples (capture pages since 2026-12-19, basis `samples`), else `run.at` of an Evaluate run (the end of the run), or the export stamp in the name of a raw InkML file from the demo page (`inkcommons-YYYY-MM-DDTHH-MM-SS.inkml`, UTC). Older captures without times show « — ». A range is shown when the first and last times fall on different days. Each sample of `/api/capture` also carries its own `started_at` and `ended_at` (UTC, as written). |
 | Received | `at` of the accepted intake log entry with the same SHA-256. Folders filed by hand before `inkinbox` have none. |
 | Decision | The latest routing decision in the registry for this capture and these bytes: route, split and time. |
 | Analysed | `finished` of the analysis results for these bytes. Final test lists (`math-v1`, `math-v3`) show « reserved for the test » instead, even if results were put there by hand. |

@@ -626,6 +626,8 @@ pub fn refresh_words_index(ctx: &Context) -> Result<usize, String> {
                 "prompt": s.prompt, "text": s.text, "strokes": s.strokes,
                 "reading_errors": s.reading.map(|r| r.0), "reading_cer": s.reading.map(|r| r.1),
                 "lang": manifest["samples"][i].get("lang"),
+                "startedAt": manifest["samples"][i].get("startedAt"),
+                "endedAt": manifest["samples"][i].get("endedAt"),
             });
             rows.push_str(&format!("{row}\n"));
             count += 1;

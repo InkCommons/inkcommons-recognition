@@ -322,7 +322,37 @@ function wordId(i) {
     return 'word-' + String(i + 1).padStart(4, '0');
 }
 
-function documentXml(traces, truth, language) {
+// When a sample was written, in absolute UTC time (recognition/writing-time.mjs on
+// the site): `startedAt` at the first pen-down, `endedAt` at the last pen-up
+// (the last point of the last stroke), ISO 8601 with milliseconds and `Z` as
+// `toISOString` writes them. Both or neither; files keep UTC.
+const isoTime = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
+
+export function isUtcTime(value) {
+    return typeof value === 'string' && isoTime.test(value) && new Date(value).toISOString() === value;
+}
+
+// A sample given to the writer may leave them undefined or null; a manifest
+// read back (`read`) must leave both keys out.
+function timesOf(sample, read = false) {
+    const { startedAt, endedAt } = sample;
+    const absent = read ? !('startedAt' in sample) && !('endedAt' in sample) :
+        (startedAt === undefined || startedAt === null) && (endedAt === undefined || endedAt === null);
+    if (absent) return {};
+    check(isUtcTime(startedAt) && isUtcTime(endedAt) && startedAt <= endedAt, 'sample time');
+    return { startedAt, endedAt };
+}
+
+// The InkML context timestamp the T channel counts from: `startedAt`.
+function timestampXml(startedAt) {
+    return startedAt ? `\n    <timestamp xml:id="start" timeString="${startedAt}"/>` : '';
+}
+
+function timestampOf(ink) {
+    return /<timestamp xml:id="start" timeString="([^"]*)"\/>/.exec(ink)?.[1];
+}
+
+function documentXml(traces, truth, language, startedAt) {
     const traceIds = traces.map((_, i) => 't' + i);
     const profile = { version: 1, traceIds, truthSpans: [], recognition: null };
     return `<?xml version="1.0" encoding="UTF-8"?>
@@ -333,7 +363,7 @@ function documentXml(traces, truth, language) {
       <channel name="Y" type="decimal"/>
       <channel name="T" type="decimal" units="ms"/>
       <channel name="F" type="decimal"/>
-    </traceFormat>
+    </traceFormat>${timestampXml(startedAt)}
   </context>
   <annotation type="truth">${truth}</annotation>
   <annotation type="source">inkcommons-capture</annotation>
@@ -349,8 +379,10 @@ ${traces.map((data, i) => `  <trace xml:id="t${i}">${data}</trace>`).join('\n')}
 function validateXml(ink, language, pointerTypes) {
     const truth = /<annotation type="truth">([^<]*)<\/annotation>/.exec(ink)?.[1];
     const traces = Array.from(ink.matchAll(/<trace xml:id="t\d+">([^<]*)<\/trace>/g), m => m[1]);
+    const startedAt = timestampOf(ink);
+    check(startedAt === undefined || isUtcTime(startedAt), 'InkML timestamp');
     check(traces.length && traces.length === pointerTypes.length && truth !== undefined &&
-        documentXml(traces, truth, language) === ink, 'InkML profile');
+        documentXml(traces, truth, language, startedAt) === ink, 'InkML profile');
     for (const trace of traces) {
         for (const point of trace.split(', ')) {
             const values = point.split(' ');
@@ -496,7 +528,7 @@ function metadata(prompt, pointerTypes) {
         ['pen', 'touch', 'mouse', 'unknown'].includes(t)), 'pointer types');
 }
 
-function padXml(strokes, truth, language) {
+function padXml(strokes, truth, language, startedAt) {
     check(Array.isArray(strokes) && strokes.length, 'strokes');
     const start = strokes[0].points[0]?.t;
     return documentXml(strokes.map(({ points }) => {
@@ -505,7 +537,7 @@ function padXml(strokes, truth, language) {
             check([x, y, t, pressure].every(Number.isFinite), 'point');
             return `${x} ${y} ${t - start} ${pressure}`;
         }).join(', ');
-    }), truth, language);
+    }), truth, language, startedAt);
 }
 
 /** One InkML document for the current pad, in the capture profile, for download. */
@@ -544,7 +576,7 @@ export async function readCaptureZip(file) {
     const licenceAccepted = licenceFor(manifest, contributor);
     const input = 'input' in manifest ? inputFor(manifest.input, false) : { method: 'unknown' };
     check(samples.every(s => keys(s, ['id', 'file', 'prompt', 'corrected', 'pointerTypes', 'pressure', 'guides',
-        'promptId', 'category', 'outputType', 'reading', 'adaptedReading', 'lang'])), 'sample fields');
+        'promptId', 'category', 'outputType', 'reading', 'adaptedReading', 'lang', 'startedAt', 'endedAt'])), 'sample fields');
     const draw = 'draw' in manifest ? drawFor(manifest.draw) : null;
     const readings = samples.map(s => ('reading' in s ? readingFor(s.reading) : undefined));
     const adapted = adaptedReadings(samples, readings);
@@ -552,12 +584,15 @@ export async function readCaptureZip(file) {
     const run = 'run' in manifest ? runFor(manifest.run, readings.map((reading, i) => ({ reading, drawn: drawn[i] }))) : null;
     return { list, language, device, input, draw, contributor, licenceAccepted,
         publishable: publishable(contributor, licenceAccepted), run,
-        samples: samples.map(({ id, file, prompt, corrected, pointerTypes, pressure, guides, lang }, i) => {
+        samples: samples.map(({ id, file, prompt, corrected, pointerTypes, pressure, guides, lang, ...rest }, i) => {
         metadata(prompt, pointerTypes);
         check(id === wordId(i) && file === id + '.inkml' && files.has(file) &&
             refs[i].startsWith(id + '\t'), 'sample');
         const text = refs[i].slice(id.length + 1);
         const ink = files.get(file);
+        // When it was written; the InkML records the same start.
+        const times = timesOf(rest, true);
+        check(timestampOf(ink) === times.startedAt, 'sample time');
         check(corrected === (text !== prompt) && validateXml(ink, language, pointerTypes) === label(text), 'truth');
         // The range is recomputed without lift points. A stored range must match
         // it, or the earlier definition that kept them (ZIPs from before that rule).
@@ -566,7 +601,7 @@ export async function readCaptureZip(file) {
         check(pressure === undefined || (keys(pressure, ['min', 'max']) &&
             (same(range) || same(pressureOf(ink, true)))), 'pressure');
         return { ink, text, prompt, pointerTypes, pressure: range, ...(guides === undefined ? {} : { guides: guidesFor(guides) }),
-            language, ...(lang === undefined ? {} : { lang: langFor(lang) }), ...drawn[i], ...(readings[i] ? { reading: readings[i] } : {}),
+            language, ...(lang === undefined ? {} : { lang: langFor(lang) }), ...times, ...drawn[i], ...(readings[i] ? { reading: readings[i] } : {}),
             ...(adapted[i] ? { adaptedReading: adapted[i] } : {}) };
     }) };
 }
@@ -607,20 +642,24 @@ export function writeCaptureZip({ list, device = 'unspecified', input, draw, con
         const { text, prompt = text, strokes } = sample;
         const truth = label(text);
         check(!sample.excluded && (sample.language === undefined || sample.language === language), 'selection');
+        const times = timesOf(sample);
         let { ink, pointerTypes } = sample;
         check((ink === undefined) !== (strokes === undefined), 'ink source');
         if (ink === undefined) {
-            ink = padXml(strokes, truth, language);
+            ink = padXml(strokes, truth, language, times.startedAt);
             pointerTypes = strokes.map(s => s.pointerType);
         }
         metadata(prompt, pointerTypes);
         validateXml(ink, language, pointerTypes);
+        check(timestampOf(ink) === times.startedAt, 'sample time');
         const id = wordId(i), file = id + '.inkml';
         files.push([file, ink.replace(/<annotation type="truth">[^<]*/, () => '<annotation type="truth">' + truth)]);
         refs.push(id + '\t' + text + '\n');
         const entry = { id, file, prompt, corrected: text !== prompt, pointerTypes, pressure: pressureOf(ink) };
         if (sample.guides !== undefined && sample.guides !== null) entry.guides = guidesFor(sample.guides);
         if (sample.lang !== undefined && sample.lang !== null) entry.lang = langFor(sample.lang);
+        // When it was written, UTC (first pen-down, last pen-up).
+        Object.assign(entry, times);
         Object.assign(entry, prompts[i]);
         if (readings[i]) entry.reading = readings[i];
         if (adapted[i]) entry.adaptedReading = adapted[i];

@@ -63,13 +63,14 @@ function save(name, blob) {
 // Numbers: three prompts read as numbers, without a language model, by a
 // finger on a phone. Anonymous, evaluation only, CC BY 4.0. No adaptation.
 // Shown on a French page (`lang`): the decimal of n015 with a comma.
+// With the writing times the pages record: first pen-down, last pen-up (UTC).
 {
     const numbers = [['n004', '42'], ['n015', '3,14'], ['n009', '2026']];
     const decoding = { languages: ['fr'], maxCandidates: 4, outputType: 'number', languageModel: null };
     const read = ['42', '3,14', '2025'];
     const samples = numbers.map(([promptId, text], i) => ({
         prompt: text, text, promptId, category: 'numbers', outputType: 'number',
-        lang: 'fr',
+        lang: 'fr', startedAt: `2026-12-19T10:04:1${i}.250Z`, endedAt: `2026-12-19T10:04:1${i}.282Z`,
         strokes: [stroke('touch', i, 0, [1, 1, 0])],
         reading: reading(read[i], text, 'number', decoding),
     }));

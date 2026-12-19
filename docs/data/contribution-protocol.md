@@ -251,6 +251,24 @@ format, so older capture files stay valid.
   the formula ([math-capture.md](math-capture.md#page-language-decimals-and-the-handwritten-model)).
   Files without these keys stay valid. `lang` goes to the private words
   index of `inkinbox` and, for maths, to the corpus index.
+- **Writing times.** Since 2026-12-19 each sample of the word capture
+  (manifest version 2, `word-NNNN.inkml`), the maths capture and the
+  multi-line capture may record when it was written, right after `lang`
+  (after `model_shown` for maths): `"startedAt"`, the first pen-down, and
+  `"endedAt"`, the last pen-up (the last point of the last stroke). Both are
+  ISO 8601 UTC with milliseconds and `Z`, exactly
+  `^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$` (for example
+  `2026-12-19T17:03:23.758Z`), and a real date that reads back unchanged. A
+  sample has both or neither, and `startedAt <= endedAt`. With `startedAt`,
+  the sample's InkML context ends with
+  `<timestamp xml:id="start" timeString="…"/>` holding the same time, from
+  which the T channel counts
+  ([InkML profile](../spec/inkml-profile.md#capture-context-and-start-time));
+  without it there is no timestamp. Files keep UTC; pages show the times in
+  the reader's local time. Validators, converters and `inkinbox` check them
+  and copy them unchanged (`inkinbox` private words index, maths corpus
+  index); older files without them stay valid. The rule is
+  `inkcommons_eval::capture_times`.
 - **Metadata kept.** Input method, guess and readings go into the restricted
   submission record and, for maths, the converted corpus index (`input`
   column) and manifest (`input_methods` counts). They are used to report

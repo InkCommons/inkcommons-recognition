@@ -7,6 +7,7 @@
       <channel name="T" type="decimal" units="ms"/>
       <channel name="F" type="decimal"/>
     </traceFormat>
+    <timestamp xml:id="start" timeString="2026-12-19T09:00:00.000Z"/>
   </context>
   <annotation type="truth">3 ^ { 4 } = 8 1</annotation>
   <annotation type="source">inkcommons-math-capture</annotation>

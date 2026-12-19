@@ -20,6 +20,13 @@ export interface CaptureSample {
      * Absent in older ZIPs.
      */
     lang?: PageLanguage;
+    /**
+     * When it was written, ISO 8601 UTC with milliseconds and `Z`: the first
+     * pen-down and the last pen-up. Both or neither; the InkML context
+     * timestamp equals `startedAt`. Absent in older ZIPs.
+     */
+    startedAt?: string;
+    endedAt?: string;
     /** Lowest and highest pressure of the ink. Derived from the ink, also for older ZIPs. */
     pressure?: { min: number; max: number };
     /** The pad's guides when the sample was written, in ink coordinates. Absent in older ZIPs. */
@@ -174,6 +181,9 @@ export interface CaptureCollection {
 export const licence: { id: 'CC-BY-4.0'; url: 'https://creativecommons.org/licenses/by/4.0/legalcode.en' };
 
 /** Publishable only with CC BY 4.0 accepted and evaluation allowed. */
+/** An ISO 8601 UTC time with milliseconds and `Z` that reads back unchanged. */
+export function isUtcTime(value: unknown): boolean;
+
 export function publishable(contributor: { uses?: { evaluation?: boolean } } | undefined, accepted: boolean): boolean;
 
 export function readCaptureZip(file: Blob | Uint8Array): Promise<CaptureCollection>;
@@ -195,7 +205,8 @@ export function writeCaptureZip(collection: {
     /** Needs a reading on every sample. */
     run?: CaptureRun | null;
     samples: readonly (CaptureSample | { text: string; prompt?: string; strokes: readonly PadStroke[]; guides?: CaptureGuides;
-        reading?: CaptureReading; adaptedReading?: CaptureAdaptedReading; lang?: PageLanguage })[];
+        reading?: CaptureReading; adaptedReading?: CaptureAdaptedReading; lang?: PageLanguage;
+        startedAt?: string | null; endedAt?: string | null })[];
 }): Blob;
 
 /** One capture-profile InkML document for pad strokes. Escape `truth` for XML first. */

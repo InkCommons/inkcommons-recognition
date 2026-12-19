@@ -1598,11 +1598,14 @@ fn capture_dates_are_stored_in_utc_and_sorted() {
     assert_eq!(dw["analysed"], Value::Null);
     let d2 = by_id(v2);
     assert_eq!(d2["received"], json!({"at": "2026-12-19T08:30:00Z"}));
+    // The samples record when they were written: first pen-down to last pen-up.
     assert_eq!(
         d2["captured"],
-        Value::Null,
-        "capture pages record no writing time"
+        json!({"first": {"at": "2026-12-19T09:00:00.000Z"},
+               "last": {"at": "2026-12-19T09:01:03.436Z"}, "basis": "samples"})
     );
+    // Older captures without them: unknown.
+    assert_eq!(by_id(v1)["captured"], Value::Null);
     assert_eq!(d2["decision"], Value::Null);
     assert_eq!(d2["analysed"]["at"], "2026-12-19T20:00:00Z");
     let d1 = by_id(v1);
@@ -1613,7 +1616,7 @@ fn capture_dates_are_stored_in_utc_and_sorted() {
     assert_eq!(d1["analysed"], json!({"reserved": "test"}));
     let mut all = Vec::new();
     ats(&list, &mut all);
-    assert_eq!(all.len(), 6);
+    assert_eq!(all.len(), 8);
     assert!(all.iter().all(|a| a.ends_with('Z')), "{all:?}");
     // The legacy file is left as it was.
     assert_eq!(std::fs::read_to_string(&log).unwrap(), legacy);
@@ -1633,7 +1636,11 @@ fn capture_dates_are_stored_in_utc_and_sorted() {
     );
     assert_eq!(ids_of("/api/captures?sort=decision")[0], *words);
     assert_eq!(ids_of("/api/captures?sort=analysed&order=asc")[0], *v2);
-    assert_eq!(ids_of("/api/captures?sort=captured")[0], *words);
+    assert_eq!(
+        ids_of("/api/captures?sort=captured"),
+        [v2.as_str(), words.as_str(), v1.as_str()],
+        "latest writing first, unknown last"
+    );
     assert_eq!(
         get(&r, "/api/captures?sort=nonsense").json()["sort"],
         "received"

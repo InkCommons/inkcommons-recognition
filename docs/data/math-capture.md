@@ -130,7 +130,8 @@ in the dialect of the word capture (ADR 0019):
       "latex": "x ^ { 2 } - 5 x + 6 = 0", "confirmed": true, "pointerTypes": ["pen"],
       "pressure": { "min": 0.12, "max": 0.71 },
       "guides": { "xHeight": 40, "lineHeight": 153.85, "baselineY": 107.7, "unit": "CSS px" },
-      "lang": "fr", "model_shown": false }
+      "lang": "fr", "model_shown": false,
+      "startedAt": "2026-12-19T17:17:15.851Z", "endedAt": "2026-12-19T17:17:16.402Z" }
   ]
 }
 ```
@@ -235,6 +236,28 @@ are unchanged. `inkinbox`, the converter and the readers check `lang` and
 `model_shown` and never rewrite `latex`. `reading` is scored against the
 sample's own `latex`.
 
+### Writing times
+
+Two optional per-sample keys, added on 2026-12-19, after `lang` and
+`model_shown` in the page's manifest:
+
+- `startedAt`: when the formula was started, the first pen-down;
+- `endedAt`: when it was finished, the last pen-up (the last point of the
+  last stroke).
+
+Both are ISO 8601 UTC with milliseconds and `Z`, exactly
+`^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$` (for example
+`2026-12-19T17:17:15.851Z`), and a real date that reads back unchanged.
+A sample has both or neither, and `startedAt <= endedAt`. When the sample
+has `startedAt`, its InkML context ends with
+`<timestamp xml:id="start" timeString="…"/>` holding the same time, the
+origin of the T channel ([InkML profile](../spec/inkml-profile.md#capture-context-and-start-time));
+without it, the InkML has no timestamp. `endedAt` is not in the InkML.
+Files keep UTC; pages, including `inkinbox`, show the times in the
+reader's local time. ZIPs without them stay valid. `inkinbox`, the
+converter and the site's reader check them and never rewrite them; the
+rule is `inkcommons_eval::capture_times`.
+
 ## Loading
 
 `inkcorpus convert --format math-capture` reads a directory of capture ZIPs,
@@ -257,7 +280,8 @@ manifest.json     dataset approval, prompt list hash, split rule, counts,
 LICENSE           CC BY 4.0 notice
 test/index.jsonl  id, path, reference, prompt, latex (one per region, as
                   written), strokes, session, training, input, and
-                  guides, reading, lang and model_shown (when recorded)
+                  guides, reading, lang, model_shown, startedAt and
+                  endedAt (when recorded)
 test/<id>.inkml   ink with an inkcommons-math annotation: one region over
                   every stroke, truth null
 test/<id>.lg      layout-only reference label graph of the canonical LaTeX
@@ -280,6 +304,8 @@ The `input` column of each index row is the session's input method, or
 per method in `input_methods`. `lang` and `model_shown` are copied as
 written when the sample has them, and the manifest counts formulas by each
 (`langs` and `model_shown`, with `absent` for samples without the key).
+`startedAt` and `endedAt` are copied unchanged (UTC) to the index rows
+when the sample has them.
 The `detail` text of method `other` is never copied to the output.
 
 Credit names are never copied to the output.
@@ -358,3 +384,8 @@ cargo run --locked -p inkcommons-synth -- math-capture \
   --out crates/corpora/tests/data/math-capture/unlicensed --prompts m35 --seed 11 \
   --hand everyday --no-licence
 ```
+
+The `dev` session that `scripts/check.sh` regenerates is written with
+`--times`: synthetic writing times (formula *i* from 09:00 + *i* minutes UTC
+on 2026-12-19) and the matching InkML timestamp, so readers are tested with
+and without them.

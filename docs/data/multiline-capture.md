@@ -81,6 +81,7 @@ the dialect of the word capture (ADR 0019) and the maths capture
   "samples": [
     { "id": "lines-0001", "file": "lines-0001.inkml", "prompt": "p01",
       "text": "Le jardin dort.\nLa pluie tombe.", "lines": 2, "lang": "fr",
+      "startedAt": "2026-12-19T17:03:23.758Z", "endedAt": "2026-12-19T17:03:31.204Z",
       "confirmed": true, "pointerTypes": ["pen"],
       "guides": { "xHeight": 30, "lineHeight": 115.4, "baselineY": 80.8, "unit": "CSS px",
                   "paper": "lines", "paperSize": 115.4, "ruling": "…" } }
@@ -105,6 +106,17 @@ the dialect of the word capture (ADR 0019) and the maths capture
   `reading` (written only by the site's Evaluate page) holds `text`, the
   best reading with `\n` between the lines read, plus `model` and
   `decoding`. The scores of the reading are recomputed on intake.
+- `startedAt` and `endedAt` (optional, right after `lang`): when the sample
+  was written, the first pen-down and the last pen-up, ISO 8601 UTC with
+  milliseconds and `Z`, both or neither, `startedAt <= endedAt`. With
+  `startedAt`, the InkML context ends with
+  `<timestamp xml:id="start" timeString="…"/>` holding the same time. Same
+  form and rules as in the word and maths captures
+  ([writing times](contribution-protocol.md#input-method-and-readings),
+  [InkML profile](../spec/inkml-profile.md#capture-context-and-start-time));
+  files keep UTC, pages show local time. The check is
+  `inkcommons_eval::capture_times`, for the converter and `inkinbox` intake
+  of this kind when they land.
 
 For each sample the writer ticks "I wrote this text as shown" before
 confirming. For a free prompt the label is "I wrote this text, with my own

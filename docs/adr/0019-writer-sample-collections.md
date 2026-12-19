@@ -71,6 +71,10 @@ records from one, padded to at least four digits.
   writer's credit and uses in `contributor` and ordered samples with ID,
   file, prompt, corrected flag and pointer types.
   Keep local readings, flags, creation times, keys and split out of the ZIP.
+  Amended 2026-12-19: each sample may record when it was written,
+  `startedAt` and `endedAt` (UTC), with the matching InkML context
+  timestamp ([contribution protocol](../data/contribution-protocol.md#input-method-and-readings)).
+  Local record times still stay out.
   [ADR 0025](0025-contributor-credit-and-uses.md#capture-zip-manifest)
   defines `contributor`, and the optional `licence` and `publishable`
   keys that record the writer's CC BY 4.0 licence. A ZIP without a

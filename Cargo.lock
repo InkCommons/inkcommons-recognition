@@ -197,6 +197,7 @@ dependencies = [
  "inkcommons-math",
  "inkcommons-recognizer",
  "png",
+ "roxmltree",
  "serde",
  "serde_json",
  "sha2",

@@ -88,6 +88,7 @@ export async function testCollection({ readCaptureZip, writeCaptureZip, inkmlDoc
     await testDraw({ readCaptureZip, writeCaptureZip }, collection);
     await testGuides({ readCaptureZip, writeCaptureZip }, collection);
     await testLang({ readCaptureZip, writeCaptureZip }, collection);
+    await testTimes({ readCaptureZip, writeCaptureZip }, collection);
     await testAdapted({ readCaptureZip, writeCaptureZip }, collection);
     for (const index of [8, 14, 30, 75, bytes.length - 30, bytes.length - 7]) {
         const bad = bytes.slice();
@@ -417,6 +418,63 @@ async function testLang({ readCaptureZip, writeCaptureZip }, collection) {
         files.set('manifest.json', JSON.stringify(edited, null, 2) + '\n');
         await assert.rejects(readCaptureZip(storeZip([...files])), /lang/, String(bad));
     }
+}
+
+// When a sample was written: optional startedAt and endedAt, ISO 8601 UTC
+// with milliseconds, both or neither, in order. The InkML context timestamp
+// equals startedAt and is there only with it. Kept as written.
+async function testTimes({ readCaptureZip, writeCaptureZip }, collection) {
+    assert.ok(collection.samples.every(s => !('startedAt' in s) && !(/<timestamp/.test(s.ink))));
+    const [a, b] = ['2026-12-19T17:17:15.851Z', '2026-12-19T17:17:16.402Z'];
+    const pad = (text, times) => ({ text, lang: 'fr', ...times, strokes: [{ pointerType: 'pen',
+        points: [{ x: 0, y: 0, t: 5, pressure: 0.5 }, { x: 1, y: 1, t: 556, pressure: 0 }] }] });
+    const zip = writeCaptureZip({ list: 'fr', samples: [pad('un', { startedAt: a, endedAt: b }), pad('deux')] });
+    const files = await unpack(zip);
+    const manifest = JSON.parse(files.get('manifest.json'));
+    assert.deepEqual(Object.keys(manifest.samples[0]),
+        ['id', 'file', 'prompt', 'corrected', 'pointerTypes', 'pressure', 'lang', 'startedAt', 'endedAt']);
+    assert.deepEqual([manifest.samples[0].startedAt, manifest.samples[0].endedAt], [a, b]);
+    assert.ok(!('startedAt' in manifest.samples[1]) && !('endedAt' in manifest.samples[1]));
+    assert.ok(files.get('word-0001.inkml').includes(
+        `    </traceFormat>\n    <timestamp xml:id="start" timeString="${a}"/>\n  </context>\n`));
+    assert.ok(!files.get('word-0002.inkml').includes('<timestamp'));
+    const read = await readCaptureZip(zip);
+    assert.deepEqual(read.samples.map(s => [s.startedAt, s.endedAt]), [[a, b], [undefined, undefined]]);
+    assert.ok(!('startedAt' in read.samples[1]));
+    assert.deepEqual(new Uint8Array(await writeCaptureZip(read).arrayBuffer()), new Uint8Array(await zip.arrayBuffer()));
+    const bad = [
+        { startedAt: '2026-12-19T17:17:15Z', endedAt: b },
+        { startedAt: a, endedAt: '2026-12-19 17:17:16.402Z' },
+        { startedAt: '2026-02-30T17:17:15.851Z', endedAt: b },
+        { startedAt: a },
+        { endedAt: b },
+        { startedAt: b, endedAt: a },
+    ];
+    for (const times of bad) {
+        assert.throws(() => writeCaptureZip({ list: 'fr', samples: [pad('un', times)] }), /sample time/, JSON.stringify(times));
+        const edited = JSON.parse(files.get('manifest.json'));
+        delete edited.samples[0].startedAt;
+        delete edited.samples[0].endedAt;
+        Object.assign(edited.samples[0], times);
+        const copy = new Map(files).set('manifest.json', JSON.stringify(edited, null, 2) + '\n');
+        await assert.rejects(readCaptureZip(storeZip([...copy])), /sample time/, JSON.stringify(times));
+    }
+    // Null keys are not "absent" in a manifest.
+    const nulls = JSON.parse(files.get('manifest.json'));
+    Object.assign(nulls.samples[1], { startedAt: null, endedAt: null });
+    await assert.rejects(readCaptureZip(storeZip([...new Map(files).set('manifest.json', JSON.stringify(nulls))])), /sample time/);
+    // The InkML timestamp must equal startedAt, and be there only with it.
+    const other = new Map(files).set('word-0001.inkml', files.get('word-0001.inkml').replace(a, '2026-12-19T17:17:15.852Z'));
+    await assert.rejects(readCaptureZip(storeZip([...other])), /sample time/);
+    const missing = new Map(files).set('word-0001.inkml', files.get('word-0001.inkml')
+        .replace(`\n    <timestamp xml:id="start" timeString="${a}"/>`, ''));
+    await assert.rejects(readCaptureZip(storeZip([...missing])), /sample time/);
+    const extra = new Map(files).set('word-0002.inkml', files.get('word-0002.inkml')
+        .replace('    </traceFormat>\n', `    </traceFormat>\n    <timestamp xml:id="start" timeString="${a}"/>\n`));
+    await assert.rejects(readCaptureZip(storeZip([...extra])), /sample time/);
+    // A sample with its own InkML: the timestamp must match its times.
+    const ink = read.samples[0];
+    assert.throws(() => writeCaptureZip({ list: 'fr', samples: [{ ...ink, startedAt: undefined, endedAt: undefined }] }), /sample time/);
 }
 
 async function testGuides({ readCaptureZip, writeCaptureZip }, collection) {
