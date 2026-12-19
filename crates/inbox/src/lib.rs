@@ -10,6 +10,7 @@ pub mod capture;
 pub mod config;
 pub mod ingest;
 pub mod models;
+pub mod raw;
 pub mod registry;
 pub mod server;
 pub mod store;

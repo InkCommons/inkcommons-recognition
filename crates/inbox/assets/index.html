@@ -37,12 +37,13 @@
   </section>
   <section id="upload" hidden>
     <p id="who"></p>
-    <h2 data-i18n="upload">Upload capture ZIPs</h2>
+    <h2 data-i18n="upload">Upload capture ZIPs or InkML files</h2>
     <div id="drop" tabindex="0">
       <p data-i18n="drop">Drop ZIPs here, or</p>
       <label class="button"><span data-i18n="choose">choose files</span>
-        <input type="file" id="files" accept=".zip,application/zip" multiple></label>
+        <input type="file" id="files" accept=".zip,application/zip,.inkml,application/inkml+xml" multiple></label>
     </div>
+    <div id="raw-forms"></div>
     <table id="results" hidden>
       <thead><tr><th data-i18n="file">File</th><th data-i18n="status">Status</th>
         <th data-i18n="samples">Samples</th><th data-i18n="reasons">Reasons</th>

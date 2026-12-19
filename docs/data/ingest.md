@@ -261,7 +261,8 @@ capture.
 20 per page. A capture is named by an id, never by a path: the folder
 name, followed by `~<key>` when the folder holds several captures (the stem
 of each ZIP, or `extracted` for capture files extracted in the folder by
-hand before `inkinbox`). Folders with only loose InkML are listed as not
+hand before `inkinbox`). A raw InkML folder (see below) is one capture of
+one sample. Other folders with only loose InkML are listed as not
 readable. The server never opens a name taken from a request: it lists the
 folder and picks the matching source. Symbolic links are not followed, a
 ZIP listed in `SHA256SUMS` must still match it, and every capture is
@@ -330,10 +331,60 @@ plays by itself: the large view opens on the final ink.
 | `api/analysis?id=ID` | GET | analysis progress and aggregates |
 | `api/analyse?id=ID[&confirm_test=1]` | POST | start an analysis |
 | `api/route` | POST | record a routing decision (JSON body) |
+| `api/inkml/check` | POST | check a raw InkML file, `{name, inkml}`; returns counts and the truth suggestion |
+| `api/inkml` | POST | file a raw InkML file, `{name, inkml, form}` |
 
-All of them need the same authentication as the upload; the two POSTs also
+All of them need the same authentication as the upload; the POSTs also
 need the CSRF token and this site's `Origin`. Responses never contain a
 filesystem path or a contributor's name.
+
+### Raw InkML uploads
+
+The drop zone also takes loose `.inkml` files, for example a multi-line
+text written on the demo. Each file is checked on the server, then the page
+shows a form for it:
+
+- **expected text**, several lines allowed. It is prefilled from the file's
+  `<annotation type="truth">` if there is one, but the demo writes the
+  model's reading there, not the truth: check and correct it;
+- **type**: text, numbers or formula (LaTeX);
+- **lines**: single or multi-line (a single-line text has no line break);
+- **language** (`fr`, `en` or `und`) and **input method**, from the same
+  list as the site;
+- **owner**: "it's my ink" is ticked by default. The capture then follows
+  the `own_captures` rules (private evaluation and training, never
+  published), recorded as `"own": true` in its manifest; `ingest.toml` is
+  not changed. Otherwise the uses and the licence are chosen as on the
+  site: training needs evaluation, and a file with no use is not filed.
+
+The file must be UTF-8 InkML of at most 4 MiB, 5,000 traces and 300,000
+points, with channels X and Y and optionally T and F only. A DTD, an
+entity declaration or a processing instruction is refused before parsing
+(no external entity can be read), and the parser does not allow DTDs.
+
+**File it** creates `captures/<date>-inkml[-n]/` (mode 700) with the InkML
+untouched under its plain name (or `ink.inkml`), a generated `manifest.json`
+(`"version": 2`, `"source": "raw-inkml"`, kind, language, input, lines,
+`own`, contributor uses, licence, and one sample with the expected text as
+`prompt` and the file's SHA-256), `CONSENT.md` (without the expected text)
+and `SHA256SUMS`, all mode 600. The intake log records it like a ZIP, and the
+same file twice is refused as a duplicate. The folder then has the same
+page as the others: viewer, replay, analysis and routing. If the InkML no
+longer matches its manifest or `SHA256SUMS`, the capture is refused.
+
+A folder filed by hand with one `.inkml` and a `CONSENT.md` but no manifest
+is also read. Its manifest is derived in memory, nothing is written: the
+expected text comes from `CONSENT.md`, after a label such as "Vérité
+terrain", "Texte attendu" or "Expected text" (on the same line after the
+colon, or on the following lines up to a blank line or the next
+"Label : value" line); a first line that mentions a formula or LaTeX makes
+it a maths capture. Its uses are the `own_captures` rules if the folder is
+listed there, none otherwise. Without an expected text the sample is shown
+but not analysed.
+
+Until line segmentation lands in recognition, a multi-line text is read
+and scored as one line (its lines joined by spaces), and the page labels
+the result "multi-line: segmentation to come".
 
 ### Analysis
 

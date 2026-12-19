@@ -937,3 +937,291 @@ fn the_evaluate_maths_list_goes_to_eval_private_only() {
     );
     assert_eq!(ok.status, 200, "{}", ok.body);
 }
+
+// ---------------------------------------------------------------------------
+// Raw InkML uploads, with synthetic files only.
+
+/// A synthetic InkML: `lines` rows of `per_line` short strokes, with time and
+/// pressure, and an optional truth annotation.
+fn raw_inkml(truth: Option<&str>, lines: usize, per_line: usize) -> String {
+    let mut traces = Vec::new();
+    let mut t = 0.0;
+    for line in 0..lines {
+        for i in 0..per_line {
+            let (x, y) = (i as f64 * 20.0, line as f64 * 60.0);
+            traces.push(format!(
+                "  <trace>{x} {y} {t} 0.4, {} {} {} 0.6, {} {y} {} 0.3</trace>",
+                x + 5.0,
+                y + 12.0,
+                t + 16.0,
+                x + 10.0,
+                t + 32.0
+            ));
+            t += 250.0;
+        }
+    }
+    let truth = truth
+        .map(|t| format!("  <annotation type=\"truth\">{t}</annotation>\n"))
+        .unwrap_or_default();
+    format!(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<ink xmlns=\"http://www.w3.org/2003/InkML\">\n  <context>\n    <traceFormat>\n      <channel name=\"X\" type=\"decimal\"/>\n      <channel name=\"Y\" type=\"decimal\"/>\n      <channel name=\"T\" type=\"decimal\" units=\"ms\"/>\n      <channel name=\"F\" type=\"decimal\"/>\n    </traceFormat>\n  </context>\n{truth}  <annotation type=\"language\">fr</annotation>\n{}\n</ink>\n",
+        traces.join("\n")
+    )
+}
+
+fn raw_post(r: &Running, path: &str, body: &Value) -> Reply {
+    let origin = format!("http://{}", r.addr);
+    request(
+        r,
+        "POST",
+        path,
+        &proxied(&[
+            ("Content-Type", "application/json"),
+            ("Origin", &origin),
+            ("X-CSRF-Token", &r.csrf),
+        ]),
+        body.to_string().as_bytes(),
+    )
+}
+
+fn own_form(text: &str, lines: &str) -> Value {
+    json!({"text": text, "type": "text", "lines": lines, "language": "fr",
+           "input": "stylus-screen", "own": true})
+}
+
+#[test]
+fn raw_inkml_is_checked_strictly() {
+    use inkcommons_inbox::raw;
+    assert!(raw::check(raw_inkml(None, 1, 2).as_bytes()).is_ok());
+    // Malformed XML.
+    assert!(raw::check(b"<ink xmlns=\"http://www.w3.org/2003/InkML\"><trace>1 2</ink>").is_err());
+    // External entity (XXE): refused before any parsing.
+    let xxe = "<?xml version=\"1.0\"?>\n<!DOCTYPE ink [<!ENTITY x SYSTEM \"file:///etc/passwd\">]>\n\
+               <ink xmlns=\"http://www.w3.org/2003/InkML\"><annotation type=\"truth\">&x;</annotation>\
+               <trace>1 2, 3 4</trace></ink>";
+    let e = raw::check(xxe.as_bytes()).err().unwrap();
+    assert!(e.contains("DTD"), "{e}");
+    // Processing instructions and other roots.
+    assert!(raw::check(b"<?xml version=\"1.0\"?><?evil x?><ink xmlns=\"http://www.w3.org/2003/InkML\"><trace>1 2</trace></ink>").is_err());
+    assert!(raw::check(b"<svg xmlns=\"http://www.w3.org/2000/svg\"/>").is_err());
+    // Channels: X, Y, T, F only.
+    let odd = raw_inkml(None, 1, 1).replace("name=\"F\"", "name=\"Z\"");
+    assert!(raw::check(odd.as_bytes())
+        .err()
+        .unwrap()
+        .contains("channels"));
+    // Limits: size and traces.
+    let mut big = raw_inkml(None, 1, 1);
+    big.push_str(&" ".repeat(raw::MAX_BYTES));
+    assert!(raw::check(big.as_bytes()).err().unwrap().contains("larger"));
+    let many = raw_inkml(None, 1, raw::MAX_TRACES + 1);
+    assert!(raw::check(many.as_bytes())
+        .err()
+        .unwrap()
+        .contains("traces"));
+    // No ink at all.
+    assert!(raw::check(b"<ink xmlns=\"http://www.w3.org/2003/InkML\"></ink>").is_err());
+    // The truth annotation is only a suggestion; line count follows it.
+    let c = raw::check(raw_inkml(Some("abc\ndef"), 2, 2).as_bytes()).unwrap();
+    assert_eq!(c.truth.as_deref(), Some("abc\ndef"));
+    assert!(c.timed && c.pressure);
+    assert_eq!(c.summary()["lines"], 2);
+}
+
+#[test]
+fn raw_inkml_uploads_are_filed_untouched_and_shown() {
+    use std::os::unix::fs::PermissionsExt;
+    let (r, _) = start_filed("raw-upload", &[], |_| {});
+    let inkml = raw_inkml(Some("lecture du modèle"), 2, 3);
+
+    // Check: summary and the truth prefill.
+    let check = raw_post(
+        &r,
+        "/api/inkml/check",
+        &json!({"name": "demo.inkml", "inkml": inkml}),
+    );
+    assert_eq!(check.status, 200, "{}", check.body);
+    let c = check.json();
+    assert_eq!(c["truth"], "lecture du modèle");
+    assert_eq!(c["traces"], 6);
+    assert_eq!(c["timed"], true);
+    assert_eq!(c["name"], "demo.inkml");
+
+    // Without CSRF: refused.
+    let no_csrf = request(
+        &r,
+        "POST",
+        "/api/inkml",
+        &proxied(&[("Content-Type", "application/json")]),
+        b"{}",
+    );
+    assert_eq!(no_csrf.status, 403);
+
+    // A single-line form with a multi-line text is refused.
+    let bad = raw_post(
+        &r,
+        "/api/inkml",
+        &json!({"name": "demo.inkml", "inkml": inkml, "form": own_form("abc\ndef", "single")}),
+    );
+    assert_eq!(bad.status, 400, "{}", bad.body);
+
+    // File it: the corrected, multi-line text.
+    let filed = raw_post(
+        &r,
+        "/api/inkml",
+        &json!({"name": "../demo.inkml", "inkml": inkml, "form": own_form("abc def\nghi", "multi")}),
+    );
+    assert_eq!(filed.status, 200, "{}", filed.body);
+    let report = filed.json();
+    assert_eq!(report["status"], "accepted");
+    let id = report["id"].as_str().unwrap().to_string();
+    assert!(id.ends_with("-inkml"), "{id}");
+    let dir = r.root.join("captures").join(&id);
+    assert_eq!(
+        std::fs::read(dir.join("demo.inkml")).unwrap(),
+        inkml.as_bytes()
+    );
+    for f in ["demo.inkml", "manifest.json", "CONSENT.md", "SHA256SUMS"] {
+        let mode = std::fs::metadata(dir.join(f)).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode, 0o600, "{f}");
+    }
+    let manifest: Value =
+        serde_json::from_slice(&std::fs::read(dir.join("manifest.json")).unwrap()).unwrap();
+    assert_eq!(manifest["source"], "raw-inkml");
+    assert_eq!(manifest["version"], 2);
+    assert_eq!(manifest["own"], true);
+    assert_eq!(manifest["lines"], "multi");
+    assert_eq!(manifest["samples"][0]["prompt"], "abc def\nghi");
+    let consent = std::fs::read_to_string(dir.join("CONSENT.md")).unwrap();
+    assert!(
+        !consent.contains("abc def"),
+        "the expected text stays in the manifest"
+    );
+
+    // The same file again: duplicate.
+    let again = raw_post(
+        &r,
+        "/api/inkml",
+        &json!({"name": "demo.inkml", "inkml": inkml, "form": own_form("x", "single")}),
+    );
+    assert_eq!(again.status, 422);
+    assert!(again.body.contains("duplicate"));
+
+    // Listed and shown like the others, with the own-ink rules.
+    let list = get(&r, "/api/captures").json();
+    let row = list["captures"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["id"] == id.as_str())
+        .unwrap()
+        .clone();
+    assert_eq!(row["readable"], true);
+    assert_eq!(row["own"], true);
+    let page = get(&r, &format!("/api/capture?id={id}"));
+    assert_eq!(page.status, 200, "{}", page.body);
+    let d = page.json();
+    assert_eq!(d["meta"]["source"], "raw-inkml");
+    assert_eq!(d["meta"]["verified"], true);
+    assert_eq!(d["meta"]["lines"], "multi");
+    assert_eq!(d["meta"]["uses"]["training"], true);
+    assert_eq!(d["samples"][0]["prompt"], "abc def\nghi");
+    assert_eq!(d["samples"][0]["reference"], "abc def ghi");
+    assert_eq!(d["samples"][0]["lines"], 2);
+    assert!(!page.body.contains(r.root.to_str().unwrap()));
+    let ink = get(
+        &r,
+        &format!("/api/ink?id={id}&sample=word-0001&format=json"),
+    );
+    assert_eq!(ink.status, 200);
+    assert_eq!(ink.json()["strokes"].as_array().unwrap().len(), 6);
+    // Routing works; the folder changed by hand is refused.
+    let routed = route_post(&r, &json!({"id": id, "route": "train"}));
+    assert_eq!(routed.status, 200, "{}", routed.body);
+    std::fs::write(dir.join("demo.inkml"), raw_inkml(None, 1, 1)).unwrap();
+    let ctx = inkcommons_inbox::ingest::Context::new(r.root.clone());
+    let e = inkcommons_inbox::store::open(&ctx, &id).err().unwrap();
+    assert!(e.contains("SHA-256"), "{e}");
+}
+
+#[test]
+fn raw_inkml_consent_is_enforced() {
+    let (r, _) = start_filed("raw-consent", &[], |_| {});
+    let inkml = raw_inkml(None, 1, 2);
+    let form = |extra: Value| {
+        let mut f = json!({"text": "abc", "type": "text", "lines": "single", "language": "en",
+                           "input": "mouse", "own": false});
+        for (k, v) in extra.as_object().unwrap() {
+            f[k] = v.clone();
+        }
+        json!({"name": "x.inkml", "inkml": inkml, "form": f})
+    };
+    // No use at all: nothing is filed.
+    assert_eq!(raw_post(&r, "/api/inkml", &form(json!({}))).status, 400);
+    // Training without evaluation: refused, as for ZIPs.
+    assert_eq!(
+        raw_post(&r, "/api/inkml", &form(json!({"training": true}))).status,
+        400
+    );
+    // Evaluation only: filed, and training is then forbidden.
+    let filed = raw_post(&r, "/api/inkml", &form(json!({"evaluation": true})));
+    assert_eq!(filed.status, 200, "{}", filed.body);
+    let id = filed.json()["id"].as_str().unwrap().to_string();
+    let train = route_post(&r, &json!({"id": id, "route": "train"}));
+    assert_eq!(train.status, 403, "{}", train.body);
+    let eval = route_post(
+        &r,
+        &json!({"id": id, "route": "eval", "split": "eval-private"}),
+    );
+    assert_eq!(eval.status, 200, "{}", eval.body);
+    // Oversized body: refused before parsing.
+    let big = json!({"name": "x.inkml", "inkml": "x".repeat(inkcommons_inbox::raw::MAX_BYTES + 1)});
+    assert_eq!(raw_post(&r, "/api/inkml/check", &big).status, 413);
+}
+
+#[test]
+fn hand_filed_raw_inkml_folders_derive_their_manifest() {
+    let consent = "Text written by the maintainer on the demo, 2026-01-01.\n\
+                   Vérité terrain (relue) :\nabc def\nghi\n\
+                   Lecture du site (modèle) : zzz\nUsage : private.\n";
+    let folder = "2026-01-01-raw-inkml";
+    let make = |root: &std::path::Path| {
+        let dir = root.join("captures").join(folder);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(
+            dir.join("demo-2026-01-01.inkml"),
+            raw_inkml(Some("zzz"), 2, 2),
+        )
+        .unwrap();
+        std::fs::write(dir.join("CONSENT.md"), consent).unwrap();
+    };
+    // Listed in own_captures: own-ink rules.
+    let (r, _) = start_filed("raw-derived-own", &[], |app| {
+        make(&app.ctx.private_root);
+        app.ctx.own_captures = vec![folder.into()];
+    });
+    let d = get(&r, &format!("/api/capture?id={folder}")).json();
+    assert_eq!(d["meta"]["source"], "raw-inkml-derived");
+    assert_eq!(d["meta"]["own"], true);
+    assert_eq!(d["meta"]["uses"]["training"], true);
+    assert_eq!(d["meta"]["lines"], "multi");
+    assert_eq!(d["samples"][0]["prompt"], "abc def\nghi");
+    assert_eq!(d["samples"][0]["confirmed"], true);
+    // Nothing was written in the folder.
+    assert!(!r
+        .root
+        .join("captures")
+        .join(folder)
+        .join("manifest.json")
+        .exists());
+    drop(r);
+    // Not listed: viewable, but no use is allowed.
+    let (r, _) = start_filed("raw-derived-other", &[], |app| make(&app.ctx.private_root));
+    let d = get(&r, &format!("/api/capture?id={folder}")).json();
+    assert_eq!(d["meta"]["uses"]["evaluation"], false);
+    let eval = route_post(
+        &r,
+        &json!({"id": folder, "route": "eval", "split": "eval-private"}),
+    );
+    assert_eq!(eval.status, 403, "{}", eval.body);
+}
