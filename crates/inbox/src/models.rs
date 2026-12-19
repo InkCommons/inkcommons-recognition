@@ -119,9 +119,35 @@ pub const PINNED: &[Pinned] = &[
             ),
         ],
     },
+    // M8.11d, arm r05, seed 9 (eval/reports/m8.11d-real.md), tag
+    // m8.11d-math-preview: the M8.11 preview fine-tuned with 5 % real ink.
+    // Same alphabets as m8.11-math-preview.
+    Pinned {
+        tag: "m8.11d-math-preview",
+        revision: "965393b16ddd5ee1591a12df9d3378c16bbe3893",
+        family: Family::Math,
+        files: &[
+            (
+                "math/pairs.safetensors",
+                "16fae4516f05b28568a30eced6445c4ac517b7e3b2c36091f97a08a3d20dfe4f",
+            ),
+            (
+                "math/pairs.alphabet.txt",
+                "548ed5d1cd284e9f3a1cc9ce0e83b2026a62e307a8e77ea069587d5cc4af6fa1",
+            ),
+            (
+                "math/context.safetensors",
+                "d75180d6e02f5bb99cf072cd2a3506c3abe8f1d30ca1fad75fbb84b6d7e61367",
+            ),
+            (
+                "math/context.alphabet.txt",
+                "446ad6989706cd0ecbbc0d47a9ec737f2c126b1a075790f787d323490e905dd2",
+            ),
+        ],
+    },
     // M8.11c LaTeX token prior (eval/thresholds/m8.11c-rescoring.toml), built by
     // `inkrec math-prior` from the synthetic math-v1 train split; Hub tag
-    // m8.11c-math-prior. Same maths model files as m8.11-math-preview.
+    // m8.11c-math-prior. Used with m8.11-math-preview and m8.11d-math-preview.
     Pinned {
         tag: "m8.11c-math-prior",
         revision: "07f9c01ca7fc053c8cab7d34a27f258d58683a3c",

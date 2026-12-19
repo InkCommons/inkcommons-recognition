@@ -167,7 +167,7 @@ const selected = new Set();
 const t = key => strings[lang][key] ?? key;
 const cat = key => categories[lang][key] ?? key;
 const $ = id => document.getElementById(id);
-// `m8.11-math-preview+prior-0.25` is the maths model with the M8.11c LaTeX prior on.
+// `m8.11d-math-preview+prior-0.25` is the maths model with the M8.11c LaTeX prior on.
 const modelName = tag => {
   const m = /^(.*)\+prior-([0-9.]+)$/.exec(tag);
   return m ? `${m[1]} + ${t('priorOn')} ${m[2]}` : tag;
