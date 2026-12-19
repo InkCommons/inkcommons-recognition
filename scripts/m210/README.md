@@ -20,10 +20,10 @@ run only. The held-out line dev and test never leave the maintainer's machine.
 | --- | --- | --- |
 | 1. Gather the real ink (counts only) | local | `scripts/m210/writer.sh ~/inkcommons-private/runs/m2.10/writer` |
 | 2. Stage | local | `scripts/m210/stage.sh STAGE WRITER ~/.cache/inkcommons/models/m2.9-preview MAIN_CHECKOUT` |
-| 3. Check the host, then copy | local | `ssh wulfenix.home 'free -g; df -h ~'`, then `rsync -a STAGE/ wulfenix.home:inkcommons-m210/` |
+| 3. Check the host, then copy | local | `ssh scelles@wulfenix.home 'free -g; df -h ~'`, then `rsync -a STAGE/ scelles@wulfenix.home:inkcommons-m210/` |
 | 4. Start the watcher, then the run | WULFENIX | below |
-| 5. Copy back and verify | local | `scripts/m210/fetch.sh wulfenix.home models/m2.10` |
-| 6. Delete and verify | local | `scripts/m210/cleanup.sh wulfenix.home CAPTURE_ID...` |
+| 5. Copy back and verify | local | `scripts/m210/fetch.sh scelles@wulfenix.home models/m2.10` |
+| 6. Delete and verify | local | `scripts/m210/cleanup.sh scelles@wulfenix.home CAPTURE_ID...` |
 
 Step 4, from `~/inkcommons-m210` (the same two commands resume after a
 shutdown):
