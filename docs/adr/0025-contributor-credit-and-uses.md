@@ -161,3 +161,38 @@ trained weights hold personal data that withdrawal should reach, release
 terms of models trained on volunteer ink, and the CC BY credit wording.
 
 [by]: https://creativecommons.org/licenses/by/4.0/legalcode.en
+
+## Amendment 1 · Notice version 1.0 (2026-12-19)
+
+Maintainer decisions of 2026-12-19, applied in the
+[participant notice version 1.0](../data/consent-en.md) and the
+[protocol](../data/contribution-protocol.md). Collection is open by
+e-mail; the receipt and online withdrawal page above wait for a future
+intake with a server.
+
+- **No publication of volunteer ink**, whatever the writer ticks. Only
+  anonymous group statistics and the credits file are published. A public
+  dataset of volunteer ink would need a new notice and a separate consent.
+  The credits file sits next to model cards and result reports, not a
+  dataset card.
+- **The CC BY 4.0 box stays**, with the same manifest keys. It covers any
+  rights the writer may have in the handwriting, so trained models and
+  results can be shared, including commercially. `publishable` keeps its
+  format meaning (a licensed contribution) but no longer allows publishing
+  the ink. Consent, not the licence, is the basis for processing, and
+  withdrawal stops all use.
+- **Trained weights.** The
+  [assessment](../data/contribution-protocol.md#trained-weights) under EDPB
+  Opinion 28/2024 judges the likelihood of extracting a writer's ink or
+  identity from the recognition models insignificant. Withdrawal excludes
+  the ink from later training and does not reach models already trained.
+- **Changes and withdrawal** go by e-mail to the collection address,
+  identified by the sender address or the submission date and subject.
+- **Retention.** Contributions are kept 3 years after the writer's last
+  contribution, reviewed every year; a minimal proof of consent and
+  withdrawal at most 5 years after processing ends.
+
+This settles the open points above on names in public credits (named
+credit stays optional and is never linked to ink), trained weights and the
+CC BY wording, subject to an outside legal check that the maintainer may
+still ask for.
