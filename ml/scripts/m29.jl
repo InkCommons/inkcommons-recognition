@@ -199,7 +199,7 @@ function m29(synth, robust28, robust29, numeric, numeric29, special, special29, 
 end
 
 if abspath(PROGRAM_FILE) == @__FILE__
-    length(ARGS) >= 15 ||
+    length(ARGS) >= 14 ||
         error("m29.jl TABLET ROBUST28 ROBUST29 NUMERIC NUMERIC29 SPECIAL SPECIAL29 PLUCOLL NLUK.txt TEXTS.toml M28 OUT SEED ARM...")
     m29(ARGS[1:12]..., parse(Int, ARGS[13]), ARGS[14:end])
 end

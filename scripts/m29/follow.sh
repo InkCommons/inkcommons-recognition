@@ -16,7 +16,7 @@ mkdir -p "$out/remote"
 ssh_() { ssh -o BatchMode=yes -o ConnectTimeout=15 "$host" "$@"; }
 reachable=1
 while true; do
-  if ! listing=$(ssh_ 'cd ~/inkcommons-m29 2>/dev/null && ls repo/models/m29/status 2>/dev/null; test -e done && echo DONE'); then
+  if ! listing=$(ssh_ 'cd ~/inkcommons-m29 2>/dev/null && ls repo/models/m29/status 2>/dev/null; test -e done && echo DONE; true'); then
     [ "$reachable" = 1 ] && echo "$(date -u) $host unreachable"
     reachable=0
     sleep "$every"
