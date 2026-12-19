@@ -70,6 +70,8 @@ cargo run -p inkcommons-eval -- score refs.tsv hyps.tsv            # CER and WER
 cargo run -p inkcommons-eval -- score-math refs/ hyps/             # maths label graph metrics
 cargo run -p inkcommons-eval -- math-recognize pairs/ context/ corpus test out/ --candidates 5 --score   # maths recognition to .lg, then metrics
 cargo run -p inkcommons-eval -- math-prompts data/prompts/math-v1.toml out.js   # check the maths prompts, write the site copy
+cargo run -p inkcommons-eval -- multiline-prompts data/prompts/multiline-v1.toml out.js   # check the multi-line prompts, write the site copy
+cargo run -p inkcommons-eval -- score-lines refs.tsv hyps.tsv --per-sample   # multi-line scores (docs/data/multiline-capture.md)
 cargo run -p inkcommons-eval -- math-regions pairs/ context/ corpus test --truth-lines   # page maths regions against truth formulas
 cargo run -p inkcommons-fixtures   # regenerate eval/fixtures/
 cargo run -p inkcommons-inbox -- ingest a.zip      # check, classify and file capture ZIPs (docs/data/ingest.md)

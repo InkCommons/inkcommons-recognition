@@ -1,0 +1,265 @@
+# Multi-line prompts of the website's capture page, mode « Plusieurs lignes »
+# (`?set=multiline`), list `inkcommons-multiline-prompts` version 1
+# (multiline-v1). Writers copy each prompt on several lines, so the ink tests
+# line segmentation (`lines::segment_lines`) and the multi-line reader on
+# real handwriting. See docs/data/multiline-capture.md.
+#
+# Every prompt has an `id` (`p` and two digits, never renumbered or reused),
+# a `language` (`fr` or `en`: the page shows the prompts of its language), a
+# `split` (`dev` or `test`, half of each language each) and `features`. A
+# prompt is either `lines`, two to four lines written as shown, with
+# `indent` listing the lines shown indented (the indent is layout only: the
+# truth of a line has no leading space), or `text` with `features`
+# containing "free": one paragraph where the writer chooses the line breaks.
+# The truth of a written prompt keeps its line breaks (`\n` between lines);
+# a free prompt is compared ignoring breaks.
+#
+# Features: `short` and `long` lines, lines of `unequal` length,
+# `close-lines` (descenders over ascenders that nearly touch), `digits`
+# (digits and punctuation), `indent`, `free`. `inkrec multiline-prompts`
+# checks the list: characters of the pinned model's alphabet, NFC, trimmed
+# lines without double spaces, at most 56 characters a line (160 for a free
+# text), the line counts and features per language and split.
+#
+# Original texts written by the InkCommons project (no quotations, no brand
+# names, nothing from captures), dedicated to the public domain under CC0
+# 1.0 (https://creativecommons.org/publicdomain/zero/1.0/).
+
+list = "inkcommons-multiline-prompts"
+version = 1
+
+# French, dev
+
+[[prompt]]
+id = "p01"
+language = "fr"
+split = "dev"
+features = ["short"]
+lines = ["Le jardin dort.", "La pluie tombe."]
+
+[[prompt]]
+id = "p02"
+language = "fr"
+split = "dev"
+features = ["long"]
+lines = ["Nous partirons demain matin vers la mer", "avec un panier de fruits et deux livres."]
+
+[[prompt]]
+id = "p03"
+language = "fr"
+split = "dev"
+features = ["unequal"]
+lines = ["Mon voisin joue du piano chaque soir.", "Il est tard.", "La rue est calme."]
+
+[[prompt]]
+id = "p04"
+language = "fr"
+split = "dev"
+features = ["digits"]
+lines = ["Lundi : 3 pommes, 12 noix.", "Mardi : 7 œufs et 2,5 kg de riz !"]
+
+[[prompt]]
+id = "p05"
+language = "fr"
+split = "dev"
+features = ["close-lines"]
+lines = ["Gaspard plie ses pages grises,", "Hélène lit dans le bureau."]
+
+[[prompt]]
+id = "p06"
+language = "fr"
+split = "dev"
+features = ["indent"]
+lines = ["Chère Juliette,", "je t'écris de la plage.", "À bientôt."]
+indent = [1]
+
+[[prompt]]
+id = "p07"
+language = "fr"
+split = "dev"
+features = ["short"]
+lines = ["Un oiseau chante", "sur la branche", "du vieux tilleul", "près de la fontaine."]
+
+[[prompt]]
+id = "p08"
+language = "fr"
+split = "dev"
+features = ["free"]
+text = "Le vent souffle sur la colline et les feuilles dansent autour de la petite maison blanche."
+
+# French, test
+
+[[prompt]]
+id = "p09"
+language = "fr"
+split = "test"
+features = ["short"]
+lines = ["Il neige.", "Tout est blanc."]
+
+[[prompt]]
+id = "p10"
+language = "fr"
+split = "test"
+features = ["long"]
+lines = ["Le facteur apporte une lettre pour la voisine", "et un colis plein de graines pour le potager."]
+
+[[prompt]]
+id = "p11"
+language = "fr"
+split = "test"
+features = ["unequal"]
+lines = ["Où vas-tu ?", "Je vais chercher du pain chez le boulanger.", "Merci !"]
+
+[[prompt]]
+id = "p12"
+language = "fr"
+split = "test"
+features = ["digits"]
+lines = ["Rendez-vous à 14 h 30, salle 8.", "Prix : 25 € (tout compris)."]
+
+[[prompt]]
+id = "p13"
+language = "fr"
+split = "test"
+features = ["close-lines"]
+lines = ["Le gypse et le quartz grisés", "font briller la haute falaise."]
+
+[[prompt]]
+id = "p14"
+language = "fr"
+split = "test"
+features = ["indent"]
+lines = ["Liste des courses :", "farine, sucre, beurre", "et une boîte de thé."]
+indent = [1, 2]
+
+[[prompt]]
+id = "p15"
+language = "fr"
+split = "test"
+features = ["short"]
+lines = ["Le matin, je marche.", "À midi, je mange.", "Le soir, je lis.", "La nuit, je rêve."]
+
+[[prompt]]
+id = "p16"
+language = "fr"
+split = "test"
+features = ["free"]
+text = "Au bord du lac, un pêcheur patient attend depuis l'aube que le bouchon rouge plonge enfin."
+
+# English, dev
+
+[[prompt]]
+id = "p17"
+language = "en"
+split = "dev"
+features = ["short"]
+lines = ["The lamp is on.", "The cat is asleep."]
+
+[[prompt]]
+id = "p18"
+language = "en"
+split = "dev"
+features = ["long"]
+lines = ["We will walk along the river after lunch", "and stop at the old bridge to watch boats."]
+
+[[prompt]]
+id = "p19"
+language = "en"
+split = "dev"
+features = ["unequal"]
+lines = ["My sister paints.", "Today she is making a picture of the hills.", "It is green."]
+
+[[prompt]]
+id = "p20"
+language = "en"
+split = "dev"
+features = ["digits"]
+lines = ["Order 4 pens, 2 rulers and 15 sheets.", "Total: 9.50 €, due by 3 May!"]
+
+[[prompt]]
+id = "p21"
+language = "en"
+split = "dev"
+features = ["close-lines"]
+lines = ["Gregory jumps quietly away,", "holding the black kettle."]
+
+[[prompt]]
+id = "p22"
+language = "en"
+split = "dev"
+features = ["indent"]
+lines = ["Dear Sam,", "thank you for the kind letter.", "Best wishes."]
+indent = [1]
+
+[[prompt]]
+id = "p23"
+language = "en"
+split = "dev"
+features = ["short"]
+lines = ["A small boat", "drifts past", "the quiet harbour", "in the evening fog."]
+
+[[prompt]]
+id = "p24"
+language = "en"
+split = "dev"
+features = ["free"]
+text = "The children built a tall tower of wooden blocks and laughed when it finally fell over."
+
+# English, test
+
+[[prompt]]
+id = "p25"
+language = "en"
+split = "test"
+features = ["short"]
+lines = ["Snow again.", "The roads are white."]
+
+[[prompt]]
+id = "p26"
+language = "en"
+split = "test"
+features = ["long"]
+lines = ["The baker opens his shop before sunrise and", "sells warm bread to the early workers outside."]
+
+[[prompt]]
+id = "p27"
+language = "en"
+split = "test"
+features = ["unequal"]
+lines = ["Ready?", "Then pack your bag, grab a coat and meet me outside.", "Go!"]
+
+[[prompt]]
+id = "p28"
+language = "en"
+split = "test"
+features = ["digits"]
+lines = ["Train 27 leaves at 08:45 from track 6.", "Tickets: 12.30 € (child 6.15 €)."]
+
+[[prompt]]
+id = "p29"
+language = "en"
+split = "test"
+features = ["close-lines"]
+lines = ["Pygmy goats graze gaily,", "behind the tall fields."]
+
+[[prompt]]
+id = "p30"
+language = "en"
+split = "test"
+features = ["indent"]
+lines = ["Steps:", "mix the flour and eggs,", "then bake for 20 minutes."]
+indent = [1, 2]
+
+[[prompt]]
+id = "p31"
+language = "en"
+split = "test"
+features = ["short"]
+lines = ["In spring we plant.", "In summer we water.", "In autumn we pick.", "In winter we rest."]
+
+[[prompt]]
+id = "p32"
+language = "en"
+split = "test"
+features = ["free"]
+text = "An old map on the kitchen table shows a path through the forest to a hidden lake."

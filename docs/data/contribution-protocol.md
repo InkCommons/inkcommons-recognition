@@ -268,6 +268,15 @@ only with the CC BY 4.0 box and evaluation both ticked.
 Its register entry is `inkcommons-volunteer-math`, and its first set is a
 test set only.
 
+## Several lines
+
+The multi-line mode of the capture page (`?set=multiline`) follows the
+maths protocol with the prompt list `data/prompts/multiline-v1.toml`, the
+kind `multiline` and per-sample confirmation; see
+[multiline-capture.md](multiline-capture.md). Its captures are for
+evaluation only: dev prompts go to the `valid` split, test prompts to
+`test`, and none to training.
+
 ## Collection by e-mail
 
 Maintainer decision of 2026-12-19. The website has no server, so
