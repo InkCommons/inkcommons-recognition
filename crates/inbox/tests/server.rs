@@ -1303,6 +1303,32 @@ fn hand_filed_raw_inkml_folders_derive_their_manifest() {
 }
 
 #[test]
+fn multiline_samples_carry_the_split_of_their_prompt() {
+    // The capture's manifest has no split: each sample's comes from the
+    // prompt list (p01 and p08 dev, so valid; p09 test).
+    let (r, ids) = start_filed("srv-multiline-split", &[multiline_fr_zip()], |_| {});
+    let d = get(&r, &format!("/api/capture?id={}", ids[0])).json();
+    assert_eq!(d["meta"]["kind"], "multiline");
+    assert_eq!(d["meta"]["split"], "test");
+    let splits: Vec<(String, String)> = d["samples"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| {
+            (
+                s["prompt"].as_str().unwrap().into(),
+                s["split"].as_str().unwrap_or("null").into(),
+            )
+        })
+        .collect();
+    let expected = [("p01", "valid"), ("p09", "test"), ("p08", "valid")];
+    assert_eq!(
+        splits,
+        expected.map(|(p, s)| (p.to_string(), s.to_string()))
+    );
+}
+
+#[test]
 fn multiline_results_carry_the_line_segmentation() {
     let (r, _) = start_filed("raw-multiline-results", &[], |_| {});
     let inkml = raw_inkml(None, 2, 3);

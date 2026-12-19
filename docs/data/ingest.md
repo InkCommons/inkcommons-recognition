@@ -479,7 +479,9 @@ with the session language. Their expected lines are the truth's lines; a
 free prompt has none (the writer chose the breaks). Each sample row of the
 capture page also carries `split` (the prompt's, `valid` or `test`),
 `lines` (the count shown, null for a free prompt) and `stroke_lines` (the
-writer's `strokeLines`, when present) for the viewer.
+writer's `strokeLines`, when present) for the viewer. The capture's
+manifest carries no split: it always comes from the prompt list, and the
+viewer shows it in each sample's details.
 
 ### Analysis
 

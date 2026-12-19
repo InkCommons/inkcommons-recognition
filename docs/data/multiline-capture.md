@@ -190,11 +190,11 @@ unticked) and samples not confirmed by the writer, and writes:
 manifest.json      dataset approval, prompt list hash, split rule, counts,
                    exclusions, papers, input and index hashes
 LICENSE            CC BY 4.0 notice
-valid/index.jsonl  id, path, prompt, truth (real line breaks), lines (the
-                   count expected, null for a free prompt), lang, paper,
-                   strokes, session, input, and guides, strokeLines,
-                   startedAt, endedAt and reading (with recomputed
-                   scores) when recorded
+valid/index.jsonl  id, path, split (from the prompt list), prompt, truth
+                   (real line breaks), lines (the count expected, null
+                   for a free prompt), lang, paper, strokes, session,
+                   input, and guides, strokeLines, startedAt, endedAt
+                   and reading (with recomputed scores) when recorded
 valid/refs.tsv     id<TAB>prompt<TAB>truth (escaped), for inkrec score-lines
 valid/<id>.inkml   the ink as captured, with truth, source
                    inkcommons-volunteer-multiline, language and prompt
