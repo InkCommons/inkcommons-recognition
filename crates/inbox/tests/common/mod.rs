@@ -185,3 +185,56 @@ pub fn math_eval_zip() -> Vec<u8> {
         fixture!("eval", "manifest.json"),
     ])
 }
+
+macro_rules! multiline_fixture {
+    ($set:literal, $file:literal) => {
+        (
+            $file,
+            include_bytes!(concat!(
+                "../../../corpora/tests/data/multiline-capture/",
+                $set,
+                "/",
+                $file
+            ))
+            .as_slice(),
+        )
+    };
+}
+
+/// Multi-line capture in French: p01 and p08 (dev prompts) and p09 (a test
+/// prompt), with stroke-to-line truth.
+pub fn multiline_fr_zip() -> Vec<u8> {
+    zip::write(&[
+        multiline_fixture!("fr", "lines-0001.inkml"),
+        multiline_fixture!("fr", "lines-0002.inkml"),
+        multiline_fixture!("fr", "lines-0003.inkml"),
+        multiline_fixture!("fr", "refs.tsv"),
+        multiline_fixture!("fr", "manifest.json"),
+    ])
+}
+
+/// Multi-line capture without the licence.
+pub fn multiline_unlicensed_zip() -> Vec<u8> {
+    zip::write(&[
+        multiline_fixture!("unlicensed", "lines-0001.inkml"),
+        multiline_fixture!("unlicensed", "refs.tsv"),
+        multiline_fixture!("unlicensed", "manifest.json"),
+    ])
+}
+
+/// The French multi-line capture keeping only its first sample (p01, a dev
+/// prompt), with the contributor's training tick.
+pub fn multiline_dev_only_zip() -> Vec<u8> {
+    let files = zip::read(&multiline_fr_zip(), &Default::default()).unwrap();
+    let mut m: Value = serde_json::from_slice(&files["manifest.json"]).unwrap();
+    m["samples"].as_array_mut().unwrap().truncate(1);
+    m["contributor"]["uses"]["training"] = Value::Bool(true);
+    let m = serde_json::to_string_pretty(&m).unwrap() + "\n";
+    let refs = String::from_utf8(files["refs.tsv"].clone()).unwrap();
+    let first = format!("{}\n", refs.lines().next().unwrap());
+    zip::write(&[
+        ("lines-0001.inkml", files["lines-0001.inkml"].as_slice()),
+        ("refs.tsv", first.as_bytes()),
+        ("manifest.json", m.as_bytes()),
+    ])
+}

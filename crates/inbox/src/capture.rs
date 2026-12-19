@@ -2,7 +2,9 @@
 //! (manifest v1 and v2, `crates/wasm/js/collection.mjs`) and the maths
 //! capture (`docs/data/math-capture.md`). The InkML goes through the
 //! repository's parser; nothing in the archive is executed or followed.
-use inkcommons_eval::{capture_times, decimals, math_prompts, math_reading};
+use inkcommons_eval::{
+    capture_times, decimals, math_prompts, math_reading, multiline_prompts, multiline_score,
+};
 use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
@@ -26,6 +28,7 @@ const PROMPT_CATEGORIES: [&str; 5] = ["letters", "words", "sentences", "numbers"
 pub enum Kind {
     Words,
     Math,
+    Multiline,
 }
 
 impl Kind {
@@ -33,6 +36,7 @@ impl Kind {
         match self {
             Kind::Words => "words",
             Kind::Math => "math",
+            Kind::Multiline => "multiline",
         }
     }
 }
@@ -49,6 +53,9 @@ pub struct Sample {
     /// Edit distance and error rate of the evaluate page's reading, if any:
     /// characters and CER for words, LaTeX tokens and token error rate for maths.
     pub reading: Option<(u64, f64)>,
+    /// Multi-line only: the corpus split of the sample's prompt, `valid`
+    /// (dev prompts) or `test`.
+    pub split: Option<&'static str>,
 }
 
 #[derive(Clone, Debug)]
@@ -712,8 +719,10 @@ fn words(files: &BTreeMap<String, Vec<u8>>, m: &Map<String, Value>) -> Check<Cap
         "drawn prompts",
     )?;
     ensure(
-        files.keys().all(|f| !f.starts_with("formula-")),
-        "maths files in a words ZIP",
+        files
+            .keys()
+            .all(|f| !f.starts_with("formula-") && !f.starts_with("lines-")),
+        "maths or multi-line files in a words ZIP",
     )?;
     let refs: Vec<&str> = text(files, "refs.tsv")?.split('\n').collect();
     ensure(
@@ -805,6 +814,7 @@ fn words(files: &BTreeMap<String, Vec<u8>>, m: &Map<String, Value>) -> Check<Cap
             confirmed: true,
             strokes,
             reading,
+            split: None,
         });
     }
     let run = match m.get("run") {
@@ -888,8 +898,10 @@ fn math(files: &BTreeMap<String, Vec<u8>>, m: &Map<String, Value>) -> Check<Capt
         "sample count does not match the files",
     )?;
     ensure(
-        files.keys().all(|f| !f.starts_with("word-")),
-        "word files in a maths ZIP",
+        files
+            .keys()
+            .all(|f| !f.starts_with("word-") && !f.starts_with("lines-")),
+        "word or multi-line files in a maths ZIP",
     )?;
     let refs: Vec<&str> = text(files, "refs.tsv")?.lines().collect();
     ensure(refs.len() == entries.len(), "refs.tsv lines")?;
@@ -976,6 +988,7 @@ fn math(files: &BTreeMap<String, Vec<u8>>, m: &Map<String, Value>) -> Check<Capt
             confirmed,
             strokes,
             reading,
+            split: None,
         });
     }
     Ok(Capture {
@@ -999,6 +1012,208 @@ fn math(files: &BTreeMap<String, Vec<u8>>, m: &Map<String, Value>) -> Check<Capt
     })
 }
 
+/// The multi-line capture (`docs/data/multiline-capture.md`): texts from the
+/// multi-line prompt list, written over several lines. Each sample's prompt
+/// decides its split (`dev` prompts `valid`, `test` prompts `test`); the
+/// capture's `split` is `test` when any sample is on a test prompt.
+fn multiline(files: &BTreeMap<String, Vec<u8>>, m: &Map<String, Value>) -> Check<Capture> {
+    let manifest = Value::Object(m.clone());
+    ensure(
+        keys(
+            &manifest,
+            &[
+                "version",
+                "kind",
+                "prompts",
+                "language",
+                "device",
+                "input",
+                "units",
+                "contributor",
+                "licence",
+                "publishable",
+                "confirmation",
+                "samples",
+            ],
+        ) && m["version"] == 1
+            && m["confirmation"] == "sample",
+        "multi-line manifest version or fields",
+    )?;
+    let language = m["language"]
+        .as_str()
+        .filter(|l| multiline_prompts::LANGUAGES.contains(l))
+        .ok_or("language")?;
+    let device = m
+        .get("device")
+        .and_then(Value::as_str)
+        .filter(|d| matches!(*d, "unspecified" | "computer" | "phone" | "tablet"))
+        .ok_or("device")?;
+    let list = multiline_prompts::repository();
+    let prompts = &m["prompts"];
+    ensure(
+        keys(prompts, &["list", "version", "sha256"])
+            && prompts["list"] == multiline_prompts::LIST_ID
+            && prompts["version"] == list.version,
+        "prompt list name or version",
+    )?;
+    let digest = format!("{:x}", Sha256::digest(multiline_prompts::LIST));
+    ensure(
+        prompts["sha256"] == digest.as_str(),
+        "prompt list sha256 differs from this repository's list",
+    )?;
+    units(m)?;
+    ensure(has(m, "contributor"), "contributor")?;
+    let (credit, name, evaluation, training) = contributor(m)?;
+    let licence = licence(m, evaluation, true)?;
+    let (input, guessed) = input(m)?;
+    let entries = m["samples"].as_array().ok_or("samples")?;
+    ensure(
+        !entries.is_empty() && entries.len() + 2 == files.len(),
+        "sample count does not match the files",
+    )?;
+    ensure(
+        files
+            .keys()
+            .all(|f| !f.starts_with("word-") && !f.starts_with("formula-")),
+        "word or maths files in a multi-line ZIP",
+    )?;
+    let refs: Vec<&str> = text(files, "refs.tsv")?.lines().collect();
+    ensure(refs.len() == entries.len(), "refs.tsv lines")?;
+    let mut pressure = None;
+    let mut samples = Vec::new();
+    for (i, s) in entries.iter().enumerate() {
+        let id = format!("lines-{:04}", i + 1);
+        let file = format!("{id}.inkml");
+        ensure(
+            keys(
+                s,
+                &[
+                    "id",
+                    "file",
+                    "prompt",
+                    "text",
+                    "lines",
+                    "lang",
+                    "confirmed",
+                    "pointerTypes",
+                    "pressure",
+                    "guides",
+                    "strokeLines",
+                    "reading",
+                    "startedAt",
+                    "endedAt",
+                ],
+            ) && s["id"] == id.as_str()
+                && s["file"] == file.as_str()
+                && s["confirmed"].is_boolean(),
+            &format!("sample {}", i + 1),
+        )?;
+        let prompt_id = s["prompt"]
+            .as_str()
+            .ok_or_else(|| format!("{id}: prompt"))?;
+        let prompt = list
+            .get(prompt_id)
+            .ok_or_else(|| format!("{id}: prompt {prompt_id:?} is not in the list"))?;
+        let truth = prompt.truth();
+        ensure(
+            prompt.language == language && s["lang"] == language,
+            &format!("{id}: lang differs from the session or prompt language"),
+        )?;
+        ensure(
+            s["text"] == truth.as_str(),
+            &format!("{id}: text differs from the prompt"),
+        )?;
+        ensure(
+            s.get("lines")
+                .is_some_and(|n| *n == json!(prompt.expected_lines())),
+            &format!("{id}: lines differs from the prompt's line count"),
+        )?;
+        ensure(
+            refs[i] == format!("{id}\t{prompt_id}\t{}", multiline_prompts::escape(&truth)),
+            &format!("{id}: refs.tsv"),
+        )?;
+        let pointers = pointer_types(s).map_err(|e| format!("{id}: {e}"))?;
+        guides(s).map_err(|e| format!("{id}: {e}"))?;
+        // Optional: what the Evaluate page read, rescored here (CER with
+        // line breaks), never trusted.
+        let reading = match s.get("reading") {
+            Some(r) => {
+                let text = r["text"]
+                    .as_str()
+                    .filter(|_| r["model"]["id"].is_string())
+                    .ok_or_else(|| format!("{id}: reading"))?;
+                let score = multiline_score::score(&truth, prompt.free, text);
+                Some((score.with_breaks.errors as u64, score.with_breaks.rate()))
+            }
+            None => None,
+        };
+        // Optional writing times; ink() checks the InkML start timestamp of
+        // a confirmed sample against startedAt.
+        let times = capture_times::sample(s).map_err(|e| format!("{id}: {e}"))?;
+        let confirmed = s["confirmed"] == true;
+        let strokes = if confirmed {
+            ink(
+                files,
+                &file,
+                &[
+                    ("truth", &truth),
+                    ("source", "inkcommons-multiline-capture"),
+                    ("language", language),
+                    ("prompt", prompt_id),
+                ],
+                s,
+                times.as_ref().map(|t| t.0.as_str()),
+                pointers,
+                &mut pressure,
+            )?
+        } else {
+            sample_pressure(s, None).map_err(|e| format!("{id}: {e}"))?;
+            pointers
+        };
+        if let Some(lines) = s.get("strokeLines") {
+            multiline_prompts::stroke_lines(lines, truth.split('\n').count(), strokes)
+                .map_err(|e| format!("{id}: {e}"))?;
+        }
+        samples.push(Sample {
+            id,
+            prompt: prompt_id.into(),
+            text: truth,
+            confirmed,
+            strokes,
+            reading,
+            split: Some(if prompt.split == "test" {
+                "test"
+            } else {
+                "valid"
+            }),
+        });
+    }
+    let split = if samples.iter().any(|s| s.split == Some("test")) {
+        "test"
+    } else {
+        "valid"
+    };
+    Ok(Capture {
+        kind: Kind::Multiline,
+        manifest_version: 1,
+        list: format!("multiline-v{}", list.version),
+        language: language.into(),
+        device: device.into(),
+        input,
+        guessed,
+        credit,
+        name,
+        evaluation,
+        training,
+        licence,
+        publishable: licence && evaluation,
+        samples,
+        run: None,
+        pressure,
+        split: Some(split),
+    })
+}
+
 /// Check a capture read from a ZIP.
 pub fn parse(files: &BTreeMap<String, Vec<u8>>) -> Check<Capture> {
     let manifest: Value = serde_json::from_str(text(files, "manifest.json")?)
@@ -1006,8 +1221,11 @@ pub fn parse(files: &BTreeMap<String, Vec<u8>>) -> Check<Capture> {
     let m = manifest.as_object().ok_or("manifest is not an object")?;
     files.get("refs.tsv").ok_or("refs.tsv missing")?;
     if m.get("kind").is_some() {
-        ensure(m["kind"] == "math", "unknown capture kind")?;
-        math(files, m)
+        match m["kind"].as_str() {
+            Some("math") => math(files, m),
+            Some("multiline") => multiline(files, m),
+            _ => Err("unknown capture kind".into()),
+        }
     } else {
         words(files, m)
     }

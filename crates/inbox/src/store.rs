@@ -38,11 +38,13 @@ pub fn valid_id(id: &str) -> bool {
     }
 }
 
-/// A sample id as written by the pages: `word-NNNN` or `formula-NNNN`.
+/// A sample id as written by the pages: `word-NNNN`, `formula-NNNN` or
+/// `lines-NNNN`.
 pub fn valid_sample(id: &str) -> bool {
     let digits = id
         .strip_prefix("word-")
-        .or_else(|| id.strip_prefix("formula-"));
+        .or_else(|| id.strip_prefix("formula-"))
+        .or_else(|| id.strip_prefix("lines-"));
     digits.is_some_and(|d| (4..=6).contains(&d.len()) && d.bytes().all(|b| b.is_ascii_digit()))
 }
 
@@ -473,6 +475,9 @@ pub fn sample(l: &Loaded, s: &capture::Sample) -> Value {
         "adapted_reading": reading(&e["adaptedReading"]),
         "kind": l.capture.kind.as_str(),
         "lines": e["lines"],
+        // Multi-line: the prompt's split and the writer's stroke-to-line truth.
+        "split": s.split,
+        "stroke_lines": e.get("strokeLines"),
         "lang": e.get("lang"),
         "model_shown": e.get("model_shown"),
         // When it was written: UTC ISO 8601, shown in local time by the page.
@@ -615,6 +620,7 @@ mod tests {
             assert!(!valid_id(bad), "{bad}");
         }
         assert!(valid_sample("word-0001") && valid_sample("formula-0040"));
+        assert!(valid_sample("lines-0002"));
         for bad in [
             "word-1",
             "word-00a1",

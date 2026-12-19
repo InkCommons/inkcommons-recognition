@@ -16,6 +16,7 @@
 //! inkrec score references.tsv hypotheses.tsv [--per-sample]
 //! inkrec score-marks references.tsv hypotheses.tsv
 //! inkrec score-lines refs.tsv hypotheses.tsv [--per-sample]
+//! inkrec multiline-recognize corpus out [--split valid|test] [--allow-test] [--model model.safetensors] [--beam WIDTH] [--lm LANG FILE WEIGHT WORD_BONUS CHAR_BONUS]... [--score]
 //! inkrec score-classes references.tsv hypotheses.tsv
 //! inkrec score-first references.tsv hypotheses.tsv
 //! inkrec mark-audit corpus split [--school-order | --letter-order]
@@ -44,6 +45,7 @@ mod math_cli;
 mod math_recognize;
 mod math_regions;
 mod math_train;
+mod multiline_recognize;
 mod pairs;
 mod recognize;
 mod render_features;
@@ -209,6 +211,10 @@ fn main() -> ExitCode {
         ["score", references, hypotheses, "--per-sample"] => score(references, hypotheses, true),
         ["score-lines", references, hypotheses] => score_lines(references, hypotheses, false),
         ["score-lines", references, hypotheses, "--per-sample"] => score_lines(references, hypotheses, true),
+        ["multiline-recognize", corpus, out, ref flags @ ..] => {
+            multiline_recognize::run(corpus.as_ref(), out.as_ref(), flags)
+                .map_err(|e| format!("multiline-recognize: {e}"))
+        }
         ["score-marks", references, hypotheses] => score_marks(references, hypotheses),
         ["score-classes", references, hypotheses] => score_classes(references, hypotheses),
         ["score-first", references, hypotheses] => score_first(references, hypotheses),
@@ -241,6 +247,9 @@ fn main() -> ExitCode {
              inkrec batch <model.safetensors> <corpus> <split> <out> \
              [--mark-order off|strokes|split] [--school-order | --letter-order] [--output-type TYPE] [--numeric-log-prob LOGP] [--symbol-lm prose:DIR|FILE ORDER WEIGHT WORD_BONUS CHAR_BONUS class|plain] [--beam WIDTH [--lm DIR ORDER WEIGHT WORD_BONUS [CHAR_BONUS] | --lexicon DIR COST]]\n\
              inkrec score <references.tsv> <hypotheses.tsv> [--per-sample]\n\
+             inkrec score-lines <refs.tsv> <hypotheses.tsv> [--per-sample]\n\
+             inkrec multiline-recognize <corpus> <out> [--split valid|test] [--allow-test] [--model model.safetensors] \
+             [--beam WIDTH] [--lm LANG FILE WEIGHT WORD_BONUS CHAR_BONUS]... [--score]\n\
              inkrec score-marks <references.tsv> <hypotheses.tsv>\n\
              inkrec score-classes <references.tsv> <hypotheses.tsv>\n\
              inkrec score-first <references.tsv> <hypotheses.tsv>\n\
@@ -393,7 +402,13 @@ fn score_lines(references: &str, hypotheses: &str, per_sample: bool) -> Result<(
         }
         summary.add(&sample);
     }
-    let s = &summary;
+    print_lines_summary(&summary, missing);
+    Ok(())
+}
+
+/// The `score-lines` summary; `line_assignment` follows when any sample had
+/// stroke-to-line truth.
+fn print_lines_summary(s: &inkcommons_eval::multiline_score::Summary, missing: usize) {
     println!("samples\t{}", s.samples);
     println!("missing\t{missing}");
     println!(
@@ -421,7 +436,19 @@ fn score_lines(references: &str, hypotheses: &str, per_sample: bool) -> Result<(
         s.without_breaks.reference,
         s.without_breaks.rate()
     );
-    Ok(())
+    print_assignment(s);
+}
+
+/// Strokes on the right line, over strokes with a truth line, when any.
+fn print_assignment(s: &inkcommons_eval::multiline_score::Summary) {
+    if s.assigned.1 > 0 {
+        println!(
+            "line_assignment\t{}\t{}\t{:.4}",
+            s.assigned.0,
+            s.assigned.1,
+            s.assigned.0 as f64 / s.assigned.1 as f64
+        );
+    }
 }
 
 /// Check the text prompt pools and write the site copy of the offered prompts.

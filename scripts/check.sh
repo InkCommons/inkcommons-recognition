@@ -75,6 +75,15 @@ diff -r "$synth_dir/math-capture-dev" crates/corpora/tests/data/math-capture/dev
 cargo run --quiet --locked -p inkcommons-synth -- math-capture --list eval --out "$synth_dir/math-capture-eval" \
   --prompts e03,e17,e29 --seed 9 --hand ecole --input finger --guides 36
 diff -r "$synth_dir/math-capture-eval" crates/corpora/tests/data/math-capture/eval
+cargo run --quiet --locked -p inkcommons-synth -- multiline-capture --out "$synth_dir/multiline-fr" \
+  --prompts p01,p09,p08 --seed 3 --hand ecole --input stylus-screen --stroke-lines
+diff -r "$synth_dir/multiline-fr" crates/corpora/tests/data/multiline-capture/fr
+cargo run --quiet --locked -p inkcommons-synth -- multiline-capture --out "$synth_dir/multiline-en" \
+  --prompts p17,p25 --seed 5 --input finger --guides 36
+diff -r "$synth_dir/multiline-en" crates/corpora/tests/data/multiline-capture/en
+cargo run --quiet --locked -p inkcommons-synth -- multiline-capture --out "$synth_dir/multiline-unlicensed" \
+  --prompts p01 --seed 9 --no-licence
+diff -r "$synth_dir/multiline-unlicensed" crates/corpora/tests/data/multiline-capture/unlicensed
 # The inbox tests read capture ZIPs written by the site's own writer.
 node crates/wasm/js/site-capture-zips.mjs "$synth_dir/site-zips"
 diff -r "$synth_dir/site-zips" crates/inbox/tests/data/site

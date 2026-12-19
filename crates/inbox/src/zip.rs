@@ -58,7 +58,10 @@ pub fn expected_name(name: &str) -> bool {
             .and_then(|s| s.strip_suffix(".inkml"))
             .is_some_and(|n| (4..=5).contains(&n.len()) && n.bytes().all(|b| b.is_ascii_digit()))
     };
-    matches!(name, "manifest.json" | "refs.tsv") || numbered("word-") || numbered("formula-")
+    matches!(name, "manifest.json" | "refs.tsv")
+        || numbered("word-")
+        || numbered("formula-")
+        || numbered("lines-")
 }
 
 /// Read every entry. Errors are short reasons safe to show to the uploader.

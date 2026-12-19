@@ -72,6 +72,8 @@ cargo run -p inkcommons-eval -- math-recognize pairs/ context/ corpus test out/ 
 cargo run -p inkcommons-eval -- math-prompts data/prompts/math-v1.toml out.js   # check the maths prompts, write the site copy
 cargo run -p inkcommons-eval -- multiline-prompts data/prompts/multiline-v1.toml out.js   # check the multi-line prompts, write the site copy
 cargo run -p inkcommons-eval -- score-lines refs.tsv hyps.tsv --per-sample   # multi-line scores (docs/data/multiline-capture.md)
+cargo run -p inkcommons-eval -- multiline-recognize corpus out --model model.safetensors --score   # segment and read a multi-line corpus split (valid; test needs --allow-test)
+cargo run -p inkcommons-corpora -- convert --format multiline-capture --input DIR --dataset inkcommons-volunteer-multiline --out NEW_DIR   # multi-line capture ZIPs to a corpus
 cargo run -p inkcommons-eval -- math-regions pairs/ context/ corpus test --truth-lines   # page maths regions against truth formulas
 cargo run -p inkcommons-fixtures   # regenerate eval/fixtures/
 cargo run -p inkcommons-inbox -- ingest a.zip      # check, classify and file capture ZIPs (docs/data/ingest.md)

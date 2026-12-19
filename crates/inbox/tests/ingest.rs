@@ -700,3 +700,174 @@ fn maths_readings_from_the_evaluate_page_are_checked() {
         assert!(reasons(&r).contains("maths reading"), "{name}: {r}");
     }
 }
+
+#[test]
+fn multiline_zips_are_filed_for_evaluation_with_their_prompt_splits() {
+    let ctx = context("multiline");
+    let r = ingest_bytes(
+        &ctx,
+        &multiline_fr_zip(),
+        "inkcommons-multiline-capture.zip",
+        "alice",
+    );
+    assert_eq!(r["status"], "accepted", "{r}");
+    assert_eq!(r["kind"], "multiline");
+    assert_eq!(r["list"], "multiline-v1");
+    // Any sample on a test prompt makes the capture a test capture.
+    assert_eq!(r["split"], "test");
+    assert_eq!(r["destination"], "captures/2026-01-02-multiline-v1");
+    assert_eq!(r["corpus"]["multiline_corpus"], "skipped");
+    let consent = fs::read_to_string(
+        ctx.private_root
+            .join("captures/2026-01-02-multiline-v1/CONSENT.md"),
+    )
+    .unwrap();
+    assert!(consent.contains("# Multi-line capture"), "{consent}");
+    assert!(
+        consent.contains("3 texts") && consent.contains("1 on test prompts"),
+        "{consent}"
+    );
+    assert!(consent.contains("Evaluation only"), "{consent}");
+    let r = ingest_bytes(&ctx, &multiline_unlicensed_zip(), "m.zip", "alice");
+    assert_eq!(r["status"], "quarantined", "{r}");
+    assert!(reasons(&r).contains("without the CC BY 4.0 licence"));
+}
+
+#[test]
+fn multiline_zips_are_checked_against_the_prompt_list() {
+    type Edit = fn(&mut Value);
+    let cases: [(&str, Edit); 7] = [
+        ("text differs", |m| {
+            m["samples"][0]["text"] = json!("Le jardin dort. La pluie tombe.")
+        }),
+        ("line count", |m| m["samples"][0]["lines"] = json!(3)),
+        ("line count", |m| m["samples"][2]["lines"] = json!(2)),
+        ("lang", |m| m["samples"][0]["lang"] = json!("en")),
+        ("lang", |m| m["samples"][0]["prompt"] = json!("p17")),
+        ("sha256", |m| m["prompts"]["sha256"] = json!("0".repeat(64))),
+        ("strokeLines", |m| {
+            m["samples"][0]["strokeLines"][1] = json!([0])
+        }),
+    ];
+    for (n, (why, edit)) in cases.into_iter().enumerate() {
+        let r = ingest_bytes(
+            &context(&format!("multiline-bad-{n}")),
+            &edited(&multiline_fr_zip(), edit),
+            "m.zip",
+            "bob",
+        );
+        assert_eq!(r["status"], "rejected", "{why}: {r}");
+        assert!(reasons(&r).contains(why), "{why}: {r}");
+    }
+    // A multi-line kind is not a maths ZIP, and the reverse.
+    let r = ingest_bytes(
+        &context("multiline-kind"),
+        &edited(&multiline_fr_zip(), |m| m["kind"] = json!("math")),
+        "m.zip",
+        "bob",
+    );
+    assert_eq!(r["status"], "rejected", "{r}");
+}
+
+#[test]
+fn a_multiline_zip_is_copied_to_its_own_raw_folder() {
+    let ctx0 = context("multiline-feed");
+    let checkout = ctx0.private_root.join("checkout");
+    fs::create_dir_all(checkout.join("crates/corpora")).unwrap();
+    fs::write(
+        checkout.join(".gitignore"),
+        "/data/raw/\n/data/generated/\n",
+    )
+    .unwrap();
+    let git = std::process::Command::new("git")
+        .arg("init")
+        .arg("-q")
+        .arg(&checkout)
+        .status();
+    if !git.is_ok_and(|s| s.success()) {
+        return; // No git on this machine: nothing to check.
+    }
+    let mut ctx = ctx0.clone();
+    ctx.private_root = ctx0.private_root.join("private");
+    ctx.checkout = Some(checkout.clone());
+    ctx.rebuild_math = false;
+    let r = ingest_bytes(&ctx, &multiline_fr_zip(), "m.zip", "alice");
+    assert_eq!(r["corpus"]["multiline_corpus"], "raw", "{r}");
+    assert_eq!(r["corpus"]["raw"], "copied", "{r}");
+    let sum = r["sha256"].as_str().unwrap();
+    let copy = checkout.join(format!(
+        "data/raw/inkcommons-volunteer-multiline/{}.zip",
+        &sum[..16]
+    ));
+    assert_eq!(fs::read(copy).unwrap(), multiline_fr_zip());
+    assert!(!checkout.join("data/raw/inkcommons-volunteer-math").exists());
+}
+
+/// The French multi-line ZIP with writing times on its first sample, and
+/// the InkML start timestamp `stamp` (none when empty).
+fn multiline_with_times(start: &str, end: Option<&str>, stamp: &str) -> Vec<u8> {
+    let files = zip::read(&multiline_fr_zip(), &zip::Limits::default()).unwrap();
+    let mut m: Value = serde_json::from_slice(&files["manifest.json"]).unwrap();
+    m["samples"][0]["startedAt"] = json!(start);
+    if let Some(end) = end {
+        m["samples"][0]["endedAt"] = json!(end);
+    }
+    let m = serde_json::to_string_pretty(&m).unwrap() + "\n";
+    let ink = String::from_utf8(files["lines-0001.inkml"].clone()).unwrap();
+    let ink = if stamp.is_empty() {
+        ink
+    } else {
+        ink.replace(
+            "    </traceFormat>\n  </context>",
+            &format!("    </traceFormat>\n    <timestamp xml:id=\"start\" timeString=\"{stamp}\"/>\n  </context>"),
+        )
+    };
+    zip::write(&[
+        ("lines-0001.inkml", ink.as_bytes()),
+        ("lines-0002.inkml", files["lines-0002.inkml"].as_slice()),
+        ("lines-0003.inkml", files["lines-0003.inkml"].as_slice()),
+        ("refs.tsv", files["refs.tsv"].as_slice()),
+        ("manifest.json", m.as_bytes()),
+    ])
+}
+
+#[test]
+fn multiline_writing_times_are_optional_and_checked() {
+    const START: &str = "2026-12-19T10:15:02.125Z";
+    const END: &str = "2026-12-19T10:15:09.900Z";
+    let r = ingest_bytes(
+        &context("multiline-times"),
+        &multiline_with_times(START, Some(END), START),
+        "m.zip",
+        "bob",
+    );
+    assert_eq!(r["status"], "accepted", "{r}");
+    for (n, (zip, why)) in [
+        (multiline_with_times(START, None, START), "both or neither"),
+        (
+            multiline_with_times(END, Some(START), END),
+            "before startedAt",
+        ),
+        (multiline_with_times(START, Some(END), ""), "no timestamp"),
+        (
+            multiline_with_times(START, Some(END), END),
+            "timestamp differs",
+        ),
+        (
+            multiline_with_times("2026-12-19T10:15:02Z", Some(END), "2026-12-19T10:15:02Z"),
+            "ISO 8601",
+        ),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let r = ingest_bytes(
+            &context(&format!("multiline-times-{n}")),
+            &zip,
+            "m.zip",
+            "bob",
+        );
+        assert_eq!(r["status"], "rejected", "{why}: {r}");
+        assert!(reasons(&r).contains(why), "{why}: {r}");
+    }
+}

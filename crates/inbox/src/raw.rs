@@ -622,6 +622,7 @@ pub fn load(dir: &Path, file: &str, derived_manifest: bool, own: bool) -> Result
             text,
             strokes: checked.traces,
             reading: None,
+            split: None,
         }],
         run: None,
         pressure: (!pressures.is_empty()).then(|| {

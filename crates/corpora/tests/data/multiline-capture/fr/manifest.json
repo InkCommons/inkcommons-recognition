@@ -1,0 +1,249 @@
+{
+  "confirmation": "sample",
+  "contributor": {
+    "credit": "anonymous",
+    "uses": {
+      "evaluation": true,
+      "training": false
+    },
+    "version": 1
+  },
+  "device": "tablet",
+  "input": {
+    "guessed": "stylus-screen",
+    "method": "stylus-screen"
+  },
+  "kind": "multiline",
+  "language": "fr",
+  "licence": {
+    "accepted": true,
+    "id": "CC-BY-4.0",
+    "url": "https://creativecommons.org/licenses/by/4.0/legalcode.en"
+  },
+  "prompts": {
+    "list": "inkcommons-multiline-prompts",
+    "sha256": "8b58b4308e129066a9b1af9310a882f94ccee39985035fe28379efe0aa36311a",
+    "version": 1
+  },
+  "publishable": true,
+  "samples": [
+    {
+      "confirmed": true,
+      "file": "lines-0001.inkml",
+      "guides": {
+        "baselineY": 80.77,
+        "lineHeight": 115.38,
+        "paper": "lines",
+        "paperSize": 115.38,
+        "unit": "CSS px",
+        "xHeight": 30
+      },
+      "id": "lines-0001",
+      "lang": "fr",
+      "lines": 2,
+      "pointerTypes": [
+        "pen",
+        "pen",
+        "pen",
+        "pen",
+        "pen",
+        "pen",
+        "pen",
+        "pen",
+        "pen",
+        "pen",
+        "pen",
+        "pen",
+        "pen",
+        "pen",
+        "pen",
+        "pen",
+        "pen",
+        "pen"
+      ],
+      "prompt": "p01",
+      "strokeLines": [
+        [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9
+        ],
+        [
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17
+        ]
+      ],
+      "text": "Le jardin dort.\nLa pluie tombe."
+    },
+    {
+      "confirmed": true,
+      "file": "lines-0002.inkml",
+      "guides": {
+        "baselineY": 80.77,
+        "lineHeight": 115.38,
+        "paper": "lines",
+        "paperSize": 115.38,
+        "unit": "CSS px",
+        "xHeight": 30
+      },
+      "id": "lines-0002",
+      "lang": "fr",
+      "lines": 2,
+      "pointerTypes": [
+        "pen",
+        "pen",
+        "pen",
+        "pen",
+        "pen",
+        "pen",
+        "pen",
+        "pen",
+        "pen",
+        "pen",
+        "pen",
+        "pen",
+        "pen",
+        "pen"
+      ],
+      "prompt": "p09",
+      "strokeLines": [
+        [
+          0,
+          1,
+          2,
+          3,
+          4
+        ],
+        [
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13
+        ]
+      ],
+      "text": "Il neige.\nTout est blanc."
+    },
+    {
+      "confirmed": true,
+      "file": "lines-0003.inkml",
+      "guides": {
+        "baselineY": 80.77,
+        "lineHeight": 115.38,
+        "paper": "lines",
+        "paperSize": 115.38,
+        "unit": "CSS px",
+        "xHeight": 30
+      },
+      "id": "lines-0003",
+      "lang": "fr",
+      "lines": null,
+      "pointerTypes": [
+        "pen",
+        "pen",
+        "pen",
+        "pen",
+        "pen",
+        "pen",
+        "pen",
+        "pen",
+        "pen",
+        "pen",
+        "pen",
+        "pen",
+        "pen",
+        "pen",
+        "pen",
+        "pen",
+        "pen",
+        "pen",
+        "pen",
+        "pen",
+        "pen",
+        "pen",
+        "pen",
+        "pen",
+        "pen",
+        "pen",
+        "pen",
+        "pen",
+        "pen",
+        "pen",
+        "pen",
+        "pen",
+        "pen",
+        "pen",
+        "pen",
+        "pen",
+        "pen"
+      ],
+      "prompt": "p08",
+      "strokeLines": [
+        [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19,
+          20,
+          21,
+          22,
+          23,
+          24,
+          25,
+          26,
+          27,
+          28,
+          29,
+          30,
+          31,
+          32,
+          33,
+          34,
+          35,
+          36
+        ]
+      ],
+      "text": "Le vent souffle sur la colline et les feuilles dansent autour de la petite maison blanche."
+    }
+  ],
+  "units": {
+    "F": "PointerEvent.pressure",
+    "T": "ms from first point of sample",
+    "X": "CSS px",
+    "Y": "CSS px"
+  },
+  "version": 1
+}

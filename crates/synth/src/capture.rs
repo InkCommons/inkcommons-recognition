@@ -20,7 +20,7 @@ const SCALE: f64 = 40.0;
 
 /// A number as JavaScript's `String(Number(...))` writes it, for values
 /// rounded to at most three decimals.
-fn js(value: f64) -> String {
+pub(crate) fn js(value: f64) -> String {
     let rounded = (value * 1000.0).round() / 1000.0;
     if rounded == 0.0 {
         return "0".into();
@@ -34,6 +34,25 @@ fn js(value: f64) -> String {
 /// With `started_at`, the context ends with the `<timestamp>` the T channel
 /// counts from (docs/spec/inkml-profile.md).
 fn document(traces: &[String], latex: &str, prompt: &str, started_at: Option<&str>) -> String {
+    capture_document(
+        traces,
+        started_at,
+        &[
+            ("truth", latex),
+            ("source", "inkcommons-math-capture"),
+            ("language", "und"),
+            ("prompt", prompt),
+        ],
+    )
+}
+
+/// One InkML document in the capture profile (X, Y, T, F channels and the
+/// `inkcommons-profile` annotation) with these annotations first.
+pub(crate) fn capture_document(
+    traces: &[String],
+    started_at: Option<&str>,
+    annotations: &[(&str, &str)],
+) -> String {
     let timestamp = started_at
         .map(|at| format!("\n    <timestamp xml:id=\"start\" timeString=\"{at}\"/>"))
         .unwrap_or_default();
@@ -60,15 +79,17 @@ fn document(traces: &[String], latex: &str, prompt: &str, started_at: Option<&st
       <channel name=\"F\" type=\"decimal\"/>
     </traceFormat>{timestamp}
   </context>
-  <annotation type=\"truth\">{}</annotation>
-  <annotation type=\"source\">inkcommons-math-capture</annotation>
-  <annotation type=\"language\">und</annotation>
-  <annotation type=\"prompt\">{prompt}</annotation>
-  <annotation type=\"inkcommons-profile\" encoding=\"application/json\">{profile}</annotation>
+{}  <annotation type=\"inkcommons-profile\" encoding=\"application/json\">{profile}</annotation>
 {}
 </ink>
 ",
-        escape(latex),
+        annotations
+            .iter()
+            .map(|(kind, value)| format!(
+                "  <annotation type=\"{kind}\">{}</annotation>\n",
+                escape(value)
+            ))
+            .collect::<String>(),
         body.join("\n")
     )
 }
@@ -89,7 +110,7 @@ fn utc(ms: u64) -> String {
 /// The `guides` of a sample written on a pad with this x-height, rounded to
 /// hundredths as the page does: midline at 44 % and baseline at 70 % of the
 /// pad, so the line height is x / 0.26.
-fn pad_guides(x_height: f64) -> serde_json::Value {
+pub(crate) fn pad_guides(x_height: f64) -> serde_json::Value {
     let round = |v: f64| (v * 100.0).round() / 100.0;
     // Whole numbers without ".0", as JSON.stringify writes them.
     let number = |v: f64| {

@@ -100,12 +100,15 @@ the dialect of the word capture (ADR 0019) and the maths capture
   (writing lines), and the page records the paper the writer chose.
 - `strokeLines` (optional): for each line of the truth, the indices of the
   strokes the writer says belong to it. The page does not write it yet (see
-  [scoring](#scoring)). When present, it covers every stroke exactly once.
+  [scoring](#scoring)). When present, it has one entry per truth line (one
+  for a free prompt, whose truth is one paragraph) and covers every stroke
+  exactly once.
 - `input`, `contributor`, `licence`, `publishable`, `pressure` and
   `pointerTypes` have the same form and rules as in the maths capture.
   `reading` (written only by the site's Evaluate page) holds `text`, the
   best reading with `\n` between the lines read, plus `model` and
-  `decoding`. The scores of the reading are recomputed on intake.
+  `decoding` (an object). The scores of the reading are recomputed on
+  intake from its `text`; any score the page wrote is not copied.
 - `startedAt` and `endedAt` (optional, right after `lang`): when the sample
   was written, the first pen-down and the last pen-up, ISO 8601 UTC with
   milliseconds and `Z`, both or neither, `startedAt <= endedAt`. With
@@ -115,8 +118,8 @@ the dialect of the word capture (ADR 0019) and the maths capture
   ([writing times](contribution-protocol.md#input-method-and-readings),
   [InkML profile](../spec/inkml-profile.md#capture-context-and-start-time));
   files keep UTC, pages show local time. The check is
-  `inkcommons_eval::capture_times`, for the converter and `inkinbox` intake
-  of this kind when they land.
+  `inkcommons_eval::capture_times`, used by the converter and `inkinbox`
+  intake of this kind.
 
 For each sample the writer ticks "I wrote this text as shown" before
 confirming. For a free prompt the label is "I wrote this text, with my own
@@ -152,9 +155,92 @@ The prompt's `split` decides the split of a sample:
 
 Multi-line captures never go to training. This holds whatever the
 contributor's `uses`, because the prompt lists are evaluation lists. The
-converter (`inkcorpus convert --format multiline-capture`) and `inkinbox`
-routing apply this rule. Both, and the viewer's line boxes and per-line
-readings, are follow-up work (R2).
+converter ([below](#loading)) and `inkinbox` routing
+([ingest.md](ingest.md), [registry.md](registry.md)) apply this rule.
+A session may mix dev and test prompts: each sample takes the split of its
+prompt. `inkinbox` treats a capture with any test-prompt sample as a test
+capture (never analysed from the page without the one-time flag) and
+routes each sample only to the split of its prompt.
+
+## Loading
+
+`inkcorpus convert --format multiline-capture` reads a directory of capture
+ZIPs, or of extracted ZIPs (a directory with `manifest.json`). The register
+entry `inkcommons-volunteer-multiline` in `data/datasets.toml` is a
+candidate: the converter refuses to run until the maintainer approves it.
+It checks every field above:
+
+- the prompt list name, version and SHA-256 against this repository's list;
+- each sample's `text` against its prompt's truth, and `refs.tsv` (escaped)
+  against it;
+- `lines` against the prompt's line count, or null for a free prompt;
+- `lang` against the session `language`, and the prompt's language;
+- `guides`, `input`, `pressure`, the licence and the uses, with the maths
+  capture's rules (`publishable` is recomputed);
+- `strokeLines`, when present;
+- `startedAt` and `endedAt`, when present, and the InkML start timestamp;
+- the InkML annotations `truth` (with real line breaks), `source`
+  (`inkcommons-multiline-capture`), `language` and `prompt`.
+
+It drops sessions that are not publishable (licence or evaluation
+unticked) and samples not confirmed by the writer, and writes:
+
+```text
+manifest.json      dataset approval, prompt list hash, split rule, counts,
+                   exclusions, papers, input and index hashes
+LICENSE            CC BY 4.0 notice
+valid/index.jsonl  id, path, prompt, truth (real line breaks), lines (the
+                   count expected, null for a free prompt), lang, paper,
+                   strokes, session, input, and guides, strokeLines,
+                   startedAt, endedAt and reading (with recomputed
+                   scores) when recorded
+valid/refs.tsv     id<TAB>prompt<TAB>truth (escaped), for inkrec score-lines
+valid/<id>.inkml   the ink as captured, with truth, source
+                   inkcommons-volunteer-multiline, language and prompt
+test/…             the same for test prompts
+```
+
+**Split.** Rule `by-prompt-split-v1`: the prompt's `split` decides, `dev`
+to `valid/` and `test` to `test/`. There is never a `train/`. The same
+session given twice is an error. Samples are numbered after sorting by
+split, session (a hash of the session manifest) and sample identifier, so
+the same inputs give the same bytes in any order. Credit names and the
+`detail` of input method `other` are never copied.
+
+`inksynth multiline-capture` writes a synthetic session in this format
+from the engine's ink, each prompt line below the previous one on writing
+lines, for tests only (`crates/corpora/tests/data/multiline-capture`):
+
+```sh
+cargo run -p inkcommons-synth -- multiline-capture --out DIR --prompts p01,p09,p08 \
+  --seed 3 --hand ecole --input stylus-screen --stroke-lines
+```
+
+## Reading a corpus
+
+`inkrec multiline-recognize` segments each sample of a converted split with
+`lines::segment_lines` and, with `--model`, reads each line with the text
+recognizer (`lines::recognize_lines`, the session language, greedy or
+`--beam WIDTH`, with an optional order-4 character LM per language,
+`--lm LANG FILE WEIGHT WORD_BONUS CHAR_BONUS`):
+
+```sh
+cargo run --release -p inkcommons-eval -- multiline-recognize \
+  data/generated/inkcommons-volunteer-multiline data/generated/multiline-read \
+  --model models/model.safetensors --score
+```
+
+- The split is `valid` by default. `--split test` also needs
+  `--allow-test`: the test split is read once, on the maintainer's signal.
+- It writes `refs.tsv`, `hyps.tsv` (with a model: the lines' best readings
+  joined by `\n`, escaped), `lines.tsv` (lines expected and found, and
+  strokes on the right line), `segmentation.jsonl` (strokes, box and slope
+  of each line found) and `run.json`.
+- `--score` prints the `score-lines` summary, or without a model the line
+  counts only, and `line_assignment` (strokes on the right line) when any
+  written sample has `strokeLines`. Free prompts have no assignment.
+- `inkrec score-lines out/refs.tsv out/hyps.tsv --per-sample` gives the
+  per-sample scores.
 
 ## Scoring
 

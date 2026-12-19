@@ -164,12 +164,27 @@ pub fn reserved(c: &crate::capture::Capture) -> Option<&'static str> {
     match (c.kind, c.split) {
         (Kind::Math, Some("test")) => Some("test"),
         (Kind::Math, Some("valid")) => Some("dev"),
+        // Multi-line captures are evaluation only, whatever the uses: a
+        // capture with any test-prompt sample counts as test.
+        (Kind::Multiline, Some("test")) => Some("test"),
+        (Kind::Multiline, _) => Some("dev"),
         _ => None,
     }
 }
 
-/// A maths capture on a final test list (`math-v1`, `math-v3`): read once
-/// only, by the training agent's final report, never analysed from the page.
+/// The registry split of a multi-line sample: its prompt's split, `test`,
+/// or `dev` for the corpus split `valid`.
+fn sample_split(s: &crate::capture::Sample) -> Option<&'static str> {
+    match s.split {
+        Some("test") => Some("test"),
+        Some(_) => Some("dev"),
+        None => None,
+    }
+}
+
+/// A maths capture on a final test list (`math-v1`, `math-v3`), or a
+/// multi-line capture with any sample on a test prompt: read once only, by
+/// the training agent's final report, never analysed from the page.
 pub fn test_list(c: &crate::capture::Capture) -> bool {
     reserved(c) == Some("test")
 }
@@ -179,6 +194,13 @@ pub fn test_list(c: &crate::capture::Capture) -> bool {
 /// prompts disjoint from test and dev).
 pub fn eval_splits(c: &crate::capture::Capture) -> Vec<&'static str> {
     match (reserved(c), c.kind, c.split) {
+        // Multi-line: the splits of its samples' prompts.
+        (_, Kind::Multiline, _) => {
+            let mut splits: Vec<&'static str> = c.samples.iter().filter_map(sample_split).collect();
+            splits.sort();
+            splits.dedup();
+            splits
+        }
         (Some(r), _, _) => vec![r],
         (None, Kind::Math, Some(_)) => vec!["eval-private"],
         _ => SPLITS.to_vec(),
@@ -245,9 +267,19 @@ pub fn check(r: &Registry, l: &Loaded, req: &Request) -> Result<Vec<String>, Str
             let splits = eval_splits(c);
             if !splits.contains(&split) {
                 return Err(format!(
-                    "this maths capture's prompt list fixes its split: {}",
+                    "this capture's prompt list fixes its split: {}",
                     splits.join(" or ")
                 ));
+            }
+            if c.kind == Kind::Multiline
+                && c.samples
+                    .iter()
+                    .any(|s| samples.contains(&s.id) && sample_split(s) != Some(split))
+            {
+                return Err(
+                    "each multi-line sample goes to the split of its prompt: choose the dev or test samples apart"
+                        .into(),
+                );
             }
         }
         Route::Train => {
@@ -258,8 +290,7 @@ pub fn check(r: &Registry, l: &Loaded, req: &Request) -> Result<Vec<String>, Str
             // trains like any other capture whose contributor allowed it.
             if reserved(c).is_some() {
                 return Err(
-                    "this maths capture uses a reserved test or dev prompt list: not for training"
-                        .into(),
+                    "this capture uses a reserved test or dev prompt list: not for training".into(),
                 );
             }
             let current = routes(r, l);

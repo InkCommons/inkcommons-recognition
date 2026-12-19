@@ -1,7 +1,7 @@
 # Intake of capture ZIPs (`inkinbox`)
 
-Contributions arrive as ZIPs exported from the capture, evaluation and maths
-pages ([collection by e-mail](contribution-protocol.md#collection-by-e-mail)).
+Contributions arrive as ZIPs exported from the capture, evaluation, maths
+and multi-line pages ([collection by e-mail](contribution-protocol.md#collection-by-e-mail)).
 `inkinbox` lets the maintainer file them without an assistant: a command
 line tool, `inkinbox ingest`, and the same checks behind a small private
 upload page, `inkinbox serve`. The page also lists the filed captures, shows
@@ -12,7 +12,7 @@ private evaluation set or the next training pool
 
 Everything stays on the maintainer's machine. The service has no HTTP client,
 makes no outbound connection and sends no telemetry. It writes only under the
-private root and, for maths, under the ignored `data/raw/` and
+private root and, for maths and multi-line captures, under the ignored `data/raw/` and
 `data/generated/` of a configured recognition checkout. Only the separate
 command `inkinbox models fetch` downloads, and only the pinned model files
 of the analysis, never anything private.
@@ -64,6 +64,19 @@ For each ZIP:
      `reading` (the Evaluate page's maths reading: token errors, token error
      rate and exact recomputed from the LaTeX tokens, model, decoding with
      `latexPrior`). CONSENT.md then counts the readings and exact ones.
+   - **Multi-line** ([multiline-capture.md](multiline-capture.md)): manifest
+     v1, kind `multiline`, prompt list name, version and SHA-256 against
+     `data/prompts/multiline-v1.toml`, the licence, uses and input method,
+     each sample's `text` against its prompt's truth, `lines` against the
+     prompt's line count (null for a free prompt), `lang` against the session
+     language and the prompt's, `refs.tsv` (escaped), the InkML annotations
+     of every confirmed sample, and each optional `pressure`, `guides`,
+     `strokeLines` (every stroke in exactly one truth line), `startedAt` and
+     `endedAt` (with the InkML start timestamp) and `reading`
+     (its CER with breaks recomputed from its `text`). Each sample takes the
+     split of its prompt: `test` for a test prompt, `valid` (registry `dev`)
+     for a dev prompt. The capture's split is `test` when any sample is on a
+     test prompt.
    - **Duplicates:** the SHA-256 of the ZIP is compared with every
      `SHA256SUMS` under `captures/` and the quarantine, and with the log.
 3. **Classify it.**
@@ -77,9 +90,9 @@ For each ZIP:
 4. **File it.** An accepted ZIP is copied, unchanged and never over an
    existing file, to a new folder
    `$INKCOMMONS_PRIVATE/captures/<date>-<kind>-<set>[-n]/` (mode 700, files
-   600): `<date>` is the UTC date, `<kind>` `words` or `math`, `<set>` the
+   600): `<date>` is the UTC date, `<kind>` `words`, `math` or `multiline`, `<set>` the
    evaluate run's set (`words`, `numbers`), else the word list (`fr`, `en`,
-   `custom`), or `v1`/`v2` for maths; `-2`, `-3`… if the folder exists. Next
+   `custom`), `v1`/`v2` for maths, or `v1` for multi-line captures; `-2`, `-3`… if the folder exists. Next
    to it: `SHA256SUMS` and a generated `CONSENT.md` with the writer's credit
    as in the manifest (a named credit stays in this private note only), the
    licence, the uses, the input method and the page's guess, the run summary
@@ -96,6 +109,13 @@ For each ZIP:
      `data/generated/inkcommons-volunteer-math` with
      `inkcorpus convert --format math-capture`. Without a checkout this step
      is skipped and reported.
+   - **Multi-line:** the same steps into
+     `data/raw/inkcommons-volunteer-multiline/` and
+     `data/generated/inkcommons-volunteer-multiline`, with
+     `inkcorpus convert --format multiline-capture` (also under
+     `rebuild_math`). The report key is `multiline_corpus`. The rebuild fails,
+     and says so, until the maintainer approves that register entry; the raw
+     copy is kept.
    - **Words:** `ingest/words-index.jsonl` is rebuilt from every accepted
      words ZIP in the log, one row per sample: language, list, set, uses,
      input method, prompt, reference text, stroke count and the reading's
@@ -131,8 +151,8 @@ path or hostname: they go in this file only.
 # token = "…"   written here by `inkinbox token` or the first `serve`
 
 private_root = "/path/to/private"                # or $INKCOMMONS_PRIVATE
-recognition_checkout = "/path/to/inkcommons-recognition"   # optional, maths only
-rebuild_math = true                              # default
+recognition_checkout = "/path/to/inkcommons-recognition"   # optional, maths and multi-line
+rebuild_math = true                              # default; maths and multi-line corpora
 # Capture ids or folders under captures/ holding the maintainer's own ink:
 # evaluation and training allowed privately, never published. Top-level key,
 # so before the first [table].
@@ -452,10 +472,18 @@ solid and the strokes of the other lines fade. The line numbers in the
 results index the strokes of `api/ink`, so the highlight follows the
 segmentation exactly. A **line boxes** box hides or shows the boxes.
 
+Multi-line captures (kind `multiline`) are segmented and read the same way,
+with the session language. Their expected lines are the truth's lines; a
+free prompt has none (the writer chose the breaks). Each sample row of the
+capture page also carries `split` (the prompt's, `valid` or `test`),
+`lines` (the count shown, null for a free prompt) and `stroke_lines` (the
+writer's `strokeLines`, when present) for the viewer.
+
 ### Analysis
 
 **Final test lists are never analysed from the page.** A maths capture on
-a test list (`math-v1`, `math-v3`) is read once only, for the final report,
+a test list (`math-v1`, `math-v3`), or a multi-line capture with any sample
+on a test prompt, is read once only, for the final report,
 by the training agent on the maintainer's signal. Its page shows the ink,
 the replay and the references only: **Analyse** is disabled with that
 explanation, `api/analyse` refuses it (403, even with `confirm_test=1`), no
@@ -475,6 +503,8 @@ refuses it unless given `--read-test-once` for that one reading.
   M8.11c LaTeX token prior), every formula is read twice: without the prior,
   and with n-best rescoring at `math_prior_weight` (reported as
   `m8.11d-math-preview+prior-0.25`).
+- **multi-line captures**: the line models, as for a multi-line words
+  capture, on each line found by `segment_lines`.
 
 Per sample and model: the top reading with its n-best, strict CER (token
 error rate for maths), exact or not, the rank of the reference in the
@@ -530,7 +560,10 @@ needs *evaluation*. Maths captures on a test list (`math-v1`, `math-v3`) or
 the dev list (`math-v2`) can only go to that split and never to training;
 captures of the Evaluate page's list (`math-eval-v1`, intake split
 `eval-extra`) are evaluated in `eval-private` only, and may be marked for
-training when the contributor allowed it. Decisions go
+training when the contributor allowed it. Multi-line captures never go to
+training, whatever the contributor ticked; each sample goes to the split
+of its prompt (`dev` or `test`), so a capture mixing both is routed in two
+decisions. Decisions go
 to the private registry `$INKCOMMONS_PRIVATE/registry.toml`, with time,
 author and history; its format and the command that reads it are in
 [registry.md](registry.md).
@@ -548,7 +581,7 @@ author and history; its format and the command that reads it are in
 - Text fields are checked for their form only: the service cannot tell
   whether ink or a credit name contains personal content. The maintainer
   still reviews each accepted folder.
-- The math rebuild runs `cargo` in the configured checkout, with fixed
+- The maths and multi-line rebuilds run `cargo` in the configured checkout, with fixed
   arguments; nothing from the ZIP reaches a command line.
 - Linux only (file modes, `/dev/urandom`). It is not part of the
   WebAssembly build.

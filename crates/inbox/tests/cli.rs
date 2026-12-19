@@ -125,3 +125,72 @@ fn analyse_refuses_a_final_test_list_without_the_one_time_flag() {
         .exists());
     let _ = std::fs::remove_dir_all(&root);
 }
+
+#[test]
+fn multiline_captures_go_to_the_split_of_each_prompt_never_to_training() {
+    let root = private_root("multiline");
+    let cfg = config(&root);
+    let mixed = file(&root, &multiline_fr_zip());
+    let dev = file(&root, &multiline_dev_only_zip());
+    let route = |id: &str, extra: &[&str]| {
+        let mut args = vec!["registry", "route", id];
+        args.extend_from_slice(extra);
+        inkinbox(&cfg, &args)
+    };
+    // Never training, even with the contributor's tick.
+    let (ok, _, err) = route(&dev, &["--route", "train"]);
+    assert!(!ok && err.contains("reserved"), "{err}");
+    // A dev-only capture: dev, never test or eval-private.
+    let (ok, _, err) = route(&dev, &["--route", "eval", "--split", "eval-private"]);
+    assert!(!ok && err.contains("fixes its split"), "{err}");
+    let (ok, out, err) = route(&dev, &["--route", "eval", "--split", "dev"]);
+    assert!(ok, "{err}");
+    let d: serde_json::Value = serde_json::from_str(out.trim()).unwrap();
+    assert_eq!(d["split"], "dev");
+    // A mixed capture: every sample to the split of its prompt.
+    let (ok, _, err) = route(&mixed, &["--route", "eval", "--split", "dev"]);
+    assert!(!ok && err.contains("split of its prompt"), "{err}");
+    let (ok, _, err) = route(
+        &mixed,
+        &[
+            "--route",
+            "eval",
+            "--split",
+            "dev",
+            "--samples",
+            "lines-0001,lines-0003",
+        ],
+    );
+    assert!(ok, "{err}");
+    let (ok, _, err) = route(
+        &mixed,
+        &[
+            "--route",
+            "eval",
+            "--split",
+            "test",
+            "--samples",
+            "lines-0002",
+        ],
+    );
+    assert!(!ok && err.contains("confirm"), "{err}");
+    let (ok, _, err) = route(
+        &mixed,
+        &[
+            "--route",
+            "eval",
+            "--split",
+            "test",
+            "--samples",
+            "lines-0002",
+            "--confirm-test",
+        ],
+    );
+    assert!(ok, "{err}");
+    let (_, list, _) = inkinbox(&cfg, &["registry", "list", "--route", "eval"]);
+    assert_eq!(list.lines().count(), 4, "{list}");
+    // Test prompts are never analysed from the page without the flag.
+    let (ok, _, err) = inkinbox(&cfg, &["analyse", &mixed]);
+    assert!(!ok && err.contains("--read-test-once"), "{err}");
+    let _ = std::fs::remove_dir_all(&root);
+}

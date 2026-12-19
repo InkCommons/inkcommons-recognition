@@ -348,6 +348,41 @@ pub fn unescape(field: &str) -> Result<String, String> {
     Ok(out)
 }
 
+/// The optional `strokeLines` of a capture sample: one list of stroke
+/// indices per truth line, covering each of the `strokes` strokes exactly
+/// once (docs/data/multiline-capture.md).
+pub fn stroke_lines(
+    value: &serde_json::Value,
+    truth_lines: usize,
+    strokes: usize,
+) -> Result<Vec<Vec<u32>>, String> {
+    let lines: Vec<Vec<u32>> = value
+        .as_array()
+        .filter(|a| a.len() == truth_lines)
+        .and_then(|a| {
+            a.iter()
+                .map(|line| {
+                    line.as_array()?
+                        .iter()
+                        .map(|s| s.as_u64().and_then(|s| u32::try_from(s).ok()))
+                        .collect::<Option<Vec<u32>>>()
+                })
+                .collect::<Option<Vec<_>>>()
+        })
+        .ok_or("strokeLines: one list of stroke indices per truth line")?;
+    let mut seen = vec![false; strokes];
+    for &s in lines.iter().flatten() {
+        match seen.get_mut(s as usize) {
+            Some(slot) if !*slot => *slot = true,
+            _ => return Err("strokeLines: a stroke is out of range or listed twice".into()),
+        }
+    }
+    if seen.contains(&false) {
+        return Err("strokeLines: every stroke belongs to one line".into());
+    }
+    Ok(lines)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -441,6 +476,25 @@ mod tests {
         assert!(module.contains(r#"export const list = {"list":"inkcommons-multiline-prompts","sha256":"abc","version":1};"#));
         assert!(module.contains(r#""truth":"Le jardin dort.\nLa pluie tombe.""#));
         assert!(module.contains("Prompts: CC0 1.0"));
+    }
+
+    #[test]
+    fn stroke_lines_cover_every_stroke_once_with_one_entry_per_line() {
+        assert_eq!(
+            stroke_lines(&json!([[0, 2], [1, 3]]), 2, 4).unwrap(),
+            vec![vec![0, 2], vec![1, 3]]
+        );
+        for bad in [
+            json!([[0, 1, 2, 3]]),
+            json!([[0, 1], [2]]),
+            json!([[0, 1], [1, 2, 3]]),
+            json!([[0, 1], [2, 4]]),
+            json!([[0, 1], [2, -3]]),
+            json!([[0, 1], "2,3"]),
+            json!({"0": [0]}),
+        ] {
+            assert!(stroke_lines(&bad, 2, 4).is_err(), "{bad}");
+        }
     }
 
     #[test]
