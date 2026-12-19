@@ -98,7 +98,8 @@ in the dialect of the word capture (ADR 0019):
   "samples": [
     { "id": "formula-0001", "file": "formula-0001.inkml", "prompt": "m04",
       "latex": "x ^ { 2 } - 5 x + 6 = 0", "confirmed": true, "pointerTypes": ["pen"],
-      "pressure": { "min": 0.12, "max": 0.71 } }
+      "pressure": { "min": 0.12, "max": 0.71 },
+      "guides": { "xHeight": 40, "lineHeight": 153.85, "baselineY": 107.7, "unit": "CSS px" } }
   ]
 }
 ```
@@ -109,6 +110,13 @@ point at the end of each stroke) are left out, and a sample with only such
 points gives 0 to 0. The loader checks it against the InkML when present, with
 the same rule (`Ink::pressure_range`), and also accepts the earlier
 definition that included lift points.
+`guides` (optional) is the geometry of the pad's writing guides when the
+formula was written, in the ink's coordinates (CSS px, like X and Y):
+`xHeight` from the baseline to the dashed midline, `lineHeight` the pad's
+line box and `baselineY` the baseline's Y. The writer can change the guide
+size on the page; ink is never rescaled, so the field only records where the
+guides were. The loader checks its form and copies it to the corpus index;
+captures without it read as before.
 `input` is the input method the writer confirmed before export, with the
 page's guess, as in the word capture
 ([input method and readings](contribution-protocol.md#input-method-and-readings)):
@@ -146,7 +154,8 @@ manifest.json     dataset approval, prompt list hash, split rule, counts,
                   exclusions, input and index hashes
 LICENSE           CC BY 4.0 notice
 test/index.jsonl  id, path, reference, prompt, latex (one per region),
-                  strokes, session, training, input
+                  strokes, session, training, input, guides (when
+                  recorded)
 test/<id>.inkml   ink with an inkcommons-math annotation: one region over
                   every stroke, truth null
 test/<id>.lg      layout-only reference label graph of the canonical LaTeX

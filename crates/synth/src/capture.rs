@@ -13,7 +13,7 @@ use sha2::{Digest, Sha256};
 use std::fs;
 use std::path::PathBuf;
 
-const USAGE: &str = "inksynth math-capture --out NEW_DIR --prompts m01,m02 [--seed N] [--hand NAME] [--no-licence] [--no-evaluation] [--list 1|2] [--input METHOD]";
+const USAGE: &str = "inksynth math-capture --out NEW_DIR --prompts m01,m02 [--seed N] [--hand NAME] [--no-licence] [--no-evaluation] [--list 1|2] [--input METHOD] [--guides X_HEIGHT]";
 
 /// CSS pixels per engine unit, close to a formula written on a phone.
 const SCALE: f64 = 40.0;
@@ -68,10 +68,29 @@ fn document(traces: &[String], latex: &str, prompt: &str) -> String {
     )
 }
 
+/// The `guides` of a sample written on a pad with this x-height, rounded to
+/// hundredths as the page does: midline at 44 % and baseline at 70 % of the
+/// pad, so the line height is x / 0.26.
+fn pad_guides(x_height: f64) -> serde_json::Value {
+    let round = |v: f64| (v * 100.0).round() / 100.0;
+    // Whole numbers without ".0", as JSON.stringify writes them.
+    let number = |v: f64| {
+        if v.fract() == 0.0 {
+            json!(v as i64)
+        } else {
+            json!(v)
+        }
+    };
+    let line = round(x_height / 0.26);
+    json!({"xHeight": number(round(line * 0.26)), "lineHeight": number(line),
+           "baselineY": number(round(line * 0.7)), "unit": "CSS px"})
+}
+
 pub fn main(mut args: impl Iterator<Item = String>) -> Result<()> {
     let (mut out, mut ids, mut seed, mut hand) = (None, None, 7u64, FrenchHand::Connected);
     let (mut licence, mut evaluation, mut version) = (true, true, 1u32);
     let mut input = None;
+    let mut guides = None;
     while let Some(flag) = args.next() {
         let mut value = || args.next().ok_or(USAGE);
         match flag.as_str() {
@@ -91,6 +110,9 @@ pub fn main(mut args: impl Iterator<Item = String>) -> Result<()> {
             "--list" => version = value()?.parse()?,
             // A confirmed input method, as the page writes it, guessed right.
             "--input" => input = Some(value()?),
+            // The pad's guides as the page records them for a chosen x-height
+            // (CSS px): line height x / 0.26, baseline at 70 % of it.
+            "--guides" => guides = Some(pad_guides(value()?.parse()?)),
             _ => return Err(USAGE.into()),
         }
     }
@@ -129,10 +151,14 @@ pub fn main(mut args: impl Iterator<Item = String>) -> Result<()> {
         let file = format!("{sample}.inkml");
         fs::write(out.join(&file), document(&traces, &prompt.canonical, id))?;
         refs.push_str(&format!("{sample}\t{id}\t{}\n", prompt.canonical));
-        samples.push(json!({
+        let mut entry = json!({
             "id": sample, "file": file, "prompt": id, "latex": prompt.canonical,
             "confirmed": true, "pointerTypes": vec!["pen"; traces.len()],
-        }));
+        });
+        if let Some(guides) = &guides {
+            entry["guides"] = guides.clone();
+        }
+        samples.push(entry);
     }
     let mut manifest = json!({
         "version": 1,

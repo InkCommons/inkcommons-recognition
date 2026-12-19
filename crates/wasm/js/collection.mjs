@@ -328,6 +328,19 @@ function validateXml(ink, language, pointerTypes) {
     return truth;
 }
 
+// The pad's writing guides when the sample was written, in the ink's own
+// coordinates (CSS px, as X and Y): x-height (baseline to dashed midline),
+// line height (the pad's line box) and the baseline's Y. The writer can change
+// the guide size; the ink is never rescaled, so this lets normalisation and
+// analysis compare ink with the guides it was written on. Optional: older
+// ZIPs have none and readers must not need it.
+function guidesFor(value) {
+    check(keys(value, ['xHeight', 'lineHeight', 'baselineY', 'unit']) && value.unit === 'CSS px' &&
+        finite(value.xHeight, 1e-3, 1e4) && finite(value.lineHeight, 1e-3, 1e4) &&
+        value.xHeight <= value.lineHeight && finite(value.baselineY, -1e6, 1e6), 'guides');
+    return { xHeight: value.xHeight, lineHeight: value.lineHeight, baselineY: value.baselineY, unit: 'CSS px' };
+}
+
 // Lowest and highest pressure (F channel) of a sample while writing. Points
 // with pressure 0 are lift points (a PointerEvent reports 0 when no button is
 // pressed, as at pen up) and are left out; if every point is 0 the range is
@@ -391,15 +404,15 @@ export async function readCaptureZip(file) {
     const contributor = contributorFor(manifest.contributor, false);
     const licenceAccepted = licenceFor(manifest, contributor);
     const input = 'input' in manifest ? inputFor(manifest.input, false) : { method: 'unknown' };
-    check(samples.every(s => keys(s, ['id', 'file', 'prompt', 'corrected', 'pointerTypes', 'pressure', 'promptId',
-        'category', 'outputType', 'reading'])), 'sample fields');
+    check(samples.every(s => keys(s, ['id', 'file', 'prompt', 'corrected', 'pointerTypes', 'pressure', 'guides',
+        'promptId', 'category', 'outputType', 'reading'])), 'sample fields');
     const draw = 'draw' in manifest ? drawFor(manifest.draw) : null;
     const readings = samples.map(s => ('reading' in s ? readingFor(s.reading) : undefined));
     const drawn = drawnSamples(samples.map((s, i) => ({ ...s, reading: readings[i] })), draw);
     const run = 'run' in manifest ? runFor(manifest.run, readings.map((reading, i) => ({ reading, drawn: drawn[i] }))) : null;
     return { list, language, device, input, draw, contributor, licenceAccepted,
         publishable: publishable(contributor, licenceAccepted), run,
-        samples: samples.map(({ id, file, prompt, corrected, pointerTypes, pressure }, i) => {
+        samples: samples.map(({ id, file, prompt, corrected, pointerTypes, pressure, guides }, i) => {
         metadata(prompt, pointerTypes);
         check(id === wordId(i) && file === id + '.inkml' && files.has(file) &&
             refs[i].startsWith(id + '\t'), 'sample');
@@ -412,8 +425,8 @@ export async function readCaptureZip(file) {
         const same = r => pressure.min === r.min && pressure.max === r.max;
         check(pressure === undefined || (keys(pressure, ['min', 'max']) &&
             (same(range) || same(pressureOf(ink, true)))), 'pressure');
-        return { ink, text, prompt, pointerTypes, pressure: range, language, ...drawn[i],
-            ...(readings[i] ? { reading: readings[i] } : {}) };
+        return { ink, text, prompt, pointerTypes, pressure: range, ...(guides === undefined ? {} : { guides: guidesFor(guides) }),
+            language, ...drawn[i], ...(readings[i] ? { reading: readings[i] } : {}) };
     }) };
 }
 
@@ -463,7 +476,9 @@ export function writeCaptureZip({ list, device = 'unspecified', input, draw, con
         const id = wordId(i), file = id + '.inkml';
         files.push([file, ink.replace(/<annotation type="truth">[^<]*/, () => '<annotation type="truth">' + truth)]);
         refs.push(id + '\t' + text + '\n');
-        const entry = { id, file, prompt, corrected: text !== prompt, pointerTypes, pressure: pressureOf(ink), ...prompts[i] };
+        const entry = { id, file, prompt, corrected: text !== prompt, pointerTypes, pressure: pressureOf(ink) };
+        if (sample.guides !== undefined && sample.guides !== null) entry.guides = guidesFor(sample.guides);
+        Object.assign(entry, prompts[i]);
         if (readings[i]) entry.reading = readings[i];
         manifest.samples.push(entry);
     }

@@ -87,6 +87,11 @@ fn a_v1_words_zip_without_run_files_under_its_list() {
     m["device"] = "phone".into();
     let r = ingest_bytes(&ctx, &words_zip_from(&m), "a.zip", "bob");
     assert_eq!(r["destination"], "captures/2026-01-02-words-fr-2", "{r}");
+    // The pad's optional guide geometry is accepted and the ZIP kept as written.
+    m["device"] = "computer".into();
+    m["samples"][0]["guides"] = serde_json::json!({"xHeight": 40, "lineHeight": 153.85, "baselineY": 107.7, "unit": "CSS px"});
+    let r = ingest_bytes(&ctx, &words_zip_from(&m), "a.zip", "bob");
+    assert_eq!(r["status"], "accepted", "{r}");
 }
 
 #[test]
@@ -288,6 +293,13 @@ fn inconsistent_manifests_are_rejected_with_reasons() {
         ),
         (Box::new(|m| m["run"]["count"] = 3.into()), "run summary"),
         (Box::new(|m| m["extra"] = 1.into()), "manifest fields"),
+        (
+            Box::new(|m| {
+                m["samples"][0]["guides"] = serde_json::json!(
+                    {"xHeight": 40, "lineHeight": 153.85, "baselineY": 107.7, "unit": "px"})
+            }),
+            "guides",
+        ),
     ];
     for (change, why) in cases {
         let mut m = words_manifest(true, true, true, true);

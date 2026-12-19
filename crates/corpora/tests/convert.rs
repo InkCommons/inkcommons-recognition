@@ -381,6 +381,9 @@ fn maths_captures_keep_only_publishable_confirmed_formulas_split_by_prompt_list(
     // The dev session records its input method; the older test sessions
     // have none and convert as "unknown". Both are counted.
     assert!(dev.iter().all(|r| r["input"] == "stylus-screen"));
+    // The pad's guide geometry is kept when the page recorded it.
+    assert!(dev.iter().all(|r| r["guides"]
+        == serde_json::json!({"xHeight": 40, "lineHeight": 153.85, "baselineY": 107.7, "unit": "CSS px"})));
     assert_eq!(
         manifest["input_methods"],
         serde_json::json!({"stylus-screen": 2, "unknown": 3})
@@ -393,6 +396,10 @@ fn maths_captures_keep_only_publishable_confirmed_formulas_split_by_prompt_list(
     let prompts: Vec<&str> = rows.iter().map(|r| r["prompt"].as_str().unwrap()).collect();
     assert_eq!(prompts, ["m04", "m24", "m36"]);
     assert!(rows.iter().all(|r| r["input"] == "unknown"));
+    assert!(
+        rows.iter().all(|r| r.get("guides").is_none()),
+        "older sessions have none"
+    );
     assert_eq!(rows[2]["latex"][0], "E = m c ^ { 2 }");
     // Strokes are kept and the maths region covers them, without truth.
     let (doc, annotation) = inkcommons_inkml::math::read(&read("test/00000003.inkml")).unwrap();

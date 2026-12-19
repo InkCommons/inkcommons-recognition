@@ -245,6 +245,30 @@ fn pointer_types(s: &Value) -> Check<usize> {
     Ok(p.len())
 }
 
+/// The optional pad guide geometry of a sample, in ink coordinates (CSS px):
+/// `{ xHeight, lineHeight, baselineY, unit }`. Kept as written in the ZIP.
+fn guides(s: &Value) -> Check<()> {
+    let Some(g) = s.get("guides") else {
+        return Ok(());
+    };
+    let number = |key: &str, lo: f64, hi: f64| {
+        g[key]
+            .as_f64()
+            .filter(|v| v.is_finite() && (lo..=hi).contains(v))
+    };
+    let (x, line) = (
+        number("xHeight", 1e-3, 1e4),
+        number("lineHeight", 1e-3, 1e4),
+    );
+    ensure(
+        keys(g, &["xHeight", "lineHeight", "baselineY", "unit"])
+            && g["unit"] == "CSS px"
+            && x.zip(line).is_some_and(|(x, l)| x <= l)
+            && number("baselineY", -1e6, 1e6).is_some(),
+        "guides",
+    )
+}
+
 /// Parse one InkML document and check its annotations and stroke count.
 fn ink(
     files: &BTreeMap<String, Vec<u8>>,
@@ -449,6 +473,7 @@ fn words(files: &BTreeMap<String, Vec<u8>>, m: &Map<String, Value>) -> Check<Cap
                     "prompt",
                     "corrected",
                     "pointerTypes",
+                    "guides",
                     "reading",
                 ],
             ) && s["id"] == id.as_str()
@@ -468,6 +493,7 @@ fn words(files: &BTreeMap<String, Vec<u8>>, m: &Map<String, Value>) -> Check<Cap
             &format!("{id}: corrected flag"),
         )?;
         let pointers = pointer_types(s).map_err(|e| format!("{id}: {e}"))?;
+        guides(s).map_err(|e| format!("{id}: {e}"))?;
         let strokes = ink(
             files,
             &file,
@@ -587,7 +613,15 @@ fn math(files: &BTreeMap<String, Vec<u8>>, m: &Map<String, Value>) -> Check<Capt
         ensure(
             keys(
                 s,
-                &["id", "file", "prompt", "latex", "confirmed", "pointerTypes"],
+                &[
+                    "id",
+                    "file",
+                    "prompt",
+                    "latex",
+                    "confirmed",
+                    "pointerTypes",
+                    "guides",
+                ],
             ) && s["id"] == id.as_str()
                 && s["file"] == file.as_str()
                 && s["confirmed"].is_boolean(),
@@ -609,6 +643,7 @@ fn math(files: &BTreeMap<String, Vec<u8>>, m: &Map<String, Value>) -> Check<Capt
             &format!("{id}: refs.tsv"),
         )?;
         let pointers = pointer_types(s).map_err(|e| format!("{id}: {e}"))?;
+        guides(s).map_err(|e| format!("{id}: {e}"))?;
         let confirmed = s["confirmed"] == true;
         // As the corpus loader: only confirmed formulas are read.
         let strokes = if confirmed {

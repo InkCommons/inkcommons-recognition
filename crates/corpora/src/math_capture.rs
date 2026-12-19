@@ -123,6 +123,8 @@ struct Formula {
     ink: Ink,
     training: bool,
     input: &'static str,
+    /// The pad's guide geometry, in ink coordinates, when the page recorded it.
+    guides: Option<Value>,
 }
 
 #[derive(Default)]
@@ -260,6 +262,7 @@ fn session(files: &BTreeMap<String, String>, counts: &mut Counts) -> Result<Vec<
             "strokes",
         )?;
         pressure_matches(s, &doc.ink)?;
+        let guides = guides(s)?;
         out.push(Formula {
             split,
             session: key.clone(),
@@ -269,6 +272,7 @@ fn session(files: &BTreeMap<String, String>, counts: &mut Counts) -> Result<Vec<
             ink: doc.ink,
             training,
             input,
+            guides,
         });
     }
     Ok(out)
@@ -318,6 +322,35 @@ fn pressure_matches(sample: &Value, ink: &Ink) -> Result<()> {
                 || (close("min", old_min) && close("max", old_max))),
         "pressure",
     )
+}
+
+/// The optional `guides` of a sample: the pad's x-height, line height and
+/// baseline Y in ink coordinates (CSS px), as the page drew them when the
+/// formula was written. Older captures have none. Kept for normalisation and
+/// analysis; the ink itself is never rescaled.
+fn guides(sample: &Value) -> Result<Option<Value>> {
+    let Some(guides) = sample.get("guides") else {
+        return Ok(None);
+    };
+    let number = |key: &str, lo: f64, hi: f64| {
+        guides[key]
+            .as_f64()
+            .filter(|v| v.is_finite() && (lo..=hi).contains(v))
+    };
+    let (x_height, line_height) = (
+        number("xHeight", 1e-3, 1e4),
+        number("lineHeight", 1e-3, 1e4),
+    );
+    check(
+        guides.as_object().is_some_and(|o| {
+            o.keys()
+                .all(|k| matches!(k.as_str(), "xHeight" | "lineHeight" | "baselineY" | "unit"))
+        }) && guides["unit"] == "CSS px"
+            && x_height.zip(line_height).is_some_and(|(x, l)| x <= l)
+            && number("baselineY", -1e6, 1e6).is_some(),
+        "guides",
+    )?;
+    Ok(Some(guides.clone()))
 }
 
 /// The writer's input method, or "unknown" for captures written before it.
@@ -445,11 +478,14 @@ fn write(
         graph.symbols.iter_mut().for_each(|s| s.source = None);
         fs::write(dir.join(format!("{name}.lg")), lg::write(&graph))?;
         let split = f.split;
-        let row = json!({
+        let mut row = json!({
             "id": id, "path": format!("{split}/{name}.inkml"), "reference": format!("{split}/{name}.lg"),
             "prompt": f.prompt, "latex": [f.latex], "strokes": f.ink.strokes.len(),
             "session": f.session, "training": f.training, "input": f.input,
         });
+        if let Some(guides) = &f.guides {
+            row["guides"] = guides.clone();
+        }
         indexes
             .entry(split)
             .or_default()
@@ -568,6 +604,35 @@ mod tests {
                 "{bad}"
             );
         }
+    }
+
+    #[test]
+    fn guides_are_optional_and_checked() {
+        assert_eq!(
+            guides(&json!({})).unwrap(),
+            None,
+            "older captures have none"
+        );
+        let good =
+            json!({"xHeight": 40, "lineHeight": 153.85, "baselineY": 107.7, "unit": "CSS px"});
+        assert_eq!(
+            guides(&json!({ "guides": good })).unwrap(),
+            Some(good.clone())
+        );
+        for (key, value) in [
+            ("unit", json!("px")),
+            ("xHeight", json!(0)),
+            ("xHeight", json!(200)),
+            ("lineHeight", json!("153")),
+            ("baselineY", json!(null)),
+            ("extra", json!(1)),
+        ] {
+            let mut bad = good.clone();
+            bad[key] = value;
+            let err = guides(&json!({ "guides": bad })).unwrap_err();
+            assert!(err.to_string().contains("guides"), "{bad}");
+        }
+        assert!(guides(&json!({"guides": [40, 153]})).is_err());
     }
 
     #[test]
