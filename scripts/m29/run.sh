@@ -31,9 +31,10 @@ echo "start $(date -u): MemAvailable $start_kib KiB, $(grep full /proc/pressure/
 (( free_kib >= 5 * 1024 * 1024 )) || { echo "less than 5 GiB free on disk, not starting" >&2; exit 1; }
 (cd "$top" && sha256sum --quiet -c inputs.sha256)
 # No private data on this host: the only ink is synthetic (data/generated)
-# or the committed fixtures, and no input path names a private directory.
-! find . -path ./.julia -prune -o -name "*.inkml" -print | grep -v -e "^./data/generated/" -e "^./eval/fixtures/" | grep -q . ||
-  { echo "unexpected ink outside data/generated" >&2; exit 1; }
+# or committed test fixtures, and no input path names a private directory.
+unexpected=$(comm -23 <(find . \( -path ./data/generated -o -path ./.julia -o -path ./target \) -prune -o -name "*.inkml" -print | sed "s|^./||" | sort) \
+  <(git ls-files "*.inkml" | sort) | head -1)
+[ -z "$unexpected" ] || { echo "unexpected ink outside data/generated: $unexpected" >&2; exit 1; }
 ! grep -q -e private -e captures "$top/inputs.sha256" || { echo "private input listed" >&2; exit 1; }
 {
   date -u; git rev-parse HEAD; grep -m1 'model name' /proc/cpuinfo

@@ -55,9 +55,10 @@ copy "$m28/$g/m27b/numeric" "$g/m27b/numeric" train
 for c in robust numeric special; do copy "$here/$g/m29/$c" "$g/m29/$c" train; done
 for c in digits accents shapes; do copy "$here/$g/m29/$c" "$g/m29/$c" valid test; done
 cp "$here/scripts/m29/env.sh" "$here/scripts/m29/watch.sh" "$stage/"
-case "$(cd "$stage" && find . -name '*.inkml' | grep -v -e '^./repo/data/generated/' -e '^./repo/eval/fixtures/' | head -1)" in
-  "") ;; *) echo "unexpected ink outside data/generated" >&2; exit 1 ;;
-esac
+# Ink outside data/generated must be committed test fixtures (synthetic).
+unexpected=$(cd "$stage/repo" && comm -23 <(find . -path ./data/generated -prune -o -name '*.inkml' -print | sed 's|^./||' | sort) \
+  <(git ls-files '*.inkml' | sort) | head -1; find "$stage" -maxdepth 1 -name '*.inkml')
+[ -z "$unexpected" ] || { echo "unexpected ink outside data/generated: $unexpected" >&2; exit 1; }
 (cd "$stage" && find . -path ./repo/.git -prune -o -type f ! -name inputs.sha256 -print0 | sort -z |
   xargs -0 sha256sum) > "$stage/inputs.sha256"
 ! grep -q -e inkcommons-private -e /captures/ "$stage/inputs.sha256" || { echo "private path staged" >&2; exit 1; }
