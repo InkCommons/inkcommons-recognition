@@ -493,9 +493,48 @@ pub fn sample(l: &Loaded, s: &capture::Sample) -> Value {
     })
 }
 
-/// The ink of a sample as a standalone SVG: one polyline per stroke, in a
-/// view box around the ink. Only numbers from the parsed ink reach it.
-/// The padded view box `[x, y, width, height]` of the ink and its stroke width.
+/// Body x-height of the writing, in ink units, from the ink itself: half the
+/// typical body stroke height (the median stroke height weighted by ink
+/// length, as `segment_lines` does, so words outweigh dots and accents).
+/// The pad guides are not used: on ruled paper their x-height describes the
+/// ruling, often several times the writing. None for ink without a stroke
+/// height.
+pub fn x_height(ink: &Ink) -> Option<f32> {
+    let mut strokes: Vec<(f32, f32)> = ink
+        .strokes
+        .iter()
+        .filter_map(|s| {
+            let pts: Vec<_> = s
+                .points
+                .iter()
+                .filter(|p| p.x.is_finite() && p.y.is_finite())
+                .collect();
+            let (y0, y1) = pts
+                .iter()
+                .fold((f32::MAX, f32::MIN), |(a, b), p| (a.min(p.y), b.max(p.y)));
+            let length: f32 = pts
+                .windows(2)
+                .map(|w| (w[1].x - w[0].x).hypot(w[1].y - w[0].y))
+                .sum();
+            (pts.len() > 1 && y1 > y0).then_some((y1 - y0, length.max(1e-6)))
+        })
+        .collect();
+    strokes.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let half = strokes.iter().map(|s| s.1).sum::<f32>() / 2.0;
+    let mut acc = 0.0;
+    strokes
+        .iter()
+        .find(|s| {
+            acc += s.1;
+            acc >= half
+        })
+        .map(|s| s.0 * 0.5)
+}
+
+/// View box and base stroke width. The width follows the writing, not the
+/// page: 0.07 of the body x-height, so a full page and a single word look
+/// alike in a card and in the enlarged view. Pressure, when drawn, only
+/// modulates it (±40 %, on the page).
 fn frame(ink: &Ink) -> ([f32; 4], f32) {
     let points = ink.strokes.iter().flat_map(|s| &s.points);
     let (mut x0, mut y0, mut x1, mut y1) = (f32::MAX, f32::MAX, f32::MIN, f32::MIN);
@@ -512,7 +551,10 @@ fn frame(ink: &Ink) -> ([f32; 4], f32) {
     }
     let size = (x1 - x0).max(y1 - y0).max(1.0);
     let pad = size * 0.06;
-    let width = size / 90.0 + 1.0;
+    let width = match x_height(ink) {
+        Some(xh) => (0.07 * xh).clamp(0.3, (size / 40.0).max(0.3)),
+        None => size / 90.0 + 1.0,
+    };
     (
         [x0 - pad, y0 - pad, x1 - x0 + 2.0 * pad, y1 - y0 + 2.0 * pad],
         width,
@@ -593,6 +635,7 @@ pub fn ink_json(ink: &Ink) -> serde_json::Value {
     serde_json::json!({
         "viewBox": view_box.map(round),
         "width": (width * 100.0).round() / 100.0,
+        "x_height": x_height(ink).map(|v| (v * 100.0).round() / 100.0),
         "timed": timed && any,
         "pressure": pressure,
         "strokes": strokes,
@@ -698,5 +741,82 @@ mod tests {
         assert_eq!(j["pressure"], false);
         assert!(j["strokes"][0][1][2].is_null());
         assert_eq!(ink_json(&Ink::default())["timed"], false);
+    }
+
+    /// Synthetic writing: `lines` lines of `words` zigzag words, x-height
+    /// `xh`, lines `gap` x-heights apart, with or without pressure.
+    fn page(lines: usize, words: usize, xh: f32, gap: f32, pressure: Option<f32>) -> Ink {
+        let mut strokes = Vec::new();
+        for l in 0..lines {
+            let base = l as f32 * gap * xh + xh;
+            for w in 0..words {
+                let x0 = w as f32 * 6.0 * xh;
+                let points = (0..=8)
+                    .map(|k| Point {
+                        x: x0 + k as f32 * 0.5 * xh,
+                        y: if k % 2 == 0 { base } else { base - xh },
+                        t: Some((l * 1000 + w * 100 + k) as f32),
+                        pressure: pressure.map(|p| p * (0.5 + 0.5 * (k % 3) as f32 / 2.0)),
+                    })
+                    .collect();
+                strokes.push(Stroke { points });
+                // An i-dot: a tiny stroke that must not set the scale.
+                strokes.push(Stroke {
+                    points: vec![
+                        Point {
+                            x: x0,
+                            y: base - 1.8 * xh,
+                            t: None,
+                            pressure: None,
+                        },
+                        Point {
+                            x: x0 + 0.05 * xh,
+                            y: base - 1.75 * xh,
+                            t: None,
+                            pressure: None,
+                        },
+                    ],
+                });
+            }
+        }
+        Ink { strokes }
+    }
+
+    #[test]
+    fn stroke_width_follows_the_writing_not_the_page() {
+        let word = ink_json(&page(1, 1, 20.0, 3.0, None));
+        let full = ink_json(&page(6, 5, 20.0, 3.0, None));
+        let w = word["width"].as_f64().unwrap();
+        assert_eq!(
+            w,
+            full["width"].as_f64().unwrap(),
+            "one word and a full page"
+        );
+        // Strokes here span the x-height: the estimate is half a body stroke.
+        assert_eq!(word["x_height"], 10.0);
+        assert!((w - 0.7).abs() < 0.01, "{w}");
+        // Writing twice as large draws twice as wide.
+        let large = ink_json(&page(2, 3, 40.0, 3.0, None))["width"]
+            .as_f64()
+            .unwrap();
+        assert!((large - 2.0 * w).abs() < 0.02, "{large}");
+    }
+
+    #[test]
+    fn pressure_does_not_change_the_base_width() {
+        // A pen tablet that never passes 0.7, and a mouse with no pressure.
+        let tablet = ink_json(&page(2, 3, 20.0, 2.2, Some(0.7)));
+        let mouse = ink_json(&page(2, 3, 20.0, 2.2, None));
+        assert_eq!(tablet["pressure"], true);
+        assert_eq!(mouse["pressure"], false);
+        assert_eq!(tablet["width"], mouse["width"]);
+        let max = tablet["strokes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .flat_map(|s| s.as_array().unwrap())
+            .filter_map(|p| p[3].as_f64())
+            .fold(0.0, f64::max);
+        assert!(max <= 0.7 + 1e-6, "{max}");
     }
 }

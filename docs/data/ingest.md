@@ -312,11 +312,18 @@ The capture page shows:
 The ink comes from `api/ink`, an authenticated endpoint built from the
 parsed ink only (numbers, no text from the file). By default it returns one
 SVG per sample drawn in `currentColor`; with `format=json` it returns the
-view box, the stroke width and each stroke as `[x, y, t, p]` points in pen
-order, `t` in milliseconds from the first point and `p` the pressure (null
+view box, the stroke width, the estimated body x-height (`x_height`) and
+each stroke as `[x, y, t, p]` points in pen order, `t` in milliseconds from the first point and `p` the pressure (null
 when the trace has no such channel), plus `timed` and `pressure` flags. The
 page fetches the JSON with the token and draws the ink as inline SVG, so no
 ink is ever reachable without the token.
+
+The stroke width follows the writing, not the page or the zoom: 0.07 of
+the body x-height, estimated from the ink as half the typical body stroke
+height (the median stroke height weighted by ink length, as in
+`segment_lines`), so a word and a full page look alike in a card and in
+the enlarged view. The pad guides are not used for this: on ruled paper
+their x-height describes the ruling, often several times the writing.
 
 ### Dates
 
@@ -383,7 +390,10 @@ kept in `localStorage`:
 - speed 0.5×, 1×, 2× or 4×;
 - **real time** or **compressed**: compressed shortens pen-up pauses to
   0.25 s;
-- **pressure width**: line width from the `F` channel when present.
+- **pressure width**: the `F` channel modulates the base width by at most
+  ±40 %, over the ink's own pressure range (5th to 95th percentile), so a
+  tablet that never passes 0.7 still uses the whole span. Without pressure,
+  or with a constant one (mouse), every stroke has the base width.
 
 A trace without a time channel is replayed at a uniform speed along its
 path, and labelled so. **Replay all** animates every sample of the page from
@@ -462,7 +472,9 @@ Each line model reads each line's ink. The results keep the segmentation
 joined by spaces scored against the whole expected text (lines joined by
 spaces), and each line scored against the expected line of the same rank
 when the line counts agree. The page draws the numbered line boxes on the
-ink, lists the per-line readings with their errors and CER, and says how
+ink (labels in a left gutter, never over the strokes; where neighbouring
+boxes overlap, both stop at the middle of the overlap; neighbours
+alternate colour and dash), lists the per-line readings with their errors and CER, and says how
 many lines were found and expected. Results made before segmentation are
 shown as stale. Maths stay one formula.
 

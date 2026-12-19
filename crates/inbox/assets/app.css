@@ -31,6 +31,7 @@
   --disabled-fg: #5e5e5e;
   --disabled-border: #b0b0b0;
   --route-train: #00703c;
+  --line-alt: #8e3fb0;
   --route-eval: #2b5fc4;
   --route-exclude: #b00020;
   --drop-border: #767676;
@@ -67,6 +68,7 @@
   --disabled-fg: #9a9a9a;
   --disabled-border: #444444;
   --route-train: #6fdc8c;
+  --line-alt: #d9a5f2;
   --route-eval: #8ab4f8;
   --route-exclude: #ff8a80;
   --drop-border: #8a8a8a;
@@ -157,7 +159,10 @@ dialog header h2 { margin: 0; }
 .raw-form label.block { display: block; }
 .raw-fields { display: flex; flex-wrap: wrap; gap: .8rem; }
 .ink .line-box { fill: none; stroke: var(--route-eval); }
-.ink .line-label { fill: var(--route-eval); font-family: system-ui, sans-serif; }
+.ink .line-label { fill: var(--route-eval); font-family: system-ui, sans-serif; font-weight: 600; }
+.ink .line-box.alt { stroke: var(--line-alt); }
+.ink .line-label.alt { fill: var(--line-alt); }
+.ink .line-label-bg { fill: var(--ink-surface); opacity: .9; }
 .model ol.lines { margin: .2rem 0; padding-left: 1.6rem; }
 /* Maths: STIX Two Math, served by inkinbox itself (assets/fonts/). */
 @font-face { font-family: "STIX Two Math"; src: url("fonts/STIXTwoMath-Regular.woff2") format("woff2"); font-display: swap; }
@@ -181,3 +186,4 @@ table.line-readings caption { text-align: left; color: var(--muted); padding-bot
 table.line-readings tbody th { color: var(--route-eval); white-space: nowrap; }
 table.line-readings tbody tr { cursor: default; }
 table.line-readings tbody tr.active, table.line-readings tbody tr:focus { outline: 2px solid var(--route-eval); outline-offset: -2px; }
+table.line-readings tbody th.alt { color: var(--line-alt); }

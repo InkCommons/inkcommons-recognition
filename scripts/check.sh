@@ -87,6 +87,8 @@ diff -r "$synth_dir/multiline-unlicensed" crates/corpora/tests/data/multiline-ca
 # The inbox tests read capture ZIPs written by the site's own writer.
 node crates/wasm/js/site-capture-zips.mjs "$synth_dir/site-zips"
 diff -r "$synth_dir/site-zips" crates/inbox/tests/data/site
+# The inbox page's ink geometry: pressure width and line boxes.
+node crates/inbox/js/ink-geometry-test.mjs
 
 step "Fixtures up to date"
 cargo run --quiet --locked -p inkcommons-fixtures
