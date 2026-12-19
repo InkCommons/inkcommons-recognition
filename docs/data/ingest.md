@@ -279,16 +279,54 @@ The capture page shows:
   manifest (`reading`, and `adaptedReading` if present) with its CER, the
   current route and the analysis.
 
-The ink comes from `api/ink`, an authenticated endpoint that returns one
-SVG per sample, built from the parsed ink only (numbers, no text from the
-file). The page shows it through `blob:` URLs, so no ink is ever reachable
-without the token.
+The ink comes from `api/ink`, an authenticated endpoint built from the
+parsed ink only (numbers, no text from the file). By default it returns one
+SVG per sample drawn in `currentColor`; with `format=json` it returns the
+view box, the stroke width and each stroke as `[x, y, t, p]` points in pen
+order, `t` in milliseconds from the first point and `p` the pressure (null
+when the trace has no such channel), plus `timed` and `pressure` flags. The
+page fetches the JSON with the token and draws the ink as inline SVG, so no
+ink is ever reachable without the token.
+
+### Theme
+
+A selector in the header chooses **Auto**, **Light** or **Dark**. Auto
+follows the system's `prefers-color-scheme`, also when it changes while the
+page is open. The choice is kept in the browser's `localStorage` and set as
+`data-theme` on `<html>`. Every colour of the page is a CSS variable of the
+light and the dark theme (`assets/app.css`); the ink takes `--ink` on
+`--ink-surface`. `tests/theme.rs` checks WCAG AA contrast (4.5:1 for text
+and ink, 3:1 for borders and graphics) for each pair in both themes, and
+that no colour is written outside the variables.
+
+### Replay
+
+Each sample has a **Replay** button; a click on the ink, or Enter or Space
+on it, does the same. The strokes are drawn again in their real order and
+timing from the InkML `T` channel, with the pen tip (filled when down,
+hollow during a pen-up, with a dashed line to the next stroke). Options,
+kept in `localStorage`:
+
+- speed 0.5×, 1×, 2× or 4×;
+- **real time** or **compressed**: compressed shortens pen-up pauses to
+  0.25 s;
+- **pressure width**: line width from the `F` channel when present.
+
+A trace without a time channel is replayed at a uniform speed along its
+path, and labelled so. **Replay all** animates every sample of the page from
+t = 0 at once, or **in sequence**. **Enlarge** opens a large view with the
+replay, a timeline scrubber, an optional overlay numbering the strokes in
+pen order, and a table of strokes (start, duration, point count, pen-up
+pause before it; a row moves the scrubber to its start). Space plays or
+pauses there and Escape closes it. The animation uses
+`requestAnimationFrame`. When the system asks for reduced motion, nothing
+plays by itself: the large view opens on the final ink.
 
 | Endpoint | Method | Purpose |
 | --- | --- | --- |
 | `api/captures?page=N` | GET | the list |
 | `api/capture?id=ID&page=N` | GET | metadata, a page of samples, routes, analysis summary |
-| `api/ink?id=ID&sample=word-0001` | GET | one sample's ink as `image/svg+xml` |
+| `api/ink?id=ID&sample=word-0001[&format=json]` | GET | one sample's ink as `image/svg+xml`, or its points with time and pressure as JSON |
 | `api/analysis?id=ID` | GET | analysis progress and aggregates |
 | `api/analyse?id=ID[&confirm_test=1]` | POST | start an analysis |
 | `api/route` | POST | record a routing decision (JSON body) |

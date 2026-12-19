@@ -4,7 +4,7 @@ mod common;
 use common::*;
 use inkcommons_inbox::config::{AuthMode, Serve};
 use inkcommons_inbox::server::{self, App};
-use serde_json::Value;
+use serde_json::{json, Value};
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpStream};
 use std::sync::Arc;
@@ -570,6 +570,23 @@ fn captures_are_listed_and_shown_without_paths() {
     assert_eq!(ink.status, 200);
     assert!(ink.headers.contains("image/svg+xml"));
     assert!(ink.body.starts_with("<svg") && ink.body.matches("<polyline").count() == 2);
+    assert!(ink.body.contains("currentColor") && !ink.body.contains('#'));
+
+    // The same endpoint gives the points with their time and pressure, for the replay.
+    let timed = get(
+        &r,
+        &format!("/api/ink?id={}&sample=word-0001&format=json", ids[0]),
+    );
+    assert_eq!(timed.status, 200);
+    assert!(timed.headers.contains("application/json"));
+    let j = timed.json();
+    assert_eq!(j["timed"], true);
+    assert_eq!(j["pressure"], true);
+    assert_eq!(j["strokes"].as_array().unwrap().len(), 2);
+    assert_eq!(j["strokes"][0][1], json!([2.0, 4.0, 3.5, 0.5]));
+    assert_eq!(j["strokes"][1][0], json!([10.0, 1.0, 0.0, 0.25]));
+    assert_eq!(j["viewBox"].as_array().unwrap().len(), 4);
+    assert!(!timed.body.contains("captures/") && !timed.body.contains(".zip"));
 
     let math = get(&r, &format!("/api/ink?id={}&sample=formula-0001", ids[1]));
     assert_eq!(math.status, 200, "{}", math.body);

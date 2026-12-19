@@ -1,8 +1,9 @@
 // Private page of inkinbox: upload, captures, analysis and routing. No
 // dependency, no build step, no outbound request: every URL is relative to
 // the page's <base>, so it works at the root of a hostname and under a
-// sub-path. Ink comes from authenticated endpoints only and is shown through
-// blob: URLs, never through a path.
+// sub-path. Ink comes as JSON from the authenticated ink endpoint, never
+// through a path, and is drawn as inline SVG in currentColor so it follows the
+// theme. Colours live only in app.css (see tests/theme.rs).
 'use strict';
 
 const strings = {
@@ -42,6 +43,13 @@ const strings = {
     expected: 'expected', mathMetric: 'Token error rate', cer: 'CER', notAnalysed: 'not analysed',
     allowedEval: 'Evaluation allowed', allowedTrain: 'Training allowed', forbidden: 'not allowed',
     priorOn: 'LaTeX prior on, weight',
+    theme: 'Theme', themeAuto: 'Auto', themeLight: 'Light', themeDark: 'Dark',
+    replay: '▶ Replay', pause: '⏸ Pause', replayAll: '▶ Replay all', stopAll: '⏹ Stop', inSequence: 'in sequence',
+    speed: 'Speed', realTime: 'real time', compressed: 'compressed', pressureWidth: 'pressure width',
+    untimed: 'no time channel: uniform speed', enlarge: '⤢ Enlarge', close: 'Close', restart: '⟲ Restart',
+    strokeOrder: 'stroke order', stroke: 'Stroke', start: 'Start', duration: 'Duration', points: 'Points',
+    gapBefore: 'Pen up before', spaceHelp: 'Space: play or pause. Escape: close.', inkOf: 'Ink of',
+    replayInk: 'replay the ink of',
   },
   fr: {
     other: 'English', title: 'Réception InkCommons', login: 'Connexion',
@@ -82,6 +90,14 @@ const strings = {
     expected: 'attendu', mathMetric: 'Taux d’erreur sur les jetons', cer: 'CER', notAnalysed: 'non analysée',
     allowedEval: 'Évaluation permise', allowedTrain: 'Entraînement permis', forbidden: 'non permis',
     priorOn: 'a priori LaTeX activé, poids',
+    theme: 'Thème', themeAuto: 'Auto', themeLight: 'Clair', themeDark: 'Sombre',
+    replay: '▶ Rejouer', pause: '⏸ Pause', replayAll: '▶ Tout rejouer', stopAll: '⏹ Arrêter',
+    inSequence: 'l’un après l’autre', speed: 'Vitesse', realTime: 'temps réel', compressed: 'compressé',
+    pressureWidth: 'épaisseur selon la pression', untimed: 'pas de canal temps : vitesse uniforme',
+    enlarge: '⤢ Agrandir', close: 'Fermer', restart: '⟲ Recommencer', strokeOrder: 'ordre des traits',
+    stroke: 'Trait', start: 'Début', duration: 'Durée', points: 'Points', gapBefore: 'Levé avant',
+    spaceHelp: 'Espace : lecture ou pause. Échap : fermer.', inkOf: 'Encre de',
+    replayInk: 'rejouer l’encre de',
   },
 };
 
@@ -109,7 +125,6 @@ let lang = (sessionStorage.getItem('lang') || navigator.language || 'en').starts
 let token = sessionStorage.getItem('token') || '';
 let csrf = '';
 let signedIn = false;
-let blobs = [];
 let poll = null;
 let current = null; // the capture page shown
 const selected = new Set();
@@ -122,6 +137,23 @@ const modelName = tag => {
   return m ? `${m[1]} + ${t('priorOn')} ${m[2]}` : tag;
 };
 const pct = x => (typeof x === 'number' ? `${(100 * x).toFixed(2)} %` : '');
+
+// ---------------------------------------------------------------------------
+// Theme: Auto follows prefers-color-scheme live; Light and Dark force it. The
+// choice is kept in localStorage and applied as <html data-theme>. This runs
+// in <head>, before the body is drawn, so there is no flash.
+
+const darkQuery = matchMedia('(prefers-color-scheme: dark)');
+const themeChoice = () => {
+  const v = localStorage.getItem('theme');
+  return v === 'light' || v === 'dark' ? v : 'auto';
+};
+function applyTheme() {
+  const choice = themeChoice();
+  document.documentElement.dataset.theme = choice === 'auto' ? (darkQuery.matches ? 'dark' : 'light') : choice;
+}
+applyTheme();
+darkQuery.addEventListener('change', applyTheme);
 
 function translate() {
   document.documentElement.lang = lang;
@@ -323,12 +355,461 @@ async function captureList(page) {
 }
 
 // ---------------------------------------------------------------------------
-// Capture page.
+// Replay. The ink JSON gives each stroke as [x, y, t, p] points in pen order,
+// t in ms (null without a time channel) and p the pressure (null if none).
+// A Player draws the ink at any time of its timeline; one requestAnimationFrame
+// loop advances every playing Player or group. Nothing plays by itself when
+// the system asks for reduced motion: the final ink is shown.
 
-function revokeBlobs() {
-  for (const u of blobs) URL.revokeObjectURL(u);
-  blobs = [];
+const SVG = 'http://www.w3.org/2000/svg';
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+const PAUSE_CAP = 250; // ms: longest pen-up pause in compressed mode
+const UNIFORM_GAP = 250; // ms: pen-up pause without a time channel
+const SPEEDS = [0.5, 1, 2, 4];
+const replay = { speed: 1, compress: false, pressure: true };
+try {
+  Object.assign(replay, JSON.parse(localStorage.getItem('replay') || '{}'));
+} catch { /* keep the defaults */ }
+if (!SPEEDS.includes(replay.speed)) replay.speed = 1;
+
+// Times of every point, the start and end of every stroke and the pen-up gap
+// before it. Without times, the pen moves at a uniform speed along the path.
+function timeline(ink, compress) {
+  const [, , w, h] = ink.viewBox;
+  const speed = Math.hypot(w, h) / 1200; // units per ms: the diagonal in 1.2 s
+  const strokes = [];
+  let clock = 0;
+  let previous = null; // source time of the last point of the previous stroke
+  for (const pts of ink.strokes) {
+    if (!pts.length) continue;
+    const source = [];
+    for (let i = 0; i < pts.length; i++) {
+      let v;
+      if (ink.timed) v = pts[i][2];
+      else v = i === 0 ? 0 : source[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]) / speed;
+      source.push(i === 0 ? v : Math.max(v, source[i - 1])); // never back in time
+    }
+    let gap = strokes.length === 0 ? 0 : (ink.timed ? Math.max(0, source[0] - previous) : UNIFORM_GAP);
+    if (compress) gap = Math.min(gap, PAUSE_CAP);
+    const start = clock + gap;
+    const times = source.map(v => start + v - source[0]);
+    strokes.push({ pts, times, start, end: times[times.length - 1], gap });
+    clock = times[times.length - 1];
+    previous = source[source.length - 1];
+  }
+  return { strokes, duration: Math.max(clock, 1) };
 }
+
+// The point of a stroke at time `time`, and the index of the last point before it.
+function along(stroke, time) {
+  const { pts, times } = stroke;
+  let k = 0;
+  while (k + 1 < times.length && times[k + 1] <= time) k++;
+  if (k + 1 >= times.length) return { k, x: pts[k][0], y: pts[k][1] };
+  const span = times[k + 1] - times[k];
+  const f = span > 0 ? (time - times[k]) / span : 1;
+  return {
+    k,
+    x: pts[k][0] + f * (pts[k + 1][0] - pts[k][0]),
+    y: pts[k][1] + f * (pts[k + 1][1] - pts[k][1]),
+  };
+}
+
+function svgEl(tag, attrs = {}) {
+  const e = document.createElementNS(SVG, tag);
+  for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+  return e;
+}
+
+const num = v => (Number.isFinite(v) ? v : 0);
+
+class Player {
+  constructor(ink, label) {
+    this.ink = ink;
+    this.svg = svgEl('svg', {
+      viewBox: ink.viewBox.map(num).join(' '), role: 'img', 'aria-label': label,
+      fill: 'none', stroke: 'currentColor', 'stroke-linecap': 'round', 'stroke-linejoin': 'round',
+      'stroke-width': num(ink.width), preserveAspectRatio: 'xMidYMid meet',
+    });
+    this.playing = false;
+    this.order = false;
+    this.onchange = null;
+    this.build();
+    this.time = this.duration;
+    this.render(this.time);
+  }
+
+  get duration() { return this.line.duration; }
+
+  // (Re)build the SVG for the current settings; keeps the relative position.
+  build() {
+    const fraction = this.line ? this.time / this.line.duration : 1;
+    this.line = timeline(this.ink, replay.compress);
+    this.withPressure = replay.pressure && this.ink.pressure;
+    this.svg.replaceChildren();
+    const width = num(this.ink.width);
+    this.parts = this.line.strokes.map((s, i) => {
+      const part = { stroke: s, shown: -2 };
+      if (s.pts.length === 1) {
+        part.dot = svgEl('circle', { cx: num(s.pts[0][0]), cy: num(s.pts[0][1]), r: width, fill: 'currentColor', stroke: 'none' });
+        this.svg.append(part.dot);
+      } else if (this.withPressure) {
+        part.group = svgEl('g');
+        part.lines = s.pts.slice(1).map((p, j) => {
+          const q = s.pts[j];
+          const pressure = ((q[3] ?? 0.5) + (p[3] ?? 0.5)) / 2;
+          const line = svgEl('line', {
+            x1: num(q[0]), y1: num(q[1]), x2: num(p[0]), y2: num(p[1]),
+            'stroke-width': (width * (0.35 + 1.3 * pressure)).toFixed(2),
+          });
+          part.group.append(line);
+          return line;
+        });
+        this.svg.append(part.group);
+      } else {
+        part.poly = svgEl('polyline');
+        this.svg.append(part.poly);
+      }
+      if (i > 0) {
+        part.travel = svgEl('line', { class: 'travel', 'stroke-width': width / 2, 'stroke-dasharray': `${width} ${width * 1.5}` });
+        this.svg.append(part.travel);
+      }
+      return part;
+    });
+    const size = Math.hypot(this.ink.viewBox[2], this.ink.viewBox[3]);
+    this.numbers = svgEl('g', { class: 'order', stroke: 'none', 'font-size': (size * 0.045).toFixed(1) });
+    this.line.strokes.forEach((s, i) => {
+      const label = svgEl('text', { x: num(s.pts[0][0]), y: num(s.pts[0][1]) - size * 0.01 });
+      label.textContent = String(i + 1);
+      this.numbers.append(label);
+    });
+    this.numbers.setAttribute('display', this.order ? 'inline' : 'none');
+    this.svg.append(this.numbers);
+    this.tip = svgEl('circle', { class: 'tip', r: Math.min(width * 1.6, size * 0.02), display: 'none' });
+    this.svg.append(this.tip);
+    this.time = fraction * this.line.duration;
+    if (this.parts.length) this.render(this.time);
+  }
+
+  showOrder(on) {
+    this.order = on;
+    this.numbers.setAttribute('display', on ? 'inline' : 'none');
+  }
+
+  // Draw the ink as it was at `time` ms of the timeline.
+  render(time) {
+    this.time = Math.max(0, Math.min(time, this.duration));
+    const done = this.time >= this.duration;
+    let tip = null;
+    let previousEnd = null;
+    for (const part of this.parts) {
+      const s = part.stroke;
+      // Pen up between the previous stroke and this one.
+      if (part.travel) {
+        const inGap = !done && this.time > s.start - s.gap && this.time < s.start && previousEnd;
+        if (inGap) {
+          const f = s.gap > 0 ? 1 - (s.start - this.time) / s.gap : 1;
+          const x = previousEnd[0] + f * (s.pts[0][0] - previousEnd[0]);
+          const y = previousEnd[1] + f * (s.pts[0][1] - previousEnd[1]);
+          part.travel.setAttribute('x1', num(previousEnd[0]));
+          part.travel.setAttribute('y1', num(previousEnd[1]));
+          part.travel.setAttribute('x2', num(x));
+          part.travel.setAttribute('y2', num(y));
+          part.travel.setAttribute('display', 'inline');
+          tip = { x, y, up: true };
+        } else {
+          part.travel.setAttribute('display', 'none');
+        }
+      }
+      previousEnd = s.pts[s.pts.length - 1];
+      let shown; // index of the last whole point drawn; -1 none; Infinity all
+      let at = null;
+      if (this.time >= s.end) shown = Infinity;
+      else if (this.time < s.start) shown = -1;
+      else {
+        at = along(s, this.time);
+        shown = at.k;
+        tip = { x: at.x, y: at.y, up: false };
+      }
+      if (part.dot) {
+        part.dot.setAttribute('display', shown >= 0 ? 'inline' : 'none');
+      } else if (part.lines) {
+        if (shown !== part.shown || at) {
+          part.lines.forEach((line, j) => {
+            const p = s.pts[j + 1];
+            if (shown === Infinity || j < shown) {
+              line.setAttribute('display', 'inline');
+              line.setAttribute('x2', num(p[0]));
+              line.setAttribute('y2', num(p[1]));
+            } else if (at && j === shown) {
+              line.setAttribute('display', 'inline');
+              line.setAttribute('x2', num(at.x));
+              line.setAttribute('y2', num(at.y));
+            } else {
+              line.setAttribute('display', 'none');
+            }
+          });
+        }
+      } else if (shown !== part.shown || at) {
+        const pts = shown === Infinity ? s.pts : s.pts.slice(0, shown + 1);
+        let text = pts.map(p => `${num(p[0])},${num(p[1])}`).join(' ');
+        if (at) text += ` ${num(at.x)},${num(at.y)}`;
+        part.poly.setAttribute('points', shown === -1 ? '' : text);
+      }
+      part.shown = at ? -2 : shown;
+    }
+    if (tip && !done) {
+      this.tip.setAttribute('cx', num(tip.x));
+      this.tip.setAttribute('cy', num(tip.y));
+      this.tip.setAttribute('class', tip.up ? 'tip up' : 'tip');
+      this.tip.setAttribute('display', 'inline');
+    } else {
+      this.tip.setAttribute('display', 'none');
+    }
+    this.ontime?.(this.time);
+  }
+
+  play() {
+    stopGroup();
+    if (this.time >= this.duration) this.render(0);
+    this.playing = true;
+    animate(this);
+    this.onchange?.();
+  }
+
+  pause() {
+    this.playing = false;
+    animations.delete(this);
+    this.onchange?.();
+  }
+
+  toggle() { this.playing ? this.pause() : this.play(); }
+
+  restart() {
+    this.render(0);
+    this.play();
+  }
+
+  // Called by the animation loop with the elapsed time, speed applied.
+  advance(dt) {
+    if (!this.playing) return false;
+    this.render(this.time + dt);
+    if (this.time >= this.duration) {
+      this.playing = false;
+      this.onchange?.();
+      return false;
+    }
+    return true;
+  }
+}
+
+// Every visible sample from t = 0, together or one after the other.
+class Group {
+  constructor(list, sequence) {
+    this.list = list;
+    this.offsets = [];
+    let at = 0;
+    for (const p of list) {
+      this.offsets.push(sequence ? at : 0);
+      at += p.duration + 300;
+    }
+    this.duration = Math.max(0, ...list.map((p, i) => this.offsets[i] + p.duration));
+    this.time = 0;
+    this.playing = true;
+    for (const p of list) {
+      p.playing = false;
+      animations.delete(p);
+      p.render(0);
+      p.onchange?.();
+    }
+  }
+
+  advance(dt) {
+    if (!this.playing) return false;
+    this.time += dt;
+    this.list.forEach((p, i) => p.render(this.time - this.offsets[i]));
+    if (this.time >= this.duration) {
+      this.stop();
+      return false;
+    }
+    return true;
+  }
+
+  // Stopped early, every sample shows its whole ink again.
+  stop() {
+    this.playing = false;
+    animations.delete(this);
+    for (const p of this.list) if (p.time < p.duration) p.render(p.duration);
+    if (group === this) group = null;
+    $('replay-all').textContent = t('replayAll');
+  }
+}
+
+const animations = new Set();
+let frame = 0;
+let lastFrame = 0;
+let group = null;
+
+function animate(a) {
+  animations.add(a);
+  if (!frame) {
+    lastFrame = performance.now();
+    frame = requestAnimationFrame(tick);
+  }
+}
+
+function tick(now) {
+  // At most 100 ms per frame, so a hidden tab does not jump ahead.
+  const dt = Math.min(now - lastFrame, 100) * replay.speed;
+  lastFrame = now;
+  for (const a of [...animations]) if (a.advance(dt) === false) animations.delete(a);
+  frame = animations.size ? requestAnimationFrame(tick) : 0;
+}
+
+function stopGroup() {
+  if (group) group.stop();
+}
+
+function stopReplays() {
+  stopGroup();
+  for (const a of [...animations]) a.playing = false;
+  animations.clear();
+  players.clear();
+}
+
+function replayAll() {
+  if (group) {
+    stopGroup();
+    return;
+  }
+  for (const p of players.values()) if (p.playing) p.pause();
+  const list = [...players.values()];
+  if (!list.length) return;
+  group = new Group(list, $('replay-sequence').checked);
+  $('replay-all').textContent = t('stopAll');
+  animate(group);
+}
+
+// Speed, real time or compressed pauses, pressure width: the same settings
+// in the capture page and in the large view.
+function settingsControls(target) {
+  target.replaceChildren();
+  const speed = el('select', null, 'r-speed');
+  for (const v of SPEEDS) {
+    const o = el('option', `${String(v).replace('.', lang === 'fr' ? ',' : '.')}×`);
+    o.value = String(v);
+    speed.append(o);
+  }
+  speed.value = String(replay.speed);
+  speed.addEventListener('change', () => setReplay({ speed: Number(speed.value) }));
+  const mode = el('select', null, 'r-mode');
+  for (const [v, k] of [['real', 'realTime'], ['compressed', 'compressed']]) {
+    const o = el('option', t(k));
+    o.value = v;
+    mode.append(o);
+  }
+  mode.value = replay.compress ? 'compressed' : 'real';
+  mode.addEventListener('change', () => setReplay({ compress: mode.value === 'compressed' }));
+  const pressure = el('input', null, 'r-pressure');
+  pressure.type = 'checkbox';
+  pressure.checked = replay.pressure;
+  pressure.addEventListener('change', () => setReplay({ pressure: pressure.checked }));
+  const speedLabel = el('label', `${t('speed')} `);
+  speedLabel.append(speed);
+  const pressureLabel = el('label');
+  pressureLabel.append(pressure, ` ${t('pressureWidth')}`);
+  target.append(speedLabel, ' ', mode, ' ', pressureLabel);
+}
+
+function setReplay(change) {
+  const rebuild = ('compress' in change && change.compress !== replay.compress) ||
+    ('pressure' in change && change.pressure !== replay.pressure);
+  Object.assign(replay, change);
+  localStorage.setItem('replay', JSON.stringify(replay));
+  for (const target of document.querySelectorAll('.replay-settings')) settingsControls(target);
+  if (rebuild) {
+    stopGroup();
+    for (const p of [...players.values(), viewer.player].filter(Boolean)) {
+      p.build();
+      p.onchange?.();
+    }
+    if (viewer.player) viewerStrokes();
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Large view of one sample: replay, timeline scrubber, stroke order and the
+// list of strokes.
+
+const viewer = { player: null };
+const seconds = ms => `${(ms / 1000).toFixed(2).replace('.', lang === 'fr' ? ',' : '.')} s`;
+
+function viewerStrokes() {
+  const p = viewer.player;
+  const body = $('viewer-strokes').tBodies[0];
+  body.replaceChildren();
+  p.line.strokes.forEach((s, i) => {
+    const row = body.insertRow();
+    cell(row, i + 1);
+    cell(row, seconds(s.start));
+    cell(row, seconds(s.end - s.start));
+    cell(row, s.pts.length);
+    cell(row, i === 0 ? '' : seconds(s.gap));
+    row.tabIndex = 0;
+    const seek = () => {
+      p.pause();
+      p.render(s.start);
+    };
+    row.addEventListener('click', seek);
+    row.addEventListener('keydown', event => {
+      if (event.key === 'Enter') seek();
+    });
+  });
+  const scrub = $('viewer-scrub');
+  scrub.max = String(Math.ceil(p.duration));
+  scrub.value = String(Math.round(p.time));
+  $('viewer-untimed').hidden = p.ink.timed;
+}
+
+async function openViewer(id, sample) {
+  const dialog = $('viewer');
+  $('viewer-title').textContent = sample;
+  const target = $('viewer-ink');
+  target.replaceChildren();
+  let ink;
+  try {
+    ink = await fetchInk(id, sample);
+  } catch (e) {
+    target.textContent = `⚠ ${e.message}`;
+    if (!dialog.open) dialog.showModal();
+    return;
+  }
+  stopGroup();
+  const p = new Player(ink, `${t('inkOf')} ${sample}`);
+  viewer.player = p;
+  p.showOrder($('viewer-order').checked);
+  target.append(p.svg);
+  p.onchange = () => { $('viewer-play').textContent = p.playing ? t('pause') : t('replay'); };
+  p.ontime = time => {
+    $('viewer-scrub').value = String(Math.round(time));
+    $('viewer-time').textContent = `${seconds(time)} / ${seconds(p.duration)}`;
+  };
+  viewerStrokes();
+  p.render(p.duration);
+  p.onchange();
+  if (!dialog.open) dialog.showModal();
+  $('viewer-play').focus();
+  if (!reducedMotion.matches) p.restart();
+}
+
+function closeViewer() {
+  if (viewer.player) viewer.player.pause();
+  viewer.player = null;
+  $('viewer-ink').replaceChildren();
+}
+
+// ---------------------------------------------------------------------------
+// Capture page.
 
 function stopPolling() {
   if (poll) clearInterval(poll);
@@ -483,17 +964,21 @@ function modelBlock(tag, r, kind) {
   return div;
 }
 
-async function loadInk(img, id, sample) {
-  try {
-    const response = await fetch(`api/ink?id=${encodeURIComponent(id)}&sample=${encodeURIComponent(sample)}`,
-      { credentials: 'same-origin', cache: 'no-store', headers: headers() });
-    if (!response.ok) throw new Error(response.status);
-    const url = URL.createObjectURL(await response.blob());
-    blobs.push(url);
-    img.src = url;
-  } catch {
-    img.alt = '⚠';
+const inkCache = new Map(); // sample id → ink JSON of the capture page shown
+const players = new Map(); // sample id → Player of the cards shown
+
+async function fetchInk(id, sample) {
+  const key = `${id}\u0000${sample}`;
+  if (!inkCache.has(key)) {
+    inkCache.set(key, (async () => {
+      const response = await fetch(`api/ink?id=${encodeURIComponent(id)}&sample=${encodeURIComponent(sample)}&format=json`,
+        { credentials: 'same-origin', cache: 'no-store', headers: headers() });
+      if (!response.ok) throw new Error(response.status);
+      return response.json();
+    })());
+    inkCache.get(key).catch(() => inkCache.delete(key));
   }
+  return inkCache.get(key);
 }
 
 function card(data, s) {
@@ -506,11 +991,39 @@ function card(data, s) {
   box.addEventListener('change', () => (box.checked ? selected.add(s.id) : selected.delete(s.id)));
   top.append(box, ` ${s.id}`, el('span', ` · ${routeText(s.route)}`, 'route'));
   div.append(top);
-  const img = el('img');
-  img.alt = `${t('ink')} ${s.id}`;
-  img.loading = 'lazy';
-  div.append(img);
-  loadInk(img, data.meta.id, s.id);
+  // The ink: a click, Enter or Space replays it.
+  const ink = el('div', null, 'ink');
+  ink.tabIndex = 0;
+  ink.setAttribute('role', 'button');
+  ink.setAttribute('aria-label', `${t('replayInk')} ${s.id}`);
+  div.append(ink);
+  const controls = el('div', null, 'ink-controls');
+  const play = el('button', t('replay'));
+  play.type = 'button';
+  play.disabled = true;
+  const enlarge = el('button', t('enlarge'));
+  enlarge.type = 'button';
+  enlarge.addEventListener('click', () => openViewer(data.meta.id, s.id));
+  const untimed = el('span', t('untimed'), 'untimed');
+  untimed.hidden = true;
+  controls.append(play, ' ', enlarge, ' ', untimed);
+  div.append(controls);
+  fetchInk(data.meta.id, s.id).then(json => {
+    const player = new Player(json, `${t('inkOf')} ${s.id}`);
+    players.set(s.id, player);
+    ink.append(player.svg);
+    untimed.hidden = json.timed;
+    play.disabled = false;
+    player.onchange = () => { play.textContent = player.playing ? t('pause') : t('replay'); };
+    play.addEventListener('click', () => player.toggle());
+    ink.addEventListener('click', () => player.toggle());
+    ink.addEventListener('keydown', event => {
+      if (event.key === ' ' || event.key === 'Enter') {
+        event.preventDefault();
+        player.toggle();
+      }
+    });
+  }).catch(() => { ink.textContent = '⚠'; });
   const info = el('dl');
   const rows = [[t('prompt'), s.prompt]];
   if (s.reference !== s.prompt) rows.push([t('reference'), s.reference]);
@@ -525,11 +1038,14 @@ function card(data, s) {
 }
 
 async function capturePage(id, page) {
-  revokeBlobs();
+  stopReplays();
   $('detail-error').textContent = '';
   $('detail-title').textContent = id;
   $('grid').replaceChildren();
-  if (!current || current.meta.id !== id) selected.clear();
+  if (!current || current.meta.id !== id) {
+    selected.clear();
+    inkCache.clear();
+  }
   let data;
   try {
     data = await api(`api/capture?id=${encodeURIComponent(id)}&page=${page}`, { headers: headers() });
@@ -564,6 +1080,7 @@ async function capturePage(id, page) {
   pager($('sample-pager-bottom'), data.page, data.pages, href);
   const grid = $('grid');
   for (const s of data.samples) grid.append(card(data, s));
+  $('replay-bar').hidden = data.samples.length === 0;
 }
 
 async function analyse() {
@@ -628,10 +1145,39 @@ async function decide(routeName) {
 
 document.addEventListener('DOMContentLoaded', () => {
   translate();
+  const theme = $('theme');
+  theme.value = themeChoice();
+  theme.addEventListener('change', () => {
+    localStorage.setItem('theme', theme.value);
+    applyTheme();
+  });
+  for (const target of document.querySelectorAll('.replay-settings')) settingsControls(target);
+  $('replay-all').addEventListener('click', replayAll);
+  const dialog = $('viewer');
+  $('viewer-close').addEventListener('click', () => dialog.close());
+  dialog.addEventListener('close', closeViewer);
+  $('viewer-play').addEventListener('click', () => viewer.player?.toggle());
+  $('viewer-restart').addEventListener('click', () => viewer.player?.restart());
+  $('viewer-order').addEventListener('change', event => viewer.player?.showOrder(event.target.checked));
+  $('viewer-scrub').addEventListener('input', event => {
+    const p = viewer.player;
+    if (!p) return;
+    p.pause();
+    p.render(Number(event.target.value));
+  });
+  // Space plays or pauses anywhere in the large view, except on a button,
+  // where it presses the button.
+  dialog.addEventListener('keydown', event => {
+    if (event.key !== ' ' || event.target.closest('button, select')) return;
+    if (event.target.matches('input[type=checkbox]')) return;
+    event.preventDefault();
+    viewer.player?.toggle();
+  });
   $('lang').addEventListener('click', () => {
     lang = lang === 'fr' ? 'en' : 'fr';
     sessionStorage.setItem('lang', lang);
     translate();
+    for (const target of document.querySelectorAll('.replay-settings')) settingsControls(target);
     route().catch(() => {});
   });
   // The proxy's sign-out link, written by the server when `logout_url` is set,
