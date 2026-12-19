@@ -16,6 +16,9 @@ mkdir "$stage"
 stage=$(cd "$stage" && pwd)
 mkdir "$stage/repo"
 git -C "$here" archive HEAD | tar -x -C "$stage/repo"
+# Training reads no ink: drop the committed synthetic test fixtures too, so
+# that the stage holds no ink file at all.
+find "$stage/repo" -name '*.inkml' -delete
 g=data/generated
 for d in math-v1-pairs math-realism-v1-pairs detexify-v1-pairs math-v1-symbols detexify-v1-symbols; do
   mkdir -p "$stage/repo/$g"
