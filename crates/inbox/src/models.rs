@@ -32,9 +32,10 @@ pub enum Family {
 pub struct Pinned {
     /// Hub tag, also the name in the cache and in the configuration.
     pub tag: &'static str,
-    /// Hub revision (commit) the files are fetched at; empty while the files
-    /// are not on the Hub (then `inkinbox models import` only). The SHA-256
-    /// of every file is pinned either way.
+    /// Hub commit the files are fetched at: the commit a tag points to
+    /// (`api/models/<repo>/revision/<tag>`), not the annotated tag object the
+    /// refs API lists. Empty while the files are not on the Hub (then
+    /// `inkinbox models import` only). The SHA-256 of every file is pinned too.
     pub revision: &'static str,
     pub family: Family,
     /// Path in the Hub repository and SHA-256.
@@ -64,7 +65,7 @@ const ALPHABET: (&str, &str) = (
 pub const PINNED: &[Pinned] = &[
     Pinned {
         tag: "m2.8-preview",
-        revision: "c567cd0e90b43691734cb725bd967b0c3687de1f",
+        revision: "9bb76c002674b0dd09ab7f14e42d3b50bf4daeca",
         family: Family::Line,
         files: &[
             (
@@ -82,7 +83,7 @@ pub const PINNED: &[Pinned] = &[
     // Same alphabet and LMs as M2.8.
     Pinned {
         tag: "m2.9-preview",
-        revision: "76fd8b5254faf337aad7162ae02579c95d8c92c1",
+        revision: "de5948a364cc02f1810d943100232207c6586239",
         family: Family::Line,
         files: &[
             (
@@ -97,7 +98,7 @@ pub const PINNED: &[Pinned] = &[
     },
     Pinned {
         tag: "m8.11-math-preview",
-        revision: "aa5cbc9e2ea260e301dc75aebbf6e41240512b56",
+        revision: "28e3724d979ec36786a3932243dabdf2bb0dfc29",
         family: Family::Math,
         files: &[
             (
@@ -123,7 +124,7 @@ pub const PINNED: &[Pinned] = &[
     // m8.11c-math-prior. Same maths model files as m8.11-math-preview.
     Pinned {
         tag: "m8.11c-math-prior",
-        revision: "e53d0cafada07a71fb3f278462911b174e9e8bed",
+        revision: "07f9c01ca7fc053c8cab7d34a27f258d58683a3c",
         family: Family::Prior,
         files: &[(
             "math/latex-prior.tsv",

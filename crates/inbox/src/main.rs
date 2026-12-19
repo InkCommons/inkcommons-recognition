@@ -201,6 +201,7 @@ fn main_inner() -> Result<ExitCode, String> {
                     } else {
                         let mut t = settings.line_models.clone();
                         t.push(settings.math_model.clone());
+                        t.extend(settings.math_prior.clone());
                         t
                     };
                     for tag in tags {
