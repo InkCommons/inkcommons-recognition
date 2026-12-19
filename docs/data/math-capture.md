@@ -143,9 +143,10 @@ points gives 0 to 0. The loader checks it against the InkML when present, with
 the same rule (`Ink::pressure_range`), and also accepts the earlier
 definition that included lift points.
 `guides` (optional) is the geometry of the pad's writing guides when the
-formula was written, in the ink's coordinates (CSS px, like X and Y):
-`xHeight` from the baseline to the dashed midline, `lineHeight` the pad's
-line box and `baselineY` the baseline's Y. The writer can change the guide
+formula was written, in exactly the frame of the ink's X and Y (CSS px):
+`xHeight` the lowercase height the paper rules, `lineHeight` one writing
+line of the pad and `baselineY` the baseline's Y, as defined (with the
+correction for older exports) in the contribution protocol. The writer can change the guide
 size on the page; ink is never rescaled, so the field only records where the
 guides were. The loader checks its form and copies it to the corpus index;
 captures without it read as before.
