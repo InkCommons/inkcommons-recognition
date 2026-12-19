@@ -12,7 +12,11 @@
 <body>
 <header>
   <h1 data-i18n="title">InkCommons intake</h1>
-  <nav><button type="button" id="lang" data-i18n="other">Français</button></nav>
+  <nav>
+    <button type="button" id="forget" data-i18n="forget" hidden>Forget token</button>
+    <a id="logout" href="{{LOGOUT}}" data-i18n="signOut" hidden>Sign out</a>
+    <button type="button" id="lang" data-i18n="other">Français</button>
+  </nav>
 </header>
 <main>
   <section id="login">

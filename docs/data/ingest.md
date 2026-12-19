@@ -117,6 +117,7 @@ base_path = ""               # "/ingest" if the proxy forwards the prefix unchan
 public_origin = ""           # for example "https://inkcommons.intra.example.org"
 max_upload_mib = 64
 recent = 20
+logout_url = ""              # optional sign-out link of the proxy, see below
 ```
 
 **Token.** `inkinbox token` (or the first `inkinbox serve`) writes 32 random
@@ -157,6 +158,12 @@ the file holding the token is readable by group or others.
   never answers positively.
 - **Cookies.** The service sets none. The proxy's own session cookie is not
   read.
+- **Signing out.** If `logout_url` is set, the page header shows a
+  "Sign out" link to it, which also forgets the token kept in the tab. It
+  must be an absolute `https` URL, or `http` on `localhost`, `127.0.0.1` or
+  `[::1]`; anything else stops the service at start. `api/session` returns it
+  as `logout_url`. "Forget token" clears the token from the tab without
+  leaving the proxy session, to enter another one.
 
 ## Base path and proxy headers
 
@@ -264,6 +271,8 @@ trusted_proxies = ["172.20.0.0/16"]   # better: the Traefik container's fixed ad
 allowed_groups = ["admin"]
 require_token = true
 public_origin = "https://inkcommons.intra.example.org"
+# Authelia's sign-out page; `rd` brings the browser back here afterwards.
+logout_url = "https://auth.intra.example.org/logout?rd=https://inkcommons.intra.example.org/"
 ```
 
 With a loopback relay the peer is `127.0.0.1`, so the default trusted list

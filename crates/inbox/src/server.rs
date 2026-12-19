@@ -33,6 +33,8 @@ pub struct App {
     pub ctx: Context,
     pub token: String,
     pub csrf: String,
+    /// Validated `logout_url`, empty for no sign-out link.
+    pub logout: String,
 }
 
 impl App {
@@ -43,6 +45,7 @@ impl App {
         Ok(Self {
             trusted: serve.trusted()?,
             base: serve.base()?,
+            logout: serve.logout()?,
             serve,
             ctx,
             token,
@@ -226,12 +229,14 @@ fn same_origin(app: &App, req: &Request, seen: &Seen) -> Result<(), &'static str
     }
 }
 
-fn page(seen: &Seen) -> Reply {
+fn page(app: &App, seen: &Seen) -> Reply {
     let base = match &seen.origin {
         Some(o) => format!("{o}{}/", seen.prefix),
         None => format!("{}/", seen.prefix),
     };
-    let html = PAGE.replace("{{BASE}}", &escape(&base));
+    let html = PAGE
+        .replace("{{BASE}}", &escape(&base))
+        .replace("{{LOGOUT}}", &escape(&app.logout));
     reply(200, "text/html; charset=utf-8", html.into_bytes())
 }
 
@@ -329,6 +334,11 @@ pub fn handle(app: &App, req: &mut Request) -> Reply {
     let seen = seen(app, req);
     // Identity headers are only meaningful from the proxy that sets them.
     if !seen.trusted && IDENTITY.iter().any(|n| header(req, n).is_some()) {
+        // Logged so a proxy outside `trusted_proxies` is easy to diagnose.
+        eprintln!(
+            "inkinbox: 403 identity headers from untrusted peer {:?}",
+            req.remote_addr().map(|a| util::canonical(a.ip()))
+        );
         return error(403, "identity headers from an untrusted address");
     }
     let url = req.url().to_string();
@@ -347,14 +357,15 @@ pub fn handle(app: &App, req: &mut Request) -> Reply {
             );
             reply(308, "text/plain", Vec::new()).with_header(h("Location", &target))
         }
-        (Method::Get, "/" | "/index.html") => page(&seen),
+        (Method::Get, "/" | "/index.html") => page(app, &seen),
         (Method::Get, "/app.js") => reply(200, "text/javascript; charset=utf-8", SCRIPT.into()),
         (Method::Get, "/app.css") => reply(200, "text/css; charset=utf-8", STYLE.into()),
         (Method::Get, "/api/session") => match authenticate(app, req, &seen) {
             Ok(user) => json_reply(
                 200,
                 &json!({"user": user, "mode": format!("{:?}", app.serve.auth).to_lowercase(),
-                        "csrf": app.csrf, "max_upload_mib": app.serve.max_upload_mib}),
+                        "csrf": app.csrf, "max_upload_mib": app.serve.max_upload_mib,
+                        "logout_url": app.logout}),
             ),
             Err((s, m)) => error(s, m),
         },
