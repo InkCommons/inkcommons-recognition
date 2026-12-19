@@ -44,6 +44,9 @@ pub struct Serve {
     pub max_upload_mib: u64,
     /// Number of recent ingests listed on the page.
     pub recent: usize,
+    /// Sign-out page of the proxy, for example Authelia's
+    /// `https://auth.intra.example.org/logout?rd=…`. Empty: no link.
+    pub logout_url: String,
 }
 
 impl Default for Serve {
@@ -60,6 +63,7 @@ impl Default for Serve {
             public_origin: String::new(),
             max_upload_mib: 64,
             recent: 20,
+            logout_url: String::new(),
         }
     }
 }
@@ -112,6 +116,7 @@ impl Config {
             }
         }
         config.serve.trusted()?;
+        config.serve.logout()?;
         Ok(config)
     }
 
@@ -152,6 +157,44 @@ impl Serve {
         } else {
             Err(format!("invalid base_path {:?}", self.base_path))
         }
+    }
+
+    /// The sign-out link: empty, an absolute `https` URL, or an `http` URL
+    /// on localhost only.
+    pub fn logout(&self) -> Result<String, String> {
+        let url = self.logout_url.trim();
+        if url.is_empty() {
+            return Ok(String::new());
+        }
+        let bad = |why: &str| format!("invalid logout_url {:?}: {why}", self.logout_url);
+        if url.len() > 2048
+            || !url
+                .bytes()
+                .all(|b| b.is_ascii_graphic() && !matches!(b, b'"' | b'<' | b'>' | b'\\' | b'`'))
+        {
+            return Err(bad("unexpected characters"));
+        }
+        let (secure, rest) = if let Some(r) = url.strip_prefix("https://") {
+            (true, r)
+        } else if let Some(r) = url.strip_prefix("http://") {
+            (false, r)
+        } else {
+            return Err(bad("not an absolute https URL"));
+        };
+        let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
+        if authority.is_empty() || authority.contains('@') {
+            return Err(bad("no host, or credentials in the URL"));
+        }
+        if !secure {
+            let host = match authority.strip_prefix('[') {
+                Some(v6) => v6.split(']').next().unwrap_or_default(),
+                None => authority.split(':').next().unwrap_or_default(),
+            };
+            if !matches!(host, "localhost" | "127.0.0.1" | "::1") {
+                return Err(bad("http is allowed for localhost only"));
+            }
+        }
+        Ok(url.to_string())
     }
 
     /// The listening address. 0.0.0.0 and :: need an explicit flag.
@@ -230,6 +273,54 @@ mod tests {
             ..Serve::default()
         };
         assert!(name.address(false).is_err());
+    }
+
+    #[test]
+    fn logout_url_is_https_or_local_http() {
+        let with = |u: &str| {
+            Serve {
+                logout_url: u.into(),
+                ..Serve::default()
+            }
+            .logout()
+        };
+        assert_eq!(Serve::default().logout().unwrap(), "");
+        let authelia =
+            "https://auth.intra.example.org/logout?rd=https://inkcommons.intra.example.org/";
+        assert_eq!(with(authelia).unwrap(), authelia);
+        assert_eq!(
+            with(" https://auth.intra.example.org ").unwrap(),
+            "https://auth.intra.example.org"
+        );
+        for ok in [
+            "http://localhost:9091/logout",
+            "http://127.0.0.1/logout",
+            "http://[::1]:8080/",
+        ] {
+            assert!(with(ok).is_ok(), "{ok}");
+        }
+        for bad in [
+            "http://auth.intra.example.org/logout",
+            "http://localhost.example.org/",
+            "/logout",
+            "auth.intra.example.org/logout",
+            "javascript:alert(1)",
+            "https://",
+            "https:///logout",
+            "https://user@auth.intra.example.org/",
+            "https://auth.intra.example.org/a b",
+            "https://auth.intra.example.org/\"x",
+            "ftp://auth.intra.example.org/",
+        ] {
+            assert!(with(bad).is_err(), "{bad}");
+        }
+        let c: Config =
+            toml::from_str("[serve]\nlogout_url = \"https://auth.intra.example.org/logout\"\n")
+                .unwrap();
+        assert_eq!(
+            c.serve.logout().unwrap(),
+            "https://auth.intra.example.org/logout"
+        );
     }
 
     #[test]

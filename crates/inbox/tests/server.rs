@@ -130,6 +130,53 @@ fn proxy_mode_needs_the_proxy_user_and_the_token() {
 }
 
 #[test]
+fn the_logout_link_is_in_the_session_and_the_page() {
+    let r = start("srv-no-logout", Serve::default());
+    let ok = request(&r, "GET", "/api/session", &proxied(&[]), b"");
+    assert_eq!(ok.json()["logout_url"], "");
+    let page = request(&r, "GET", "/", &[], b"");
+    assert!(
+        page.body.contains(r#"<a id="logout" href="" "#),
+        "{}",
+        page.body
+    );
+
+    let url = "https://auth.intra.example.org/logout?rd=https://inkcommons.intra.example.org/&x=1";
+    let r = start(
+        "srv-logout",
+        Serve {
+            logout_url: url.into(),
+            ..Serve::default()
+        },
+    );
+    let ok = request(&r, "GET", "/api/session", &proxied(&[]), b"");
+    assert_eq!(ok.status, 200, "{}", ok.body);
+    assert_eq!(ok.json()["logout_url"], url);
+    // The link shows before sign-in too, HTML-escaped.
+    let page = request(&r, "GET", "/", &[], b"");
+    assert!(
+        page.body
+            .contains(&format!(r#"href="{}""#, url.replace('&', "&amp;"))),
+        "{}",
+        page.body
+    );
+    let denied = request(&r, "GET", "/api/session", &[], b"");
+    assert!(!denied.body.contains("auth.intra.example.org"));
+}
+
+#[test]
+fn an_invalid_logout_url_stops_the_server() {
+    let serve = Serve {
+        logout_url: "http://auth.intra.example.org/logout".into(),
+        ..Serve::default()
+    };
+    let err = App::new(serve, context("srv-bad-logout"), TOKEN.into())
+        .err()
+        .unwrap();
+    assert!(err.contains("logout_url"), "{err}");
+}
+
+#[test]
 fn the_token_can_be_waived_in_proxy_mode() {
     let r = start(
         "srv-waive",

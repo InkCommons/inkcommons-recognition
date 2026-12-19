@@ -14,6 +14,7 @@ const strings = {
     accepted: 'accepted', quarantined: 'quarantined', rejected: 'rejected', sending: 'sending…',
     signedIn: 'Signed in as', badToken: 'Sign-in failed', none: 'none', evaluation: 'evaluation',
     training: 'training', totals: 'Accepted samples', zips: 'ZIPs',
+    signOut: 'Sign out', forget: 'Forget token',
   },
   fr: {
     other: 'English', title: 'Réception InkCommons', login: 'Connexion',
@@ -25,6 +26,7 @@ const strings = {
     accepted: 'accepté', quarantined: 'en quarantaine', rejected: 'refusé', sending: 'envoi…',
     signedIn: 'Connecté en tant que', badToken: 'Échec de connexion', none: 'aucun', evaluation: 'évaluation',
     training: 'entraînement', totals: 'Échantillons acceptés', zips: 'ZIP',
+    signOut: 'Se déconnecter', forget: 'Changer de jeton',
   },
 };
 
@@ -71,10 +73,16 @@ async function session() {
     $('login').hidden = true;
     $('upload').hidden = false;
     $('login-error').textContent = '';
+    $('forget').hidden = !token;
+    if (s.logout_url) {
+      $('logout').href = s.logout_url;
+      $('logout').hidden = false;
+    }
     await recent();
   } catch (e) {
     $('login').hidden = false;
     $('upload').hidden = true;
+    $('forget').hidden = true;
     if (token) $('login-error').textContent = `${t('badToken')}: ${e.message}`;
   }
 }
@@ -143,6 +151,24 @@ document.addEventListener('DOMContentLoaded', () => {
     sessionStorage.setItem('lang', lang);
     translate();
     if (!$('upload').hidden) recent().catch(() => {});
+  });
+  // The proxy's sign-out link, written by the server when `logout_url` is set,
+  // so it shows even before the token is entered.
+  const logout = $('logout');
+  if (logout.getAttribute('href')) logout.hidden = false;
+  logout.addEventListener('click', () => {
+    token = '';
+    sessionStorage.removeItem('token');
+  });
+  $('forget').addEventListener('click', () => {
+    token = '';
+    csrf = '';
+    sessionStorage.removeItem('token');
+    $('forget').hidden = true;
+    $('login').hidden = false;
+    $('upload').hidden = true;
+    $('login-error').textContent = '';
+    $('token').focus();
   });
   $('login-form').addEventListener('submit', event => {
     event.preventDefault();
