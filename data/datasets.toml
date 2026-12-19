@@ -448,6 +448,30 @@ from the Detexify training data, made available under the ODbL 1.0". hwrt is not
 used, so the two sources are not mixed.
 """
 
+[[dataset]]
+id = "aida-calculus"
+name = "Aida Calculus Math Handwriting Recognition Dataset"
+url = "https://www.kaggle.com/datasets/aidapearson/ocr-data"
+mode = "offline"
+languages = ["und"]
+status = "candidate"
+licence = "CDLA-Sharing-1.0"
+licence_url = "https://cdla.dev/sharing-1-0/"
+checked = "2026-12-19"
+samples = "100,000 images of generated handwritten calculus (limit) expressions with LaTeX"
+uses = { training = "allowed", evaluation = "allowed", commercial = "allowed" }
+notes = """
+Candidate added on the maintainer's request, 2026-12-19. The licence was read from
+the hosting platform's API metadata only: confirm CDLA-Sharing-1.0 on the primary
+dataset page before review. CDLA-Sharing allows commercial use. Modified or added
+data that is published must stay under the same licence; results of computational
+use are "Results" (section 1.11), on which the agreement imposes no obligations
+(section 3.5); whether trained weights count as Results is a reading to confirm.
+Images only, no strokes: a resource for the offline and rendering tracks. The
+handwriting is generated, so writers are not real people (unverified). Each image
+has bounding boxes and per-character masks.
+"""
+
 # Volunteer maths ink written from the prompt list on the capture page (M8.14).
 
 [[dataset]]

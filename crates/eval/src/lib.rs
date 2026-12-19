@@ -1,4 +1,4 @@
-//! Evaluation metrics and dataset manifest checks.
+//! Evaluation metrics, dataset manifest and model register checks.
 
 pub mod capture_times;
 pub mod decimals;
@@ -9,6 +9,7 @@ pub mod math;
 pub mod math_prompts;
 pub mod math_reading;
 pub mod metrics;
+pub mod models;
 pub mod multiline_prompts;
 pub mod multiline_score;
 pub mod page;
