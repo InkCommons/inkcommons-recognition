@@ -109,3 +109,19 @@ fn registry_route_records_a_decision_with_the_page_rules() {
     assert!(!ok && err.contains("split"), "{err}");
     let _ = std::fs::remove_dir_all(&root);
 }
+
+#[test]
+fn analyse_refuses_a_final_test_list_without_the_one_time_flag() {
+    let root = private_root("analyse-test");
+    let cfg = config(&root);
+    let id = file(&root, &math_v1_zip());
+    let (ok, _, err) = inkinbox(&cfg, &["analyse", &id]);
+    assert!(!ok);
+    assert!(err.contains("--read-test-once"), "{err}");
+    assert!(!root
+        .join("private/captures")
+        .join(&id)
+        .join("analysis")
+        .exists());
+    let _ = std::fs::remove_dir_all(&root);
+}

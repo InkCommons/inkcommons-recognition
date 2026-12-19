@@ -296,6 +296,23 @@ when the trace has no such channel), plus `timed` and `pressure` flags. The
 page fetches the JSON with the token and draws the ink as inline SVG, so no
 ink is ever reachable without the token.
 
+### Maths readings
+
+Maths references are typeset, not shown as tokens. The server writes their
+presentation MathML with the same code as the site's prompt pages
+(`LabelGraph::mathml` in `crates/math`, used by `inkrec math-prompts`), so
+no LaTeX library is added. The page rebuilds that MathML from a short list
+of presentation elements, with no attribute, and shows it in STIX Two Math,
+which `inkinbox` serves itself (`assets/fonts/`, SIL OFL 1.1, provenance and
+SHA-256 in `assets/fonts/README.md` and `SHA256SUMS`; CSP `font-src 'self'`,
+no CDN). Under each formula, a closed **LaTeX code** shows the LaTeX as
+written in the prompt list (for example `\int_{1}^{e} \frac{1}{t}\,dt = 1`)
+and the canonical tokens used for scoring. When the LaTeX does not parse,
+the code is shown instead. The same applies to the Evaluate page's stored
+maths readings and to model readings from the analysis (their LaTeX is the
+compacted tokens). Formulas follow the theme and also appear in the large
+view.
+
 ### Theme
 
 A selector in the header chooses **Auto**, **Light** or **Dark**. Auto
@@ -402,6 +419,14 @@ many lines were found and expected. Results made before segmentation are
 shown as stale. Maths stay one formula.
 
 ### Analysis
+
+**Final test lists are never analysed from the page.** A maths capture on
+a test list (`math-v1`, `math-v3`) is read once only, for the final report,
+by the training agent on the maintainer's signal. Its page shows the ink,
+the replay and the references only: **Analyse** is disabled with that
+explanation, `api/analyse` refuses it (403, even with `confirm_test=1`), no
+stored or cached reading is sent to the page, and `inkinbox analyse`
+refuses it unless given `--read-test-once` for that one reading.
 
 **Analyse** runs the current models on the capture, on this machine:
 

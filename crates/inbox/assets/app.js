@@ -61,6 +61,9 @@ const strings = {
     linesFound: 'lines found', linesExpected: 'expected', lineShort: 'L', linesCount: 'lines', notConfirmed: 'no expected text: not analysed',
     'im-finger': 'finger', 'im-stylus-screen': 'stylus on screen', 'im-pen-tablet': 'pen tablet',
     'im-mouse': 'mouse', 'im-trackpad': 'trackpad', 'im-other': 'other',
+    latexCode: 'LaTeX code', tokens: 'tokens', notRendered: 'not rendered: shown as code',
+    testListBlocked: 'Final test list (math-v1, math-v3): read once only, for the final report, by the training ' +
+      'agent. Never analysed from this page; only the ink and the references are shown.',
   },
   fr: {
     other: 'English', title: 'Réception InkCommons', login: 'Connexion',
@@ -120,6 +123,9 @@ const strings = {
     linesFound: 'lignes trouvées', linesExpected: 'attendues', lineShort: 'L', linesCount: 'lignes', notConfirmed: 'pas de texte attendu : non analysé',
     'im-finger': 'doigt', 'im-stylus-screen': 'stylet sur écran', 'im-pen-tablet': 'tablette graphique',
     'im-mouse': 'souris', 'im-trackpad': 'pavé tactile', 'im-other': 'autre',
+    latexCode: 'Code LaTeX', tokens: 'jetons', notRendered: 'non rendue : affichée en code',
+    testListBlocked: 'Liste de test finale (math-v1, math-v3) : lue une seule fois, pour le rapport final, par ' +
+      'l’agent d’entraînement. Jamais analysée depuis cette page ; seules l’encre et les références s’affichent.',
   },
 };
 
@@ -939,6 +945,10 @@ function viewerStrokes() {
 async function openViewer(id, sample) {
   const dialog = $('viewer');
   $('viewer-title').textContent = sample;
+  const reference = $('viewer-reference');
+  reference.replaceChildren();
+  const shown = samplesShown.get(sample);
+  if (shown?.math) reference.append(formula(shown.math, 'large'));
   const target = $('viewer-ink');
   target.replaceChildren();
   let ink;
@@ -972,6 +982,60 @@ function closeViewer() {
   if (viewer.player) viewer.player.pause();
   viewer.player = null;
   $('viewer-ink').replaceChildren();
+}
+
+// ---------------------------------------------------------------------------
+// Maths readings: the server sends MathML written by crates/math (the code
+// of the site's prompt pages), the LaTeX as written and the canonical
+// tokens. The MathML is rebuilt here element by element from a short list of
+// presentation elements, with no attribute: nothing else from it reaches
+// the page. If it is missing or unexpected, the LaTeX code is shown instead.
+
+const MATHML = 'http://www.w3.org/1998/Math/MathML';
+const MATH_ELEMENTS = new Set(['math', 'mrow', 'mi', 'mn', 'mo', 'mfrac', 'msqrt', 'mroot', 'msub', 'msup',
+  'msubsup', 'munder', 'mover', 'munderover']);
+
+function mathNode(source) {
+  if (source.nodeType === Node.TEXT_NODE) return document.createTextNode(source.textContent);
+  if (source.nodeType !== Node.ELEMENT_NODE || source.namespaceURI !== MATHML ||
+    !MATH_ELEMENTS.has(source.localName)) throw new Error('unexpected MathML');
+  const copy = document.createElementNS(MATHML, source.localName);
+  for (const child of source.childNodes) copy.append(mathNode(child));
+  return copy;
+}
+
+function mathml(text) {
+  if (typeof text !== 'string' || !text.startsWith('<math')) return null;
+  try {
+    const doc = new DOMParser().parseFromString(text, 'application/xml');
+    const root = doc.documentElement;
+    if (doc.querySelector('parsererror') || root.localName !== 'math') return null;
+    const math = mathNode(root);
+    math.setAttribute('display', 'block');
+    return math;
+  } catch {
+    return null;
+  }
+}
+
+// A formula, and under it a closed « LaTeX code » with the LaTeX as written
+// and the canonical tokens for debugging.
+function formula(view, cls = '') {
+  const box = el('div', null, `formula ${cls}`.trim());
+  const rendered = view ? mathml(view.mathml) : null;
+  if (rendered) box.append(rendered);
+  else box.append(el('code', view?.latex || '∅'), el('span', ` ${t('notRendered')}`, 'muted'));
+  if (view) {
+    const details = el('details', null, 'latex');
+    details.append(el('summary', t('latexCode')), el('code', view.latex));
+    if (view.tokens && view.tokens !== view.latex) {
+      const tokens = el('div', `${t('tokens')}${lang === 'fr' ? ' : ' : ': '}`, 'muted');
+      tokens.append(el('code', view.tokens));
+      details.append(tokens);
+    }
+    box.append(details);
+  }
+  return box;
 }
 
 // ---------------------------------------------------------------------------
@@ -1028,6 +1092,7 @@ function renderAnalysis(a, data) {
   const status = a.status?.state || 'none';
   const busy = status === 'queued' || status === 'running';
   button.disabled = busy || !a.ready || !a.enabled;
+  button.title = a.blocked ? t('testListBlocked') : '';
   const progress = $('progress');
   progress.hidden = !busy;
   if (busy) {
@@ -1035,6 +1100,13 @@ function renderAnalysis(a, data) {
     progress.value = a.status.done || 0;
   }
   const parts = [];
+  if (a.blocked) {
+    state.textContent = t('testListBlocked');
+    state.className = 'blocked';
+    $('aggregates').hidden = true;
+    $('progress').hidden = true;
+    return false;
+  }
   if (!a.ready) parts.push(`${t('notReady')} ${a.problem}`);
   if (busy) parts.push(`${t(status)} ${a.status.done ?? 0}/${a.status.total ?? '?'}`);
   else if (status === 'failed') parts.push(`${t('failed')}: ${a.status.error ?? ''}`);
@@ -1118,7 +1190,7 @@ function modelBlock(tag, r, kind) {
   }
   const head = el('div');
   head.append(el('span', `${modelName(tag)} `, 'tag'), el('span', r.exact ? '✓' : '✗', r.exact ? 'ok' : 'ko'), ' ');
-  head.append(kind === 'math' ? el('code', r.top || '∅') : diff(r.segments, r.top));
+  head.append(kind === 'math' ? (r.math ? formula(r.math, 'reading') : el('code', r.top || '∅')) : diff(r.segments, r.top));
   head.append(el('span', ` ${pct(r.rate)}`, 'muted'));
   div.append(head);
   if (r.nbest && r.nbest.length > 1) {
@@ -1148,6 +1220,7 @@ function modelBlock(tag, r, kind) {
   return div;
 }
 
+const samplesShown = new Map(); // sample id → its data on the capture page shown
 const segmentations = new Map(); // sample id → line boxes of its analysis
 const inkCache = new Map(); // sample id → ink JSON of the capture page shown
 const players = new Map(); // sample id → Player of the cards shown
@@ -1215,13 +1288,23 @@ function card(data, s) {
   const info = el('dl');
   const rows = [[t('prompt'), s.prompt]];
   const flat = v => String(v ?? '').replace(/\s+/g, ' ');
-  if (flat(s.reference) !== flat(s.prompt)) rows.push([t('reference'), s.reference]);
+  if (s.math) rows.push([t('reference'), formula(s.math)]);
+  else if (flat(s.reference) !== flat(s.prompt)) rows.push([t('reference'), s.reference]);
   if (s.output_type) rows.push([t('type'), s.output_type]);
-  if (s.reading) rows.push([t('stored'), `${s.reading.text ?? '∅'} (${pct(s.reading.cer)})`]);
+  if (s.reading?.math) {
+    const dd = formula(s.reading.math);
+    dd.append(el('span', pct(s.reading.cer), 'muted'));
+    rows.push([t('stored'), dd]);
+  } else if (s.reading) rows.push([t('stored'), `${s.reading.text ?? '∅'} (${pct(s.reading.cer)})`]);
   if (s.adapted_reading) rows.push([t('adapted'), `${s.adapted_reading.text ?? '∅'} (${pct(s.adapted_reading.cer)})`]);
   if (!s.confirmed) rows.push(['', `${t('confirmed')}: ${t('no')}`]);
-  for (const [k, v] of rows) info.append(el('dt', k), el('dd', v));
+  for (const [k, v] of rows) {
+    const dd = el('dd', v instanceof Node ? null : v);
+    if (v instanceof Node) dd.append(v);
+    info.append(el('dt', k), dd);
+  }
   div.append(info);
+  samplesShown.set(s.id, s);
   if (!s.confirmed && data.meta.source?.startsWith('raw-inkml')) div.append(el('div', t('notConfirmed'), 'untimed'));
   if (s.segmentation) {
     const c = s.segmentation;

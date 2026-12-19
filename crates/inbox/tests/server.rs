@@ -1337,3 +1337,140 @@ fn multiline_results_carry_the_line_segmentation() {
         json!([0, 1, 2])
     );
 }
+
+// ---------------------------------------------------------------------------
+// Maths readings as MathML, and the final test lists.
+
+#[test]
+fn maths_references_come_with_mathml_and_the_list_latex() {
+    let (r, ids) = start_filed("srv-math-render", &[math_v2_zip()], |_| {});
+    let d = get(&r, &format!("/api/capture?id={}", ids[0])).json();
+    let s = &d["samples"][0];
+    let math = &s["math"];
+    // The canonical tokens, the LaTeX as written in the prompt list, MathML.
+    assert_eq!(math["tokens"], s["reference"]);
+    assert!(math["tokens"].as_str().unwrap().contains(" { "));
+    assert!(!math["latex"].as_str().unwrap().contains(" { "), "{math}");
+    let mathml = math["mathml"].as_str().unwrap();
+    assert!(mathml.starts_with("<math xmlns=\"http://www.w3.org/1998/Math/MathML\""));
+    // Only presentation elements the page rebuilds.
+    let allowed = [
+        "math",
+        "mrow",
+        "mi",
+        "mn",
+        "mo",
+        "mfrac",
+        "msqrt",
+        "mroot",
+        "msub",
+        "msup",
+        "msubsup",
+        "munder",
+        "mover",
+        "munderover",
+    ];
+    for tag in mathml.split('<').skip(1) {
+        let name = tag
+            .trim_start_matches('/')
+            .split([' ', '>'])
+            .next()
+            .unwrap();
+        assert!(allowed.contains(&name), "{name}");
+    }
+    // Words captures have none.
+    let (r, ids) = start_filed(
+        "srv-math-render-words",
+        &[words_zip(true, true, true, false)],
+        |_| {},
+    );
+    let d = get(&r, &format!("/api/capture?id={}", ids[0])).json();
+    assert!(d["samples"][0]["math"].is_null());
+}
+
+#[test]
+fn the_maths_font_is_served_from_this_origin_with_its_checksum() {
+    use sha2::{Digest, Sha256};
+    let (r, _) = start_filed("srv-math-font", &[], |_| {});
+    let font = request(
+        &r,
+        "GET",
+        "/fonts/STIXTwoMath-Regular.woff2",
+        &proxied(&[]),
+        b"",
+    );
+    assert_eq!(font.status, 200);
+    assert!(font.headers.contains("font/woff2"));
+    let page = get(&r, "/");
+    assert!(page.headers.contains("font-src 'self'"), "{}", page.headers);
+    let sums = include_str!("../assets/fonts/SHA256SUMS");
+    for (bytes, name) in [
+        (server::MATH_FONT, "STIXTwoMath-Regular.woff2"),
+        (
+            include_bytes!("../assets/fonts/OFL.txt").as_slice(),
+            "OFL.txt",
+        ),
+    ] {
+        let sum = format!("{:x}", Sha256::digest(bytes));
+        assert!(sums.contains(&format!("{sum}  {name}")), "{name}: {sum}");
+    }
+    let css = include_str!("../assets/app.css");
+    assert!(css.contains("url(\"fonts/STIXTwoMath-Regular.woff2\")"));
+    assert!(!css.contains("http://") && !css.contains("https://"));
+}
+
+#[test]
+fn final_test_lists_are_never_analysed_from_the_page() {
+    // math-v1 (test), even with every switch on and the warning confirmed.
+    let (r, ids) = start_filed("srv-test-list", &[math_v1_zip()], |app| {
+        app.analyse_command = vec!["true".into()];
+    });
+    let id = &ids[0];
+    let origin = format!("http://{}", r.addr);
+    for confirm in ["", "&confirm_test=1"] {
+        let reply = request(
+            &r,
+            "POST",
+            &format!("/api/analyse?id={id}{confirm}"),
+            &proxied(&[("Origin", &origin), ("X-CSRF-Token", &r.csrf)]),
+            b"",
+        );
+        assert_eq!(reply.status, 403, "{}", reply.body);
+        assert!(reply.body.contains("final test list"), "{}", reply.body);
+    }
+    let dir = r.root.join("captures").join(id);
+    assert!(!dir.join("analysis").exists(), "no job was started");
+    // Results put there by hand do not reach the page either.
+    let ctx = inkcommons_inbox::ingest::Context::new(r.root.clone());
+    let l = inkcommons_inbox::store::open(&ctx, id).unwrap();
+    std::fs::create_dir_all(&l.analysis_dir).unwrap();
+    std::fs::write(
+        l.analysis_dir.join("results.json"),
+        json!({"zip_sha256": l.sha256, "aggregates": {"m": {"samples": 3}},
+               "samples": {"formula-0001": {"models": {"m": {"top": "x"}}}}})
+        .to_string(),
+    )
+    .unwrap();
+    let d = get(&r, &format!("/api/capture?id={id}")).json();
+    assert_eq!(d["analysis"]["enabled"], false);
+    assert!(d["analysis"]["blocked"]
+        .as_str()
+        .unwrap()
+        .contains("read once"));
+    assert!(d["analysis"]["aggregates"].is_null());
+    let s = &d["samples"][0];
+    assert!(s["analysis"].is_null() && s["reading"].is_null());
+    // The ink and the references are shown.
+    assert!(s["math"]["mathml"].as_str().is_some());
+    assert_eq!(
+        get(&r, &format!("/api/ink?id={id}&sample=formula-0001")).status,
+        200
+    );
+    // A dev list (math-v2) is not blocked by this rule.
+    let (r, ids) = start_filed("srv-dev-list", &[math_v2_zip()], |app| {
+        app.analyse_command = vec!["true".into()];
+    });
+    let d = get(&r, &format!("/api/capture?id={}", ids[0])).json();
+    assert!(d["analysis"]["blocked"].is_null());
+    assert_eq!(d["analysis"]["enabled"], true);
+}

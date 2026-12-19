@@ -168,6 +168,12 @@ pub fn reserved(c: &crate::capture::Capture) -> Option<&'static str> {
     }
 }
 
+/// A maths capture on a final test list (`math-v1`, `math-v3`): read once
+/// only, by the training agent's final report, never analysed from the page.
+pub fn test_list(c: &crate::capture::Capture) -> bool {
+    reserved(c) == Some("test")
+}
+
 /// Evaluation splits a capture may go to. Maths prompt lists fix it: test,
 /// dev, or `eval-private` for the Evaluate page's list (`eval-extra`,
 /// prompts disjoint from test and dev).
