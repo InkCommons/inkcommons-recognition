@@ -348,3 +348,180 @@ fn inconsistent_manifests_are_rejected_with_reasons() {
     let r = ingest_bytes(&ctx, &zip::write(&entries), "m.zip", "u");
     assert!(reasons(&r).contains("sha256"), "{r}");
 }
+
+/// ZIPs written by the site's own writer (collection.mjs), as the evaluate
+/// page calls it: `node crates/wasm/js/site-capture-zips.mjs` regenerates them.
+const SITE_WORDS: &[u8] = include_bytes!("data/site/words-adapted.zip");
+const SITE_NUMBERS: &[u8] = include_bytes!("data/site/numbers.zip");
+
+/// The same ZIP with its manifest changed.
+fn edited(bytes: &[u8], edit: impl FnOnce(&mut Value)) -> Vec<u8> {
+    let files = zip::read(bytes, &zip::Limits::default()).unwrap();
+    let mut manifest: Value = serde_json::from_slice(&files["manifest.json"]).unwrap();
+    edit(&mut manifest);
+    let text = serde_json::to_string_pretty(&manifest).unwrap() + "\n";
+    let entries: Vec<(&str, &[u8])> = files
+        .iter()
+        .map(|(name, data)| {
+            let data = if name == "manifest.json" {
+                text.as_bytes()
+            } else {
+                data.as_slice()
+            };
+            (name.as_str(), data)
+        })
+        .collect();
+    zip::write(&entries)
+}
+
+#[test]
+fn a_words_session_adapted_to_the_writer_from_the_site_is_accepted() {
+    let ctx = context("site-words");
+    let r = ingest_bytes(&ctx, SITE_WORDS, "inkcommons-evaluate.zip", "alice");
+    assert_eq!(r["status"], "accepted", "{r}");
+    assert_eq!(r["kind"], "words");
+    assert_eq!(r["samples"], 4);
+    assert_eq!(r["run"]["exact"], 3);
+    assert_eq!(r["input"], "pen-tablet");
+    // Lift points (pressure 0) are left out of the range.
+    assert_eq!(r["pressure"]["min"], 0.21);
+    assert_eq!(r["pressure"]["max"], 0.66);
+    assert!(!r.to_string().contains("Test Writer"));
+}
+
+#[test]
+fn a_numbers_session_from_the_site_is_accepted() {
+    let ctx = context("site-numbers");
+    let r = ingest_bytes(&ctx, SITE_NUMBERS, "inkcommons-evaluate.zip", "bob");
+    assert_eq!(r["status"], "accepted", "{r}");
+    assert_eq!(r["destination"], "captures/2026-01-02-words-numbers");
+    assert_eq!(r["samples"], 3);
+    assert_eq!(r["input"], "finger");
+}
+
+#[test]
+fn site_fields_are_checked_as_collection_mjs_checks_them() {
+    type Edit = fn(&mut Value);
+    let cases: [(&str, Edit, &str); 14] = [
+        (
+            "pressure",
+            |m| m["samples"][0]["pressure"]["max"] = 0.7.into(),
+            "pressure",
+        ),
+        (
+            "pressure keys",
+            |m| m["samples"][0]["pressure"]["mean"] = 0.5.into(),
+            "pressure",
+        ),
+        // The earlier definition, lift points included, still reads.
+        ("draw pool", |m| m["draw"]["pool"] = "Pool".into(), "draw"),
+        (
+            "draw hash",
+            |m| m["draw"]["sha256"] = "AB".repeat(32).into(),
+            "draw",
+        ),
+        (
+            "draw seed",
+            |m| m["draw"]["seed"] = (1u64 << 32).into(),
+            "draw",
+        ),
+        ("draw ids", |m| m["draw"]["ids"][1] = "w001".into(), "draw"),
+        (
+            "drawn id",
+            |m| m["samples"][0]["promptId"] = "w099".into(),
+            "drawn prompt",
+        ),
+        (
+            "drawn fields",
+            |m| {
+                m["samples"][0].as_object_mut().unwrap().remove("category");
+            },
+            "drawn prompt",
+        ),
+        (
+            "drawn category",
+            |m| m["samples"][0]["category"] = "numbers".into(),
+            "drawn prompt",
+        ),
+        (
+            "drawn type",
+            |m| m["samples"][0]["outputType"] = "number".into(),
+            "drawn prompt",
+        ),
+        (
+            "repeated",
+            |m| m["samples"][1]["promptId"] = "w001".into(),
+            "repeated",
+        ),
+        (
+            "categories",
+            |m| m["run"]["categories"]["words"]["count"] = 3.into(),
+            "run categories",
+        ),
+        (
+            "decoding",
+            |m| m["samples"][0]["reading"]["decoding"]["lm path"] = "x".into(),
+            "reading",
+        ),
+        (
+            "time",
+            |m| m["run"]["at"] = "2026-13-19T10:00:00.000Z".into(),
+            "run summary",
+        ),
+    ];
+    for (name, edit, reason) in cases {
+        let ctx = context("site-bad");
+        let r = ingest_bytes(&ctx, &edited(SITE_WORDS, edit), "a.zip", "bob");
+        assert_eq!(r["status"], "rejected", "{name}: {r}");
+        assert!(reasons(&r).contains(reason), "{name}: {r}");
+    }
+    // A draw in a version 1 manifest, or drawn prompts without a draw.
+    let ctx = context("site-v1");
+    let r = ingest_bytes(
+        &ctx,
+        &edited(SITE_WORDS, |m| {
+            m.as_object_mut().unwrap().remove("draw");
+        }),
+        "a.zip",
+        "bob",
+    );
+    assert!(reasons(&r).contains("drawn prompt"), "{r}");
+    // Pressure with lift points, as written before they were left out.
+    let ctx = context("site-lifts");
+    let r = ingest_bytes(
+        &ctx,
+        &edited(SITE_WORDS, |m| {
+            for s in m["samples"].as_array_mut().unwrap() {
+                s["pressure"]["min"] = 0.into();
+            }
+        }),
+        "a.zip",
+        "bob",
+    );
+    assert_eq!(r["status"], "accepted", "{r}");
+}
+
+#[test]
+fn maths_pressure_is_checked_against_the_ink() {
+    let files = zip::read(&math_v2_zip(), &zip::Limits::default()).unwrap();
+    let ink = std::str::from_utf8(&files["formula-0001.inkml"]).unwrap();
+    let (min, max) = inkcommons_inkml::read(ink)
+        .unwrap()
+        .ink
+        .pressure_range()
+        .unwrap();
+    let with = |min: f32, max: f32| {
+        edited(&math_v2_zip(), |m| {
+            m["samples"][0]["pressure"] = serde_json::json!({"min": min, "max": max});
+        })
+    };
+    let r = ingest_bytes(&context("math-pressure"), &with(min, max), "a.zip", "bob");
+    assert_eq!(r["status"], "accepted", "{r}");
+    let r = ingest_bytes(
+        &context("math-pressure-bad"),
+        &with(min, max + 0.25),
+        "a.zip",
+        "bob",
+    );
+    assert!(reasons(&r).contains("pressure"), "{r}");
+}

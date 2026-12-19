@@ -19,6 +19,8 @@ pub const INPUT_METHODS: [&str; 6] = [
 ];
 const POINTER_TYPES: [&str; 4] = ["pen", "touch", "mouse", "unknown"];
 const OUTPUT_TYPES: [&str; 5] = ["auto", "text", "number", "alphanumeric", "inline-math"];
+/// Categories of the text prompt pools (data/prompts/text-v2); a draw may also be "mixed".
+const PROMPT_CATEGORIES: [&str; 5] = ["letters", "words", "sentences", "numbers", "symbols"];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
@@ -269,11 +271,37 @@ fn guides(s: &Value) -> Check<()> {
     )
 }
 
-/// Parse one InkML document and check its annotations and stroke count.
+/// The optional `pressure` of a sample, `{ min, max }`: its form, and, when
+/// the ink was read, the range of the ink while writing (`Ink::pressure_range`,
+/// without lift points) or the earlier definition with every point. Same
+/// rule as `pressureOf` in collection.mjs and the maths capture.
+fn sample_pressure(s: &Value, ranges: Option<[(f32, f32); 2]>) -> Check<()> {
+    let Some(p) = s.get("pressure") else {
+        return Ok(());
+    };
+    let value = |key: &str| finite(&p[key], f64::MIN, f64::MAX);
+    let (Some(min), Some(max)) = (value("min"), value("max")) else {
+        return Err("pressure".into());
+    };
+    ensure(
+        keys(p, &["min", "max"])
+            && min <= max
+            && ranges.is_none_or(|ranges| {
+                ranges
+                    .iter()
+                    .any(|&(lo, hi)| min as f32 == lo && max as f32 == hi)
+            }),
+        "pressure",
+    )
+}
+
+/// Parse one InkML document and check its annotations, stroke count and
+/// the sample's optional pressure range.
 fn ink(
     files: &BTreeMap<String, Vec<u8>>,
     file: &str,
     annotations: &[(&str, &str)],
+    sample: &Value,
     strokes: usize,
     pressure: &mut Option<(f32, f32)>,
 ) -> Check<usize> {
@@ -290,9 +318,28 @@ fn ink(
             && doc.ink.strokes.iter().all(|s| !s.points.is_empty()),
         &format!("{file}: strokes"),
     )?;
+    let with_lifts = doc
+        .ink
+        .strokes
+        .iter()
+        .flat_map(|s| &s.points)
+        .filter_map(|p| p.pressure)
+        .filter(|f| f.is_finite())
+        .fold(None, |range: Option<(f32, f32)>, f| {
+            Some(range.map_or((f, f), |(lo, hi)| (lo.min(f), hi.max(f))))
+        });
+    let writing = doc.ink.pressure_range();
+    sample_pressure(
+        sample,
+        Some([
+            writing.unwrap_or((0.0, 0.0)),
+            with_lifts.unwrap_or((0.0, 0.0)),
+        ]),
+    )
+    .map_err(|e| format!("{file}: {e}"))?;
     // The range while writing, without lift points (pressure 0). A sample with
     // no pressure at all (0, 0) does not lower another sample's range.
-    if let Some((lo, hi)) = doc.ink.pressure_range() {
+    if let Some((lo, hi)) = writing {
         *pressure = Some(match *pressure {
             None => (lo, hi),
             Some((0.0, 0.0)) => (lo, hi),
@@ -311,7 +358,7 @@ fn adapted_reading(v: &Value, base: &Value, adapter: &mut Option<String>) -> Che
     let object = v.as_object().ok_or("adapted reading")?;
     let hash = v["adapter"]
         .as_str()
-        .filter(|h| h.len() == 64 && h.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')))
+        .filter(|h| lower_hex_64(h))
         .ok_or("adapted reading")?;
     let mut rest = object.clone();
     rest.remove("adapter");
@@ -348,15 +395,17 @@ fn reading(v: &Value) -> Check<(u64, f64)> {
     });
     let errors = v["errors"].as_u64();
     let cer = finite(&v["cer"], 0.0, f64::INFINITY);
-    let decoding_ok = v["decoding"].as_object().is_some_and(|d| d.len() <= 16);
+    let decoding_ok = v["decoding"].as_object().is_some_and(settings);
     ensure(
         keys(
             v,
             &["text", "errors", "cer", "model", "outputType", "decoding"],
-        ) && v["text"]
-            .as_str()
-            .is_some_and(|t| t.chars().count() <= 256 && !t.chars().any(char::is_control))
-            && errors.is_some()
+        ) && v["text"].as_str().is_some_and(|t| {
+            t.chars().count() <= 256
+                && !t
+                    .chars()
+                    .any(|c| c <= '\u{1f}' || matches!(c, '\u{fffe}' | '\u{ffff}'))
+        }) && errors.is_some()
             && cer.is_some()
             && keys(model, &["id", "revision"])
             && id_ok
@@ -366,6 +415,127 @@ fn reading(v: &Value) -> Check<(u64, f64)> {
         "reading",
     )?;
     Ok((errors.unwrap(), cer.unwrap()))
+}
+
+/// Decoding settings as recorded by the page (`settingsFor` in
+/// collection.mjs): at most 16 entries named like identifiers, each null, a
+/// boolean, a number, a short string or a short list of short strings.
+fn settings(d: &Map<String, Value>) -> bool {
+    let name = |k: &str| {
+        let mut b = k.bytes();
+        k.len() <= 32
+            && b.next().is_some_and(|c| c.is_ascii_alphabetic())
+            && b.all(|c| c.is_ascii_alphanumeric())
+    };
+    let short = |v: &Value, max: usize| v.as_str().is_some_and(|t| t.encode_utf16().count() <= max);
+    d.len() <= 16
+        && d.iter().all(|(k, v)| {
+            name(k)
+                && (v.is_null()
+                    || v.is_boolean()
+                    || finite(v, -1e9, 1e9).is_some()
+                    || short(v, 64)
+                    || v.as_array()
+                        .is_some_and(|a| a.len() <= 8 && a.iter().all(|x| short(x, 16))))
+        })
+}
+
+/// The optional draw of a run from the text prompt pools: pool name,
+/// version, SHA-256, category, seed and the drawn prompt ids (`drawFor`).
+fn draw(v: &Value) -> Check<()> {
+    let pool = v["pool"].as_str().unwrap_or_default();
+    let ids = v["ids"].as_array();
+    let count = v["count"].as_u64();
+    ensure(
+        keys(
+            v,
+            &[
+                "pool", "version", "sha256", "category", "seed", "count", "ids",
+            ],
+        ) && (1..=64).contains(&pool.len())
+            && pool.as_bytes()[0].is_ascii_lowercase()
+            && pool
+                .bytes()
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+            && v["version"].as_u64().is_some_and(|n| n >= 1)
+            && v["sha256"].as_str().is_some_and(lower_hex_64)
+            && (v["category"] == "mixed" || PROMPT_CATEGORIES.iter().any(|c| v["category"] == *c))
+            && v["seed"].as_u64().is_some_and(|n| n <= u32::MAX as u64)
+            && count.is_some_and(|n| (1..=1000).contains(&n))
+            && ids.is_some_and(|ids| {
+                ids.len() as u64 == count.unwrap_or(0)
+                    && ids.iter().all(|id| id.as_str().is_some_and(prompt_id))
+                    && ids
+                        .iter()
+                        .map(|id| id.as_str())
+                        .collect::<std::collections::BTreeSet<_>>()
+                        .len()
+                        == ids.len()
+            }),
+        "draw",
+    )
+}
+
+fn lower_hex_64(h: &str) -> bool {
+    h.len() == 64 && h.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+}
+
+/// A prompt id of the text pools: a lowercase letter and three digits.
+fn prompt_id(id: &str) -> bool {
+    let b = id.as_bytes();
+    b.len() == 4 && b[0].is_ascii_lowercase() && b[1..].iter().all(u8::is_ascii_digit)
+}
+
+/// The drawn prompt of a sample: `promptId`, `category` and `outputType`,
+/// all or none, consistent with the draw and the reading (`drawnFor`).
+/// Returns the category.
+fn drawn(s: &Value, draw: Option<&Value>) -> Check<Option<String>> {
+    let fields = ["promptId", "category", "outputType"];
+    let present = fields.iter().filter(|k| s.get(**k).is_some()).count();
+    if present == 0 {
+        return Ok(None);
+    }
+    let category = s["category"].as_str().unwrap_or_default();
+    ensure(
+        present == 3
+            && draw.is_some_and(|d| {
+                d["ids"]
+                    .as_array()
+                    .is_some_and(|ids| ids.contains(&s["promptId"]))
+                    && (d["category"] == "mixed" || d["category"] == category)
+            })
+            && PROMPT_CATEGORIES.contains(&category)
+            && OUTPUT_TYPES.iter().any(|t| s["outputType"] == *t)
+            && s.get("reading")
+                .is_none_or(|r| r["outputType"] == s["outputType"]),
+        "drawn prompt",
+    )?;
+    Ok(Some(category.into()))
+}
+
+/// Exact readings and CER per category, when every sample names its category.
+fn categories(v: &Value, drawn: &[Option<String>]) -> Check<()> {
+    let mut expected = BTreeMap::new();
+    for category in drawn {
+        let Some(category) = category else {
+            return Err("run categories".into());
+        };
+        *expected.entry(category.as_str()).or_insert(0u64) += 1;
+    }
+    let object = v.as_object().ok_or("run categories")?;
+    ensure(
+        keys(v, &PROMPT_CATEGORIES)
+            && object.len() == expected.len()
+            && object.iter().all(|(category, c)| {
+                let count = c["count"].as_u64();
+                keys(c, &["count", "exact", "cer"])
+                    && count.is_some()
+                    && count == expected.get(category.as_str()).copied()
+                    && c["exact"].as_u64().is_some_and(|e| Some(e) <= count)
+                    && finite(&c["cer"], 0.0, f64::INFINITY).is_some()
+            }),
+        "run categories",
+    )
 }
 
 fn iso_time(at: &str) -> bool {
@@ -379,9 +549,17 @@ fn iso_time(at: &str) -> bool {
             23 => *c == b'Z',
             _ => c.is_ascii_digit(),
         })
+        && {
+            let n = |r: std::ops::Range<usize>| at[r].parse::<u32>().unwrap_or(99);
+            (1..=12).contains(&n(5..7))
+                && (1..=31).contains(&n(8..10))
+                && n(11..13) < 24
+                && n(14..16) < 60
+                && n(17..19) < 60
+        }
 }
 
-fn run(v: &Value, samples: &[Sample]) -> Check<Run> {
+fn run(v: &Value, samples: &[Sample], drawn: &[Option<String>]) -> Check<Run> {
     let set = v["set"].as_str().unwrap_or_default();
     let set_ok = (1..=32).contains(&set.len())
         && set.as_bytes()[0].is_ascii_lowercase()
@@ -402,6 +580,7 @@ fn run(v: &Value, samples: &[Sample]) -> Check<Run> {
                 "cer",
                 "threshold",
                 "low",
+                "categories",
             ],
         ) && v["at"].as_str().is_some_and(iso_time)
             && set_ok
@@ -416,6 +595,9 @@ fn run(v: &Value, samples: &[Sample]) -> Check<Run> {
             && v["low"].is_boolean(),
         "run summary",
     )?;
+    if let Some(c) = v.get("categories") {
+        categories(c, drawn)?;
+    }
     Ok(Run {
         set: set.into(),
         count: count.unwrap(),
@@ -436,6 +618,7 @@ fn words(files: &BTreeMap<String, Vec<u8>>, m: &Map<String, Value>) -> Check<Cap
                 "language",
                 "device",
                 "input",
+                "draw",
                 "units",
                 "samples",
                 "contributor",
@@ -448,9 +631,16 @@ fn words(files: &BTreeMap<String, Vec<u8>>, m: &Map<String, Value>) -> Check<Cap
     )?;
     ensure(
         match version {
-            1 => ["contributor", "licence", "publishable", "input", "run"]
-                .iter()
-                .all(|k| !has(m, k)),
+            1 => [
+                "contributor",
+                "licence",
+                "publishable",
+                "input",
+                "draw",
+                "run",
+            ]
+            .iter()
+            .all(|k| !has(m, k)),
             2 => has(m, "contributor"),
             _ => false,
         },
@@ -469,10 +659,18 @@ fn words(files: &BTreeMap<String, Vec<u8>>, m: &Map<String, Value>) -> Check<Cap
     let (credit, name, evaluation, training) = contributor(m)?;
     let licence = licence(m, evaluation, false)?;
     let (input, guessed) = input(m)?;
+    if let Some(d) = m.get("draw") {
+        draw(d)?;
+    }
     let entries = m["samples"].as_array().ok_or("samples")?;
     ensure(
         !entries.is_empty() && entries.len() + 2 == files.len(),
         "sample count does not match the files",
+    )?;
+    ensure(
+        m.get("draw")
+            .is_none_or(|d| entries.len() as u64 <= d["count"].as_u64().unwrap_or(0)),
+        "drawn prompts",
     )?;
     ensure(
         files.keys().all(|f| !f.starts_with("formula-")),
@@ -486,6 +684,8 @@ fn words(files: &BTreeMap<String, Vec<u8>>, m: &Map<String, Value>) -> Check<Cap
     let mut pressure = None;
     let mut adapter = None;
     let mut samples = Vec::new();
+    let mut categories = Vec::new();
+    let mut prompt_ids = std::collections::BTreeSet::new();
     for (i, s) in entries.iter().enumerate() {
         let id = format!("word-{:04}", i + 1);
         let file = format!("{id}.inkml");
@@ -498,7 +698,11 @@ fn words(files: &BTreeMap<String, Vec<u8>>, m: &Map<String, Value>) -> Check<Cap
                     "prompt",
                     "corrected",
                     "pointerTypes",
+                    "pressure",
                     "guides",
+                    "promptId",
+                    "category",
+                    "outputType",
                     "reading",
                     "adaptedReading",
                 ],
@@ -528,6 +732,7 @@ fn words(files: &BTreeMap<String, Vec<u8>>, m: &Map<String, Value>) -> Check<Cap
                 ("source", "inkcommons-capture"),
                 ("language", language),
             ],
+            s,
             pointers,
             &mut pressure,
         )?;
@@ -538,6 +743,13 @@ fn words(files: &BTreeMap<String, Vec<u8>>, m: &Map<String, Value>) -> Check<Cap
         if let Some(a) = s.get("adaptedReading") {
             adapted_reading(a, &s["reading"], &mut adapter).map_err(|e| format!("{id}: {e}"))?;
         }
+        let category = drawn(s, m.get("draw")).map_err(|e| format!("{id}: {e}"))?;
+        ensure(
+            s.get("promptId")
+                .is_none_or(|p| prompt_ids.insert(p.to_string())),
+            &format!("{id}: drawn prompt repeated"),
+        )?;
+        categories.push(category);
         samples.push(Sample {
             id,
             prompt: prompt.into(),
@@ -548,7 +760,7 @@ fn words(files: &BTreeMap<String, Vec<u8>>, m: &Map<String, Value>) -> Check<Cap
         });
     }
     let run = match m.get("run") {
-        Some(r) => Some(run(r, &samples)?),
+        Some(r) => Some(run(r, &samples, &categories)?),
         None => None,
     };
     Ok(Capture {
@@ -649,6 +861,7 @@ fn math(files: &BTreeMap<String, Vec<u8>>, m: &Map<String, Value>) -> Check<Capt
                     "latex",
                     "confirmed",
                     "pointerTypes",
+                    "pressure",
                     "guides",
                 ],
             ) && s["id"] == id.as_str()
@@ -684,10 +897,12 @@ fn math(files: &BTreeMap<String, Vec<u8>>, m: &Map<String, Value>) -> Check<Capt
                     ("prompt", prompt),
                     ("source", "inkcommons-math-capture"),
                 ],
+                s,
                 pointers,
                 &mut pressure,
             )?
         } else {
+            sample_pressure(s, None).map_err(|e| format!("{id}: {e}"))?;
             pointers
         };
         samples.push(Sample {

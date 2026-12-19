@@ -31,14 +31,25 @@ For each ZIP:
      `contributor` (credit, name form, uses, training only with evaluation),
      `licence` and a `publishable` flag recomputed from it, `input` method,
      samples against `refs.tsv` and the `corrected` flags, each InkML's truth,
-     source and language annotations and stroke count, each `reading` and
-     `adaptedReading` (same model and reading type, one adapter hash), and the
-     `run` summary (count equal to the samples, exact ≤ count).
+     source and language annotations and stroke count, each sample's
+     `pressure` against its ink (without lift points, or with them as written
+     before that rule) and `guides`, the `draw` (pool name, version, SHA-256,
+     category, seed, unique prompt ids) and each sample's drawn prompt
+     (`promptId`, `category` and `outputType`, all or none, in the draw, never
+     repeated, the reading's type), each `reading` (text, model, decoding
+     settings) and `adaptedReading` (same model and reading type, one adapter
+     hash, split `train` or `heldout`), and the `run` summary (count equal to
+     the samples, exact ≤ count, valid time, `categories` matching the
+     samples). The rules are those of `readCaptureZip` in `collection.mjs`;
+     `crates/inbox/tests/data/site/` holds ZIPs written by it
+     (`node crates/wasm/js/site-capture-zips.mjs`), and the check script
+     verifies they are current.
    - **Maths** ([math-capture.md](math-capture.md)): manifest v1, prompt list
      name, version and SHA-256 against this repository's list (`math-v1` is
      the test split, `math-v2` the dev split), the licence, uses and input
-     method, each formula's canonical LaTeX against the list, `refs.tsv`, and
-     the InkML annotations of every confirmed formula.
+     method, each formula's canonical LaTeX against the list, `refs.tsv`, the
+     InkML annotations of every confirmed formula, and each optional
+     `pressure` (against the ink of confirmed formulas) and `guides`.
    - **Duplicates:** the SHA-256 of the ZIP is compared with every
      `SHA256SUMS` under `captures/` and the quarantine, and with the log.
 3. **Classify it.**
