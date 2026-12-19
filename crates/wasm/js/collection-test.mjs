@@ -85,6 +85,7 @@ export async function testCollection({ readCaptureZip, writeCaptureZip, inkmlDoc
     await testReadings({ readCaptureZip, writeCaptureZip }, collection);
     await testDraw({ readCaptureZip, writeCaptureZip }, collection);
     await testGuides({ readCaptureZip, writeCaptureZip }, collection);
+    await testAdapted({ readCaptureZip, writeCaptureZip }, collection);
     for (const index of [8, 14, 30, 75, bytes.length - 30, bytes.length - 7]) {
         const bad = bytes.slice();
         bad[index] ^= 1;
@@ -346,6 +347,44 @@ async function testPressure({ readCaptureZip, writeCaptureZip }, collection, fil
         const read = readCaptureZip(storeZip([...files]));
         if (valid) assert.deepEqual((await read).samples[0].pressure, ranges[0]);
         else await assert.rejects(read, /pressure|sample fields/);
+    }
+}
+
+// The reading after adapting the model to the writer: same model and reading
+// type as `reading`, the adapter's SHA-256 and the sample's split. Optional.
+async function testAdapted({ readCaptureZip, writeCaptureZip }, collection) {
+    const model = { id: 'InkCommons/inkcommons-recognition-preview', revision: '9bb76c002674b0dd09ab7f14e42d3b50bf4daeca' };
+    const reading = text => ({ text, errors: 1, cer: 0.25, model, outputType: 'text', decoding: { beamWidth: 4 } });
+    const adapter = 'ab'.repeat(32);
+    const adaptedReading = (text, split) => ({ ...reading(text), errors: 0, cer: 0, adapter, split });
+    const samples = [
+        { ...collection.samples[0], reading: reading('ete'), adaptedReading: adaptedReading('été', 'train') },
+        { ...collection.samples[1], reading: reading('cour'), adaptedReading: adaptedReading('cœur', 'heldout') },
+    ];
+    const zip = writeCaptureZip({ ...collection, samples });
+    const manifest = JSON.parse((await unpack(zip)).get('manifest.json'));
+    assert.deepEqual(Object.keys(manifest.samples[0]).slice(-2), ['reading', 'adaptedReading']);
+    assert.deepEqual(manifest.samples[1].adaptedReading, adaptedReading('cœur', 'heldout'));
+    const read = await readCaptureZip(zip);
+    assert.deepEqual(read.samples.map(s => s.adaptedReading.split), ['train', 'heldout']);
+    // Rewriting keeps them byte for byte; samples without one stay without.
+    assert.deepEqual(new Uint8Array(await writeCaptureZip(read).arrayBuffer()), new Uint8Array(await zip.arrayBuffer()));
+    const one = await readCaptureZip(writeCaptureZip({ ...collection, samples: [samples[0], { ...samples[1], adaptedReading: undefined }] }));
+    assert.ok(!('adaptedReading' in one.samples[1]));
+    for (const [bad, fields] of [
+        [{ split: 'test' }, null], [{ adapter: 'AB'.repeat(32) }, null], [{ adapter: 'ab' }, null],
+        [{ outputType: 'number' }, null], [{ model: { ...model, revision: 'local' } }, null], [{ text: 'a\tb' }, null],
+        [{ extra: 1 }, null], [{ adapter: 'cd'.repeat(32) }, 1], [null, 'no reading']]) {
+        const edited = samples.map((s, i) => ({ ...s }));
+        if (fields === 'no reading') delete edited[0].reading;
+        else edited[fields ?? 0] = { ...edited[fields ?? 0], adaptedReading: { ...edited[fields ?? 0].adaptedReading, ...bad } };
+        assert.throws(() => writeCaptureZip({ ...collection, samples: edited }), /adapted reading/, JSON.stringify(bad));
+        const files = await unpack(zip);
+        const json = JSON.parse(files.get('manifest.json'));
+        if (fields === 'no reading') delete json.samples[0].reading;
+        else Object.assign(json.samples[fields ?? 0].adaptedReading, bad);
+        files.set('manifest.json', JSON.stringify(json, null, 2) + '\n');
+        await assert.rejects(readCaptureZip(storeZip([...files])), /adapted reading/, JSON.stringify(bad));
     }
 }
 

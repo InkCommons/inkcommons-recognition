@@ -24,6 +24,8 @@ export interface CaptureSample {
     outputType?: CaptureReading['outputType'];
     /** The evaluate page's reading of this sample, if any. */
     reading?: CaptureReading;
+    /** The reading with the writer's adapter, when the run was adapted. Needs `reading`. */
+    adaptedReading?: CaptureAdaptedReading;
 }
 
 /**
@@ -78,6 +80,17 @@ export interface CaptureReading {
 }
 
 /** Summary of an evaluate run. `count` is the number of samples, each with a reading. */
+/**
+ * A reading by the same model and reading type once adapted to the writer.
+ * `adapter` is the SHA-256 of the personal adapter file (.icwa), never the
+ * file; `split` says whether the sample trained it or was held out.
+ */
+export interface CaptureAdaptedReading extends CaptureReading {
+    adapter: string;
+    split: 'train' | 'heldout';
+}
+export const adaptationSplits: readonly ('train' | 'heldout')[];
+
 export interface CaptureRun {
     at: string;
     set: string;
@@ -150,7 +163,8 @@ export function writeCaptureZip(collection: {
     draw?: CaptureDraw | null;
     /** Needs a reading on every sample. */
     run?: CaptureRun | null;
-    samples: readonly (CaptureSample | { text: string; prompt?: string; strokes: readonly PadStroke[]; guides?: CaptureGuides })[];
+    samples: readonly (CaptureSample | { text: string; prompt?: string; strokes: readonly PadStroke[]; guides?: CaptureGuides;
+        reading?: CaptureReading; adaptedReading?: CaptureAdaptedReading })[];
 }): Blob;
 
 /** One capture-profile InkML document for pad strokes. Escape `truth` for XML first. */
