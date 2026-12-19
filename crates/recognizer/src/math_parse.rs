@@ -620,6 +620,22 @@ pub fn recognize_n_rescored(
     n: usize,
     rescoring: Option<&Rescoring>,
 ) -> Result<MathRecognition, StrokeModelError> {
+    recognize_n_ranked(model, ink, strokes, id, n, rescoring, None)
+}
+
+/// [`recognize_n_rescored`] with an optional structure penalty: each
+/// candidate score is multiplied by `penalty` to the power of its
+/// [`crate::math_structure::violations`] before ranking (0 rejects any
+/// candidate with a violation unless all have one: ties keep their order).
+pub fn recognize_n_ranked(
+    model: &StrokeModel,
+    ink: &Ink,
+    strokes: &[u32],
+    id: &Model,
+    n: usize,
+    rescoring: Option<&Rescoring>,
+    structure: Option<f32>,
+) -> Result<MathRecognition, StrokeModelError> {
     let (scale, pairs) = model.score_pairs(ink, strokes)?;
     let region = Region {
         ink,
@@ -648,6 +664,9 @@ pub fn recognize_n_rescored(
         }
         if n == 1 {
             rescore(&mut readings, r);
+            if let Some(p) = structure {
+                penalise(&mut readings, p);
+            }
             readings.truncate(1);
         }
     }
@@ -696,6 +715,9 @@ pub fn recognize_n_rescored(
         if let Some(r) = rescoring {
             rescore(&mut readings, r);
         }
+        if let Some(p) = structure {
+            penalise(&mut readings, p);
+        }
         readings.sort_by(|a, b| b.score.total_cmp(&a.score));
         let mut seen = std::collections::BTreeSet::new();
         readings.retain(|c| {
@@ -725,6 +747,44 @@ fn rescore(readings: &mut [MathCandidate], r: &Rescoring) {
         c.score *= (f64::from(r.weight) * r.prior.mean_log_prob(&c.latex)).exp();
     }
     readings.sort_by(|a, b| b.score.total_cmp(&a.score));
+}
+
+/// Multiply each score by `penalty` to the power of the candidate's
+/// structure violations, best first. With `penalty` 0, violating candidates
+/// rank after every clean one but keep their relative order.
+fn penalise(readings: &mut [MathCandidate], penalty: f32) {
+    let v: Vec<usize> = readings
+        .iter()
+        .map(|c| crate::math_structure::violations(&candidate_graph(c)))
+        .collect();
+    let mut keyed: Vec<(usize, MathCandidate)> =
+        v.into_iter().zip(readings.iter().cloned()).collect();
+    if penalty > 0. {
+        for (k, c) in keyed.iter_mut() {
+            c.score *= f64::from(penalty).powi(*k as i32);
+        }
+        keyed.sort_by(|a, b| b.1.score.total_cmp(&a.1.score));
+    } else {
+        keyed.sort_by(|a, b| {
+            (a.0 > 0)
+                .cmp(&(b.0 > 0))
+                .then(b.1.score.total_cmp(&a.1.score))
+        });
+        // Keep the order through the later sort by score: clean first.
+        let floor = keyed
+            .iter()
+            .filter(|x| x.0 == 0)
+            .map(|x| x.1.score)
+            .fold(f64::MAX, f64::min);
+        for (k, c) in keyed.iter_mut() {
+            if *k > 0 && floor < f64::MAX {
+                c.score = c.score.min(floor) * 1e-6;
+            }
+        }
+    }
+    for (slot, (_, c)) in readings.iter_mut().zip(keyed) {
+        *slot = c;
+    }
 }
 
 /// The label graph of a candidate, with region stroke indices.

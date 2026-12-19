@@ -22,6 +22,7 @@ pub mod math;
 pub mod math_align;
 pub mod math_parse;
 pub mod math_prior;
+pub mod math_structure;
 pub mod metrics;
 pub mod offline;
 pub mod page;

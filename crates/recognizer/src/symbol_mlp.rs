@@ -259,8 +259,22 @@ pub struct PairScores {
 
 /// The pair classifier and the symbol-in-context classifier of M8.8.
 pub struct StrokeModel {
-    pairs: SymbolMlp,
-    context: SymbolMlp,
+    /// One or more members; with several, every probability is the
+    /// arithmetic mean of the members' probabilities (seed ensemble).
+    pairs: Vec<SymbolMlp>,
+    context: Vec<SymbolMlp>,
+}
+
+fn mean_probabilities(models: &[SymbolMlp], input: &[f32]) -> Result<Vec<f32>, StrokeModelError> {
+    let mut sum = models[0].probabilities(input)?;
+    for m in &models[1..] {
+        for (s, p) in sum.iter_mut().zip(m.probabilities(input)?) {
+            *s += p;
+        }
+    }
+    let n = models.len() as f32;
+    sum.iter_mut().for_each(|s| *s /= n);
+    Ok(sum)
 }
 
 impl StrokeModel {
@@ -290,7 +304,28 @@ impl StrokeModel {
         {
             return Err(invalid("context labels differ from the vocabulary"));
         }
-        Ok(Self { pairs, context })
+        Ok(Self {
+            pairs: vec![pairs],
+            context: vec![context],
+        })
+    }
+
+    /// A seed ensemble: every member is checked as by [`StrokeModel::new`]
+    /// and the scores are the mean of the members' probabilities.
+    pub fn ensemble(members: Vec<(SymbolMlp, SymbolMlp)>) -> Result<Self, StrokeModelError> {
+        let mut out = Self {
+            pairs: Vec::new(),
+            context: Vec::new(),
+        };
+        for (p, c) in members {
+            let one = Self::new(p, c)?;
+            out.pairs.extend(one.pairs);
+            out.context.extend(one.context);
+        }
+        if out.pairs.is_empty() {
+            return Err(invalid("an ensemble needs at least one member"));
+        }
+        Ok(out)
     }
 
     /// Class probabilities of the region strokes `(a, b)`, `a < b`, as for
@@ -303,8 +338,7 @@ impl StrokeModel {
         b: u32,
         scale: f32,
     ) -> Result<Vec<f32>, StrokeModelError> {
-        self.pairs
-            .probabilities(&pair_features(ink, strokes, a, b, scale)?)
+        mean_probabilities(&self.pairs, &pair_features(ink, strokes, a, b, scale)?)
     }
 
     /// Region scale and the scores of every candidate pair of the region.
@@ -320,7 +354,7 @@ impl StrokeModel {
             out.push(PairScores {
                 a,
                 b,
-                probabilities: self.pairs.probabilities(&features)?,
+                probabilities: mean_probabilities(&self.pairs, &features)?,
             });
         }
         Ok((scale, out))
@@ -335,8 +369,10 @@ impl StrokeModel {
         symbol: &[u32],
         scale: f32,
     ) -> Result<Vec<f32>, StrokeModelError> {
-        self.context
-            .probabilities(&context_features(ink, strokes, symbol, scale)?)
+        mean_probabilities(
+            &self.context,
+            &context_features(ink, strokes, symbol, scale)?,
+        )
     }
 }
 
