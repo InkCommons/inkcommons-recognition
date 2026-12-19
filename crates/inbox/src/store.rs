@@ -1,0 +1,524 @@
+//! Read access to filed captures for the page: list, detail and ink as SVG.
+//!
+//! A capture is named by an *id*, never by a path: the name of its folder
+//! under `captures/`, followed by `~<key>` when the folder holds several
+//! captures. The key is the stem of a ZIP in the folder, or `extracted` for
+//! the files of a capture ZIP extracted in the folder itself (filed by hand
+//! before `inkinbox`). The server only ever opens a source found by listing
+//! the folder, never a name taken from the request. Folders and files must be
+//! real (not symbolic links). A ZIP listed in `SHA256SUMS` must match it.
+//! Every capture is checked again with the intake rules before anything in
+//! it is shown.
+use crate::capture::{self, Capture, Kind};
+use crate::ingest::{self, Context};
+use crate::zip;
+use inkcommons_recognizer::Ink;
+use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
+use std::collections::BTreeMap;
+use std::fs;
+use std::path::{Path, PathBuf};
+
+/// Key of the files of a capture extracted in its folder.
+pub const EXTRACTED: &str = "extracted";
+
+fn plain(s: &str) -> bool {
+    (1..=100).contains(&s.len())
+        && !s.starts_with('.')
+        && s.bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.'))
+        && !s.contains("..")
+}
+
+/// A capture id: a plain folder name, optionally `~` and a plain key.
+pub fn valid_id(id: &str) -> bool {
+    match id.split_once('~') {
+        Some((folder, key)) => plain(folder) && plain(key),
+        None => plain(id),
+    }
+}
+
+/// A sample id as written by the pages: `word-NNNN` or `formula-NNNN`.
+pub fn valid_sample(id: &str) -> bool {
+    let digits = id
+        .strip_prefix("word-")
+        .or_else(|| id.strip_prefix("formula-"));
+    digits.is_some_and(|d| (4..=6).contains(&d.len()) && d.bytes().all(|b| b.is_ascii_digit()))
+}
+
+/// Where a capture's bytes are.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Source {
+    /// A ZIP in the folder, with the SHA-256 recorded in `SHA256SUMS` if any.
+    Zip {
+        name: String,
+        listed: Option<String>,
+    },
+    /// Capture files extracted in the folder.
+    Extracted,
+}
+
+impl Source {
+    fn key(&self) -> String {
+        match self {
+            Source::Zip { name, .. } => name.trim_end_matches(".zip").to_string(),
+            Source::Extracted => EXTRACTED.to_string(),
+        }
+    }
+}
+
+fn is_file(path: &Path) -> bool {
+    fs::symlink_metadata(path).is_ok_and(|m| m.is_file())
+}
+
+fn is_dir(path: &Path) -> bool {
+    fs::symlink_metadata(path).is_ok_and(|m| m.is_dir())
+}
+
+/// The captures in a folder, in name order.
+pub fn sources(dir: &Path) -> Vec<Source> {
+    let mut listed = BTreeMap::new();
+    for line in fs::read_to_string(dir.join("SHA256SUMS"))
+        .unwrap_or_default()
+        .lines()
+    {
+        if let Some((sum, name)) = line.split_once("  ") {
+            if sum.len() == 64 && sum.bytes().all(|b| b.is_ascii_hexdigit()) {
+                listed.insert(name.to_string(), sum.to_string());
+            }
+        }
+    }
+    let mut out = Vec::new();
+    let mut names: Vec<String> = fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .collect();
+    names.sort();
+    for name in &names {
+        if name.ends_with(".zip") && ingest::stored_name(name) == *name && is_file(&dir.join(name))
+        {
+            out.push(Source::Zip {
+                name: name.clone(),
+                listed: listed.get(name).cloned(),
+            });
+        }
+    }
+    if is_file(&dir.join("manifest.json")) && is_file(&dir.join("refs.tsv")) {
+        out.push(Source::Extracted);
+    }
+    out
+}
+
+fn id_of(folder: &str, source: &Source, count: usize) -> String {
+    if count == 1 {
+        folder.to_string()
+    } else {
+        format!("{folder}~{}", source.key())
+    }
+}
+
+/// A filed capture, read and checked.
+pub struct Loaded {
+    pub id: String,
+    /// The capture's folder.
+    pub dir: PathBuf,
+    /// Where the analysis of this capture is cached: `analysis/<key>/`.
+    pub analysis_dir: PathBuf,
+    pub source: Source,
+    /// SHA-256 of the ZIP, or of the extracted files (name, length and bytes
+    /// of each, in name order).
+    pub sha256: String,
+    /// The ZIP's SHA-256 matched one recorded in `SHA256SUMS`.
+    pub verified: bool,
+    /// Listed in `own_captures`: the maintainer's own ink, private.
+    pub own: bool,
+    pub files: BTreeMap<String, Vec<u8>>,
+    pub capture: Capture,
+    pub manifest: Value,
+}
+
+impl Loaded {
+    /// The manifest entry of a sample.
+    pub fn entry(&self, sample: &str) -> Option<&Value> {
+        self.manifest["samples"]
+            .as_array()?
+            .iter()
+            .find(|s| s["id"] == sample)
+    }
+
+    /// The ink of a sample, parsed with the repository's InkML reader.
+    pub fn ink(&self, sample: &str) -> Result<Ink, String> {
+        let file = format!("{sample}.inkml");
+        let bytes = self.files.get(&file).ok_or("no such sample")?;
+        let text = std::str::from_utf8(bytes).map_err(|_| "InkML is not UTF-8")?;
+        Ok(inkcommons_inkml::read(text)
+            .map_err(|e| format!("{sample}: {e}"))?
+            .ink)
+    }
+
+    pub fn sample_ids(&self) -> Vec<String> {
+        self.capture.samples.iter().map(|s| s.id.clone()).collect()
+    }
+}
+
+/// The folder and source of a capture id, found by listing the folder.
+pub fn resolve(ctx: &Context, id: &str) -> Result<(PathBuf, Source), String> {
+    if !valid_id(id) {
+        return Err("invalid capture id".into());
+    }
+    let (folder, key) = match id.split_once('~') {
+        Some((f, k)) => (f, Some(k)),
+        None => (id, None),
+    };
+    let dir = ctx.captures().join(folder);
+    if !is_dir(&dir) {
+        return Err("no such capture".into());
+    }
+    let all = sources(&dir);
+    let found = match key {
+        None if all.len() == 1 => all.into_iter().next(),
+        None => None,
+        Some(k) if all.len() > 1 => all.into_iter().find(|s| s.key() == k),
+        Some(_) => None,
+    };
+    found
+        .map(|s| (dir, s))
+        .ok_or_else(|| "no such capture".into())
+}
+
+/// Read the capture files extracted in a folder: only the names a capture
+/// ZIP may hold, regular files only, within the ZIP limits.
+fn extracted(dir: &Path, ctx: &Context) -> Result<BTreeMap<String, Vec<u8>>, String> {
+    let mut files = BTreeMap::new();
+    let mut total = 0u64;
+    for entry in fs::read_dir(dir).map_err(|e| e.to_string())?.flatten() {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if !zip::expected_name(&name) || !is_file(&entry.path()) {
+            continue;
+        }
+        if files.len() >= ctx.limits.max_entries {
+            return Err("too many files".into());
+        }
+        let bytes = ingest::read_limited(&entry.path(), ctx.limits.max_entry as u64)?;
+        total += bytes.len() as u64;
+        if total > ctx.limits.max_zip {
+            return Err("capture too large".into());
+        }
+        files.insert(name, bytes);
+    }
+    Ok(files)
+}
+
+fn digest_files(files: &BTreeMap<String, Vec<u8>>) -> String {
+    let mut h = Sha256::new();
+    for (name, bytes) in files {
+        h.update((name.len() as u64).to_le_bytes());
+        h.update(name.as_bytes());
+        h.update((bytes.len() as u64).to_le_bytes());
+        h.update(bytes);
+    }
+    format!("{:x}", h.finalize())
+}
+
+/// Read and check one capture.
+pub fn open(ctx: &Context, id: &str) -> Result<Loaded, String> {
+    let (dir, source) = resolve(ctx, id)?;
+    let (files, sha256, verified) = match &source {
+        Source::Zip { name, listed } => {
+            let bytes = ingest::read_limited(&dir.join(name), ctx.limits.max_zip)?;
+            let sum = format!("{:x}", Sha256::digest(&bytes));
+            if listed.as_ref().is_some_and(|l| *l != sum) {
+                return Err("the ZIP changed since it was filed (SHA-256 mismatch)".into());
+            }
+            (zip::read(&bytes, &ctx.limits)?, sum, listed.is_some())
+        }
+        Source::Extracted => {
+            let files = extracted(&dir, ctx)?;
+            let sum = digest_files(&files);
+            (files, sum, false)
+        }
+    };
+    let mut capture = capture::parse(&files).map_err(|e| format!("invalid capture: {e}"))?;
+    let folder = id.split('~').next().unwrap_or(id);
+    let own = ctx.own_captures.iter().any(|o| o == id || o == folder);
+    if own {
+        // The maintainer's own ink: private evaluation and training, never published.
+        capture.evaluation = true;
+        capture.training = true;
+    }
+    let manifest: Value = serde_json::from_slice(&files["manifest.json"])
+        .map_err(|e| format!("manifest.json: {e}"))?;
+    Ok(Loaded {
+        id: id.to_string(),
+        analysis_dir: dir.join("analysis").join(source.key()),
+        dir,
+        source,
+        sha256,
+        verified,
+        own,
+        files,
+        capture,
+        manifest,
+    })
+}
+
+fn uses(c: &Capture) -> Value {
+    json!({"evaluation": c.evaluation, "training": c.training})
+}
+
+/// Every capture under `captures/`, newest folder first, with what the
+/// intake log says about it. Folders without a capture `inkinbox` can read
+/// are listed with `readable: false`.
+pub fn list(ctx: &Context) -> Vec<Value> {
+    let log: BTreeMap<String, Value> = ingest::read_log(ctx)
+        .into_iter()
+        .filter(|e| e["status"] == "accepted")
+        .filter_map(|e| Some((e["sha256"].as_str()?.to_string(), e)))
+        .collect();
+    let mut folders: Vec<(String, PathBuf)> = fs::read_dir(ctx.captures())
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|e| (e.file_name().to_string_lossy().into_owned(), e.path()))
+        .filter(|(name, path)| plain(name) && is_dir(path))
+        .collect();
+    folders.sort_by(|a, b| b.0.cmp(&a.0));
+    let mut rows = Vec::new();
+    for (folder, dir) in folders {
+        let all = sources(&dir);
+        if all.is_empty() {
+            rows.push(json!({"id": folder, "readable": false}));
+            continue;
+        }
+        for source in &all {
+            let id = id_of(&folder, source, all.len());
+            let analysed = dir
+                .join("analysis")
+                .join(source.key())
+                .join("results.json")
+                .exists();
+            let logged = match source {
+                Source::Zip {
+                    listed: Some(sum), ..
+                } => log.get(sum),
+                _ => None,
+            };
+            rows.push(match logged {
+                Some(e) => json!({
+                    "id": id, "readable": true, "kind": e["kind"], "set": e["set"],
+                    "list": e["list"], "samples": e["samples"], "uses": e["uses"],
+                    "input": e["input"], "at": e["at"], "analysed": analysed,
+                    "own": ctx.own_captures.iter().any(|o| *o == id || *o == folder),
+                }),
+                None => json!({
+                    "id": id, "readable": true, "analysed": analysed, "legacy": true,
+                    "own": ctx.own_captures.iter().any(|o| *o == id || *o == folder),
+                }),
+            });
+        }
+    }
+    rows
+}
+
+/// Metadata of a capture for the page. No path, no contributor name.
+pub fn meta(l: &Loaded) -> Value {
+    let c = &l.capture;
+    let m = &l.manifest;
+    let samples = m["samples"].as_array().cloned().unwrap_or_default();
+    let x_heights: Vec<f64> = samples
+        .iter()
+        .filter_map(|s| s["guides"]["xHeight"].as_f64())
+        .collect();
+    let guides = json!({
+        "samples": samples.iter().filter(|s| s.get("guides").is_some()).count(),
+        "x_height": if x_heights.is_empty() { Value::Null } else {
+            json!([x_heights.iter().cloned().fold(f64::INFINITY, f64::min),
+                   x_heights.iter().cloned().fold(f64::NEG_INFINITY, f64::max)])
+        },
+    });
+    let mut pointers: BTreeMap<String, u64> = BTreeMap::new();
+    for s in &samples {
+        for p in s["pointerTypes"].as_array().into_iter().flatten() {
+            *pointers
+                .entry(p.as_str().unwrap_or("?").to_string())
+                .or_default() += 1;
+        }
+    }
+    let mut output_types: BTreeMap<String, u64> = BTreeMap::new();
+    for s in &samples {
+        if let Some(t) = s["outputType"].as_str() {
+            *output_types.entry(t.to_string()).or_default() += 1;
+        }
+    }
+    json!({
+        "id": l.id,
+        "kind": c.kind.as_str(),
+        "list": c.list,
+        "set": c.set_name(),
+        "language": c.language,
+        "device": c.device,
+        "input": {"method": c.input, "guessed": c.guessed},
+        "licence": m["licence"]["id"].as_str(),
+        "publishable": c.publishable,
+        "uses": uses(c),
+        "credit": c.credit,
+        "split": c.split,
+        "prompts": m.get("prompts"),
+        "draw": m.get("draw").map(|d| json!({"pool": d["pool"], "category": d["category"], "count": d["count"]})),
+        "run": c.run.as_ref().map(|r| json!({"set": r.set, "count": r.count, "exact": r.exact, "cer": r.cer})),
+        "pressure": c.pressure.map(|(a, b)| json!({"min": a, "max": b})),
+        "guides": guides,
+        "pointer_strokes": pointers,
+        "output_types": output_types,
+        "counts": {
+            "samples": c.samples.len(),
+            "confirmed": c.confirmed(),
+            "strokes": c.samples.iter().map(|s| s.strokes).sum::<usize>(),
+        },
+        "sha256": l.sha256,
+        "source": match &l.source { Source::Zip { .. } => "zip", Source::Extracted => "extracted" },
+        "verified": l.verified,
+        "own": l.own,
+    })
+}
+
+/// One sample for the page: prompt, reference, stored readings.
+pub fn sample(l: &Loaded, s: &capture::Sample) -> Value {
+    let e = l.entry(&s.id).cloned().unwrap_or(Value::Null);
+    let reading = |r: &Value| {
+        if r.is_null() {
+            return Value::Null;
+        }
+        json!({
+            // Words readings have text and CER; maths readings (Evaluate maths) LaTeX and TER.
+            "text": r.get("text").unwrap_or(&r["latex"]),
+            "cer": r.get("cer").unwrap_or(&r["ter"]),
+            "errors": r["errors"],
+            "model": r["model"]["revision"].as_str().map(|v| v.chars().take(12).collect::<String>()),
+            "output_type": r["outputType"],
+        })
+    };
+    json!({
+        "id": s.id,
+        "prompt": s.prompt,
+        "reference": s.text,
+        "confirmed": s.confirmed,
+        "corrected": e["corrected"],
+        "strokes": s.strokes,
+        "category": e["category"],
+        "output_type": e["outputType"],
+        "pointer": e["pointerTypes"][0],
+        "reading": reading(&e["reading"]),
+        "adapted_reading": reading(&e["adaptedReading"]),
+        "kind": l.capture.kind.as_str(),
+    })
+}
+
+/// The ink of a sample as a standalone SVG: one polyline per stroke, in a
+/// view box around the ink. Only numbers from the parsed ink reach it.
+pub fn svg(ink: &Ink) -> String {
+    let points = ink.strokes.iter().flat_map(|s| &s.points);
+    let (mut x0, mut y0, mut x1, mut y1) = (f32::MAX, f32::MAX, f32::MIN, f32::MIN);
+    for p in points {
+        if p.x.is_finite() && p.y.is_finite() {
+            x0 = x0.min(p.x);
+            y0 = y0.min(p.y);
+            x1 = x1.max(p.x);
+            y1 = y1.max(p.y);
+        }
+    }
+    if x0 > x1 {
+        (x0, y0, x1, y1) = (0.0, 0.0, 1.0, 1.0);
+    }
+    let size = (x1 - x0).max(y1 - y0).max(1.0);
+    let pad = size * 0.06;
+    let width = size / 90.0 + 1.0;
+    let mut out = format!(
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"{:.1} {:.1} {:.1} {:.1}\" \
+         fill=\"none\" stroke=\"#1a1a2e\" stroke-width=\"{width:.2}\" stroke-linecap=\"round\" \
+         stroke-linejoin=\"round\">",
+        x0 - pad,
+        y0 - pad,
+        x1 - x0 + 2.0 * pad,
+        y1 - y0 + 2.0 * pad
+    );
+    for stroke in &ink.strokes {
+        let pts: Vec<String> = stroke
+            .points
+            .iter()
+            .filter(|p| p.x.is_finite() && p.y.is_finite())
+            .map(|p| format!("{:.1},{:.1}", p.x, p.y))
+            .collect();
+        match pts.len() {
+            0 => {}
+            1 => out.push_str(&format!(
+                "<circle cx=\"{}\" r=\"{:.2}\" fill=\"#1a1a2e\"/>",
+                pts[0].replacen(',', "\" cy=\"", 1),
+                width
+            )),
+            _ => out.push_str(&format!("<polyline points=\"{}\"/>", pts.join(" "))),
+        }
+    }
+    out.push_str("</svg>");
+    out
+}
+
+/// True for a words capture.
+pub fn is_words(l: &Loaded) -> bool {
+    l.capture.kind == Kind::Words
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use inkcommons_recognizer::{Point, Stroke};
+
+    #[test]
+    fn ids_are_single_plain_segments() {
+        for ok in ["2026-12-19-words-symbols", "2026-12-18", "a.b_c-2"] {
+            assert!(valid_id(ok), "{ok}");
+        }
+        for bad in [
+            "", "..", "../x", "a/b", "a\\b", ".hidden", "a..b", "a b", "é", "%2e%2e",
+        ] {
+            assert!(!valid_id(bad), "{bad}");
+        }
+        assert!(valid_sample("word-0001") && valid_sample("formula-0040"));
+        for bad in [
+            "word-1",
+            "word-00a1",
+            "../word-0001",
+            "manifest",
+            "word-0001.inkml",
+        ] {
+            assert!(!valid_sample(bad), "{bad}");
+        }
+    }
+
+    #[test]
+    fn svg_has_one_polyline_per_stroke_and_numbers_only() {
+        let p = |x, y| Point {
+            x,
+            y,
+            t: None,
+            pressure: None,
+        };
+        let ink = Ink {
+            strokes: vec![
+                Stroke {
+                    points: vec![p(0.0, 0.0), p(10.0, 5.0)],
+                },
+                Stroke {
+                    points: vec![p(3.0, 3.0)],
+                },
+            ],
+        };
+        let s = svg(&ink);
+        assert_eq!(s.matches("<polyline").count(), 1);
+        assert_eq!(s.matches("<circle").count(), 1);
+        assert!(s.starts_with("<svg") && s.ends_with("</svg>"));
+        assert!(svg(&Ink::default()).contains("viewBox"));
+    }
+}

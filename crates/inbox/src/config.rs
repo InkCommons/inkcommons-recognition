@@ -80,7 +80,92 @@ pub struct Config {
     /// Rebuild `data/generated/inkcommons-volunteer-math` after a maths ZIP,
     /// as `scripts/add-math-capture.sh` does. Default true.
     pub rebuild_math: Option<bool>,
+    /// Capture ids or folders under `captures/` holding the maintainer's own
+    /// ink: evaluation and training are allowed (privately, outside any
+    /// repository) whatever the manifest says. Never published.
+    #[serde(default)]
+    pub own_captures: Vec<String>,
     pub serve: Serve,
+    pub analysis: Analysis,
+}
+
+/// `[analysis]`: local reading of filed captures by the current models.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Analysis {
+    /// Directory of the pinned model bundles (`inkinbox models fetch`).
+    /// Absolute, outside any Git working tree. Unset: no analysis.
+    pub model_cache: Option<PathBuf>,
+    /// Worker threads of an analysis, 1 or 2 (more is refused).
+    pub threads: usize,
+    /// Line models for words captures, by Hub tag.
+    pub line_models: Vec<String>,
+    /// Maths model for maths captures, by Hub tag.
+    pub math_model: String,
+    /// LaTeX token prior of maths readings (M8.11c), by tag; "" for none.
+    /// Maths captures are then read without and with it.
+    pub math_prior: String,
+    /// Weight of the prior in the n-best rescoring.
+    pub math_prior_weight: f32,
+}
+
+impl Default for Analysis {
+    fn default() -> Self {
+        let d = crate::analysis::Settings::default();
+        Self {
+            model_cache: None,
+            threads: d.threads,
+            line_models: d.line_models,
+            math_model: d.math_model,
+            math_prior: d.math_prior.unwrap_or_default(),
+            math_prior_weight: d.math_prior_weight,
+        }
+    }
+}
+
+impl Analysis {
+    /// Checked settings.
+    pub fn settings(&self) -> Result<crate::analysis::Settings, String> {
+        if !(1..=2).contains(&self.threads) {
+            return Err("[analysis] threads must be 1 or 2".into());
+        }
+        if let Some(cache) = &self.model_cache {
+            if !cache.is_absolute() {
+                return Err("[analysis] model_cache must be an absolute path".into());
+            }
+            if let Some(repo) = cache.ancestors().find(|a| a.join(".git").exists()) {
+                return Err(format!(
+                    "[analysis] model_cache is inside the Git working tree {}",
+                    repo.display()
+                ));
+            }
+        }
+        if !(self.math_prior_weight.is_finite() && (0.0..=4.0).contains(&self.math_prior_weight)) {
+            return Err("[analysis] math_prior_weight must be between 0 and 4".into());
+        }
+        let prior = Some(&self.math_prior).filter(|p| !p.is_empty());
+        for tag in self
+            .line_models
+            .iter()
+            .chain([&self.math_model])
+            .chain(prior)
+        {
+            if crate::models::pinned(tag).is_none() {
+                return Err(format!("[analysis] unknown model {tag:?}"));
+            }
+        }
+        if self.line_models.is_empty() {
+            return Err("[analysis] line_models is empty".into());
+        }
+        Ok(crate::analysis::Settings {
+            model_cache: self.model_cache.clone(),
+            threads: self.threads,
+            line_models: self.line_models.clone(),
+            math_model: self.math_model.clone(),
+            math_prior: Some(self.math_prior.clone()).filter(|p| !p.is_empty()),
+            math_prior_weight: self.math_prior_weight,
+        })
+    }
 }
 
 /// Where the configuration lives: `$INKCOMMONS_INGEST_CONFIG`, else
@@ -117,6 +202,7 @@ impl Config {
         }
         config.serve.trusted()?;
         config.serve.logout()?;
+        config.analysis.settings()?;
         Ok(config)
     }
 

@@ -5,9 +5,13 @@
 #[cfg(not(unix))]
 compile_error!("inkcommons-inbox is a Unix maintainer tool");
 
+pub mod analysis;
 pub mod capture;
 pub mod config;
 pub mod ingest;
+pub mod models;
+pub mod registry;
 pub mod server;
+pub mod store;
 pub mod util;
 pub mod zip;

@@ -36,7 +36,7 @@ Do not add `Co-Authored-By` lines, model names or "Generated with" footers to co
 | `crates/math/` | Maths symbol vocabulary, LaTeX subset and symbol label graphs (no dependencies, builds for WebAssembly) | Rust |
 | `crates/eval/` | `inkrec` command: CER and WER scoring, maths label graph metrics, dataset manifest checks | Rust |
 | `crates/fixtures/` | Generates `eval/fixtures/` from the InkCommons Cursive engine | Rust |
-| `crates/inbox/` | `inkinbox`: checks and files volunteer capture ZIPs in private storage, private upload page (native only, not WebAssembly) | Data |
+| `crates/inbox/` | `inkinbox`: checks and files volunteer capture ZIPs in private storage; private page to upload, view, analyse and route captures (native only, not WebAssembly) | Data |
 | `ml/` | Julia package `InkCommonsML`: training, experiments, analysis | Julia |
 | `schema/` | JSON schemas of the shared contracts | Contracts |
 | `data/datasets.toml` | Dataset candidates and their licence review | Data |

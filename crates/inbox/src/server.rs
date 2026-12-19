@@ -1,14 +1,18 @@
 //! `inkinbox serve`: the private upload page. One thread, no outbound
 //! network, no telemetry. Behind a reverse proxy with Authelia forward-auth
 //! by default; token-only mode for direct use. See docs/data/ingest.md.
+use crate::analysis::{self, Settings};
 use crate::config::{AuthMode, Serve};
 use crate::ingest::{self, Context};
+use crate::registry::{self, Route};
+use crate::store::{self, Loaded};
 use crate::util::{self, Cidr};
 use serde_json::{json, Value};
 use std::fs;
 use std::io::Read;
 use std::net::{IpAddr, SocketAddr};
-use std::sync::Arc;
+use std::process::Child;
+use std::sync::{Arc, Mutex};
 use tiny_http::{Header, Method, Request, Response, Server};
 
 const PAGE: &str = include_str!("../assets/index.html");
@@ -35,6 +39,15 @@ pub struct App {
     pub csrf: String,
     /// Validated `logout_url`, empty for no sign-out link.
     pub logout: String,
+    /// Analysis settings (`[analysis]`).
+    pub analysis: Settings,
+    /// Program and leading arguments that run `inkinbox analyse`; the capture
+    /// id is appended. Empty: the page cannot start analyses.
+    pub analyse_command: Vec<String>,
+    /// Analysis processes started by this server, reaped when they end.
+    pub jobs: Mutex<Vec<Child>>,
+    /// The last capture read, so its page of ink is not read again per sample.
+    pub cache: Mutex<Option<Arc<Loaded>>>,
 }
 
 impl App {
@@ -50,6 +63,10 @@ impl App {
             ctx,
             token,
             csrf: util::random_hex(32).map_err(|e| e.to_string())?,
+            analysis: Settings::default(),
+            analyse_command: Vec::new(),
+            jobs: Mutex::new(Vec::new()),
+            cache: Mutex::new(None),
         })
     }
 }
@@ -136,7 +153,7 @@ fn reply(status: u16, content_type: &str, body: Vec<u8>) -> Reply {
         .with_header(h(
             "Content-Security-Policy",
             "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; \
-             img-src 'self'; base-uri 'self'; form-action 'none'; frame-ancestors 'none'",
+             img-src 'self' blob:; base-uri 'self'; form-action 'none'; frame-ancestors 'none'",
         ))
 }
 
@@ -242,10 +259,15 @@ fn page(app: &App, seen: &Seen) -> Reply {
 
 /// Percent-decode the `name` query parameter.
 fn query_name(url: &str) -> String {
+    query(url, "name")
+}
+
+/// Percent-decode one query parameter, empty if absent. At most 256 bytes.
+fn query(url: &str, key: &str) -> String {
     let query = url.split_once('?').map(|(_, q)| q).unwrap_or_default();
     let raw = query
         .split('&')
-        .find_map(|kv| kv.strip_prefix("name="))
+        .find_map(|kv| kv.strip_prefix(key).and_then(|v| v.strip_prefix('=')))
         .unwrap_or_default();
     let bytes = raw.as_bytes();
     let mut out = Vec::new();
@@ -318,6 +340,269 @@ fn upload(app: &App, req: &mut Request, user: &str) -> Reply {
     }
 }
 
+// ---------------------------------------------------------------------------
+// Captures: list, detail, ink, analysis and routing.
+
+const CAPTURES_PER_PAGE: usize = 20;
+const SAMPLES_PER_PAGE: usize = 24;
+const MAX_JSON_BODY: usize = 64 * 1024;
+
+fn page_number(url: &str) -> usize {
+    query(url, "page").parse::<usize>().unwrap_or(1).max(1)
+}
+
+/// Read a capture by id, from the one-entry cache when it is the same one.
+/// The error carries the HTTP status: 400 for a malformed id, 404 for an
+/// unknown one, 422 for a folder that does not hold a readable capture.
+fn load(app: &App, id: &str) -> Result<Arc<Loaded>, (u16, String)> {
+    if !store::valid_id(id) {
+        return Err((400, "invalid capture id".into()));
+    }
+    store::resolve(&app.ctx, id).map_err(|e| (404, e))?;
+    let mut cache = app.cache.lock().unwrap_or_else(|p| p.into_inner());
+    if let Some(l) = cache.as_ref().filter(|l| l.id == id) {
+        return Ok(l.clone());
+    }
+    let l = Arc::new(store::open(&app.ctx, id).map_err(|e| (422, e))?);
+    *cache = Some(l.clone());
+    Ok(l)
+}
+
+fn captures(app: &App, url: &str) -> Reply {
+    let rows = store::list(&app.ctx);
+    let pages = rows.len().div_ceil(CAPTURES_PER_PAGE).max(1);
+    let page = page_number(url).min(pages);
+    let slice: Vec<&Value> = rows
+        .iter()
+        .skip((page - 1) * CAPTURES_PER_PAGE)
+        .take(CAPTURES_PER_PAGE)
+        .collect();
+    json_reply(
+        200,
+        &json!({"total": rows.len(), "page": page, "pages": pages, "captures": slice}),
+    )
+}
+
+/// What the maintainer may do with a capture, from the contributor's uses
+/// and the prompt list. The server checks the same rules on every decision.
+fn allowed(l: &Loaded) -> Value {
+    let c = &l.capture;
+    let train_reason = if !c.training {
+        Some("the contributor did not allow training")
+    } else if registry::reserved(c).is_some() {
+        Some("reserved test or dev prompt list")
+    } else {
+        None
+    };
+    json!({
+        "eval": c.evaluation,
+        "eval_reason": if c.evaluation { None } else { Some("the contributor did not allow evaluation") },
+        "splits": registry::eval_splits(c),
+        "train": train_reason.is_none(),
+        "train_reason": train_reason,
+    })
+}
+
+fn analysis_view(app: &App, l: &Loaded) -> Value {
+    let status = analysis::status(&l.analysis_dir);
+    let models_ready = app.analysis.bundles(l.capture.kind);
+    let mut view = json!({
+        "status": status,
+        "models": app.analysis.labels(l.capture.kind),
+        "ready": models_ready.is_ok(),
+        "problem": models_ready.err(),
+        "enabled": !app.analyse_command.is_empty(),
+    });
+    if let Some(r) = analysis::results(&l.analysis_dir) {
+        view["current"] = json!(analysis::current(&r, l, &app.analysis));
+        view["finished"] = r["finished"].clone();
+        view["metric"] = r["metric"].clone();
+        view["aggregates"] = r["aggregates"].clone();
+        view["result_models"] = r["models"].clone();
+    }
+    view
+}
+
+fn capture_page(app: &App, url: &str) -> Reply {
+    let l = match load(app, &query(url, "id")) {
+        Ok(l) => l,
+        Err((s, m)) => return error(s, &m),
+    };
+    let registry = match registry::load(&app.ctx.private_root) {
+        Ok(r) => r,
+        Err(e) => return error(500, &e),
+    };
+    let routes = registry::routes(&registry, &l);
+    let results =
+        analysis::results(&l.analysis_dir).filter(|r| r["zip_sha256"] == l.sha256.as_str());
+    let all = &l.capture.samples;
+    let pages = all.len().div_ceil(SAMPLES_PER_PAGE).max(1);
+    let page = page_number(url).min(pages);
+    let samples: Vec<Value> = all
+        .iter()
+        .skip((page - 1) * SAMPLES_PER_PAGE)
+        .take(SAMPLES_PER_PAGE)
+        .map(|s| {
+            let mut v = store::sample(&l, s);
+            v["route"] = json!(routes.get(&s.id));
+            v["analysis"] = results
+                .as_ref()
+                .map(|r| r["samples"][s.id.as_str()]["models"].clone())
+                .unwrap_or(Value::Null);
+            v
+        })
+        .collect();
+    let mut counts = std::collections::BTreeMap::<String, u64>::new();
+    for c in routes.values() {
+        let key = match &c.split {
+            Some(split) => format!("eval:{split}"),
+            None => c.route.as_str().to_string(),
+        };
+        *counts.entry(key).or_default() += 1;
+    }
+    json_reply(
+        200,
+        &json!({
+            "meta": store::meta(&l), "page": page, "pages": pages, "per_page": SAMPLES_PER_PAGE,
+            "samples": samples, "routes": counts, "allowed": allowed(&l),
+            "analysis": analysis_view(app, &l), "reads_test": reads_test(app, &l),
+        }),
+    )
+}
+
+fn ink(app: &App, url: &str) -> Reply {
+    let sample = query(url, "sample");
+    if !store::valid_sample(&sample) {
+        return error(400, "invalid sample id");
+    }
+    let l = match load(app, &query(url, "id")) {
+        Ok(l) => l,
+        Err((s, m)) => return error(s, &m),
+    };
+    if !l.capture.samples.iter().any(|s| s.id == sample) {
+        return error(404, "no such sample");
+    }
+    match l.ink(&sample) {
+        Ok(ink) => reply(200, "image/svg+xml", store::svg(&ink).into_bytes()),
+        Err(e) => error(422, &e),
+    }
+}
+
+/// True if the capture is, or holds samples routed to, a test split.
+fn reads_test(app: &App, l: &Loaded) -> bool {
+    (l.capture.kind == crate::capture::Kind::Math && l.capture.split == Some("test"))
+        || registry::load(&app.ctx.private_root)
+            .map(|r| {
+                registry::routes(&r, l)
+                    .values()
+                    .any(|c| c.split.as_deref() == Some("test"))
+            })
+            .unwrap_or(true)
+}
+
+fn reap(app: &App) {
+    let mut jobs = app.jobs.lock().unwrap_or_else(|p| p.into_inner());
+    jobs.retain_mut(|c| matches!(c.try_wait(), Ok(None)));
+}
+
+fn start_analysis(app: &App, url: &str) -> Reply {
+    let l = match load(app, &query(url, "id")) {
+        Ok(l) => l,
+        Err((s, m)) => return error(s, &m),
+    };
+    if app.analyse_command.is_empty() {
+        return error(503, "analysis is not set up in this server");
+    }
+    if let Err(e) = app.analysis.bundles(l.capture.kind) {
+        return error(409, &e);
+    }
+    if reads_test(app, &l) && query(url, "confirm_test") != "1" {
+        return error(
+            409,
+            "this capture holds test split samples, which are read once only: confirm to analyse it",
+        );
+    }
+    match analysis::start(&l.analysis_dir, &l.id, &app.analyse_command) {
+        Ok(child) => {
+            app.jobs
+                .lock()
+                .unwrap_or_else(|p| p.into_inner())
+                .push(child);
+            json_reply(202, &json!({"status": analysis::status(&l.analysis_dir)}))
+        }
+        Err(e) => error(409, &e),
+    }
+}
+
+fn analysis_status(app: &App, url: &str) -> Reply {
+    match load(app, &query(url, "id")) {
+        Ok(l) => json_reply(200, &analysis_view(app, &l)),
+        Err((s, m)) => error(s, &m),
+    }
+}
+
+/// Read a small JSON body.
+fn json_body(req: &mut Request) -> Result<Value, (u16, &'static str)> {
+    if !header(req, "Content-Type").is_some_and(|t| t.starts_with("application/json")) {
+        return Err((415, "send JSON with Content-Type: application/json"));
+    }
+    let length = req.body_length().ok_or((411, "Content-Length required"))?;
+    if length > MAX_JSON_BODY {
+        return Err((413, "body too large"));
+    }
+    let mut body = Vec::new();
+    req.as_reader()
+        .take(MAX_JSON_BODY as u64 + 1)
+        .read_to_end(&mut body)
+        .map_err(|_| (400, "could not read the body"))?;
+    if body.len() > MAX_JSON_BODY {
+        return Err((413, "body too large"));
+    }
+    serde_json::from_slice(&body).map_err(|_| (400, "invalid JSON"))
+}
+
+fn route(app: &App, req: &mut Request, user: &str) -> Reply {
+    let body = match json_body(req) {
+        Ok(b) => b,
+        Err((s, m)) => return error(s, m),
+    };
+    let allowed_keys = ["id", "samples", "route", "split", "confirm_test", "note"];
+    if !body
+        .as_object()
+        .is_some_and(|o| o.keys().all(|k| allowed_keys.contains(&k.as_str())))
+    {
+        return error(400, "unexpected fields");
+    }
+    let l = match load(app, body["id"].as_str().unwrap_or_default()) {
+        Ok(l) => l,
+        Err((s, m)) => return error(s, &m),
+    };
+    let Some(route) = body["route"].as_str().and_then(Route::parse) else {
+        return error(400, "route must be eval, train, exclude or clear");
+    };
+    let samples = match &body["samples"] {
+        Value::Null => None,
+        Value::Array(a) if a.iter().all(Value::is_string) => Some(
+            a.iter()
+                .map(|s| s.as_str().unwrap_or_default().to_string())
+                .collect(),
+        ),
+        _ => return error(400, "samples must be a list of sample ids"),
+    };
+    let request = registry::Request {
+        route,
+        split: body["split"].as_str().map(String::from),
+        samples,
+        confirm_test: body["confirm_test"] == true,
+        note: body["note"].as_str().unwrap_or_default().to_string(),
+    };
+    match registry::decide(&app.ctx.private_root, &l, &request, user) {
+        Ok(d) => json_reply(200, &json!({"decision": d})),
+        Err(e) if e.contains("did not allow") || e.contains("reserved") => error(403, &e),
+        Err(e) => error(400, &e),
+    }
+}
+
 trait Mode600 {
     fn mode_600(&mut self) -> &mut Self;
 }
@@ -380,6 +665,29 @@ pub fn handle(app: &App, req: &mut Request) -> Reply {
             },
             Err((s, m)) => error(s, m),
         },
+        (Method::Get, "/api/captures" | "/api/capture" | "/api/ink" | "/api/analysis") => {
+            reap(app);
+            match authenticate(app, req, &seen) {
+                Ok(_) => match path {
+                    "/api/captures" => captures(app, &url),
+                    "/api/capture" => capture_page(app, &url),
+                    "/api/ink" => ink(app, &url),
+                    _ => analysis_status(app, &url),
+                },
+                Err((s, m)) => error(s, m),
+            }
+        }
+        (Method::Post, "/api/analyse" | "/api/route") => {
+            reap(app);
+            match authenticate(app, req, &seen) {
+                Ok(user) => match same_origin(app, req, &seen) {
+                    Ok(()) if path == "/api/analyse" => start_analysis(app, &url),
+                    Ok(()) => route(app, req, &user),
+                    Err(m) => error(403, m),
+                },
+                Err((s, m)) => error(s, m),
+            }
+        }
         _ => error(404, "not found"),
     }
 }

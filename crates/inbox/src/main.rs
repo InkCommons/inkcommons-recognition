@@ -1,7 +1,7 @@
 //! `inkinbox`: ingest capture ZIPs, or serve the private upload page.
 use inkcommons_inbox::config::{self, Config};
 use inkcommons_inbox::ingest::Context;
-use inkcommons_inbox::server;
+use inkcommons_inbox::{models, registry, server};
 use std::path::PathBuf;
 use std::process::ExitCode;
 
@@ -11,6 +11,10 @@ usage:
   inkinbox serve [--config FILE] [--bind IP] [--port N] [--allow-any-address]
   inkinbox token [--config FILE] [--rotate]   create (or replace) the upload token, print where it is
   inkinbox show-token [--config FILE]         print the upload token
+  inkinbox analyse [--config FILE] ID         read a filed capture with the current models (run by the page at nice 19)
+  inkinbox models status|fetch [TAG...] [--config FILE]   pinned model bundles in [analysis] model_cache
+  inkinbox models import TAG FILE... [--config FILE]     reuse local copies, matched by SHA-256
+  inkinbox registry list [--route eval|train|exclude] [--config FILE]   current routes, one JSON line per sample
 
 The configuration defaults to $INKCOMMONS_INGEST_CONFIG, else
 ~/.config/inkcommons/ingest.toml. $INKCOMMONS_PRIVATE overrides private_root.
@@ -23,6 +27,7 @@ struct Args {
     port: Option<u16>,
     allow_any: bool,
     rotate: bool,
+    route: Option<String>,
     files: Vec<PathBuf>,
 }
 
@@ -36,6 +41,7 @@ fn parse() -> Result<Args, String> {
         port: None,
         allow_any: false,
         rotate: false,
+        route: None,
         files: Vec::new(),
     };
     while let Some(a) = it.next() {
@@ -46,6 +52,7 @@ fn parse() -> Result<Args, String> {
             "--port" => args.port = Some(value("--port")?.parse().map_err(|_| "invalid --port")?),
             "--allow-any-address" => args.allow_any = true,
             "--rotate" => args.rotate = true,
+            "--route" => args.route = Some(value("--route")?),
             "-h" | "--help" => return Err(USAGE.into()),
             s if s.starts_with('-') => return Err(format!("unknown option {s}\n{USAGE}")),
             s => args.files.push(s.into()),
@@ -58,6 +65,7 @@ fn context(config: &Config) -> Result<Context, String> {
     let mut ctx = Context::new(config.private_root()?);
     ctx.checkout = config.recognition_checkout.clone();
     ctx.rebuild_math = config.rebuild_math.unwrap_or(true);
+    ctx.own_captures = config.own_captures.clone();
     ctx.limits.max_zip = config.serve.max_upload_mib.min(1024) * 1024 * 1024;
     Ok(ctx)
 }
@@ -125,7 +133,19 @@ fn main_inner() -> Result<ExitCode, String> {
             let addr = config.serve.address(args.allow_any)?;
             let ctx = context(&config)?;
             ctx.prepare()?;
-            let app = server::App::new(config.serve.clone(), ctx, token)?;
+            let mut app = server::App::new(config.serve.clone(), ctx, token)?;
+            app.analysis = config.analysis.settings()?;
+            // The page starts analyses as a separate process at the lowest priority.
+            let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+            app.analyse_command = vec![
+                "nice".into(),
+                "-n".into(),
+                "19".into(),
+                exe.to_string_lossy().into_owned(),
+                "analyse".into(),
+                "--config".into(),
+                path.to_string_lossy().into_owned(),
+            ];
             let listener = server::bind(addr)?;
             eprintln!(
                 "inkinbox: listening on http://{addr}{}/ ({:?} auth{}); token in {}",
@@ -139,6 +159,99 @@ fn main_inner() -> Result<ExitCode, String> {
                 path.display()
             );
             server::run(&listener, &app);
+            Ok(ExitCode::SUCCESS)
+        }
+        "analyse" => {
+            let [id] = args.files.as_slice() else {
+                return Err(USAGE.into());
+            };
+            let config = Config::load(&path)?;
+            let ctx = context(&config)?;
+            let settings = config.analysis.settings()?;
+            let id = id.to_string_lossy();
+            let results = inkcommons_inbox::analysis::run(&ctx, &settings, &id)?;
+            // Aggregates only: the per sample readings stay in results.json.
+            println!("{}", results["aggregates"]);
+            Ok(ExitCode::SUCCESS)
+        }
+        "models" => {
+            let config = Config::load(&path)?;
+            let settings = config.analysis.settings()?;
+            let cache = settings.model_cache.clone();
+            let words: Vec<String> = args
+                .files
+                .iter()
+                .map(|f| f.to_string_lossy().into_owned())
+                .collect();
+            let need_cache = || cache.clone().ok_or("set [analysis] model_cache first");
+            match words.first().map(String::as_str) {
+                Some("status") | None => {
+                    for row in models::status(cache.as_deref())
+                        .as_array()
+                        .into_iter()
+                        .flatten()
+                    {
+                        println!("{row}");
+                    }
+                }
+                Some("fetch") => {
+                    let cache = need_cache()?;
+                    let tags: Vec<String> = if words.len() > 1 {
+                        words[1..].to_vec()
+                    } else {
+                        let mut t = settings.line_models.clone();
+                        t.push(settings.math_model.clone());
+                        t
+                    };
+                    for tag in tags {
+                        models::fetch(&cache, &tag)?;
+                    }
+                }
+                Some("import") if words.len() >= 3 => {
+                    let cache = need_cache()?;
+                    let files: Vec<PathBuf> = args.files[2..].to_vec();
+                    models::import(&cache, &words[1], &files)?;
+                    match models::verify(&cache, &words[1]) {
+                        Ok(_) => println!("{}: complete and verified", words[1]),
+                        Err(e) => println!("{e}"),
+                    }
+                }
+                _ => return Err(USAGE.into()),
+            }
+            Ok(ExitCode::SUCCESS)
+        }
+        "registry" => {
+            if args
+                .files
+                .first()
+                .map(|f| f.to_string_lossy().into_owned())
+                .as_deref()
+                != Some("list")
+            {
+                return Err(USAGE.into());
+            }
+            let route = match args.route.as_deref() {
+                None => None,
+                Some(r) => Some(registry::Route::parse(r).ok_or("unknown --route")?),
+            };
+            let config = Config::load(&path)?;
+            let root = config.private_root()?;
+            let r = registry::load(&root)?;
+            for ((capture, sha), samples) in registry::effective(&r) {
+                for (sample, current) in samples {
+                    if route.is_some_and(|want| want != current.route) {
+                        continue;
+                    }
+                    println!(
+                        "{}",
+                        serde_json::json!({
+                            "capture": capture, "zip_sha256": sha, "sample": sample,
+                            "route": current.route.as_str(), "split": current.split,
+                            "at": current.at, "by": current.by,
+                        })
+                    );
+                }
+            }
             Ok(ExitCode::SUCCESS)
         }
         _ => Err(USAGE.into()),

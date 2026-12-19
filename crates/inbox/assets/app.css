@@ -20,3 +20,44 @@ footer { margin: 3rem 0 1rem; color: #666; font-size: .85rem; }
   .button, button { background: #222; color: #eee; }
   th, td { border-color: #333; }
 }
+#views { margin: 1rem 0 0; gap: 1rem; }
+#views a { font-weight: 600; }
+.muted { color: #777; }
+.badge { color: #075; font-size: .85rem; }
+.pager { margin: .8rem 0; }
+.pager a, .pager span { margin: 0 .3rem; }
+dl#meta { display: grid; grid-template-columns: max-content 1fr; gap: .1rem 1rem; font-size: .9rem; }
+dl#meta dt { font-weight: 600; }
+dl#meta dd { margin: 0; }
+h3 { font-size: 1rem; margin-top: 1.5rem; }
+#routing label { margin-right: 1rem; }
+#routing .actions button { margin: .2rem .3rem .2rem 0; }
+button:disabled { opacity: .45; cursor: not-allowed; }
+progress { vertical-align: middle; width: 12rem; margin: 0 .5rem; }
+#grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); gap: .8rem; margin-top: .5rem; }
+.card { border: 1px solid #ccc; border-radius: .4rem; padding: .5rem; background: #fff; font-size: .85rem; }
+.card.route-train { border-left: 4px solid #075; }
+.card.route-eval { border-left: 4px solid #36c; }
+.card.route-exclude { border-left: 4px solid #b00; opacity: .7; }
+.card .top { display: block; font-weight: 600; }
+.card .route { font-weight: 400; color: #555; }
+.card img { display: block; width: 100%; height: 7.5rem; object-fit: contain; background: #fdfdf8; border: 1px solid #eee; margin: .3rem 0; }
+.card dl { display: grid; grid-template-columns: max-content 1fr; gap: 0 .5rem; margin: .2rem 0; }
+.card dt { color: #555; }
+.card dd { margin: 0; overflow-wrap: anywhere; }
+.model { border-top: 1px dashed #ddd; padding-top: .2rem; margin-top: .2rem; }
+.model .tag { color: #555; font-size: .8rem; }
+.model .ok { color: #075; font-weight: 700; }
+.model .ko { color: #b00; font-weight: 700; }
+.model .cats { color: #a60; font-size: .8rem; }
+.model details ol { margin: .2rem 0; padding-left: 1.4rem; }
+.reading mark { background: #fdd; color: inherit; border-radius: 2px; }
+.reading mark.accent { background: #fe9; }
+.reading mark.ins { background: #fdd; text-decoration: line-through; }
+.reading mark.del { background: #fcc; color: #b00; padding: 0 1px; }
+@media (prefers-color-scheme: dark) {
+  .card { background: #1e1e1e; border-color: #333; }
+  .card img { background: #f4f4ee; }
+  .reading mark { background: #633; }
+  .reading mark.accent { background: #651; }
+}
