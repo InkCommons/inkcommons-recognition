@@ -33,7 +33,7 @@ batch original "$4"
 for view in real/{en,nl} tablet/{fr,en} original/{fr,en}; do
     dir="$out/$view"
     target/release/inkrec score "$dir/refs.tsv" "$dir/hyps.tsv" > "$dir/scores.tsv"
-    awk -F '\t' -v view="$view" 'NR > 1 {print view, $2, $3, $4, $5, $6, $8, $9}' "$dir/scores.tsv"
+    awk -F '\t' -v view="$view" 'NR > 1 && $2 != "separator" {print view, $2, $3, $4, $5, $6, $8, $9}' "$dir/scores.tsv"
 done > "$out/counts.txt"
 # View, variant, samples, missing, character edits/total, word edits/total.
 diff -u - "$out/counts.txt" <<'EXPECTED'

@@ -8,7 +8,7 @@
 //! the canonical LaTeX: the writer confirms the formula, not which strokes
 //! belong to which symbol. See docs/data/math-capture.md.
 use crate::{hash, Inputs, Result};
-use inkcommons_eval::{math_prompts, math_reading};
+use inkcommons_eval::{decimals, math_prompts, math_reading};
 use inkcommons_math::{lg, LabelGraph};
 use inkcommons_recognizer::math::{MathAnnotation, MathRegion};
 use inkcommons_recognizer::Ink;
@@ -129,6 +129,10 @@ struct Formula {
     guides: Option<Value>,
     /// What the Evaluate page's maths model read, when the page recorded it.
     reading: Option<Value>,
+    /// The page language the formula was shown in (`fr` or `en`), when recorded.
+    lang: Option<String>,
+    /// Whether the writer opened the handwritten model, when recorded.
+    model_shown: Option<bool>,
 }
 
 #[derive(Default)]
@@ -239,10 +243,13 @@ fn session(files: &BTreeMap<String, String>, counts: &mut Counts) -> Result<Vec<
         let expected = list
             .get(prompt)
             .ok_or_else(|| format!("{id}: prompt {prompt} is not in the current list"))?;
-        check(
-            latex == expected.canonical,
-            "LaTeX differs from the prompt list",
-        )?;
+        // The prompt form or its French display form, as `lang` requires;
+        // kept exactly as written.
+        let lang = decimals::lang(s).map_err(|e| format!("invalid maths capture: {id}: {e}"))?;
+        let model_shown =
+            decimals::model_shown(s).map_err(|e| format!("invalid maths capture: {id}: {e}"))?;
+        decimals::check_math_latex(latex, &expected.canonical, lang)
+            .map_err(|e| format!("invalid maths capture: {id}: {e}"))?;
         check(refs[i] == format!("{id}\t{prompt}\t{latex}"), "references")?;
         let reading = reading(s, latex)?;
         if s["confirmed"] != true {
@@ -278,6 +285,8 @@ fn session(files: &BTreeMap<String, String>, counts: &mut Counts) -> Result<Vec<
             input,
             guides,
             reading,
+            lang: lang.map(Into::into),
+            model_shown,
         });
     }
     Ok(out)
@@ -479,6 +488,29 @@ pub fn convert(inputs: &mut Inputs, out: &Path, source: Value) -> Result<usize> 
     result
 }
 
+/// One row of a split's index.jsonl. Optional fields only when recorded.
+fn index_row(f: &Formula, id: usize, name: &str) -> Value {
+    let split = f.split;
+    let mut row = json!({
+        "id": id, "path": format!("{split}/{name}.inkml"), "reference": format!("{split}/{name}.lg"),
+        "prompt": f.prompt, "latex": [f.latex], "strokes": f.ink.strokes.len(),
+        "session": f.session, "training": f.training, "input": f.input,
+    });
+    if let Some(guides) = &f.guides {
+        row["guides"] = guides.clone();
+    }
+    if let Some(reading) = &f.reading {
+        row["reading"] = reading.clone();
+    }
+    if let Some(lang) = &f.lang {
+        row["lang"] = json!(lang);
+    }
+    if let Some(shown) = f.model_shown {
+        row["model_shown"] = json!(shown);
+    }
+    row
+}
+
 fn write(
     out: &Path,
     formulas: &[Formula],
@@ -490,6 +522,8 @@ fn write(
     let mut prompts = BTreeMap::<&str, usize>::new();
     let mut versions = BTreeSet::new();
     let mut methods = BTreeMap::<&str, usize>::new();
+    let mut langs = BTreeMap::<&str, usize>::new();
+    let mut shown = BTreeMap::<&str, usize>::new();
     // Formulas are sorted by split, so identifiers are unique across splits.
     for (n, f) in formulas.iter().enumerate() {
         let id = n + 1;
@@ -521,17 +555,17 @@ fn write(
         graph.symbols.iter_mut().for_each(|s| s.source = None);
         fs::write(dir.join(format!("{name}.lg")), lg::write(&graph))?;
         let split = f.split;
-        let mut row = json!({
-            "id": id, "path": format!("{split}/{name}.inkml"), "reference": format!("{split}/{name}.lg"),
-            "prompt": f.prompt, "latex": [f.latex], "strokes": f.ink.strokes.len(),
-            "session": f.session, "training": f.training, "input": f.input,
-        });
-        if let Some(guides) = &f.guides {
-            row["guides"] = guides.clone();
-        }
-        if let Some(reading) = &f.reading {
-            row["reading"] = reading.clone();
-        }
+        let row = index_row(f, id, &name);
+        *langs
+            .entry(f.lang.as_deref().unwrap_or("absent"))
+            .or_default() += 1;
+        *shown
+            .entry(match f.model_shown {
+                None => "absent",
+                Some(true) => "true",
+                Some(false) => "false",
+            })
+            .or_default() += 1;
         indexes
             .entry(split)
             .or_default()
@@ -571,6 +605,8 @@ fn write(
                      "unconfirmed_formulas": counts.unconfirmed},
         "prompt_counts": prompts,
         "input_methods": methods,
+        "langs": langs,
+        "model_shown": shown,
         "index_sha256": indexes.iter().map(|(s, i)| (s.to_string(), hash(i))).collect::<BTreeMap<_, _>>(),
         "inputs_sha256": inputs.fingerprint()?,
     });
@@ -764,6 +800,87 @@ mod tests {
         }
         assert!(short_text("Voice control"));
         assert!(!short_text(" x") && !short_text("a  b") && !short_text("a\nb"));
+    }
+
+    /// The Evaluate fixture session with its first formula rewritten as
+    /// prompt e13 (`4^{-1} = 0.25`), written as `latex`, with extra sample keys.
+    fn decimal_session(latex: &str, extra: Value) -> BTreeMap<String, String> {
+        let old = r"2 y + 5 \leq 1 3";
+        let mut m: Value = serde_json::from_str(include_str!(
+            "../tests/data/math-capture/eval/manifest.json"
+        ))
+        .unwrap();
+        m["samples"][0]["prompt"] = json!("e13");
+        m["samples"][0]["latex"] = json!(latex);
+        for (k, v) in extra.as_object().unwrap() {
+            m["samples"][0][k] = v.clone();
+        }
+        let refs = include_str!("../tests/data/math-capture/eval/refs.tsv")
+            .replace(&format!("e03\t{old}"), &format!("e13\t{latex}"));
+        let ink = include_str!("../tests/data/math-capture/eval/formula-0001.inkml")
+            .replace(&format!(">{old}<"), &format!(">{latex}<"))
+            .replace(">e03<", ">e13<");
+        BTreeMap::from([
+            ("manifest.json".to_string(), m.to_string()),
+            ("refs.tsv".to_string(), refs),
+            ("formula-0001.inkml".to_string(), ink),
+            (
+                "formula-0002.inkml".to_string(),
+                include_str!("../tests/data/math-capture/eval/formula-0002.inkml").into(),
+            ),
+            (
+                "formula-0003.inkml".to_string(),
+                include_str!("../tests/data/math-capture/eval/formula-0003.inkml").into(),
+            ),
+        ])
+    }
+
+    #[test]
+    fn decimals_follow_the_page_language_and_are_kept_as_written() {
+        let prompt = "4 ^ { - 1 } = 0 . 2 5";
+        let french = "4 ^ { - 1 } = 0 , 2 5";
+        let convert = |latex: &str, extra: Value| {
+            session(&decimal_session(latex, extra), &mut Counts::default())
+        };
+        for (latex, extra) in [
+            (prompt, json!({})),
+            (french, json!({})),
+            (prompt, json!({"lang": "en"})),
+            (french, json!({"lang": "fr", "model_shown": false})),
+            (prompt, json!({"lang": "en", "model_shown": true})),
+        ] {
+            let out = convert(latex, extra.clone()).unwrap();
+            assert_eq!(out.len(), 3, "{extra}");
+            let f = &out[0];
+            assert_eq!(f.latex, latex, "kept exactly as written");
+            assert_eq!(f.lang.as_deref(), extra["lang"].as_str());
+            assert_eq!(f.model_shown, extra["model_shown"].as_bool());
+            // The other formulas have no decimal: one form for both languages.
+            assert_eq!(out[1].lang, None);
+            let row = index_row(f, 1, "00000001");
+            assert_eq!(row["latex"], json!([latex]));
+            assert_eq!(row.get("lang"), extra.get("lang"));
+            assert_eq!(row.get("model_shown"), extra.get("model_shown"));
+        }
+        for (latex, extra, why) in [
+            (prompt, json!({"lang": "fr"}), "decimal separator"),
+            (french, json!({"lang": "en"}), "decimal separator"),
+            (
+                "4 ^ { - 1 } = 0 { , } 2 5",
+                json!({}),
+                "differs from the prompt list",
+            ),
+            (prompt, json!({"lang": "de"}), "lang"),
+            (prompt, json!({"lang": null}), "lang"),
+            (prompt, json!({"model_shown": "yes"}), "model_shown"),
+            (prompt, json!({"model_shown": 0}), "model_shown"),
+        ] {
+            let err = match convert(latex, extra.clone()) {
+                Ok(_) => panic!("{extra}: accepted"),
+                Err(e) => e.to_string(),
+            };
+            assert!(err.contains(why), "{extra}: {err}");
+        }
     }
 
     #[test]

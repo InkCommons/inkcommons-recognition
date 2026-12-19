@@ -63,6 +63,24 @@ Start with the strict text and apply these steps in order.
 | `“Encyclopædia”` | `"Encyclopædia"` | `encyclopaedia` |
 | `Jean-Paul,hello…world` | `Jean-Paul,hello…world` | `jean paul hello world` |
 
+### Separator
+
+The strict text with decimal separators folded: a comma, a point or the
+LaTeX decimal comma `{,}` between two ASCII digits becomes `.`. The pages
+show decimals in the page language (French `3,14`, English `3.14`, see the
+[contribution protocol](data/contribution-protocol.md#input-method-and-readings))
+and the reference is what was shown, so `0,25` read as `0.25` is a strict
+error and no separator error. The difference between the strict and
+separator rows counts those mismatches. Nothing else changes: other
+punctuation, case and spaces are as in the strict variant (which already
+reads the narrow no-break space U+202F of French thousands as a space).
+
+| Input | Strict | Separator |
+| --- | --- | --- |
+| `3,14` | `3,14` | `3.14` |
+| `0{,}25` | `0{,}25` | `0.25` |
+| `a, b. 3, 1` | `a, b. 3, 1` | `a, b. 3, 1` |
+
 ## Metrics
 
 For each sample and variant, compute Levenshtein distance with cost one per
@@ -171,11 +189,12 @@ order. A missing hypothesis counts as empty text and increments `missing`.
 An explicitly empty hypothesis does not increment it. Hypothesis-only IDs
 are ignored.
 
-The command prints a TSV header and one row per variant. An empty `id`
+The command prints a TSV header and one row per variant: `strict`, `lenient`
+and `separator`. An empty `id`
 marks a corpus total. Append `--per-sample` for individual rows sorted by ID
 before each total. Rates are fractions rounded to four decimal places.
 The [Rust API](../crates/eval/src/metrics.rs) exposes `Variant::score` for
-both variants. The functions `normalize`, `cer` and `wer` use strict rules.
+every variant. The functions `normalize`, `cer` and `wer` use strict rules.
 
 ## Maths metrics
 
@@ -257,6 +276,14 @@ stroke may belong to two symbols. `--per-file` prints one row per
 expression before the `metric<TAB>value` summary. Rates are fractions
 rounded to four decimal places. `mean_delta_bn` and `mean_delta_e` average
 the per-expression values.
+The summary ends with separator-insensitive rows, `separator_expression_rate`,
+`separator_within_1_error`, `separator_within_2_errors` and
+`separator_delta_c`, computed after a `,` symbol between two digits (by
+`Right` relations) is read as `.` in both graphs
+(`inkcommons_eval::decimals::fold_graph`), the maths form of the
+[separator](#separator) variant. `math-recognize --score` adds a
+`model_shown_false` column next to `value` when the split's index records
+`model_shown` ([math-capture.md](data/math-capture.md#scoring)).
 
 The [example](../eval/examples/math/) has three expressions, scored by hand:
 

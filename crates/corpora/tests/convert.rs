@@ -407,6 +407,12 @@ fn maths_captures_keep_only_publishable_confirmed_formulas_split_by_prompt_list(
         manifest["input_methods"],
         serde_json::json!({"finger": 3, "stylus-screen": 2, "unknown": 3})
     );
+    // Sessions written before `lang` and `model_shown` have neither.
+    assert_eq!(manifest["langs"], serde_json::json!({"absent": 8}));
+    assert_eq!(manifest["model_shown"], serde_json::json!({"absent": 8}));
+    assert!(dev
+        .iter()
+        .all(|r| r.get("lang").is_none() && r.get("model_shown").is_none()));
     assert_eq!(dev[1]["path"], "valid/00000008.inkml");
     let rows: Vec<Value> = read("test/index.jsonl")
         .lines()

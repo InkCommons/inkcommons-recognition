@@ -433,6 +433,17 @@ export function inkmlDocument(strokes, truth = '', language = 'und') {
     return padXml(strokes, truth, language);
 }
 
+// The language of the page a prompt was shown on (docs/data/contribution-protocol.md):
+// it sets the decimal separator shown, a comma in French and a point in
+// English. The text keeps what the writer wrote; nothing is converted.
+// Optional: older ZIPs have none.
+export const pageLanguages = ['fr', 'en'];
+
+function langFor(value) {
+    check(pageLanguages.includes(value), 'lang');
+    return value;
+}
+
 /** Read a private capture ZIP. The returned samples can go directly to rebuildAdapter. */
 export async function readCaptureZip(file) {
     check(file instanceof Blob || file instanceof Uint8Array, 'input');
@@ -453,7 +464,7 @@ export async function readCaptureZip(file) {
     const licenceAccepted = licenceFor(manifest, contributor);
     const input = 'input' in manifest ? inputFor(manifest.input, false) : { method: 'unknown' };
     check(samples.every(s => keys(s, ['id', 'file', 'prompt', 'corrected', 'pointerTypes', 'pressure', 'guides',
-        'promptId', 'category', 'outputType', 'reading', 'adaptedReading'])), 'sample fields');
+        'promptId', 'category', 'outputType', 'reading', 'adaptedReading', 'lang'])), 'sample fields');
     const draw = 'draw' in manifest ? drawFor(manifest.draw) : null;
     const readings = samples.map(s => ('reading' in s ? readingFor(s.reading) : undefined));
     const adapted = adaptedReadings(samples, readings);
@@ -461,7 +472,7 @@ export async function readCaptureZip(file) {
     const run = 'run' in manifest ? runFor(manifest.run, readings.map((reading, i) => ({ reading, drawn: drawn[i] }))) : null;
     return { list, language, device, input, draw, contributor, licenceAccepted,
         publishable: publishable(contributor, licenceAccepted), run,
-        samples: samples.map(({ id, file, prompt, corrected, pointerTypes, pressure, guides }, i) => {
+        samples: samples.map(({ id, file, prompt, corrected, pointerTypes, pressure, guides, lang }, i) => {
         metadata(prompt, pointerTypes);
         check(id === wordId(i) && file === id + '.inkml' && files.has(file) &&
             refs[i].startsWith(id + '\t'), 'sample');
@@ -475,7 +486,7 @@ export async function readCaptureZip(file) {
         check(pressure === undefined || (keys(pressure, ['min', 'max']) &&
             (same(range) || same(pressureOf(ink, true)))), 'pressure');
         return { ink, text, prompt, pointerTypes, pressure: range, ...(guides === undefined ? {} : { guides: guidesFor(guides) }),
-            language, ...drawn[i], ...(readings[i] ? { reading: readings[i] } : {}),
+            language, ...(lang === undefined ? {} : { lang: langFor(lang) }), ...drawn[i], ...(readings[i] ? { reading: readings[i] } : {}),
             ...(adapted[i] ? { adaptedReading: adapted[i] } : {}) };
     }) };
 }
@@ -529,6 +540,7 @@ export function writeCaptureZip({ list, device = 'unspecified', input, draw, con
         refs.push(id + '\t' + text + '\n');
         const entry = { id, file, prompt, corrected: text !== prompt, pointerTypes, pressure: pressureOf(ink) };
         if (sample.guides !== undefined && sample.guides !== null) entry.guides = guidesFor(sample.guides);
+        if (sample.lang !== undefined && sample.lang !== null) entry.lang = langFor(sample.lang);
         Object.assign(entry, prompts[i]);
         if (readings[i]) entry.reading = readings[i];
         if (adapted[i]) entry.adaptedReading = adapted[i];

@@ -221,6 +221,29 @@ format, so older capture files stay valid.
   sample its prompt id, category and reading type
   ([text-prompts.md](text-prompts.md)). The prompts were written by the
   project (CC0 1.0) and every character is in the model alphabet.
+- **Page language and decimal separators.** Maintainer decision of
+  2026-12-19. The pages show decimal numbers in the language of the page:
+  a decimal comma in French (`3,14`, LaTeX `3{,}14`), a decimal point in
+  English (`3.14`). French thousands are grouped with a narrow no-break
+  space (U+202F), never a comma. The rules:
+  - one canonical prompt is stored (prompt pools and formula lists are not
+    duplicated per language);
+  - the truth exported in the ZIP is exactly the form the page showed;
+  - each sample may record the page language, `"lang": "fr" | "en"`;
+  - validators, converters and `inkinbox` accept both forms and normalise
+    nothing silently; scoring adds a separate separator-insensitive view
+    (`separator` rows of `inkrec score`, `separator_*` rows of
+    `inkrec score-math`, see [evaluation.md](../evaluation.md)).
+
+  For words and numbers, `lang` is optional and the reference text keeps
+  the comma or the point it was written with, whatever `lang` says. The
+  prompt pool rule (which prompts follow the page language) is in
+  [`data/prompts/text-v2/README.md`](../../data/prompts/text-v2/README.md).
+  For maths formulas, `lang` also decides which form `latex` must have, and
+  `model_shown` records whether the writer opened the handwritten version of
+  the formula ([math-capture.md](math-capture.md#page-language-decimals-and-the-handwritten-model)).
+  Files without these keys stay valid. `lang` goes to the private words
+  index of `inkinbox` and, for maths, to the corpus index.
 - **Metadata kept.** Input method, guess and readings go into the restricted
   submission record and, for maths, the converted corpus index (`input`
   column) and manifest (`input_methods` counts). They are used to report

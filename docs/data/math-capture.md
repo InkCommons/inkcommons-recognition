@@ -129,7 +129,8 @@ in the dialect of the word capture (ADR 0019):
     { "id": "formula-0001", "file": "formula-0001.inkml", "prompt": "m04",
       "latex": "x ^ { 2 } - 5 x + 6 = 0", "confirmed": true, "pointerTypes": ["pen"],
       "pressure": { "min": 0.12, "max": 0.71 },
-      "guides": { "xHeight": 40, "lineHeight": 153.85, "baselineY": 107.7, "unit": "CSS px" } }
+      "guides": { "xHeight": 40, "lineHeight": 153.85, "baselineY": 107.7, "unit": "CSS px" },
+      "lang": "fr", "model_shown": false }
   ]
 }
 ```
@@ -194,6 +195,44 @@ annotation) with these annotations: `truth` holds the canonical LaTeX,
 `source` is `inkcommons-math-capture`, `language` is `und` and `prompt` holds
 the prompt identifier. Traces are kept exactly as captured.
 
+### Page language, decimals and the handwritten model
+
+Two optional per-sample keys, added on 2026-12-19
+([contribution protocol](contribution-protocol.md#input-method-and-readings)):
+
+- `lang`: `"fr"` or `"en"`, the language of the page the formula was shown
+  on. It sets the decimal separator shown: a decimal comma in French, a
+  decimal point in English.
+- `model_shown`: `true` if the writer opened the handwritten version of the
+  formula ("show handwritten version") before or during writing, `false`
+  if not.
+
+The prompt lists keep one canonical form, with decimal points. The page
+shows, and exports in `latex`, `refs.tsv` and the InkML `truth`, exactly
+the form it displayed. The **French form** of a prompt is its canonical
+LaTeX with every `.` token that sits between two digit tokens replaced by
+`,`, which is the canonical form of the LaTeX decimal comma: the LaTeX
+subset reads `0{,}001` as `0 , 0 0 1` (braces are not kept). For example,
+t17 `10^{-3} = 0.001`:
+
+| Form | `latex` |
+| --- | --- |
+| prompt (English) | `1 0 ^ { - 3 } = 0 . 0 0 1` |
+| French | `1 0 ^ { - 3 } = 0 , 0 0 1` |
+
+A sample with `lang` `"en"` must have the prompt form, one with `"fr"` the
+French form, and one without `lang` either form (older ZIPs stay valid).
+For a prompt without decimals the two forms are the same. Any other
+spelling, such as `0 { , } 0 0 1`, is not canonical and is refused. The
+rule is `inkcommons_eval::decimals::check_math_latex`; the website must
+produce the same string (`decimals::french_latex`). The prompts it applies
+to today: math-v1 m18 (`\sqrt{2} \approx 1.414`) and m40
+(`g \approx 9.81~m/s^2`), math-v3 t17 (`10^{-3} = 0.001`) and math-eval-v1
+e13 (`4^{-1} = 0.25`) and e36 (`\pi \approx 3.14`). The lists themselves
+are unchanged. `inkinbox`, the converter and the readers check `lang` and
+`model_shown` and never rewrite `latex`. `reading` is scored against the
+sample's own `latex`.
+
 ## Loading
 
 `inkcorpus convert --format math-capture` reads a directory of capture ZIPs,
@@ -214,9 +253,9 @@ an `eval-extra` split for the Evaluate page's list, laid out the same way:
 manifest.json     dataset approval, prompt list hash, split rule, counts,
                   exclusions, input and index hashes
 LICENSE           CC BY 4.0 notice
-test/index.jsonl  id, path, reference, prompt, latex (one per region),
-                  strokes, session, training, input, guides and
-                  reading (when recorded)
+test/index.jsonl  id, path, reference, prompt, latex (one per region, as
+                  written), strokes, session, training, input, and
+                  guides, reading, lang and model_shown (when recorded)
 test/<id>.inkml   ink with an inkcommons-math annotation: one region over
                   every stroke, truth null
 test/<id>.lg      layout-only reference label graph of the canonical LaTeX
@@ -236,8 +275,10 @@ must keep a writer once in test in test, as M1.5 requires.
 
 The `input` column of each index row is the session's input method, or
 `unknown` for a session without one, and the output manifest counts formulas
-per method in `input_methods`. The `detail` text of method `other` is never
-copied to the output.
+per method in `input_methods`. `lang` and `model_shown` are copied as
+written when the sample has them, and the manifest counts formulas by each
+(`langs` and `model_shown`, with `absent` for samples without the key).
+The `detail` text of method `other` is never copied to the output.
 
 Credit names are never copied to the output.
 
@@ -262,6 +303,15 @@ with `comparison layout`, reports `symbols` instead of `strokes`, and
 `delta_s` is always 0. Expression rate, within one and two errors, structure
 rate and symbol and relation recall and precision keep their meaning.
 
+The summary ends with separator-insensitive rows, `separator_expression_rate`,
+`separator_within_1_error`, `separator_within_2_errors` and
+`separator_delta_c`: there a `,` between two digits reads as `.` in both
+the reference and the reading, so a French `0 , 2 5` read as `0 . 2 5`
+shows as a separator mismatch rather than a wrong formula. When any index
+row of the split records `model_shown`, `--score` adds a column
+`model_shown_false` next to `value`, with the same metrics over the
+formulas written without the handwritten model, and `run.json` counts the
+lines by `model_shown` (`true`, `false`, `absent`).
 ## Maintainer steps
 
 1. Approve `inkcommons-volunteer-math` in `data/datasets.toml` (reviewer,

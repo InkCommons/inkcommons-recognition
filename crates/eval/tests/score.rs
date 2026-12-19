@@ -20,6 +20,7 @@ fn default_output_is_micro_averaged_per_variant() {
         [
             "\tstrict\t2\t0\t13\t54\t0.2407\t6\t9\t0.6667",
             "\tlenient\t2\t0\t1\t50\t0.0200\t1\t8\t0.1250",
+            "\tseparator\t2\t0\t13\t54\t0.2407\t6\t9\t0.6667",
         ]
     );
 }

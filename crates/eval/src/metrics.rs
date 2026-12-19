@@ -8,13 +8,18 @@ use unicode_properties::{GeneralCategoryGroup, UnicodeGeneralCategory};
 pub enum Variant {
     Strict,
     Lenient,
+    /// Strict, with decimal separators between digits folded to one symbol
+    /// (`3,14`, `3.14` and `3{,}14` alike): see [`crate::decimals::fold_text`].
+    Separator,
 }
 
 impl Variant {
     pub fn normalize(self, text: &str) -> String {
         let strict = normalize(text);
-        if self == Self::Strict {
-            return strict;
+        match self {
+            Self::Strict => return strict,
+            Self::Separator => return crate::decimals::fold_text(&strict),
+            Self::Lenient => {}
         }
 
         let mut folded = String::new();

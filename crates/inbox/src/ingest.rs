@@ -613,13 +613,19 @@ pub fn refresh_words_index(ctx: &Context) -> Result<usize, String> {
         }
         let files = zip::read(&bytes, &ctx.limits)?;
         let c = capture::parse(&files)?;
-        for s in &c.samples {
+        // Per-sample fields kept as written in the manifest (the page language).
+        let manifest: serde_json::Value = files
+            .get("manifest.json")
+            .and_then(|m| serde_json::from_slice(m).ok())
+            .unwrap_or_default();
+        for (i, s) in c.samples.iter().enumerate() {
             let row = json!({
                 "zip_sha256": sum, "folder": folder, "zip": name, "sample": s.id,
                 "language": c.language, "list": c.list, "set": c.set_name(),
                 "evaluation": c.evaluation, "training": c.training, "input": c.input,
                 "prompt": s.prompt, "text": s.text, "strokes": s.strokes,
                 "reading_errors": s.reading.map(|r| r.0), "reading_cer": s.reading.map(|r| r.1),
+                "lang": manifest["samples"][i].get("lang"),
             });
             rows.push_str(&format!("{row}\n"));
             count += 1;

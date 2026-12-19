@@ -457,6 +457,8 @@ pub fn sample(l: &Loaded, s: &capture::Sample) -> Value {
         "adapted_reading": reading(&e["adaptedReading"]),
         "kind": l.capture.kind.as_str(),
         "lines": e["lines"],
+        "lang": e.get("lang"),
+        "model_shown": e.get("model_shown"),
     })
 }
 

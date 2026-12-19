@@ -382,7 +382,11 @@ fn score(references: &str, hypotheses: &str, per_sample: bool) -> Result<(), Str
     let references = table(references)?;
     let hypotheses = table(hypotheses)?;
     println!("id\tvariant\tsamples\tmissing\tchar_errors\tchars\tcer\tword_errors\twords\twer");
-    for (name, variant) in [("strict", Variant::Strict), ("lenient", Variant::Lenient)] {
+    for (name, variant) in [
+        ("strict", Variant::Strict),
+        ("lenient", Variant::Lenient),
+        ("separator", Variant::Separator),
+    ] {
         let (mut cer, mut wer) = (Tally::default(), Tally::default());
         let mut missing = 0;
         for (id, reference) in &references {

@@ -125,3 +125,21 @@ fn empty_normalized_references_still_contribute_insertions() {
     chars.add(Lenient.score("a", "a").0);
     assert_eq!(chars.rate(), 9.0);
 }
+
+#[test]
+fn the_separator_variant_folds_decimal_separators_only() {
+    use inkcommons_eval::metrics::Variant::Separator;
+    let (chars, words) = Separator.score("3,14", "3.14");
+    assert_eq!((chars.errors, words.errors), (0, 0));
+    let (chars, _) = Strict.score("3,14", "3.14");
+    assert_eq!(chars.errors, 1);
+    let (chars, _) = Separator.score("0{,}25", "0.25");
+    assert_eq!(chars.errors, 0);
+    // Other punctuation and case are kept, as in the strict variant.
+    let (chars, _) = Separator.score("a, b", "a. b");
+    assert_eq!(chars.errors, 1);
+    let (chars, _) = Separator.score("Été", "été");
+    assert_eq!(chars.errors, 1);
+    // A narrow no-break space is already whitespace for the strict variant.
+    assert_eq!(Strict.score("1\u{202f}000", "1 000").0.errors, 0);
+}

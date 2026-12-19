@@ -212,3 +212,100 @@ fn written_prompts_are_scored_by_layout() {
     assert!(stdout.contains("expression_rate\t0.0000\n"), "{stdout}");
     assert!(stdout.contains("symbols\t"), "{stdout}");
 }
+
+/// Formulas written with `model_shown` recorded: `--score` adds a column for
+/// those written without the handwritten model, and run.json counts them.
+#[test]
+fn formulas_written_without_the_model_shown_are_scored_apart() {
+    let stroke = |points: &[(f32, f32)]| Stroke {
+        points: points.iter().map(|&(x, y)| Point::new(x, y)).collect(),
+    };
+    let ink = Ink {
+        strokes: vec![
+            stroke(&[(0., 0.), (1., 1.)]),
+            stroke(&[(1.4, 0.9), (1.5, 1.0)]),
+            stroke(&[(2., 0.), (3., 1.)]),
+        ],
+    };
+    let annotation = MathAnnotation {
+        regions: vec![MathRegion {
+            strokes: vec![0, 1, 2],
+            truth: None,
+            result: None,
+        }],
+    };
+    let base = Path::new("../../data/generated");
+    let dir = base.join(format!("test-math-shown-{}", std::process::id()));
+    fs::create_dir_all(dir.join("corpus/test")).unwrap();
+    fs::write(
+        dir.join("corpus/test/00000001.inkml"),
+        inkcommons_inkml::math::write(&ink, &annotation, &[]).unwrap(),
+    )
+    .unwrap();
+    let classes: Vec<String> = Symbol::all().map(|s| s.latex().to_string()).collect();
+    let labels = pair_labels();
+    zero_model(
+        &dir.join("pairs"),
+        "pairs",
+        labels.len(),
+        PAIR_FEATURES,
+        &labels,
+    );
+    zero_model(
+        &dir.join("context"),
+        "context",
+        classes.len(),
+        CONTEXT_FEATURES,
+        &classes,
+    );
+    let recognize = |index: &str, out: &str| {
+        fs::write(dir.join("corpus/test/index.jsonl"), index).unwrap();
+        Command::new(env!("CARGO_BIN_EXE_inkrec"))
+            .arg("math-recognize")
+            .args([dir.join("pairs"), dir.join("context"), dir.join("corpus")])
+            .arg("test")
+            .arg(dir.join(out))
+            .arg("--score")
+            .output()
+            .unwrap()
+    };
+    // The French form of a decimal is the reference as written.
+    let output = recognize(
+        "{\"id\": 1, \"path\": \"test/00000001.inkml\", \"prompt\": \"t17\", \"latex\": [\"0 , 2\"], \"lang\": \"fr\", \"model_shown\": false}\n\
+         {\"id\": 2, \"path\": \"test/00000001.inkml\", \"prompt\": \"t17\", \"latex\": [\"0 . 2\"], \"lang\": \"en\", \"model_shown\": true}\n\
+         {\"id\": 3, \"path\": \"test/00000001.inkml\", \"prompt\": \"t17\", \"latex\": [\"0 . 2\"]}\n",
+        "out",
+    );
+    let bad = recognize(
+        "{\"id\": 1, \"path\": \"test/00000001.inkml\", \"prompt\": \"t17\", \"latex\": [\"0 . 2\"], \"model_shown\": \"no\"}\n",
+        "bad",
+    );
+    let reference = fs::read_to_string(dir.join("out/references/00000001-0.lg"));
+    let run = fs::read_to_string(dir.join("out/run.json"));
+    fs::remove_dir_all(&dir).unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let reference = lg::read(&reference.unwrap()).unwrap();
+    assert_eq!(reference.canonical_latex().unwrap(), "0 , 2");
+    let run: serde_json::Value = serde_json::from_str(&run.unwrap()).unwrap();
+    assert_eq!(
+        run["model_shown"],
+        serde_json::json!({"absent": 1, "false": 1, "true": 1})
+    );
+    let stdout = String::from_utf8(output.stdout).unwrap();
+    for row in [
+        "metric\tvalue\tmodel_shown_false",
+        "comparison\tlayout\tlayout",
+        "expressions\t3\t1",
+    ] {
+        assert!(stdout.lines().any(|l| l == row), "{row}\n{stdout}");
+    }
+    assert!(stdout
+        .lines()
+        .any(|l| l.starts_with("separator_expression_rate\t")));
+    assert!(!bad.status.success());
+    assert!(String::from_utf8_lossy(&bad.stderr).contains("model_shown"));
+}
