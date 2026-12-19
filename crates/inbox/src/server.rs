@@ -19,6 +19,9 @@ use tiny_http::{Header, Method, Request, Response, Server};
 const PAGE: &str = include_str!("../assets/index.html");
 const SCRIPT: &str = include_str!("../assets/app.js");
 const STYLE: &str = include_str!("../assets/app.css");
+/// STIX Two Math (SIL OFL 1.1), vendored with its provenance and SHA-256 in
+/// `assets/fonts/` (see `assets/fonts/README.md`).
+pub const MATH_FONT: &[u8] = include_bytes!("../assets/fonts/STIXTwoMath-Regular.woff2");
 
 /// Identity headers set by Authelia's forward-auth.
 const IDENTITY: [&str; 4] = [
@@ -154,7 +157,7 @@ fn reply(status: u16, content_type: &str, body: Vec<u8>) -> Reply {
         .with_header(h(
             "Content-Security-Policy",
             "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; \
-             img-src 'self'; base-uri 'self'; form-action 'none'; frame-ancestors 'none'",
+             img-src 'self'; font-src 'self'; base-uri 'self'; form-action 'none'; frame-ancestors 'none'",
         ))
 }
 
@@ -404,6 +407,10 @@ fn allowed(l: &Loaded) -> Value {
     })
 }
 
+/// Why a final test list is never analysed from the page.
+const TEST_LIST_BLOCKED: &str = "final test list (math-v1, math-v3): it is read once only, \
+     for the final report, by the training agent; it is never analysed from this page";
+
 fn analysis_view(app: &App, l: &Loaded) -> Value {
     let status = analysis::status(&l.analysis_dir);
     let models_ready = app.analysis.bundles(l.capture.kind);
@@ -412,8 +419,13 @@ fn analysis_view(app: &App, l: &Loaded) -> Value {
         "models": app.analysis.labels(l.capture.kind),
         "ready": models_ready.is_ok(),
         "problem": models_ready.err(),
-        "enabled": !app.analyse_command.is_empty(),
+        "enabled": !app.analyse_command.is_empty() && !registry::test_list(&l.capture),
+        "blocked": registry::test_list(&l.capture).then_some(TEST_LIST_BLOCKED),
     });
+    if registry::test_list(&l.capture) {
+        // Nothing from a reading of the test list reaches the page.
+        return view;
+    }
     if let Some(r) = analysis::results(&l.analysis_dir) {
         view["current"] = json!(analysis::current(&r, l, &app.analysis));
         view["finished"] = r["finished"].clone();
@@ -434,8 +446,10 @@ fn capture_page(app: &App, url: &str) -> Reply {
         Err(e) => return error(500, &e),
     };
     let routes = registry::routes(&registry, &l);
-    let results =
-        analysis::results(&l.analysis_dir).filter(|r| r["zip_sha256"] == l.sha256.as_str());
+    let test_list = registry::test_list(&l.capture);
+    let results = analysis::results(&l.analysis_dir)
+        .filter(|r| r["zip_sha256"] == l.sha256.as_str() && !test_list);
+    let math = l.capture.kind == crate::capture::Kind::Math;
     let all = &l.capture.samples;
     let pages = all.len().div_ceil(SAMPLES_PER_PAGE).max(1);
     let page = page_number(url).min(pages);
@@ -450,6 +464,21 @@ fn capture_page(app: &App, url: &str) -> Reply {
                 .as_ref()
                 .map(|r| r["samples"][s.id.as_str()]["models"].clone())
                 .unwrap_or(Value::Null);
+            if math {
+                // Model readings of formulas as MathML too.
+                if let Some(models) = v["analysis"].as_object_mut() {
+                    for r in models.values_mut() {
+                        if let Some(top) = r["top"].as_str().map(String::from) {
+                            r["math"] = crate::formula::view(&top, None);
+                        }
+                    }
+                }
+            }
+            if test_list {
+                // The final test list: the ink and the references only.
+                v["reading"] = Value::Null;
+                v["adapted_reading"] = Value::Null;
+            }
             v["segmentation"] = results
                 .as_ref()
                 .map(|r| r["samples"][s.id.as_str()]["segmentation"].clone())
@@ -520,6 +549,10 @@ fn start_analysis(app: &App, url: &str) -> Reply {
         Ok(l) => l,
         Err((s, m)) => return error(s, &m),
     };
+    // A final test list is never analysed from the page, confirmed or not.
+    if registry::test_list(&l.capture) {
+        return error(403, TEST_LIST_BLOCKED);
+    }
     if app.analyse_command.is_empty() {
         return error(503, "analysis is not set up in this server");
     }
@@ -708,6 +741,9 @@ pub fn handle(app: &App, req: &mut Request) -> Reply {
         (Method::Get, "/" | "/index.html") => page(app, &seen),
         (Method::Get, "/app.js") => reply(200, "text/javascript; charset=utf-8", SCRIPT.into()),
         (Method::Get, "/app.css") => reply(200, "text/css; charset=utf-8", STYLE.into()),
+        (Method::Get, "/fonts/STIXTwoMath-Regular.woff2") => {
+            reply(200, "font/woff2", MATH_FONT.into())
+        }
         (Method::Get, "/api/session") => match authenticate(app, req, &seen) {
             Ok(user) => json_reply(
                 200,

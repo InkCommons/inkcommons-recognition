@@ -430,11 +430,14 @@ pub fn meta(l: &Loaded) -> Value {
 /// One sample for the page: prompt, reference, stored readings.
 pub fn sample(l: &Loaded, s: &capture::Sample) -> Value {
     let e = l.entry(&s.id).cloned().unwrap_or(Value::Null);
+    let math = l.capture.kind == Kind::Math;
     let reading = |r: &Value| {
         if r.is_null() {
             return Value::Null;
         }
+        let latex = r["latex"].as_str().filter(|_| math);
         json!({
+            "math": latex.map(|t| crate::formula::view(t, None)),
             // Words readings have text and CER; maths readings (Evaluate maths) LaTeX and TER.
             "text": r.get("text").unwrap_or(&r["latex"]),
             "cer": r.get("cer").unwrap_or(&r["ter"]),
@@ -459,6 +462,13 @@ pub fn sample(l: &Loaded, s: &capture::Sample) -> Value {
         "lines": e["lines"],
         "lang": e.get("lang"),
         "model_shown": e.get("model_shown"),
+        // Maths: the reference as MathML, the list's LaTeX and the tokens.
+        "math": math.then(|| {
+            crate::formula::view(
+                &s.text,
+                crate::formula::written(&l.manifest["prompts"], &s.prompt).as_deref(),
+            )
+        }),
     })
 }
 

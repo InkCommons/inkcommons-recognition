@@ -20,6 +20,7 @@ path = "src/main.rs"
 [dependencies]
 inkcommons-eval = { path = "../eval" }
 inkcommons-inkml = { path = "../inkml" }
+inkcommons-math = { path = "../math" }
 inkcommons-recognizer = { path = "../recognizer" }
 roxmltree = "0.21"
 serde = { version = "1", features = ["derive"] }

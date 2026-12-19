@@ -159,3 +159,14 @@ dialog header h2 { margin: 0; }
 .ink .line-box { fill: none; stroke: var(--route-eval); }
 .ink .line-label { fill: var(--route-eval); font-family: system-ui, sans-serif; }
 .model ol.lines { margin: .2rem 0; padding-left: 1.6rem; }
+/* Maths: STIX Two Math, served by inkinbox itself (assets/fonts/). */
+@font-face { font-family: "STIX Two Math"; src: url("fonts/STIXTwoMath-Regular.woff2") format("woff2"); font-display: swap; }
+math { font-family: "STIX Two Math", math; color: var(--fg); }
+.formula { overflow-x: auto; overflow-y: hidden; }
+.formula math { font-size: 1.35em; margin: .2rem 0; }
+.formula.large math { font-size: 2.2em; }
+.formula.reading { display: inline-block; vertical-align: middle; }
+.formula.reading math { font-size: 1.15em; }
+.formula details.latex summary { cursor: pointer; color: var(--muted); font-size: .8rem; }
+.formula details.latex code { overflow-wrap: anywhere; }
+.blocked { color: var(--warn); }
