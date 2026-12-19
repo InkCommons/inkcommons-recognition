@@ -40,7 +40,7 @@ export async function testCollection({ readCaptureZip, writeCaptureZip, inkmlDoc
     assert.equal(file.type, 'application/zip');
     const bytes = new Uint8Array(await file.arrayBuffer());
     // Manifest v2 (ADR 0025) with publishable: false. The v1 bytes matched the site's capture/export.js at d89eb2c.
-    assert.equal(createHash('sha256').update(bytes).digest('hex'), 'd0b6da925a5ec70119abe459f745ad47f3f4b89d9135673812c5c9b916b38695');
+    assert.equal(createHash('sha256').update(bytes).digest('hex'), 'e4d86943e76efed5b47681981cc23687c00b3f12aedd093d5cd3ad982ed82b3b');
     const collection = await readCaptureZip(file);
     assert.deepEqual(collection.contributor, personal);
     assert.equal(collection.licenceAccepted, false);
@@ -316,14 +316,26 @@ async function testPressure({ readCaptureZip, writeCaptureZip }, collection, fil
     for (const [i, sample] of collection.samples.entries()) {
         const f = [...sample.ink.matchAll(/<trace xml:id="t\d+">([^<]*)<\/trace>/g)]
             .flatMap(m => m[1].split(', ').map(p => Number(p.split(' ')[3])));
-        assert.deepEqual(ranges[i], { min: Math.min(...f), max: Math.max(...f) });
+        // Lift points (pressure 0) are left out of the range.
+        const writing = f.filter(v => v !== 0);
+        assert.deepEqual(ranges[i], { min: Math.min(...writing), max: Math.max(...writing) });
     }
+    assert.deepEqual(ranges, [{ min: 0.25, max: 0.5 }, { min: 0.25, max: 0.25 }]);
+    // A mouse: 0.5 while pressed and 0 at the release, so min equals max.
+    const lifted = writeCaptureZip({ list: 'en', samples: [{ text: 'hi', strokes: [{ pointerType: 'mouse',
+        points: [{ x: 0, y: 0, t: 0, pressure: 0.5 }, { x: 3, y: 4, t: 8, pressure: 0 }] }] }] });
+    assert.deepEqual((await readCaptureZip(lifted)).samples[0].pressure, { min: 0.5, max: 0.5 });
+    // Only lift points: 0 to 0.
+    const none = writeCaptureZip({ list: 'en', samples: [{ text: 'hi', strokes: [{ pointerType: 'pen',
+        points: [{ x: 0, y: 0, t: 0, pressure: 0 }, { x: 3, y: 4, t: 8, pressure: 0 }] }] }] });
+    assert.deepEqual((await readCaptureZip(none)).samples[0].pressure, { min: 0, max: 0 });
     // Constant pressure, as from a mouse or a pen in mouse mode: min equals max.
     const flat = writeCaptureZip({ list: 'en', samples: [{ text: 'hi', strokes: [{ pointerType: 'mouse',
         points: [{ x: 0, y: 0, t: 0, pressure: 0.5 }, { x: 3, y: 4, t: 8, pressure: 0.5 }] }] }] });
     assert.deepEqual((await readCaptureZip(flat)).samples[0].pressure, { min: 0.5, max: 0.5 });
     // A manifest that contradicts the ink is rejected; one without the field reads.
     for (const [edit, valid] of [[s => { s.pressure = { min: 0, max: 0.9 }; }, false],
+        [s => { s.pressure = { min: 0, max: 0.25 }; }, false],
         [s => { s.pressure = { min: 0, max: 0.25, mean: 0.1 }; }, false], [s => { delete s.pressure; }, true]]) {
         const copy = structuredClone(manifest);
         edit(copy.samples[0]);

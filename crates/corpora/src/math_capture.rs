@@ -287,21 +287,17 @@ fn short_text(text: &str) -> bool {
         })
 }
 
-/// The optional `pressure` of a sample, `{ "min", "max" }` of its F channel,
+/// The optional `pressure` of a sample, `{ "min", "max" }` of its F channel
+/// while writing (lift points, with pressure 0, left out: `Ink::pressure_range`),
 /// must match the ink. Equal values flag a device that reported no pressure,
 /// such as a pen reaching the browser as a mouse. Older captures have none.
 fn pressure_matches(sample: &Value, ink: &Ink) -> Result<()> {
     let Some(range) = sample.get("pressure") else {
         return Ok(());
     };
-    let values = ink
-        .strokes
-        .iter()
-        .flat_map(|s| &s.points)
-        .filter_map(|p| p.pressure);
-    let (min, max) = values.fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), f| {
-        (lo.min(f as f64), hi.max(f as f64))
-    });
+    let (min, max) = ink
+        .pressure_range()
+        .map_or((f64::NAN, f64::NAN), |(lo, hi)| (lo as f64, hi as f64));
     let close = |key: &str, value: f64| {
         range[key]
             .as_f64()
@@ -545,8 +541,10 @@ mod tests {
             pressure_matches(&json!({}), &ink).is_ok(),
             "older captures have none"
         );
-        assert!(pressure_matches(&json!({"pressure": {"min": 0, "max": 0.5}}), &ink).is_ok());
+        // The lift point, with pressure 0, is left out of the minimum.
+        assert!(pressure_matches(&json!({"pressure": {"min": 0.25, "max": 0.5}}), &ink).is_ok());
         for bad in [
+            json!({"min": 0, "max": 0.5}),
             json!({"min": 0, "max": 0.25}),
             json!({"min": 0}),
             json!({"min": 0, "max": 0.5, "mean": 0.2}),
