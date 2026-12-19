@@ -99,7 +99,8 @@ test)
   # for it. A second run refuses. List v1 is never read.
   # Usage: scripts/m8.11d.sh test CAPTURE_DIR, a folder under captures/
   # holding one capture ZIP. Exclusions come from the private routing
-  # registry (REGISTRY, docs/data/registry.md). The corpus, readings and
+  # registry (REGISTRY, docs/data/registry.md) are marked unconfirmed in an
+  # extracted copy, so the converter drops them (ml/scripts/m8_11d_exclude.jl). The corpus, readings and
   # per-file scores stay in TEST_DIR (private); WORK/test.json gets the
   # aggregates, the date, the capture hash and the model hashes, and marks
   # list v3 as spent. Three readers, all on the same formulas:
@@ -119,8 +120,16 @@ test)
   [ ${#zips[@]} = 1 ] || { echo "expected one capture ZIP in $dir" >&2; exit 1; }
   capture=$(basename "$(realpath "$dir")")
   arm=$(jq -r '"\(.winner)/\(.seed)"' "$WORK/selection.json")
-  mkdir -p "$TEST_DIR/input"
-  routed=$(python3 -I scripts/m811d/exclude.py "${zips[0]}" "$REGISTRY" "$capture" "$TEST_DIR/input/capture.zip")
+  mkdir -p "$TEST_DIR/input/capture"
+  list=$(julia --project=ml ml/scripts/m8_11d_exclude.jl "${zips[0]}" "$REGISTRY" "$capture")
+  ids=$(printf '%s' "$list" | jq -R . | jq -s 'map(select(. != ""))')
+  unzip -q "${zips[0]}" -d "$TEST_DIR/input/capture"
+  m=$TEST_DIR/input/capture/manifest.json
+  [ "$(jq --argjson x "$ids" '[.samples[].id] as $all | $x - $all | length' "$m")" = 0 ] ||
+    { echo "an excluded sample id is not in the capture" >&2; exit 1; }
+  jq --argjson x "$ids" '.samples |= map(if (.id | IN($x[])) then .confirmed = false else . end)' "$m" > "$m.tmp"
+  mv "$m.tmp" "$m"
+  routed=$(jq -nc --arg z "$(sha256sum "${zips[0]}" | cut -d' ' -f1)" --argjson x "$(jq length <<< "$ids")" '{zip_sha256: $z, excluded: $x}')
   cargo run --quiet --locked --release -p inkcommons-corpora -- convert --format math-capture \
     --dataset inkcommons-volunteer-math --input "$TEST_DIR/input" --out "$TEST_DIR/corpus" > /dev/null
   formulas=$(grep -c '"prompt": *"t[0-9]' "$TEST_DIR/corpus/test/index.jsonl" || true)
