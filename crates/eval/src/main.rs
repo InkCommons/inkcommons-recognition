@@ -3,6 +3,9 @@
 //! ```text
 //! inkrec check-datasets data/datasets.toml
 //! inkrec check-models data/models.toml
+//! inkrec formula-extract tex|mathml|jsonl-tex|jsonl-wikitext|jsonl-latex|se-posts input out.txt
+//! inkrec formula-corpus out.txt [--repeats] candidates.txt... --held-out list.toml...
+//! inkrec latex-prior out.tsv ORDER MIN_COUNT corpus.txt...   (version 2 Kneser-Ney prior)
 //! inkrec check-texts data/texts.toml [--training-chars]
 //! inkrec build-lm data/texts.toml out [--exclude-nluk FILE | --exclude-nluk-tokens FILE [--merge NAME]]
 //! inkrec image-features corpus out
@@ -40,6 +43,7 @@
 
 mod audit;
 mod batch;
+mod formula_cli;
 mod fuse;
 mod images;
 mod lm;
@@ -71,6 +75,17 @@ fn main() -> ExitCode {
     let result = match args.iter().map(String::as_str).collect::<Vec<_>>()[..] {
         ["check-datasets", path] => check_datasets(path),
         ["check-models", path] => check_models(path),
+        ["latex-prior", out, order, min_count, ref inputs @ ..] if !inputs.is_empty() => {
+            latex_prior(out, order, min_count, inputs)
+        }
+        ["formula-extract", kind, input, out] => formula_cli::extract(kind, input, out),
+        ["formula-corpus", out, ref rest @ ..] => {
+            let repeats = rest.first() == Some(&"--repeats");
+            let rest = if repeats { &rest[1..] } else { rest };
+            let split = rest.iter().position(|a| *a == "--held-out").unwrap_or(rest.len());
+            let held = rest.get(split + 1..).unwrap_or(&[]);
+            formula_cli::corpus(out, &rest[..split], held, repeats)
+        }
         ["check-texts", path] => check_texts(path, false),
         ["check-texts", path, "--training-chars"] => check_texts(path, true),
         ["build-lm", register, out] => {
@@ -253,6 +268,9 @@ fn main() -> ExitCode {
         }
         _ => Err("usage: inkrec check-datasets <file>\n\
              inkrec check-models <file>\n\
+             inkrec formula-extract <kind> <input> <out.txt>\n\
+             inkrec formula-corpus <out.txt> [--repeats] <candidates.txt>... --held-out <list.toml>...\n\
+             inkrec latex-prior <out.tsv> <order> <min-count> <corpus.txt>...\n\
              inkrec check-texts <file> [--training-chars]\n\
              inkrec build-lm <texts.toml> <out> [--exclude-nluk FILE | --exclude-nluk-tokens FILE [--merge NAME]]\n\
              inkrec image-features <corpus> <out>\n\
@@ -312,7 +330,12 @@ fn check_texts(path: &str, training_chars: bool) -> Result<(), String> {
         }
         println!("{}", chars.into_iter().collect::<String>());
     } else {
-        println!("{} prompt sources, {} books", m.source.len(), m.book.len());
+        println!(
+            "{} prompt sources, {} books, {} formula sources",
+            m.source.len(),
+            m.book.len(),
+            m.formulas.len()
+        );
     }
     Ok(())
 }
@@ -365,6 +388,45 @@ fn math_prior(roots: &str, split: &str, out: &str, exclude_held_out: bool) -> Re
         "{out}: {} lines, {} n-grams, sha256 {}",
         lines.len(),
         text.lines().count() - 1,
+        sha256(text.as_bytes())
+    );
+    Ok(())
+}
+
+/// M8.11f: a version 2 (Kneser-Ney) LaTeX prior from canonical formula
+/// files, one formula per line.
+fn latex_prior(out: &str, order: &str, min_count: &str, inputs: &[&str]) -> Result<(), String> {
+    let order: usize = order.parse().map_err(|_| format!("bad order {order}"))?;
+    if !(2..=inkcommons_recognizer::math_prior::MAX_ORDER).contains(&order) {
+        return Err(format!(
+            "order must be 2 to {}",
+            inkcommons_recognizer::math_prior::MAX_ORDER
+        ));
+    }
+    let min_count: u64 = min_count
+        .parse()
+        .map_err(|_| format!("bad min count {min_count}"))?;
+    let mut lines = Vec::new();
+    for input in inputs {
+        let text = std::fs::read_to_string(input).map_err(|e| format!("{input}: {e}"))?;
+        lines.extend(
+            text.lines()
+                .filter(|l| !l.trim().is_empty())
+                .map(str::to_string),
+        );
+    }
+    let prior = inkcommons_recognizer::math_prior::LatexPrior::build_kn(
+        lines.iter().map(String::as_str),
+        order,
+        min_count,
+    );
+    let text = prior.to_text();
+    std::fs::write(out, &text).map_err(|e| format!("{out}: {e}"))?;
+    println!(
+        "{out}: {} lines, {} n-grams, {} bytes, sha256 {}",
+        lines.len(),
+        prior.len(),
+        text.len(),
         sha256(text.as_bytes())
     );
     Ok(())

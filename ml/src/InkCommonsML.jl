@@ -25,6 +25,7 @@ include("inkml.jl")
 include("preprocess.jl")
 include("model.jl")
 include("export.jl")
+include("latex_lm.jl")
 
 """
     ctc_greedy_decode(scores, alphabet; blank = 1)

@@ -37,7 +37,7 @@ step "Dataset and model registers"
 cargo run --quiet --locked -p inkcommons-eval -- check-datasets data/datasets.toml
 cargo run --quiet --locked -p inkcommons-eval -- check-models data/models.toml
 cargo run --quiet --locked -p inkcommons-eval -- check-texts data/texts.toml
-for register in data/texts-numeric.toml data/texts-numeric-eval.toml; do
+for register in data/texts-numeric.toml data/texts-numeric-eval.toml data/formulas.toml; do
   cargo run --quiet --locked -p inkcommons-eval -- check-texts "$register"
 done
 

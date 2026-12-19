@@ -28,12 +28,16 @@ checked = "2026-12-19"
 params = "134.5M"
 training_data = "2T tokens: FineWeb-Edu, DCLM, The Stack and the SmolLM corpus (ODC-By)"
 uses = { outputs_training = "allowed", commercial = "allowed" }
+revision = "93efa2f097d58c2a74874c7e644dbc9b0cee75a2"
 notes = """
 Approved by the maintainer on 2026-12-19 as the LaTeX prior model: fine-tuned offline
 on accepted formula sources (ADR 0022, section 3), then used to score candidates and
 to build n-gram priors. Not shipped: the smallest published quantized build is about
 117 MB. The tokenizer splits numbers into single digits and keeps the backslash as
 its own token.
+M8.11f downloads model.safetensors (SHA-256 80521b40…d55da1), config.json and
+tokenizer.json at this revision on the remote training host only
+(scripts/m811f/run.sh checks the hashes).
 """
 
 [[model]]

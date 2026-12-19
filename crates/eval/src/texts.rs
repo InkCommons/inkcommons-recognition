@@ -39,9 +39,35 @@ fn contains_spelling(prompt: &str, excluded: &HashSet<&str>) -> bool {
 #[derive(Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Texts {
+    /// Empty in a formula-only register such as `data/formulas.toml`.
+    #[serde(default)]
     pub source: Vec<Source>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub book: Vec<Book>,
+    /// Formula text for LaTeX priors (M8.11f), never read by prose synthesis
+    /// or `build-lm`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub formulas: Vec<FormulaSource>,
+}
+
+/// A formula corpus: canonical LaTeX, one formula per line, built locally by
+/// `scripts/m811f/fetch.sh` and `inkrec formula-corpus`, never committed.
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct FormulaSource {
+    pub id: String,
+    pub url: String,
+    pub licence: String,
+    pub licence_url: String,
+    pub checked: String,
+    pub training: bool,
+    /// Artefacts built from it are distributed under CC BY-SA 4.0 (ADR 0022).
+    pub share_alike: bool,
+    pub path: String,
+    pub sha256: String,
+    pub formulas: usize,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub notes: String,
 }
 
 /// The byte hash binds the reviewed edition to the inclusive body line range.
@@ -276,7 +302,8 @@ pub fn check_with(
             }
         }
     }
-    if languages.len() != 2 {
+    // A formula-only register (data/formulas.toml) has no prompt sources.
+    if languages.len() != 2 && !(texts.source.is_empty() && !texts.formulas.is_empty()) {
         problems.push("expected French and English prompts".into());
     }
     let mut files = HashSet::new();
@@ -309,6 +336,42 @@ pub fn check_with(
             || book.body[0] > book.body[1]
         {
             problems.push(format!("{id}: invalid book input or duplicate filename"));
+        }
+    }
+    let mut formula_ids = HashSet::new();
+    for f in &texts.formulas {
+        let id = &f.id;
+        if id.is_empty()
+            || !id
+                .bytes()
+                .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'-')
+            || !formula_ids.insert(id)
+        {
+            problems.push(format!("{id}: invalid or duplicate formula source id"));
+        }
+        evidence(id, &f.url, &f.licence_url, &f.checked, &mut problems);
+        // ADR 0022: commercial use is required, share-alike is declared.
+        let tokens: Vec<&str> = f
+            .licence
+            .split(|c: char| !c.is_ascii_alphanumeric())
+            .collect();
+        if tokens.contains(&"NC") || tokens.contains(&"ND") {
+            problems.push(format!("{id}: non-commercial or no-derivatives licence"));
+        }
+        if tokens.contains(&"SA") != f.share_alike {
+            problems.push(format!("{id}: share_alike must match the licence"));
+        }
+        if !f.training {
+            problems.push(format!("{id}: a formula source is registered for training"));
+        }
+        if !f.path.starts_with("data/generated/formulas/")
+            || f.sha256.len() != 64
+            || !f.sha256.bytes().all(|c| c.is_ascii_hexdigit())
+            || f.formulas == 0
+        {
+            problems.push(format!(
+                "{id}: expected a data/generated/formulas/ path, a SHA-256 and a formula count"
+            ));
         }
     }
     if problems.is_empty() {
@@ -389,5 +452,35 @@ mod tests {
         ] {
             assert!(check(&LISTS.replace(from, to)).is_err(), "{from}");
         }
+    }
+
+    #[test]
+    fn formula_registers_reject_nc_and_undeclared_share_alike() {
+        let entry = r#"
+[[formulas]]
+id = "wiki"
+url = "https://example.org/w"
+licence = "CC BY-SA 4.0"
+licence_url = "https://example.org/licence"
+checked = "2026-12-19"
+training = true
+share_alike = true
+path = "data/generated/formulas/wiki.txt"
+sha256 = "0000000000000000000000000000000000000000000000000000000000000000"
+formulas = 3
+"#;
+        let texts = check(entry).unwrap();
+        assert_eq!(texts.formulas.len(), 1);
+        for (from, to) in [
+            ("share_alike = true", "share_alike = false"),
+            ("CC BY-SA 4.0", "CC BY-NC-SA 4.0"),
+            ("training = true", "training = false"),
+            ("data/generated/formulas/", "data/raw/"),
+            ("formulas = 3", "formulas = 0"),
+            ("https://example.org/w", "http://example.org/w"),
+        ] {
+            assert!(check(&entry.replace(from, to)).is_err(), "{from}");
+        }
+        assert!(check(&format!("{entry}{entry}")).is_err(), "duplicate id");
     }
 }
