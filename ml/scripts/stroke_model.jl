@@ -12,7 +12,9 @@ stroke_model.jl pairs|context --features DIR --out NEW_DIR [symbols.jl training 
 stroke_model.jl evaluate --model context.safetensors --features DIR --out NEW_FILE [--split valid]
 DIR comes from inkrec math-pairs. Training uses train, early stopping valid,
 and the report test. --extra-train DIR (context only) adds the train context
-rows of DIR, for example real Detexify symbols. evaluate scores a context
+rows of DIR, for example real Detexify symbols. --init, --mix, --mix-share and
+--keep (symbols.jl) fine-tune a saved model with minibatches of a second
+feature directory, for example real formulas (M8.11d). evaluate scores a context
 model on the context rows of one split of DIR, over every class and over the
 classes present in the split only.
 """
@@ -89,8 +91,17 @@ function stroke_main(args)
                 for s in ("train", "valid", "test"))
     kind == "context" && (data["train"] = with_extra(data["train"], o, "train.context", classes, values))
     kind == "pairs" && !isnothing(o.extra_train) && error("--extra-train applies to context only")
+    mix = nothing
+    if !isnothing(o.mix)
+        mix_manifest = JSON.parsefile(joinpath(o.mix, "manifest.json"))
+        mix_manifest["features"] == manifest["features"] &&
+            mix_manifest["features_version"] == manifest["features_version"] &&
+            mix_manifest[kind == "pairs" ? "pair_labels" : "classes"] == manifest[kind == "pairs" ? "pair_labels" : "classes"] ||
+            error("--mix features differ from --features")
+        mix = load_split(o.mix, "train.$kind", classes, values)
+    end
     started = time()
-    run = train_symbols(data["train"], data["valid"], classes, o)
+    run = train_symbols(data["train"], data["valid"], classes, o; init = o.init, mix)
     seconds = time() - started
     metrics = Dict(map(("valid", "test")) do s
         logits = scores(run.model, data[s][1])
@@ -110,6 +121,9 @@ function stroke_main(args)
         features_sha256 = manifest["sha256"], engine_commit = manifest["engine_commit"],
         extra_train_manifest_sha256 = isnothing(o.extra_train) ? nothing :
             digest(joinpath(o.extra_train, "manifest.json")),
+        init_sha256 = isnothing(o.init) ? nothing : digest(o.init),
+        mix_manifest_sha256 = isnothing(o.mix) ? nothing : digest(joinpath(o.mix, "manifest.json")),
+        mix_rows = isnothing(mix) ? 0 : length(mix[2]),
         train_rows = length(data["train"][2]),
         counts = manifest["counts"], best_epoch = run.best_epoch, history = run.history,
         training_seconds = seconds, model_sha256 = digest(model_path))))

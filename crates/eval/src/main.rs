@@ -41,6 +41,7 @@ mod lm;
 mod math_cli;
 mod math_recognize;
 mod math_regions;
+mod math_train;
 mod pairs;
 mod recognize;
 mod render_features;
@@ -130,6 +131,21 @@ fn main() -> ExitCode {
             })
         }
         ["math-prior", root, split, out] => math_prior(root, split, out),
+        ["math-align", pairs, context, root, split, out] => math_train::align(
+            pairs.as_ref(),
+            context.as_ref(),
+            root.as_ref(),
+            split,
+            out.as_ref(),
+        )
+        .map_err(|e| format!("math-align: {e}")),
+        ["math-augment", root, out, copies, seed] => match (copies.parse(), seed.parse()) {
+            (Ok(copies), Ok(seed)) => {
+                math_train::augment(root.as_ref(), out.as_ref(), copies, seed)
+                    .map_err(|e| format!("math-augment: {e}"))
+            }
+            _ => Err("math-augment: expected numbers of copies and a seed".into()),
+        },
         ["math-prompts", list, out] => math_prompts(list, out),
         ["text-prompts", dir, out] => text_prompts(dir, out),
         ["math-regions", pairs, context, root, split, ref flags @ ..] => {
@@ -213,6 +229,8 @@ fn main() -> ExitCode {
              inkrec image-features <corpus> <out>\n\
              inkrec math-symbols <corpus> <out>\n\
              inkrec math-pairs <corpus> <out>\n\
+             inkrec math-align <pairs-dir> <context-dir> <corpus> <split> <out>\n\
+             inkrec math-augment <aligned-corpus> <out> <copies> <seed>\n\
              inkrec math-recognize <pairs_dir> <context_dir> <corpus> <split> <out> [--candidates N] [--list V] [--prior FILE WEIGHT]\n\
              inkrec math-prior <corpus> <split> <out.tsv>\n\
              inkrec batch <model.safetensors> <corpus> <split> <out> \

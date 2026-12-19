@@ -15,7 +15,7 @@ use std::fs;
 use std::path::{Component, Path};
 use std::time::Instant;
 
-fn load(dir: &Path, name: &str) -> Result<SymbolMlp> {
+pub(crate) fn load(dir: &Path, name: &str) -> Result<SymbolMlp> {
     let weights = fs::read(dir.join(format!("{name}.safetensors")))?;
     let alphabet = fs::read(dir.join(format!("{name}.alphabet.txt")))?;
     Ok(SymbolMlp::from_bytes(&weights, &alphabet)?)
