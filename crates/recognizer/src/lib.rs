@@ -19,6 +19,7 @@ mod ink;
 pub mod lines;
 pub mod marks;
 pub mod math;
+pub mod math_align;
 pub mod math_parse;
 pub mod math_prior;
 pub mod metrics;
