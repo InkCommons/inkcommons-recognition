@@ -66,7 +66,9 @@ while testing the reader, so the list is separate: its manifest identifier is
 canonical form is shared with lists 1 to 3 (checked by the tests), and its
 sessions go to their own split, **`eval-extra`**. `inkrec math-recognize`
 reads only `train`, `valid` and `test`, so `eval-extra` is never used for
-model selection or testing. The Evaluate page writes the same ZIP format as
+model selection or testing. In the private intake, these sessions may be
+routed to `eval-private` or, with the contributor's training consent, to
+training ([registry.md](registry.md)). The Evaluate page writes the same ZIP format as
 the capture page, with this list in `prompts`. Its site copy is generated as
 for the other lists:
 

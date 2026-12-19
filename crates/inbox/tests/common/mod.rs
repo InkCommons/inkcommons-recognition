@@ -158,6 +158,23 @@ pub fn math_unlicensed_zip() -> Vec<u8> {
     ])
 }
 
+/// The same maths capture with training also allowed by the contributor
+/// (the fixtures allow evaluation only). Entries keep the page's order.
+pub fn allow_training(zip_bytes: &[u8]) -> Vec<u8> {
+    let files = zip::read(zip_bytes, &Default::default()).unwrap();
+    let mut m: Value = serde_json::from_slice(&files["manifest.json"]).unwrap();
+    m["contributor"]["uses"]["training"] = Value::Bool(true);
+    let m = serde_json::to_string_pretty(&m).unwrap() + "\n";
+    let mut entries: Vec<(&str, &[u8])> = files
+        .iter()
+        .filter(|(n, _)| n.ends_with(".inkml"))
+        .map(|(n, b)| (n.as_str(), b.as_slice()))
+        .collect();
+    entries.push(("refs.tsv", files["refs.tsv"].as_slice()));
+    entries.push(("manifest.json", m.as_bytes()));
+    zip::write(&entries)
+}
+
 /// Maths session of the Evaluate page's list (math-eval-v1, split eval-extra).
 pub fn math_eval_zip() -> Vec<u8> {
     zip::write(&[

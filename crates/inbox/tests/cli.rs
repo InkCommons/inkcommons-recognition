@@ -1,0 +1,111 @@
+//! The `inkinbox registry` commands, run as a maintainer would, on
+//! synthetic captures in a private root outside the checkout.
+mod common;
+
+use common::*;
+use inkcommons_inbox::ingest::{ingest_bytes, Context};
+use std::os::unix::fs::PermissionsExt;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+fn private_root(name: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!(
+        "inkinbox-cli-{name}-{}",
+        inkcommons_inbox::util::random_hex(6).unwrap()
+    ));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700)).unwrap();
+    dir
+}
+
+fn config(root: &Path) -> PathBuf {
+    let path = root.join("ingest.toml");
+    std::fs::write(
+        &path,
+        format!(
+            "private_root = \"{}\"\nrebuild_math = false\n",
+            root.join("private").display()
+        ),
+    )
+    .unwrap();
+    path
+}
+
+fn inkinbox(config: &Path, args: &[&str]) -> (bool, String, String) {
+    let out = Command::new(env!("CARGO_BIN_EXE_inkinbox"))
+        .args(args)
+        .arg("--config")
+        .arg(config)
+        .env_remove("INKCOMMONS_PRIVATE")
+        .output()
+        .unwrap();
+    (
+        out.status.success(),
+        String::from_utf8_lossy(&out.stdout).into_owned(),
+        String::from_utf8_lossy(&out.stderr).into_owned(),
+    )
+}
+
+fn file(root: &Path, zip: &[u8]) -> String {
+    let mut ctx = Context::new(root.join("private"));
+    ctx.date = Some("2026-01-02".into());
+    ctx.rebuild_math = false;
+    let report = ingest_bytes(&ctx, zip, "capture.zip", "test");
+    report["destination"]
+        .as_str()
+        .unwrap_or_else(|| panic!("not filed: {report}"))
+        .trim_start_matches("captures/")
+        .to_string()
+}
+
+#[test]
+fn registry_route_records_a_decision_with_the_page_rules() {
+    let root = private_root("route");
+    let cfg = config(&root);
+    let eval_list = file(&root, &allow_training(&math_eval_zip()));
+    let dev_list = file(&root, &allow_training(&math_v2_zip()));
+
+    // The Evaluate page's maths list, with consent: to training.
+    let (ok, out, err) = inkinbox(
+        &cfg,
+        &[
+            "registry",
+            "route",
+            &eval_list,
+            "--route",
+            "train",
+            "--note",
+            "fine-tune",
+            "--by",
+            "tester",
+        ],
+    );
+    assert!(ok, "{err}");
+    let d: serde_json::Value = serde_json::from_str(out.trim()).unwrap();
+    assert_eq!(d["route"], "train");
+    assert_eq!(d["samples"], 3);
+    assert_eq!(d["by"], "tester (cli)");
+    let (ok, list, _) = inkinbox(&cfg, &["registry", "list", "--route", "train"]);
+    assert!(ok);
+    assert_eq!(list.lines().count(), 3);
+    let registry = std::fs::read_to_string(root.join("private/registry.toml")).unwrap();
+    assert!(registry.contains("note = \"fine-tune\""));
+
+    // A reserved dev list: refused, even with consent; nothing recorded.
+    let (ok, _, err) = inkinbox(&cfg, &["registry", "route", &dev_list, "--route", "train"]);
+    assert!(!ok);
+    assert!(err.contains("reserved"), "{err}");
+    let (_, list, _) = inkinbox(&cfg, &["registry", "list"]);
+    assert_eq!(list.lines().count(), 3);
+
+    // Usage errors.
+    assert!(!inkinbox(&cfg, &["registry", "route", &eval_list]).0);
+    let (ok, _, err) = inkinbox(
+        &cfg,
+        &[
+            "registry", "route", &eval_list, "--route", "eval", "--split", "test",
+        ],
+    );
+    assert!(!ok && err.contains("split"), "{err}");
+    let _ = std::fs::remove_dir_all(&root);
+}

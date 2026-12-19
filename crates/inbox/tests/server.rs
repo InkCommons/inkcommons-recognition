@@ -784,6 +784,33 @@ fn maths_prompt_lists_fix_the_split_and_forbid_training() {
         &serde_json::json!({"id": id, "route": "eval", "split": "dev"}),
     );
     assert_eq!(ok.status, 200, "{}", ok.body);
+    // The reserved lists stay barred from training even when the
+    // contributor allowed it: test (math-v1) and dev (math-v2).
+    for (name, zip, split) in [
+        (
+            "srv-route-math-test-consent",
+            allow_training(&math_v1_zip()),
+            "test",
+        ),
+        (
+            "srv-route-math-dev-consent",
+            allow_training(&math_v2_zip()),
+            "dev",
+        ),
+    ] {
+        let (r, ids) = start_filed(name, &[zip], |_| {});
+        assert!(!ids[0].is_empty(), "{name}: not filed");
+        let detail = get(&r, &format!("/api/capture?id={}", ids[0])).json();
+        assert_eq!(detail["meta"]["uses"]["training"], true);
+        assert_eq!(detail["allowed"]["splits"], serde_json::json!([split]));
+        assert_eq!(
+            detail["allowed"]["train_reason"],
+            "reserved test or dev prompt list"
+        );
+        let train = route_post(&r, &serde_json::json!({"id": ids[0], "route": "train"}));
+        assert_eq!(train.status, 403, "{}", train.body);
+        assert!(train.body.contains("reserved"), "{}", train.body);
+    }
 }
 
 #[test]
@@ -936,6 +963,55 @@ fn the_evaluate_maths_list_goes_to_eval_private_only() {
         &serde_json::json!({"id": id, "route": "eval", "split": "eval-private"}),
     );
     assert_eq!(ok.status, 200, "{}", ok.body);
+}
+
+#[test]
+fn the_evaluate_maths_list_may_go_to_training_with_consent() {
+    // Without the contributor's training consent: refused.
+    let (r, ids) = start_filed("srv-route-math-eval-noconsent", &[math_eval_zip()], |_| {});
+    let detail = get(&r, &format!("/api/capture?id={}", ids[0])).json();
+    assert_eq!(detail["allowed"]["train"], false);
+    assert_eq!(
+        detail["allowed"]["train_reason"],
+        "the contributor did not allow training"
+    );
+    let train = route_post(&r, &serde_json::json!({"id": ids[0], "route": "train"}));
+    assert_eq!(train.status, 403, "{}", train.body);
+    drop(r);
+
+    // With it: the list is not a reserved test or dev list, so training is
+    // allowed, also for samples already in eval-private.
+    let (r, ids) = start_filed(
+        "srv-route-math-eval-train",
+        &[allow_training(&math_eval_zip())],
+        |_| {},
+    );
+    let id = &ids[0];
+    let detail = get(&r, &format!("/api/capture?id={id}")).json();
+    assert_eq!(detail["allowed"]["train"], true, "{detail}");
+    assert_eq!(
+        detail["allowed"]["splits"],
+        serde_json::json!(["eval-private"])
+    );
+    let eval = route_post(
+        &r,
+        &serde_json::json!({"id": id, "route": "eval", "split": "eval-private", "samples": ["formula-0001"]}),
+    );
+    assert_eq!(eval.status, 200, "{}", eval.body);
+    let train = route_post(
+        &r,
+        &serde_json::json!({"id": id, "route": "train", "note": "fine-tune"}),
+    );
+    assert_eq!(train.status, 200, "{}", train.body);
+    assert_eq!(
+        train.json()["decision"]["samples"]
+            .as_array()
+            .unwrap()
+            .len(),
+        3
+    );
+    let detail = get(&r, &format!("/api/capture?id={id}")).json();
+    assert_eq!(detail["routes"]["train"], 3, "{detail}");
 }
 
 // ---------------------------------------------------------------------------
