@@ -3,6 +3,10 @@
 - Status: proposed
 - Date: 2026-12-19
 - Task: M2.9 (real handwriting: delayed marks and shapes)
+- Result (M2.9): with the same data, the "start" arm (version 2) gave no
+  gain over version 1, and the rule chose the version 1 arm. Version 2
+  stays available in the format; no published model uses it. See
+  [the M2.9 report](../../eval/reports/m2.9-real-delayed-marks.md).
 
 ## Context
 

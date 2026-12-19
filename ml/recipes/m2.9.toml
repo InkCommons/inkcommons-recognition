@@ -8,7 +8,7 @@
 [task]
 id = "M2.9"
 report = "eval/reports/m2.9-real-delayed-marks.md"
-status = "prepared"
+status = "run" # 2026-12-19 on WULFENIX; chosen delayed seed 27, see the report
 
 # Each seed starts from its M2.8 arm (b) checkpoint, unchanged: same
 # architecture, same 133 classes. Seed 27 is the published m2.8-preview.
