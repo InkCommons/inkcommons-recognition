@@ -5,7 +5,7 @@ use crate::{sha256, CliResult as Result};
 use inkcommons_eval::math::{compare, compare_layout};
 use inkcommons_math::{lg, Edge, GraphSymbol, LabelGraph, Symbol};
 use inkcommons_recognizer::math_parse::{
-    best_graph, candidate_graph, recognize_n_rescored, Rescoring,
+    best_graph, candidate_graph, recognize_n_ranked, Rescoring,
 };
 use inkcommons_recognizer::math_prior::LatexPrior;
 use inkcommons_recognizer::symbol_mlp::{StrokeModel, SymbolMlp};
@@ -29,7 +29,13 @@ pub(crate) fn load(dir: &Path, name: &str) -> Result<SymbolMlp> {
 /// only the rows whose prompt belongs to that prompt list version are read:
 /// in the volunteer maths corpus, lists 1 and 3 share the `test` split.
 /// With `prior`, a LaTeX prior file and its weight, readings are rescored
-/// (M8.11c, [`Rescoring`]).
+/// (M8.11c, [`Rescoring`]). `pairs` and `context` may each list several
+/// comma-separated directories, one per member of a seed ensemble: their
+/// probabilities are averaged, or with `fuse` each member reads alone and
+/// the n-best lists are merged by LaTeX, scored by the mean of the members'
+/// scores. With `structure`, a penalty `P` in `[0, 1]`, candidates are
+/// ranked after multiplying their score by `P` per structure violation
+/// ([`inkcommons_recognizer::math_structure`]).
 #[allow(clippy::too_many_arguments)]
 pub fn run(
     pairs: &Path,
@@ -41,6 +47,8 @@ pub fn run(
     score: bool,
     list: Option<u32>,
     prior: Option<(&Path, f32)>,
+    fuse: bool,
+    structure: Option<f32>,
 ) -> Result<()> {
     if !matches!(split, "train" | "valid" | "test") {
         return Err("split must be train, valid or test".into());
@@ -50,7 +58,38 @@ pub fn run(
     }
     let mut found = vec![0usize; candidates];
     let mut offered = 0usize;
-    let model = StrokeModel::new(load(pairs, "pairs")?, load(context, "context")?)?;
+    // Comma-separated model directories form a seed ensemble: by default the
+    // members' probabilities are averaged; with `fuse`, each member reads
+    // alone and the n-best lists are merged by LaTeX (mean score, 0 when a
+    // member lacks the reading).
+    let dirs = |p: &Path| -> Vec<std::path::PathBuf> {
+        p.to_string_lossy()
+            .split(',')
+            .map(std::path::PathBuf::from)
+            .collect()
+    };
+    let (pair_dirs, context_dirs) = (dirs(pairs), dirs(context));
+    if pair_dirs.len() != context_dirs.len() {
+        return Err("as many pairs as context directories".into());
+    }
+    let mut members = Vec::new();
+    for (p, c) in pair_dirs.iter().zip(&context_dirs) {
+        members.push((load(p, "pairs")?, load(c, "context")?));
+    }
+    if fuse && pair_dirs.len() < 2 {
+        return Err("--fuse-nbest needs at least two model directories".into());
+    }
+    let singles: Vec<StrokeModel> = if fuse {
+        pair_dirs
+            .iter()
+            .zip(&context_dirs)
+            .map(|(p, c)| Ok(StrokeModel::new(load(p, "pairs")?, load(c, "context")?)?))
+            .collect::<Result<_>>()?
+    } else {
+        Vec::new()
+    };
+    let model = StrokeModel::ensemble(members)?;
+    let (mut ref_violations, mut hyp_violations) = (0usize, 0usize);
     let id = Model {
         id: "inkcommons-math-stroke-model".into(),
         version: "m8.9-local".into(),
@@ -152,15 +191,54 @@ pub fn run(
                 }
             };
             let started = Instant::now();
-            let result = recognize_n_rescored(
-                &model,
-                &doc.ink,
-                &region.strokes,
-                &id,
-                candidates,
-                rescoring.as_ref(),
-            )
-            .map_err(|e| format!("{path}: line {l}: {e}"))?;
+            let read = |m: &StrokeModel| {
+                recognize_n_ranked(
+                    m,
+                    &doc.ink,
+                    &region.strokes,
+                    &id,
+                    candidates,
+                    rescoring.as_ref(),
+                    structure,
+                )
+                .map_err(|e| format!("{path}: line {l}: {e}"))
+            };
+            let result = if fuse {
+                let mut fused: std::collections::BTreeMap<
+                    String,
+                    (f64, f64, inkcommons_recognizer::math::MathCandidate),
+                > = Default::default();
+                let mut first = None;
+                for m in &singles {
+                    let r = read(m)?;
+                    for c in &r.candidates {
+                        let e = fused.entry(c.latex.clone()).or_insert((0., -1., c.clone()));
+                        e.0 += c.score / singles.len() as f64;
+                        if c.score > e.1 {
+                            e.1 = c.score;
+                            e.2 = c.clone();
+                        }
+                    }
+                    first.get_or_insert(r);
+                }
+                let mut r = first.expect("one member");
+                let mut list: Vec<_> = fused
+                    .into_values()
+                    .map(|(s, _, mut c)| {
+                        c.score = s;
+                        c
+                    })
+                    .collect();
+                list.sort_by(|a, b| b.score.total_cmp(&a.score));
+                list.truncate(candidates);
+                r.candidates = list;
+                r
+            } else {
+                read(&model)?
+            };
+            if inkcommons_recognizer::math_structure::violations(&reference) > 0 {
+                ref_violations += 1;
+            }
             let elapsed = started.elapsed().as_secs_f64();
             seconds += elapsed;
             slowest = slowest.max(elapsed);
@@ -176,6 +254,9 @@ pub fn run(
                 .validate_for(&ink)
                 .map_err(|e| format!("{path}: line {l}: invalid result: {e}"))?;
             let hypothesis = best_graph(&result).ok_or("no candidate")?;
+            if inkcommons_recognizer::math_structure::violations(&hypothesis) > 0 {
+                hyp_violations += 1;
+            }
             offered += result.candidates.len();
             for (k, candidate) in result.candidates.iter().enumerate() {
                 let c = score(&candidate_graph(candidate))
@@ -212,15 +293,29 @@ pub fn run(
     let digest = |dir: &Path, name: &str| -> Result<String> {
         Ok(sha256(&fs::read(dir.join(format!("{name}.safetensors")))?))
     };
+    // One hash as a string, as before; a list for a seed ensemble.
+    let hashes = |dirs: &[std::path::PathBuf], name: &str| -> Result<Value> {
+        let all = dirs
+            .iter()
+            .map(|d| digest(d, name))
+            .collect::<Result<Vec<_>>>()?;
+        Ok(if all.len() == 1 {
+            json!(all[0])
+        } else {
+            json!(all)
+        })
+    };
     let run = json!({
         "inkrec": env!("CARGO_PKG_VERSION"), "corpus": root, "split": split, "list": list,
         "prior_sha256": loaded.as_ref().map(|l| l.2.clone()), "prior_weight": loaded.as_ref().map(|l| l.1),
-        "index_sha256": sha256(index.as_bytes()), "pairs_sha256": digest(pairs, "pairs")?,
-        "context_sha256": digest(context, "context")?, "lines": lines,
+        "index_sha256": sha256(index.as_bytes()), "pairs_sha256": hashes(&pair_dirs, "pairs")?,
+        "context_sha256": hashes(&context_dirs, "context")?, "lines": lines,
         "seconds": seconds, "slowest_seconds": slowest, "candidates": candidates,
         "mean_candidates": offered as f64 / lines.max(1) as f64,
         "top_k_exact": found.iter().map(|&f| f as f64 / lines.max(1) as f64).collect::<Vec<_>>(),
-        "model_shown": shown_counts,
+        "model_shown": shown_counts, "members": pair_dirs.len(), "fuse_nbest": fuse,
+        "structure_penalty": structure, "references_with_violations": ref_violations,
+        "hypotheses_with_violations": hyp_violations,
     });
     fs::write(out.join("latex.tsv"), latex)?;
     fs::write(out.join("run.json"), serde_json::to_vec_pretty(&run)?)?;
