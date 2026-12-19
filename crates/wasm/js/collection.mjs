@@ -328,19 +328,25 @@ function validateXml(ink, language, pointerTypes) {
     return truth;
 }
 
-// Lowest and highest pressure (F channel) of a sample. Equal values mean the
-// device reported none or a constant, as when a pen reaches the browser as a
-// mouse. Derived from the ink, so a manifest can't contradict it.
-function pressureOf(ink) {
+// Lowest and highest pressure (F channel) of a sample while writing. Points
+// with pressure 0 are lift points (a PointerEvent reports 0 when no button is
+// pressed, as at pen up) and are left out; if every point is 0 the range is
+// 0 to 0. Equal values mean the device reported none or a constant, as when a
+// pen reaches the browser as a mouse. Derived from the ink, so a manifest
+// can't contradict it. Same rule as Ink::pressure_range in Rust.
+// withLifts gives the earlier definition, every point included, to accept
+// ZIPs written before lift points were left out.
+function pressureOf(ink, withLifts = false) {
     let min = Infinity, max = -Infinity;
     for (const [, trace] of ink.matchAll(/<trace xml:id="t\d+">([^<]*)<\/trace>/g)) {
         for (const point of trace.split(', ')) {
             const f = Number(point.split(' ')[3]);
+            if (f === 0 && !withLifts) continue;
             if (f < min) min = f;
             if (f > max) max = f;
         }
     }
-    return { min, max };
+    return min === Infinity ? { min: 0, max: 0 } : { min, max };
 }
 
 function metadata(prompt, pointerTypes) {
@@ -400,9 +406,12 @@ export async function readCaptureZip(file) {
         const text = refs[i].slice(id.length + 1);
         const ink = files.get(file);
         check(corrected === (text !== prompt) && validateXml(ink, language, pointerTypes) === label(text), 'truth');
+        // The range is recomputed without lift points. A stored range must match
+        // it, or the earlier definition that kept them (ZIPs from before that rule).
         const range = pressureOf(ink);
-        check(pressure === undefined || (keys(pressure, ['min', 'max']) && pressure.min === range.min &&
-            pressure.max === range.max), 'pressure');
+        const same = r => pressure.min === r.min && pressure.max === r.max;
+        check(pressure === undefined || (keys(pressure, ['min', 'max']) &&
+            (same(range) || same(pressureOf(ink, true)))), 'pressure');
         return { ink, text, prompt, pointerTypes, pressure: range, language, ...drawn[i],
             ...(readings[i] ? { reading: readings[i] } : {}) };
     }) };

@@ -24,7 +24,15 @@ pub fn context(name: &str) -> Context {
 /// One InkML document in the word capture profile (collection.mjs).
 fn word_inkml(truth: &str, language: &str, strokes: usize) -> String {
     let traces: Vec<String> = (0..strokes)
-        .map(|i| format!("{} 1 0 0.25, {} 4 3.5 0.5", i * 10, i * 10 + 2))
+        // Each trace ends with a lift point (pressure 0), left out of the range.
+        .map(|i| {
+            format!(
+                "{} 1 0 0.25, {} 4 3.5 0.5, {} 5 4 0",
+                i * 10,
+                i * 10 + 2,
+                i * 10 + 3
+            )
+        })
         .collect();
     let ids: Vec<String> = (0..strokes).map(|i| format!("\"t{i}\"")).collect();
     format!(

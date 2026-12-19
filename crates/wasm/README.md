@@ -326,7 +326,11 @@ const zip = writeCaptureZip({ ...collection, samples });
   described in the [contribution protocol](../../docs/data/contribution-protocol.md#input-method-and-readings).
   Writing without one uses those defaults.
 - Each written sample records `pressure: { min, max }`, derived from the
-  ink's F channel; equal values flag a device that reported no pressure.
+  ink's F channel while writing: points with pressure 0 (lift points, such as
+  pen up) are left out, and only-zero ink gives 0 to 0. Readers recompute it
+  from the ink, so older ZIPs read with the same rule; a stored range that
+  still includes lift points (the earlier definition) is accepted. Equal values flag a
+  device that reported no pressure.
   Readers check it when present and derive it for older ZIPs.
 - `draw: { pool, version, sha256, category, seed, count, ids }` records a
   run drawn at random from the text prompt pools

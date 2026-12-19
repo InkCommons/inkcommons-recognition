@@ -174,7 +174,13 @@ format, so older capture files stay valid.
   intake stores them separately from the ink (step 5 below) and they never
   change the reference text.
 - **Pressure range.** Each sample records `"pressure": { "min", "max" }`, the
-  lowest and highest value of its F channel, next to `pointerTypes`. Equal
+  lowest and highest value of its F channel while writing, next to
+  `pointerTypes`. Lift points are left out: points with pressure 0, which a
+  PointerEvent reports when no button is pressed (`buttons == 0`), as for the
+  pen-up point that ends each stroke. If every point has pressure 0 the range
+  is 0 to 0. Readers recompute the range from the ink with this rule, also
+  for older ZIPs; a stored range that still includes the lift points (the
+  earlier definition) is accepted, and one matching neither is rejected. Equal
   values mean the device reported no pressure or a constant one. With
   `pointerTypes` of `mouse` and a pen input method, that tells a pen reaching
   the browser as a mouse (tablet driver in mouse or relative mode) from real

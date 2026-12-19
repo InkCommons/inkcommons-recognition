@@ -266,12 +266,15 @@ fn ink(
             && doc.ink.strokes.iter().all(|s| !s.points.is_empty()),
         &format!("{file}: strokes"),
     )?;
-    for p in doc.ink.strokes.iter().flat_map(|s| &s.points) {
-        if let Some(f) = p.pressure.filter(|f| f.is_finite()) {
-            let (lo, hi) = pressure.get_or_insert((f, f));
-            *lo = lo.min(f);
-            *hi = hi.max(f);
-        }
+    // The range while writing, without lift points (pressure 0). A sample with
+    // no pressure at all (0, 0) does not lower another sample's range.
+    if let Some((lo, hi)) = doc.ink.pressure_range() {
+        *pressure = Some(match *pressure {
+            None => (lo, hi),
+            Some((0.0, 0.0)) => (lo, hi),
+            Some(range) if (lo, hi) == (0.0, 0.0) => range,
+            Some((a, b)) => (a.min(lo), b.max(hi)),
+        });
     }
     Ok(doc.ink.strokes.len())
 }

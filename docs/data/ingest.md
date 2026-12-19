@@ -57,7 +57,8 @@ For each ZIP:
    to it: `SHA256SUMS` and a generated `CONSENT.md` with the writer's credit
    as in the manifest (a named credit stays in this private note only), the
    licence, the uses, the input method and the page's guess, the run summary
-   if present, the pressure range, the date, who uploaded it, and the line
+   if present, the pressure range while writing (lift points with pressure 0
+   left out), the date, who uploaded it, and the line
    *Publication (repository or Hugging Face Hub) needs a separate explicit
    go from the maintainer.*
 5. **Feed the corpora.**
