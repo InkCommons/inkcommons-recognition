@@ -489,7 +489,8 @@ name = "InkCommons volunteer multi-line texts (prompt list multiline-v1)"
 url = "https://github.com/InkCommons/inkcommons-recognition/blob/main/docs/data/multiline-capture.md"
 mode = "online"
 languages = ["fr", "en"]
-status = "candidate"
+status = "approved"
+reviewer = "Sébastien Celles"
 licence = "CC-BY-4.0"
 licence_url = "https://creativecommons.org/licenses/by/4.0/legalcode.en"
 checked = "2026-12-19"
@@ -498,8 +499,10 @@ writers = "none yet"
 samples = "valid: samples of the dev prompts; test: samples of the test prompts (data/prompts/multiline-v1.toml)"
 uses = { training = "prohibited", evaluation = "allowed", commercial = "allowed" }
 notes = """
-Candidate until the maintainer approves it (reviewer, status = "approved"); until then
-inkcorpus refuses to convert it. Each writer ticks CC BY 4.0, which allows commercial use,
+Approved by the maintainer on 2026-12-19 (UTC) for evaluation only: dev prompts go to
+valid, test prompts to test, read once on the maintainer's signal, and nothing ever goes
+to training. Each contribution is licensed CC BY 4.0 by its writer; the prompts are CC0.
+Each writer ticks CC BY 4.0, which allows commercial use,
 and evaluation on export. Sessions without both are personal exports and the loader drops
 them. The writer confirms each text as written ("I wrote this text as shown"). The prompt's
 split decides the corpus split: dev prompts go to valid, test prompts to test, read once on
