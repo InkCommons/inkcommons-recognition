@@ -84,6 +84,7 @@ export async function testCollection({ readCaptureZip, writeCaptureZip, inkmlDoc
     await testInput({ readCaptureZip, writeCaptureZip, inputMethods }, collection);
     await testReadings({ readCaptureZip, writeCaptureZip }, collection);
     await testDraw({ readCaptureZip, writeCaptureZip }, collection);
+    await testGuides({ readCaptureZip, writeCaptureZip }, collection);
     for (const index of [8, 14, 30, 75, bytes.length - 30, bytes.length - 7]) {
         const bad = bytes.slice();
         bad[index] ^= 1;
@@ -345,6 +346,37 @@ async function testPressure({ readCaptureZip, writeCaptureZip }, collection, fil
         const read = readCaptureZip(storeZip([...files]));
         if (valid) assert.deepEqual((await read).samples[0].pressure, ranges[0]);
         else await assert.rejects(read, /pressure|sample fields/);
+    }
+}
+
+// The pad's guide geometry per sample, in ink coordinates. Optional: kept on
+// read and rewrite, absent from older ZIPs, checked when present.
+async function testGuides({ readCaptureZip, writeCaptureZip }, collection) {
+    assert.ok(collection.samples.every(s => !('guides' in s)));
+    const guides = { xHeight: 40, lineHeight: 153.85, baselineY: 107.7, unit: 'CSS px' };
+    const samples = [{ ...collection.samples[0], guides }, collection.samples[1]];
+    const zip = writeCaptureZip({ ...collection, samples });
+    const manifest = JSON.parse((await unpack(zip)).get('manifest.json'));
+    assert.deepEqual(Object.keys(manifest.samples[0]), ['id', 'file', 'prompt', 'corrected', 'pointerTypes', 'pressure', 'guides']);
+    assert.deepEqual(manifest.samples[0].guides, guides);
+    assert.ok(!('guides' in manifest.samples[1]));
+    const read = await readCaptureZip(zip);
+    assert.deepEqual(read.samples[0].guides, guides);
+    assert.ok(!('guides' in read.samples[1]));
+    // Rewriting keeps them; pad strokes take them too.
+    assert.deepEqual(new Uint8Array(await writeCaptureZip(read).arrayBuffer()), new Uint8Array(await zip.arrayBuffer()));
+    const pad = writeCaptureZip({ list: 'en', samples: [{ text: 'hi', guides, strokes: [{ pointerType: 'pen',
+        points: [{ x: 0, y: 0, t: 0, pressure: 0.5 }] }] }] });
+    assert.deepEqual((await readCaptureZip(pad)).samples[0].guides, guides);
+    for (const bad of [{ unit: 'px' }, { xHeight: 0 }, { xHeight: -4 }, { lineHeight: NaN }, { xHeight: 200 },
+        { baselineY: '107' }, { extra: 1 }]) {
+        const one = [{ ...collection.samples[0], guides: { ...guides, ...bad } }];
+        assert.throws(() => writeCaptureZip({ ...collection, samples: one }), /guides/, JSON.stringify(bad));
+        const files = await unpack(zip);
+        const edited = JSON.parse(files.get('manifest.json'));
+        Object.assign(edited.samples[0].guides, bad);
+        files.set('manifest.json', JSON.stringify(edited, null, 2) + '\n');
+        await assert.rejects(readCaptureZip(storeZip([...files])), /guides/, JSON.stringify(bad));
     }
 }
 

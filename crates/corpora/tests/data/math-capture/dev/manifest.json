@@ -30,6 +30,12 @@
     {
       "confirmed": true,
       "file": "formula-0001.inkml",
+      "guides": {
+        "baselineY": 107.7,
+        "lineHeight": 153.85,
+        "unit": "CSS px",
+        "xHeight": 40
+      },
       "id": "formula-0001",
       "latex": "3 ^ { 4 } = 8 1",
       "pointerTypes": [
@@ -46,6 +52,12 @@
     {
       "confirmed": true,
       "file": "formula-0002.inkml",
+      "guides": {
+        "baselineY": 107.7,
+        "lineHeight": 153.85,
+        "unit": "CSS px",
+        "xHeight": 40
+      },
       "id": "formula-0002",
       "latex": "a = \\frac { \\Delta v } { \\Delta t }",
       "pointerTypes": [

@@ -185,6 +185,16 @@ format, so older capture files stay valid.
   `pointerTypes` of `mouse` and a pen input method, that tells a pen reaching
   the browser as a mouse (tablet driver in mouse or relative mode) from real
   mouse input. Readers check it against the ink; older files have none.
+- **Guide geometry.** The writer can set the size of the pad's guides
+  (x-height, from 16 to 96 CSS px; the line height follows with fixed
+  ratios). Each sample may record the guides it was written on,
+  `"guides": { "xHeight", "lineHeight", "baselineY", "unit": "CSS px" }`, in
+  the ink's own coordinates: `xHeight` from the baseline to the dashed
+  midline, `lineHeight` the pad's line box, `baselineY` the baseline's Y.
+  Ink is never rescaled when the guides change. Normalisation and analysis
+  may use the field; recognition normalises from the ink and does not need
+  it. Optional: older files have none, and readers ignore it if they do not
+  use it.
 - **Drawn prompts.** Runs drawn from the text prompt pools record the
   pool, its hash, the seed and the drawn prompt ids in `draw`, and each
   sample its prompt id, category and reading type

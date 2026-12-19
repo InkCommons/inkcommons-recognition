@@ -15,6 +15,8 @@ export interface CaptureSample {
     excluded?: boolean;
     /** Lowest and highest pressure of the ink. Derived from the ink, also for older ZIPs. */
     pressure?: { min: number; max: number };
+    /** The pad's guides when the sample was written, in ink coordinates. Absent in older ZIPs. */
+    guides?: CaptureGuides;
     /** The drawn prompt, with `CaptureCollection.draw`: all three or none. */
     promptId?: string;
     category?: PromptCategory;
@@ -22,6 +24,17 @@ export interface CaptureSample {
     outputType?: CaptureReading['outputType'];
     /** The evaluate page's reading of this sample, if any. */
     reading?: CaptureReading;
+}
+
+/**
+ * Writing guides of the pad, in the ink's coordinates (CSS px): x-height from
+ * the baseline to the dashed midline, the pad's line height and the baseline's Y.
+ */
+export interface CaptureGuides {
+    xHeight: number;
+    lineHeight: number;
+    baselineY: number;
+    unit: 'CSS px';
 }
 
 /** Categories of the text prompt pools (data/prompts/text-v2 in InkCommons Recognition). */
@@ -137,7 +150,7 @@ export function writeCaptureZip(collection: {
     draw?: CaptureDraw | null;
     /** Needs a reading on every sample. */
     run?: CaptureRun | null;
-    samples: readonly (CaptureSample | { text: string; prompt?: string; strokes: readonly PadStroke[] })[];
+    samples: readonly (CaptureSample | { text: string; prompt?: string; strokes: readonly PadStroke[]; guides?: CaptureGuides })[];
 }): Blob;
 
 /** One capture-profile InkML document for pad strokes. Escape `truth` for XML first. */
