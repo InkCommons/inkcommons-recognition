@@ -68,7 +68,7 @@ real_dev = "inkcommons-volunteer-math:valid"
 #    synthetic case for the noisy one).
 v1_max_drop_points = 2.0
 # 2. Score without dev: S = mean(V2 exact rate, V3 top-1).
-#    Score with dev:    S = mean(V2 exact rate, V3 top-1,
+#    Score with dev:    S = mean(V2 exact rate,
 #                            V4 symbol recall, V4 relation recall, V4 within-2 rate),
 #    V4 by layout as in the M8.14 report. Symbol and relation recall are used
 #    because 40 formulas give too coarse an exact rate.
@@ -105,3 +105,15 @@ test_symbol_recall_gain_min_points = 10.0
 features = "math-v1-symbols"
 extra_train = "detexify-v1-symbols:train"
 seeds = [7, 8, 9]
+
+# Amendment 1, 2026-12-19, committed after the real dev set arrived and
+# before any arm was trained or any score on the dev set was read:
+# Detexify has no user IDs and is split per sample, so its valid split shares
+# writers with its train split. V3 therefore favours the arms that train on
+# Detexify (B, A+B) beyond what new writers would show. With the real dev set,
+# V3 leaves the selection score S (rule 2 above) and stays an acceptance
+# threshold (v3_top1_min) and a reported number. Without dev, rule 2 is
+# unchanged. The dev set (inkcommons-volunteer-math `valid`, list v2, 40
+# formulas, ZIP SHA-256 f7a46833...) is used for selection only, never for
+# training.
+amendment_1 = "V3 out of S when V4 exists"

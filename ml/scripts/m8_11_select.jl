@@ -42,12 +42,13 @@ function seed_scores(dir)
 end
 
 """
-Selection score S of the rules: mean of V2 exact and V3 top-1, plus the
-three V4 numbers when the dev set is read.
+Selection score S of the rules: mean of V2 exact and V3 top-1, or, when the
+dev set is read, mean of V2 exact and the three V4 numbers (amendment 1).
 """
 function score(s, with_dev)
     parts = [s.v2_exact, s.v3_top1]
-    with_dev && append!(parts, [s.v4.symbols, s.v4.relations, s.v4.within2])
+    # Amendment 1 of the rules: with the dev set, V3 leaves the score.
+    with_dev && return (s.v2_exact + s.v4.symbols + s.v4.relations + s.v4.within2) / 4
     return sum(parts) / length(parts)
 end
 
@@ -81,7 +82,7 @@ function select(rules_path, work)
     accepted = (; v1 = w.v1_exact >= 100acc["v1_exact_min"],
                 v2 = w.v2_exact - b.v2_exact >= acc["v2_exact_gain_min_points"],
                 v3 = w.v3_top1 >= 100acc["v3_top1_min"])
-    return (; rule = with_dev ? "with real dev (V2, V3, V4)" : "without real dev (V2, V3)",
+    return (; rule = with_dev ? "with real dev (V2, V4; amendment 1)" : "without real dev (V2, V3)",
             v1_floor = floor, eligible = sort(eligible), close = sort(close), winner,
             seed = parse(Int, seed), accepted, all_accepted = all(values(accepted)), arms = summary)
 end
