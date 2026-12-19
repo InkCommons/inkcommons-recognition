@@ -9,6 +9,7 @@
 # WORK (default models/m8.11c) holds results, MODEL (default models/m8.11/a/7)
 # the m8.11-math-preview pair and context models.
 set -euo pipefail
+export LC_ALL=C
 WORK=${WORK:-models/m8.11c}
 MODEL=${MODEL:-models/m8.11/a/7}
 BIN=${BIN:-target/release}
