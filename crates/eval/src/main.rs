@@ -15,6 +15,7 @@
 //! inkrec score references.tsv hypotheses.tsv [--per-sample]
 //! inkrec score-marks references.tsv hypotheses.tsv
 //! inkrec score-classes references.tsv hypotheses.tsv
+//! inkrec score-first references.tsv hypotheses.tsv
 //! inkrec mark-audit corpus split [--school-order | --letter-order]
 //! inkrec truth-order corpus split school|letter out.tsv
 //! inkrec recognize model.safetensors line.inkml LANGUAGE [--lm FILE WEIGHT WORD_BONUS CHAR_BONUS] [--mark-order off|strokes|split] [--order LIST]
@@ -180,6 +181,7 @@ fn main() -> ExitCode {
         ["score", references, hypotheses, "--per-sample"] => score(references, hypotheses, true),
         ["score-marks", references, hypotheses] => score_marks(references, hypotheses),
         ["score-classes", references, hypotheses] => score_classes(references, hypotheses),
+        ["score-first", references, hypotheses] => score_first(references, hypotheses),
         ["mark-audit", corpus, split, ref flags @ ..] => {
             audit::run(corpus.as_ref(), split, flags).map_err(|e| format!("mark-audit: {e}"))
         }
@@ -208,6 +210,7 @@ fn main() -> ExitCode {
              inkrec score <references.tsv> <hypotheses.tsv> [--per-sample]\n\
              inkrec score-marks <references.tsv> <hypotheses.tsv>\n\
              inkrec score-classes <references.tsv> <hypotheses.tsv>\n\
+             inkrec score-first <references.tsv> <hypotheses.tsv>\n\
              inkrec mark-audit <corpus> <split> [--school-order | --letter-order]\n\
              inkrec truth-order <corpus> <split> school|letter <out.tsv>\n\
              inkrec recognize <model.safetensors> <line.inkml> <language> \
@@ -363,6 +366,22 @@ fn score(references: &str, hypotheses: &str, per_sample: bool) -> Result<(), Str
 
 /// Strict CER by character class (digits, letters, spaces, symbols) and the
 /// share of samples read exactly. See [inkcommons_eval::metrics::class_errors].
+/// Leading characters lost or misread: samples whose hypothesis does not start
+/// with the reference's first character (M2.9).
+fn score_first(references: &str, hypotheses: &str) -> Result<(), String> {
+    use inkcommons_eval::metrics::first_kept;
+    let references = table(references)?;
+    let hypotheses = table(hypotheses)?;
+    let wrong = references
+        .iter()
+        .filter(|(id, r)| !first_kept(r, hypotheses.get(*id).map_or("", String::as_str)))
+        .count();
+    let n = references.len();
+    println!("samples\tfirst_wrong\trate");
+    println!("{n}\t{wrong}\t{:.4}", wrong as f64 / n.max(1) as f64);
+    Ok(())
+}
+
 fn score_classes(references: &str, hypotheses: &str) -> Result<(), String> {
     use inkcommons_eval::metrics::{class_errors, normalize, CharClass};
     let references = table(references)?;

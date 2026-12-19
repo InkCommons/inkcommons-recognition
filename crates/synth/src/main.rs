@@ -2,6 +2,7 @@
 mod augment;
 mod capture;
 mod config;
+mod delayed;
 mod formula;
 mod images;
 mod math;
@@ -362,10 +363,15 @@ fn sample(
     // every corpus identical to earlier generator versions.
     let aug_seed = rng.u64(..);
     let mut plan = cfg.robustness.as_ref().map(|r| r.plan(aug_seed));
+    let mut delayed = cfg.delayed.as_ref().map(|d| d.plan(aug_seed));
+    let shapes = delayed.as_ref().and_then(|d| d.features);
     let pen = writer.pen(hand);
     let layout = |text: &str, print: bool| {
         if print {
             layout_school_with_options(text, seed, &pen, &style, &robust::print_features())
+        } else if let Some(features) = &shapes {
+            layout_school_with_options(text, seed, &pen, &style, features)
+                .or_else(|_| layout_french_hand(text, seed, &pen, &style, hand))
         } else {
             layout_french_hand(text, seed, &pen, &style, hand)
         }
@@ -389,6 +395,12 @@ fn sample(
         Some(p) => p,
         None => layout(text, print).map_err(|e| format!("{text:?}: {e:?}"))?,
     };
+    if let (Some(plan), Some(d)) = (delayed.as_mut(), &cfg.delayed) {
+        if print {
+            plan.features = None; // print-like letters take precedence
+        }
+        points = plan.apply(text, points, d);
+    }
     if let (Some(plan), Some(r)) = (plan.as_mut(), &cfg.robustness) {
         points = plan.lift(points, r);
     }
@@ -424,6 +436,9 @@ fn sample(
         if let Some(plan) = &plan {
             source["robustness"] = plan.record(aug_seed);
         }
+        if let Some(d) = &delayed {
+            source["delayed"] = d.record();
+        }
         p.source = Some(source.to_string());
     })?;
     Ok(Sample {
@@ -431,6 +446,14 @@ fn sample(
         writer: writer_id,
         writer_seed,
         unit,
-        variants: plan.as_ref().map(robust::Plan::variants),
+        variants: match (&plan, &delayed) {
+            (None, None) => None,
+            (p, d) => Some(
+                p.iter()
+                    .flat_map(|p| p.variants())
+                    .chain(d.iter().flat_map(|d| d.variants()))
+                    .collect(),
+            ),
+        },
     })
 }

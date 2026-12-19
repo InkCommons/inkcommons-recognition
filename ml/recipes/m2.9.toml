@@ -1,0 +1,105 @@
+# M2.9 · Real handwriting: delayed marks and shapes. Accents, dots, bars
+# and the second strokes of 4, 5, 7 and x written after their letter or
+# word, moved, rotated and resized; school letter forms; the leading
+# character dropped. Prepared locally; trained on WULFENIX (maintainer's
+# go, scripts/m29/); nothing trains on the local machine. See
+# eval/reports/m2.9-real-delayed-marks.md.
+
+[task]
+id = "M2.9"
+report = "eval/reports/m2.9-real-delayed-marks.md"
+status = "run" # 2026-12-19 on WULFENIX; chosen delayed seed 27, see the report
+
+# Each seed starts from its M2.8 arm (b) checkpoint, unchanged: same
+# architecture, same 133 classes. Seed 27 is the published m2.8-preview.
+[base]
+recipe = "ml/recipes/m2.8.toml"
+arm = "robust"
+architecture = "bilstm-ctc-v1"
+layers = 3
+hidden = 64
+classes = 133
+weights_sha256_prefix = { 7 = "0719eef01f326706", 17 = "608e5fee55a6130d", 27 = "1dba15855c0857e0" }
+
+# The M2.8 (b) continuation, drawn as M2.8 drew it (same seeds, same ids):
+# 2,310 PluColl words, the M2.4d French tablet replay, 300 special words, a
+# quarter of numeric samples and the M2.8 robust quarter.
+[continuation]
+recipe = "ml/recipes/m2.8.toml"
+
+# M2.9 twins: the same prompts, hands and sample layout as their plain
+# corpus plus one [delayed] section (inksynth, its own random stream, so
+# every other draw is unchanged).
+[twins]
+robust = "data/synth/m29/robust.toml: twin of data/synth/m28/robust.toml"
+numeric = "data/synth/m29/numeric.toml: twin of the M2.7b numeric corpus (samples = 4000, seed = 43)"
+special = "data/synth/m29/special.toml: twin of the M2.6b special words (samples = 7000, seed = 2606)"
+# Per-sample choices (independent):
+#   five_bar 0.6 (robust, numeric): a 5 written as body, then its top bar
+#     (right to left with probability 0.6), after a 120 ms pause;
+#   marks 0.6: every delayed stroke (accents, cedilla, diaeresis, dots,
+#     t bars, the 4, 5 and 7 bars, the second stroke of x) shifted by
+#     [-0.3, 0.3] x [-0.25, 0.35] x-heights, rotated [-25, 25] degrees and
+#     scaled [0.6, 1.6]; large marks (> 0.6 x-height) move a quarter as far
+#     and keep their size;
+#   shapes 0.3 (robust, special): a school register with random letter
+#     forms (script r, eyelets, looped or broken upper loops, broken e, s and
+#     z forms, print capitals, upper height 1.5-2.6 x-heights, lead-ins,
+#     marks after the word).
+# A seeded share of the drawn twins is rewritten from truth spans: 1/6 with
+# every mark after its word (school order), 1/3 right after its letter
+# (M2.6b machinery, now with the digit strokes).
+orders = [0.1666667, 0.3333333]
+
+[[arm]]
+name = "control"
+data = "the M2.8 (b) training set again" # extra epochs alone
+
+[[arm]]
+name = "delayed"
+data = "the special words, numeric samples and robust quarter replaced by their M2.9 twins"
+
+[[arm]]
+name = "start"
+data = "the delayed arm's data"
+features_version = 2 # ADR 0035 (rejected after the run): first row is the approach from a virtual origin
+
+[training]
+optimizer = "Adam"
+learning_rate = 0.001
+epochs = 6 # the last epoch is kept
+batch_size = 32
+clip_norm = 5.0
+step = 0.15
+mark_order = "strokes"
+seeds = [7, 17, 27]
+threads = 1 # per process; nine single-threaded processes, nice 19, at most 10 threads
+
+# Never train, tune or select on test splits or on private ink.
+[evaluation]
+decoder = "beam 4, M2.4c 4-gram LM, 0.35 / 1.5 / 1.0 (the demo settings)"
+script = "scripts/m29-score.sh"
+m29_sets = ["data/synth/m29/digits.toml", "data/synth/m29/accents.toml", "data/synth/m29/shapes.toml"]
+m29_views = ["digits native", "digits school", "accents native", "accents letter", "accents school", "shapes native"]
+m29_generation = "digits: inksynth --config data/synth/m29/digits.toml --texts data/texts-numeric-eval.toml --seed 42 --limit 4000; accents and shapes: --texts data/texts.toml --exclude-nluk-tokens nluk.txt (seed 42, 10000 samples)"
+leading = "inkrec score-first: numeric evaluation set and digits native"
+m28_sets = ["data/synth/m28/broken.toml", "data/synth/m28/print.toml", "data/synth/m28/mouse.toml"]
+existing = ["tablet native", "tablet after-the-letter", "special words", "numeric", "PluColl English"]
+private = "local only, aggregates only, measured once at the end: the maintainer's 50 words, writer cc's 29 words, the 2026-12-19 Evaluate word and number runs (the mouse run reported apart)"
+
+# ml/scripts/m29_select.jl, frozen before any training. Validation splits,
+# pooled over three seeds, plus one seed passing alone. Absolute points.
+[gates]
+new_gain_vs_baseline = 0.010 # mean CER of the six M2.9 views
+new_gain_vs_control = 0.005
+digit_gain_vs_baseline = 0.010 # mean of the two digit views
+accent_regression_max = 0.0 # mean of the three accent views
+accented_capitals_loss_max = 0.01 # read exactly, special + accents, French
+leading_regression_max = 0.005 # leading character wrong, numeric + digits
+m28_regression_max = 0.002 # mean of broken, print and mouse CER
+native_regression_max = 0.002 # each language
+after_letter_regression_max = 0.002 # each language, strokes and off
+numeric_regression_max = 0.002
+special_regression_max = 0.005 # each language
+plucoll_regression_max = 0.01
+candidates = ["delayed", "start"] # the control arm is never chosen
