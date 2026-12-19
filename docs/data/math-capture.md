@@ -101,6 +101,8 @@ in the dialect of the word capture (ADR 0019):
 }
 ```
 
+`licence` and `publishable` have the same form and rule as in the word
+capture (ADR 0025), which writes `licence` only when it is accepted.
 `contributor` is the object of the word capture (ADR 0025); a named credit
 adds `name`, which intake moves to the consent register. Each InkML document
 uses the capture profile (X, Y, T, F channels, `inkcommons-profile`

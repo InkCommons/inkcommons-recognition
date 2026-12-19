@@ -114,6 +114,26 @@ const maxName = 64;
 // separated by single spaces. No control, format or private-use characters.
 const namePattern = /^[\p{L}\p{N}\p{P}\p{S}][\p{L}\p{M}\p{N}\p{P}\p{S}]*(?: [\p{L}\p{N}\p{P}\p{S}][\p{L}\p{M}\p{N}\p{P}\p{S}]*)*$/u;
 
+// The writer's own licence for a contribution, as in the maths capture
+// (docs/data/math-capture.md). Optional in a v2 manifest: a ZIP without it,
+// including every personal and Adapt export, is not publishable.
+export const licence = { id: 'CC-BY-4.0', url: 'https://creativecommons.org/licenses/by/4.0/legalcode.en' };
+
+/** Publishable only with CC BY 4.0 accepted and evaluation allowed. */
+export function publishable(contributor, accepted) {
+    return accepted === true && contributor?.uses?.evaluation === true;
+}
+
+function licenceFor(manifest, contributor) {
+    if (!('licence' in manifest) && !('publishable' in manifest)) return false;
+    const value = manifest.licence;
+    const accepted = value === undefined ? false : value.accepted;
+    check((value === undefined || (keys(value, ['id', 'url', 'accepted']) && value.id === licence.id &&
+        value.url === licence.url && typeof accepted === 'boolean')) &&
+        manifest.publishable === publishable(contributor, accepted), 'licence');
+    return accepted;
+}
+
 function keys(object, allowed) {
     return object !== null && typeof object === 'object' && !Array.isArray(object) &&
         Object.keys(object).every(k => allowed.includes(k));
@@ -215,15 +235,19 @@ export async function readCaptureZip(file) {
     const files = unzip(file instanceof Blob ? new Uint8Array(await file.arrayBuffer()) : file);
     const manifest = JSON.parse(files.get('manifest.json'));
     const { version, list, language, device, samples } = manifest;
-    check(keys(manifest, ['version', 'list', 'language', 'device', 'units', 'samples', 'contributor']) &&
-        (version === 1 ? !('contributor' in manifest) : version === 2 && 'contributor' in manifest) &&
+    check(keys(manifest, ['version', 'list', 'language', 'device', 'units', 'samples', 'contributor',
+        'licence', 'publishable']) &&
+        (version === 1 ? !('contributor' in manifest) && !('licence' in manifest) && !('publishable' in manifest) :
+            version === 2 && 'contributor' in manifest) &&
         language === languageFor(list, device) &&
         Object.keys(units).every(k => manifest.units?.[k] === units[k]) &&
         Array.isArray(samples) && samples.length === files.size - 2, 'manifest');
     const refs = files.get('refs.tsv')?.split('\n');
     check(refs?.length === samples.length + 1 && refs.at(-1) === '', 'references');
     const contributor = contributorFor(manifest.contributor, false);
-    return { list, language, device, contributor, samples: samples.map(({ id, file, prompt, corrected, pointerTypes }, i) => {
+    const licenceAccepted = licenceFor(manifest, contributor);
+    return { list, language, device, contributor, licenceAccepted,
+        publishable: publishable(contributor, licenceAccepted), samples: samples.map(({ id, file, prompt, corrected, pointerTypes }, i) => {
         metadata(prompt, pointerTypes);
         check(id === wordId(i) && file === id + '.inkml' && files.has(file) &&
             refs[i].startsWith(id + '\t'), 'sample');
@@ -237,12 +261,18 @@ export async function readCaptureZip(file) {
 /**
  * Write selected samples as a v2 capture. Only capture fields leave the local
  * collection. Without a contributor, write a personal export: anonymous, no uses.
+ * `licenceAccepted` records the writer's CC BY 4.0 licence. Without it the
+ * manifest has no licence and is not publishable.
  */
-export function writeCaptureZip({ list, device = 'unspecified', contributor, samples }) {
+export function writeCaptureZip({ list, device = 'unspecified', contributor, licenceAccepted = false, samples }) {
     const language = languageFor(list, device);
     check(Array.isArray(samples) && samples.length && samples.length <= 65532, 'sample count');
-    const manifest = { version: 2, list, language, device, units,
-        contributor: contributorFor(contributor, true), samples: [] };
+    check(typeof licenceAccepted === 'boolean', 'licence');
+    const who = contributorFor(contributor, true);
+    const manifest = { version: 2, list, language, device, units, contributor: who };
+    if (licenceAccepted) manifest.licence = { ...licence, accepted: true };
+    manifest.publishable = publishable(who, licenceAccepted);
+    manifest.samples = [];
     const files = [], refs = [];
     for (const [i, sample] of samples.entries()) {
         const { text, prompt = text, strokes } = sample;

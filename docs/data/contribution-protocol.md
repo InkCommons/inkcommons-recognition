@@ -1,7 +1,11 @@
 # M1.5 · Volunteer handwriting for recognition tests
 
-**Draft for maintainer and legal review. Do not recruit, collect or upload
-handwriting under this draft.** This proposal does not provide legal advice.
+**Status: collection is open by e-mail** since the maintainer decision of
+2026-12-19 (see [collection by e-mail](#collection-by-e-mail)). The site
+has no server: writers export a ZIP on the capture or evaluation page and
+send it themselves. The rest of this protocol remains a draft for legal
+review and applies to any future intake with a server. This proposal does
+not provide legal advice.
 The participant notices and consent forms are part of it. Show the complete
 [English](consent-en.md) or [French](consent-fr.md) version before capture.
 
@@ -105,11 +109,11 @@ subject to the legal review above.
   contribution. Evaluation is the contribution. Training models is an
   extra on top of evaluation, with its own unticked box, available only
   while evaluation is ticked. Refusing it has no other effect.
-- **What counts as a contribution.** Only a ZIP with evaluation ticked,
-  sent under the published protocol once intake opens, with the notice,
-  consent and receipt described below. Personal exports, ZIPs sent before
-  intake opens and capture files from before these choices (manifest
-  version 1) are never contributions.
+- **What counts as a contribution.** Only a ZIP with evaluation and the
+  CC BY 4.0 licence ticked (`"publishable": true`), sent by e-mail as
+  described in [collection by e-mail](#collection-by-e-mail). Personal
+  exports, ZIPs without a licence and capture files from before these
+  choices (manifest version 1) are never contributions.
 - **Changing or withdrawing.** Either choice can change at any time with
   the receipt. A credit change applies to the next published credits file.
   Withdrawing training excludes the ink from every later training run.
@@ -124,16 +128,80 @@ subject to the legal review above.
   `contributor` object of its ZIP manifest. Intake rejects ZIPs without
   evaluation, moves any name to the register and keeps a manifest without
   it.
+- **Licence in capture files.** The CC BY 4.0 grant proposed above is an
+  explicit, unticked box on the capture and evaluation pages, required as
+  soon as a use is ticked. The manifest records it as
+  `"licence": { "id": "CC-BY-4.0", "url": "…", "accepted": true }` with
+  `"publishable": true` when evaluation is also allowed
+  ([ADR 0025](../adr/0025-contributor-credit-and-uses.md#licence-in-the-capture-zip-manifest)).
+  Treat a ZIP without `licence`, or with `publishable` false, as **not
+  publishable**: intake rejects it as a contribution, whatever its uses
+  say. Personal and adaptation exports never carry a licence.
 
 ## Maths formulas (M8.14)
 
 The maths mode of the capture page follows this protocol with three
 differences, described in [math-capture.md](math-capture.md): prompts come
-from the fixed formula list `data/prompts/math-v1.toml`, the CC BY 4.0 grant
-is an explicit, unticked box that must be ticked together with evaluation
-for a session to count, and the writer confirms each formula as written.
+from the fixed formula list `data/prompts/math-v1.toml`, its manifest always
+writes `licence`, with `accepted` false when the box is unticked, and the
+writer confirms each formula as written. As for words, a session counts
+only with the CC BY 4.0 box and evaluation both ticked.
 Its register entry is `inkcommons-volunteer-math`, and its first set is a
 test set only.
+
+## Collection by e-mail
+
+Maintainer decision of 2026-12-19. The website has no server, so
+contributions arrive by e-mail at the address the maintainer chose to
+publish: **`s.celles+inkcommons@gmail.com`**.
+
+1. **On the page.** The capture page (words and maths) and the evaluation
+   page show the consent block of [credit and uses](#credit-and-uses) and
+   the CC BY 4.0 box. After an export with at least one use and the licence
+   ticked, a **Send by e-mail** step opens a `mailto:` link to the address,
+   which is also shown as text for writers without a mail client. Without
+   a use or the licence, the page says the ZIP is a personal export and
+   offers no sending. The site uploads nothing.
+2. **The e-mail.** The subject is
+   `[InkCommons] Contribution – <kind> – <date>` in every language, where
+   `<kind>` is `words`, `maths`, `evaluate words` or `evaluate numbers` and
+   `<date>` is the writer's local date, `YYYY-MM-DD`. The prefilled body,
+   in the interface language, asks the writer to **attach the downloaded
+   ZIP** (a `mailto:` link cannot attach files) and repeats the file name,
+   sample count, licence, uses and credit. The ZIP manifest, not the body,
+   is authoritative.
+3. **What the writer is told** on the page, in English and French: the
+   InkCommons maintainer receives the samples; they are used only for the
+   ticked uses, under CC BY 4.0; publishing a dataset is decided
+   separately, after review; to withdraw, reply to the same address, and
+   anything not yet used for training or published is removed; e-mail
+   passes through the writer's provider's servers and Gmail's.
+4. **Intake.** The maintainer checks the ZIP with the capture reader:
+   unmodified capture format, `publishable` true and consistent with
+   `licence` and `contributor.uses`. Reject anything else, as well as
+   e-mails without a ZIP, and reply to say so. Store accepted ZIPs only in
+   restricted storage under ignored paths, never in Git, issues, CI or the
+   Hub. Move any credit name to the consent register.
+5. **Metadata kept.** From the ZIP: InkML traces (X, Y, relative time T,
+   pressure F), the prompt and reference text, correction flags, language,
+   list, device category, pointer types, the `contributor` object (credit,
+   any name, uses) and the `licence` and `publishable` keys. From the
+   e-mail, kept only in the consent register and never with the ink: the
+   sender address, the date received and the subject, to process
+   withdrawal and changes of choice. The e-mail body and any other
+   attachment are not kept. The sender address is never published.
+6. **Retention.** Keep contributions until the writer withdraws or the
+   project ends, whichever comes first. This replaces the 12-month limit
+   of [storage, expiry and publication](#storage-expiry-and-publication)
+   for this channel. Delete the e-mail itself once the ZIP and register
+   entry are stored.
+7. **Withdrawal.** The writer replies to the same address, from the same
+   sender address or with the submission date and subject to locate it.
+   Remove the ink, references, register entry and every derivative not yet
+   used for training or published. Models already trained keep what they
+   learned, and published datasets are not recalled. Confirm completion by
+   reply. A change of credit or withdrawal of training alone works the same
+   way.
 
 ## Register the proposed cohort
 
@@ -246,7 +314,7 @@ check completion (Art. 5(1)(e)).
 | Record | Limit and reason |
 | --- | --- |
 | Cancelled or rejected input | Discard immediately on cancellation or rejection. Keep no backup. |
-| Accepted ink, metadata, keys, references, manifests, scores, consent proof, choices and credit names | Up to 12 months from first submission for repeat comparisons and consent checks. Later sessions do not reset expiry. Delete sooner when no longer needed or on withdrawal. |
+| Accepted ink, metadata, keys, references, manifests, scores, consent proof, choices and credit names | Up to 12 months from first submission for repeat comparisons and consent checks. Later sessions do not reset expiry. Delete sooner when no longer needed or on withdrawal. E-mail contributions: until withdrawal or the end of the project ([collection by e-mail](#collection-by-e-mail)). |
 | Rights correspondence and minimal action log | Keep separately until closure plus at most 30 days to verify completion. |
 | Encrypted backups and minimal deletion markers | Expire within 30 days of deletion. Block routine use and reapply deletions before restoring access. |
 
