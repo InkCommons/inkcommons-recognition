@@ -37,6 +37,8 @@ export interface Ruling {
 export interface MathOptions {
     /** Integer 1–16, default 5. */
     maxCandidates?: number;
+    /** Rescore with the loaded LaTeX prior (default true when one is loaded). */
+    prior?: boolean;
     signal?: AbortSignal;
 }
 
@@ -70,6 +72,10 @@ export interface MathModelFiles {
     contextAlphabet: Uint8Array;
     /** Written to every result. Defaults to inkcommons-math-stroke-model, local. */
     model?: { id: string; version: string };
+    /** Optional LaTeX prior file (`inkcommons-latex-prior 1`, M8.11c). */
+    prior?: Uint8Array;
+    /** Its weight, above 0 and at most 16; required with `prior` (M8.11c: 0.25). */
+    priorWeight?: number;
 }
 
 export interface MathRecognizer {
@@ -79,6 +85,8 @@ export interface MathRecognizer {
     /** Analyse a page (M5.2) and read each maths region found. */
     recognizePage(strokes: RecognitionInk, options?: MathPageOptions): Promise<MathPage>;
     recognizePageFlat(ink: FlatInk, options?: MathPageOptions): Promise<MathPage>;
+    /** The loaded LaTeX prior's weight, or null without a prior. */
+    readonly priorWeight: number | null;
     /** Wasm linear memory capacity in bytes. */
     readonly memoryBytes: number;
 }
