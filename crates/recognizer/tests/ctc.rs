@@ -112,7 +112,7 @@ fn rejects_bad_model_or_mismatched_alphabet() {
         ("layers", "18446744073709551615"),
         ("classes", "4"),
         ("inputs", "2"),
-        ("features_version", "3"),
+        ("features_version", "2"),
         ("architecture", "unknown"),
         ("step", "0"),
         ("slant", "NaN"),

@@ -199,10 +199,10 @@ mod class_tests {
 
     #[test]
     fn first_kept_checks_the_leading_character_only() {
-        assert!(first_kept("365", "368"));
-        assert!(!first_kept("365", "65"));
-        assert!(!first_kept("Émile", "imile"));
-        assert!(first_kept("Émile", "E\u{301}mile"));
+        assert!(first_kept("482", "481"));
+        assert!(!first_kept("482", "82"));
+        assert!(!first_kept("Île", "ile"));
+        assert!(first_kept("Île", "I\u{302}le"));
         assert!(!first_kept("7", ""));
         assert!(first_kept("", "x"));
     }

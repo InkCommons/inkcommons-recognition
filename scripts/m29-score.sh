@@ -10,7 +10,7 @@
 #   M29_DIR     the M2.9 digits, accents and shapes corpora
 #               (data/synth/m29/{digits,accents,shapes}.toml)
 #   NAME        arm/seed label, MODEL a model.safetensors with its alphabet.
-#               A model with features_version 2 is read as such.
+#               (features version 1; ADR 0035 was rejected)
 # M2.8 views: scripts/m28-score.sh into OUT (prose/summary.tsv, numeric.tsv,
 # robust.tsv). M2.9 views, with the preview decoder (beam 4, 4-gram LM,
 # 0.35 / 1.5 / 1.0) and markOrder strokes, into OUT/m29.tsv:

@@ -62,7 +62,7 @@ data = "the special words, numeric samples and robust quarter replaced by their 
 [[arm]]
 name = "start"
 data = "the delayed arm's data"
-features_version = 2 # ADR 0035: first row is the approach from a virtual origin
+features_version = 2 # ADR 0035 (rejected after the run): first row is the approach from a virtual origin
 
 [training]
 optimizer = "Adam"

@@ -2,20 +2,8 @@
 
 use crate::{Ink, Point, Stroke};
 
-/// Default feature version. Change when feature semantics or defaults change.
+/// Change when feature semantics or defaults change.
 pub const FEATURES_VERSION: u32 = 1;
-
-/// Version 2 ([ADR 0035](../../../docs/adr/0035-start-offset-features.md)):
-/// version 1 with the first row set to the pen's approach to the first point
-/// from [START_ORIGIN] instead of zero. Every later stroke start already
-/// carries the jump from the previous point, so the first character is no
-/// longer the only one read without where it starts.
-pub const FEATURES_VERSION_START: u32 = 2;
-
-/// Virtual pen position before the first point, in normalised line units:
-/// a quarter of the line height left of the line box, at its bottom (y is
-/// added to the bottom of the resampled line).
-pub const START_ORIGIN: [f32; 2] = [-0.25, 0.0];
 
 /// Prevent tiny steps or extreme aspect ratios from exhausting memory on one line.
 const MAX_ROWS: usize = 1_000_000;
@@ -76,7 +64,7 @@ impl std::error::Error for FeatureError {}
 
 impl FeatureConfig {
     pub(crate) fn validate(self) -> Result<(), FeatureError> {
-        if self.version != FEATURES_VERSION && self.version != FEATURES_VERSION_START {
+        if self.version != FEATURES_VERSION {
             return Err(FeatureError::UnsupportedVersion);
         }
         if !self.step.is_finite()
@@ -91,10 +79,8 @@ impl FeatureConfig {
 }
 
 /// Process a complete line without modifying its traces. Empty strokes emit no
-/// rows but retain their ordinals. A new stroke encodes the pen lift as the
-/// jump from the previous point, without interpolating across it. In version
-/// 1 the first displacement is zero. In version 2 it is the approach from
-/// [START_ORIGIN], with y measured from the bottom of the normalised line.
+/// rows but retain their ordinals. Only the first displacement is zeroed, so a
+/// new stroke encodes the pen lift without interpolating across it.
 ///
 /// Interpolated samples map to the nearer segment endpoint (earlier on ties).
 /// Reject lines above one million rows or outside the range of source indices.
@@ -109,8 +95,6 @@ pub(crate) fn preprocess_bounded(
 ) -> Result<Features, FeatureError> {
     let mut out = Features::default();
     let mut previous = None;
-    let mut first = None;
-    let mut bottom = f32::MIN;
     sample_line(ink, config, |p, stroke, point, start| {
         let last = previous.unwrap_or(p);
         let (dx, dy) = (p.x - last.x, p.y - last.y);
@@ -119,17 +103,9 @@ pub(crate) fn preprocess_bounded(
         }
         out.rows.push([dx, dy, if start { 1.0 } else { 0.0 }]);
         out.index_map.push([stroke, point]);
-        first = first.or(Some(p));
-        bottom = bottom.max(p.y);
         previous = Some(p);
         Ok(())
     })?;
-    if let (FEATURES_VERSION_START, Some(p), Some(row)) =
-        (config.version, first, out.rows.first_mut())
-    {
-        row[0] = p.x - START_ORIGIN[0];
-        row[1] = p.y - (bottom + START_ORIGIN[1]);
-    }
     Ok(out)
 }
 

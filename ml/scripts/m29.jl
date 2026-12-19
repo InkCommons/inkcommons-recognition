@@ -11,8 +11,9 @@
 #              letter forms), and a seeded share of those twins rewritten
 #              from truth spans with every mark after its word (school
 #              order) or right after its letter (M2.6b machinery);
-#   "start":   the "delayed" data read with line features v2 (ADR 0035),
-#              whose first row is the pen's approach from a virtual origin.
+#   "start":   the "delayed" data read with line features v2 (ADR 0035,
+#              rejected after this run). Version 2 left the format, so this
+#              arm only runs from commit 70d040d, the commit of the run.
 # Six epochs, Adam 0.001, batch 32, clip 5, last epoch kept, `strokes` mark
 # order. See eval/reports/m2.9-real-delayed-marks.md.
 include("m28.jl")
@@ -66,6 +67,7 @@ function m29(synth, robust28, robust29, numeric, numeric29, special, special29, 
     threads = Threads.nthreads()
     threads <= 4 || error("use at most four threads")
     issubset(names, M29_ARMS) || error("arms: $(join(M29_ARMS, ", "))")
+    "start" in names && error("the start arm read line features v2 (ADR 0035, rejected): run it from commit 70d040d")
     excluded = exclusions(list)
     numeric_texts = joinpath(ROOT, "data", "texts-numeric.toml")
     eval_texts = joinpath(ROOT, "data", "texts-numeric-eval.toml")
@@ -146,7 +148,6 @@ function m29(synth, robust28, robust29, numeric, numeric29, special, special29, 
         assigned[name] = order_shares([(; id) for id in ids], M29_ORDERS, seed, salts[name])
     end
     delayed1 = "delayed" in names ? build(FeatureConfig(step = 0.15f0), assigned) : nothing
-    delayed2 = "start" in names ? build(FeatureConfig(version = FEATURES_VERSION_START, step = 0.15f0), assigned) : nothing
     variants = Dict{String,Int}()
     for (name, ids) in (("special29", v1.special_ids), ("numeric29", v1.numeric_ids), ("robust29", v1.ids))
         wanted = Set(ids)
@@ -185,9 +186,7 @@ function m29(synth, robust28, robust29, numeric, numeric29, special, special29, 
               share_counts = v1.share_counts, share_ids = v1.ids, special_ids = v1.special_ids,
               numeric_ids = v1.numeric_ids, orders_share = M29_ORDERS)
     for name in names
-        d, config = name == "control" ? (v1, FeatureConfig(step = 0.15f0)) :
-                    name == "delayed" ? (delayed1, FeatureConfig(step = 0.15f0)) :
-                    (delayed2, FeatureConfig(version = FEATURES_VERSION_START, step = 0.15f0))
+        d, config = name == "control" ? (v1, FeatureConfig(step = 0.15f0)) : (delayed1, FeatureConfig(step = 0.15f0))
         training = name == "control" ? [d.base; d.specials; d.numbers; d.quarter] :
                    [d.base; d.twins.special; d.twins.numeric; d.twins.quarter]
         println(name)

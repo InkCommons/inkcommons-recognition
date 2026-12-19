@@ -5,7 +5,7 @@
 #include <stdint.h>
 
 typedef struct {
-    uint32_t version; /* 1, or 2 for the start offset of ADR 0035 */
+    uint32_t version; /* 1 */
     float step;       /* positive, default 0.05 */
     float baseline;   /* dy/dx, default 0 */
     float slant;      /* dx/dy after baseline correction, default 0 */

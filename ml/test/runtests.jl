@@ -540,9 +540,9 @@ include("../scripts/m29.jl")
     @test_throws ErrorException check_twin_of(plain, corpus("/b", Dict("seed" => 42, "robustness" => Dict(),
                                                                       "delayed" => Dict()); counts = 2), "delayed")
     features = zeros(Float32, 3, 4)
-    a = [Sample(1, "été", features, Int[]), Sample(2, "45", features, Int[])]
-    @test check_same_truth(a, [Sample(9, "été", features, Int[]), Sample(10, "45", features, Int[])])
-    @test_throws ErrorException check_same_truth(a, [Sample(9, "ete", features, Int[]), Sample(10, "45", features, Int[])])
+    a = [Sample(1, "forêt", features, Int[]), Sample(2, "45", features, Int[])]
+    @test check_same_truth(a, [Sample(9, "forêt", features, Int[]), Sample(10, "45", features, Int[])])
+    @test_throws ErrorException check_same_truth(a, [Sample(9, "foret", features, Int[]), Sample(10, "45", features, Int[])])
     @test_throws ErrorException check_same_truth(a, a[1:1])
     @test M29_ARMS == ["control", "delayed", "start"] && sum(M29_ORDERS) == 1 / 2
 end

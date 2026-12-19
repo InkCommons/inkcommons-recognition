@@ -429,7 +429,7 @@ mod tests {
 
     #[test]
     fn marks_move_but_keep_their_scalar_and_count() {
-        let points = layout("déjà tâche");
+        let points = layout("forêt tâche");
         let before = mark_strokes(&points);
         assert!(!before.is_empty());
         let mut rng = Rng::with_seed(4);
@@ -459,8 +459,8 @@ mod tests {
             ..config()
         };
         let mut plan = none.plan(11);
-        let points = layout("été 5");
-        assert_eq!(plan.apply("été 5", points.clone(), &none), points);
+        let points = layout("forêt 5");
+        assert_eq!(plan.apply("forêt 5", points.clone(), &none), points);
         assert!(plan.variants().is_empty());
         assert!(plan.features.is_none());
     }
@@ -468,7 +468,7 @@ mod tests {
     #[test]
     fn school_shapes_draw_the_register() {
         let d = config();
-        let text = "Élève aiguille wagon garçon nævus cœur 2026";
+        let text = "Élève forêt maïs leçon cœur 2048";
         for seed in 0..12 {
             let mut rng = Rng::with_seed(seed);
             let features = school_shapes(&d, &mut rng);

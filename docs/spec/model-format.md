@@ -27,7 +27,7 @@ fields are required. The loader ignores additional metadata.
 | `architecture` | `bilstm-ctc-v1` |
 | `layers`, `hidden` | Layer count L (1–16) and units per direction H (1–1024), default 3 and 64 |
 | `inputs`, `classes` | 3 and alphabet length C including blank (2–4096) |
-| `features_version` | 1, for [Δx, Δy, stroke_start](../adr/0007-line-features-v1.md), or 2, the same with the first row starting from a virtual pen origin ([ADR 0035](../adr/0035-start-offset-features.md)) |
+| `features_version` | 1, for [Δx, Δy, stroke_start](../adr/0007-line-features-v1.md) |
 | `step`, `baseline`, `slant` | Finite decimal Float32 parameters, step positive. Defaults 0.05, 0, 0 |
 | `alphabet_sha256` | Lowercase hex SHA-256 of the entire alphabet file, including line endings |
 | `id`, `version` | Non-empty model identity and revision copied into each recognition |
