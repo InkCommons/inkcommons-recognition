@@ -2,7 +2,8 @@
 //! directories, of formulas written from the prompt list. Only samples that
 //! are publishable (CC BY 4.0 accepted and evaluation ticked) and confirmed
 //! by the writer are converted, list 1 and 3 sessions to test, list 2 sessions
-//! to valid (the dev split) and sessions of the Evaluate page's list
+//! to valid (the dev split), list 4 samples by their prompt's split (dev
+//! prompts to valid, test prompts to test) and sessions of the Evaluate page's list
 //! (`math-eval-v1`) to `eval-extra`, a split never used for model selection or
 //! testing. References are layout-only label graphs of
 //! the canonical LaTeX: the writer confirms the formula, not which strokes
@@ -233,12 +234,11 @@ fn session(files: &BTreeMap<String, String>, counts: &mut Counts) -> Result<Vec<
     )?;
     check(m["confirmation"] == "formula", "confirmation")?;
     // The prompt list decides the split: lists 1 and 3 are test, list 2 dev
-    // (valid), the Evaluate page's list eval-extra.
+    // (valid), the Evaluate page's list eval-extra; list 4 per prompt.
     let version = m["prompts"]["version"].as_u64().unwrap_or(0) as u32;
     let list_id = m["prompts"]["list"].as_str().unwrap_or_default();
     let split = math_prompts::split_in(list_id, version);
     check(split.is_some(), "prompt list")?;
-    let split = split.expect("checked");
     let Consent {
         training,
         publishable,
@@ -312,7 +312,9 @@ fn session(files: &BTreeMap<String, String>, counts: &mut Counts) -> Result<Vec<
             .map_err(|e| format!("invalid maths capture: {file}: {e}"))?;
         let guides = guides(s)?;
         out.push(Formula {
-            split,
+            // The prompt's split: the list's for lists 1 to 3 and the
+            // Evaluate list, the prompt's own for list 4.
+            split: expected.split,
             session: key.clone(),
             sample: id,
             prompt: prompt.into(),
@@ -890,6 +892,47 @@ mod tests {
                 include_str!("../tests/data/math-capture/eval/formula-0003.inkml").into(),
             ),
         ])
+    }
+
+    #[test]
+    fn list_four_samples_take_the_split_of_their_prompt() {
+        // The Evaluate fixture session rewritten as a list 4 session: one dev
+        // prompt (u20) and two test prompts (u58, u60).
+        let list = math_prompts::list_in(math_prompts::LIST_ID, 4).unwrap();
+        let mut m: Value = serde_json::from_str(include_str!(
+            "../tests/data/math-capture/eval/manifest.json"
+        ))
+        .unwrap();
+        m["prompts"] = json!({"list": math_prompts::LIST_ID, "version": 4,
+                              "sha256": hash(math_prompts::LIST_V4)});
+        let mut refs = String::new();
+        let mut files = BTreeMap::new();
+        for (i, (old, new)) in [("e03", "u20"), ("e17", "u58"), ("e29", "u60")]
+            .into_iter()
+            .enumerate()
+        {
+            let file = format!("formula-{:04}.inkml", i + 1);
+            let latex = &list.get(new).unwrap().canonical;
+            let ink = match i {
+                0 => include_str!("../tests/data/math-capture/eval/formula-0001.inkml"),
+                1 => include_str!("../tests/data/math-capture/eval/formula-0002.inkml"),
+                _ => include_str!("../tests/data/math-capture/eval/formula-0003.inkml"),
+            };
+            let old_latex = m["samples"][i]["latex"].as_str().unwrap().to_string();
+            m["samples"][i]["prompt"] = json!(new);
+            m["samples"][i]["latex"] = json!(latex);
+            m["samples"][i].as_object_mut().unwrap().remove("reading");
+            refs.push_str(&format!("formula-{:04}\t{new}\t{latex}\n", i + 1));
+            let ink = ink
+                .replace(&format!(">{old_latex}<"), &format!(">{latex}<"))
+                .replace(&format!(">{old}<"), &format!(">{new}<"));
+            files.insert(file, ink);
+        }
+        files.insert("manifest.json".into(), m.to_string());
+        files.insert("refs.tsv".into(), refs);
+        let out = session(&files, &mut Counts::default()).unwrap();
+        let splits: Vec<_> = out.iter().map(|f| (f.prompt.as_str(), f.split)).collect();
+        assert_eq!(splits, [("u20", "valid"), ("u58", "test"), ("u60", "test")]);
     }
 
     #[test]

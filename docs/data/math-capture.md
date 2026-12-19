@@ -35,6 +35,8 @@ cargo run --locked -p inkcommons-eval -- math-prompts data/prompts/math-v2.toml 
   ../inkcommons.github.io/recognition/capture/math-prompts-v2.js
 cargo run --locked -p inkcommons-eval -- math-prompts data/prompts/math-v3.toml \
   ../inkcommons.github.io/recognition/capture/math-prompts-v3.js
+cargo run --locked -p inkcommons-eval -- math-prompts data/prompts/math-v4.toml \
+  ../inkcommons.github.io/recognition/capture/math-prompts-v4.js
 ```
 
 The module records the SHA-256 of the TOML source. Regenerate and commit it
@@ -56,6 +58,23 @@ List 1 was read once, as the M8.11 test, and is not read again; list 3
 ("Set 3 (test)") is the final test of M8.11b. Its sessions also go to the
 **test** split: `inkrec math-recognize ... test OUT --list 3` reads only the
 list 3 formulas of that split, and `scripts/m8.11b.sh test` reads them once.
+
+**List 4, the M8.11e held-out list, dev and test in one list.**
+[`math-v4.toml`](../../data/prompts/math-v4.toml) (CC0) holds 60 formulas,
+`u01` to `u60`, weighted towards integrals with bounds and `dt`, named
+functions (`\sin`, `\cos`, `\tan`, `\ln`, `\log`, `\exp`), Greek letters
+and capitals in fractions, plus ordinary school and college formulas. Each
+prompt has its own `split`: the 20 `dev` prompts (`u01` to `u20`) go to the
+**dev** split (`valid`), the 40 `test` prompts (`u21` to `u60`) to **test**.
+The tests check that no canonical form is shared with lists 1 to 3, the
+Evaluate list, or any line the synthetic formula templates draw, so neither
+synthetic training ink nor a LaTeX prior built from it contains them. The
+site copy names each prompt's split. In the intake a list 4 capture counts
+as test when any sample is on a test prompt (read once only, never
+analysed from the page), else as dev, as multi-line captures do; each
+sample is routed to the split of its prompt, and the corpus converter puts
+each sample in that split. `inkrec math-recognize ... test OUT --list 4`
+reads only the list 4 test formulas.
 
 **The Evaluate page's list, never test or dev.**
 [`math-eval-v1.toml`](../../data/prompts/math-eval-v1.toml) (CC0) holds 40

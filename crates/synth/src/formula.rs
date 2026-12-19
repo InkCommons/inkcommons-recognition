@@ -935,6 +935,31 @@ mod tests {
         assert!(missing.is_empty(), "never sampled: {missing:?}");
     }
 
+    /// The held-out list 4 (M8.11e) must stay unseen: no line the templates
+    /// draw is one of its formulas, so neither synthetic training ink nor a
+    /// LaTeX prior built from these lines contains them.
+    #[test]
+    fn templates_never_write_a_formula_of_the_held_out_list_four() {
+        use inkcommons_eval::math_prompts;
+        let four = math_prompts::list_in(math_prompts::LIST_ID, 4).unwrap();
+        let held: BTreeSet<&str> = four.prompts.iter().map(|p| p.canonical.as_str()).collect();
+        let mut found = BTreeSet::new();
+        for seed in 0..4 {
+            let mut rng = Rng::with_seed(4000 + seed);
+            for (name, make) in TEMPLATES {
+                for _ in 0..2000 {
+                    for line in make(&mut rng) {
+                        let text = latex::canonical(&latex::parse(&line).unwrap());
+                        if held.contains(text.as_str()) {
+                            found.insert(format!("{name}: {text}"));
+                        }
+                    }
+                }
+            }
+        }
+        assert!(found.is_empty(), "held-out formulas drawn: {found:?}");
+    }
+
     #[test]
     fn helpers_compute_and_format() {
         assert_eq!(frac(6, 4), r"\frac { 3 } { 2 }");

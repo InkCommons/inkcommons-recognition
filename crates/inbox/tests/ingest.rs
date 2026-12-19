@@ -934,3 +934,28 @@ fn held_out_line_zips_are_checked_against_the_prompt_list() {
         assert!(reasons(&r).contains(why), "{why}: {r}");
     }
 }
+
+#[test]
+fn list_four_captures_are_test_with_any_test_prompt_else_dev() {
+    // u01 to u20 are dev prompts, u21 to u60 test prompts.
+    for (prompts, split) in [
+        (["u20", "u58", "u60"], "test"),
+        (["u01", "u02", "u03"], "valid"),
+    ] {
+        let ctx = context(&format!("math-v4-{split}"));
+        let r = ingest_bytes(&ctx, &math_v4_zip(prompts), "set4.zip", "alice");
+        assert_eq!(r["status"], "accepted", "{r}");
+        assert_eq!(r["list"], "math-v4");
+        assert_eq!(r["split"], split, "{prompts:?}");
+    }
+    // A list 4 prompt in another list, and the reverse, are rejected.
+    let r = ingest_bytes(
+        &context("math-v4-bad"),
+        &edited(&math_v4_zip(["u20", "u58", "u60"]), |m| {
+            m["samples"][0]["prompt"] = "e03".into()
+        }),
+        "a.zip",
+        "bob",
+    );
+    assert_eq!(r["status"], "rejected", "{r}");
+}

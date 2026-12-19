@@ -176,6 +176,12 @@ pub fn reserved(c: &crate::capture::Capture) -> Option<&'static str> {
     }
 }
 
+/// Whether a capture's samples carry their prompt's split: multi-line
+/// captures and maths list 4 (`math-v4`, dev and test prompts in one list).
+fn per_sample(c: &crate::capture::Capture) -> bool {
+    c.kind == Kind::Multiline || c.samples.iter().any(|s| s.split.is_some())
+}
+
 /// The registry split of a multi-line sample: its prompt's split, `test`,
 /// or `dev` for the corpus split `valid`.
 fn sample_split(s: &crate::capture::Sample) -> Option<&'static str> {
@@ -186,8 +192,8 @@ fn sample_split(s: &crate::capture::Sample) -> Option<&'static str> {
     }
 }
 
-/// A maths capture on a final test list (`math-v1`, `math-v3`), or a
-/// multi-line capture with any sample on a test prompt: read once only, by
+/// A maths capture on a final test list (`math-v1`, `math-v3`), a `math-v4`
+/// capture or a multi-line capture with any sample on a test prompt: read once only, by
 /// the training agent's final report, never analysed from the page.
 pub fn test_list(c: &crate::capture::Capture) -> bool {
     reserved(c) == Some("test")
@@ -199,7 +205,9 @@ pub fn test_list(c: &crate::capture::Capture) -> bool {
 pub fn eval_splits(c: &crate::capture::Capture) -> Vec<&'static str> {
     match (reserved(c), c.kind, c.split) {
         // Multi-line: the splits of its samples' prompts.
-        (_, Kind::Multiline, _) => {
+        // Multi-line, and maths list 4 whose prompts carry their own split:
+        // the splits of its samples' prompts.
+        (_, Kind::Multiline, _) | (_, Kind::Math, _) if per_sample(c) => {
             let mut splits: Vec<&'static str> = c.samples.iter().filter_map(sample_split).collect();
             splits.sort();
             splits.dedup();
@@ -275,13 +283,13 @@ pub fn check(r: &Registry, l: &Loaded, req: &Request) -> Result<Vec<String>, Str
                     splits.join(" or ")
                 ));
             }
-            if c.kind == Kind::Multiline
+            if per_sample(c)
                 && c.samples
                     .iter()
                     .any(|s| samples.contains(&s.id) && sample_split(s) != Some(split))
             {
                 return Err(
-                    "each multi-line sample goes to the split of its prompt: choose the dev or test samples apart"
+                    "each sample goes to the split of its prompt: choose the dev or test samples apart"
                         .into(),
                 );
             }
