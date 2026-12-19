@@ -53,7 +53,7 @@
     <h2 data-i18n="recent">Recent ingests</h2>
     <div id="totals"></div>
     <table id="recent">
-      <thead><tr><th data-i18n="at">Time (UTC)</th><th data-i18n="status">Status</th>
+      <thead><tr><th data-i18n="at">Time</th><th data-i18n="status">Status</th>
         <th data-i18n="kind">Kind</th><th data-i18n="samples">Samples</th><th data-i18n="uses">Uses</th>
         <th data-i18n="input">Input</th><th data-i18n="by">By</th><th data-i18n="destination">Folder</th></tr></thead>
       <tbody></tbody>
@@ -68,7 +68,8 @@
     <table id="capture-list">
       <thead><tr><th data-i18n="capture">Capture</th><th data-i18n="kind">Kind</th><th data-i18n="set">Set</th>
         <th data-i18n="samples">Samples</th><th data-i18n="uses">Uses</th><th data-i18n="input">Input</th>
-        <th data-i18n="analysed">Analysed</th></tr></thead>
+        <th data-i18n="capturedAt" data-sort="captured">Captured</th><th data-i18n="receivedAt" data-sort="received">Received</th>
+        <th data-i18n="decisionAt" data-sort="decision">Decision</th><th data-i18n="analysedAt" data-sort="analysed">Analysed</th></tr></thead>
       <tbody></tbody>
     </table>
     <p class="pager" id="list-pager"></p>
@@ -77,6 +78,7 @@
     <p><a href="#/captures" data-i18n="back">← Captures</a></p>
     <h2 id="detail-title"></h2>
     <p id="detail-error" class="error" role="alert"></p>
+    <dl id="dates" class="dates"></dl>
     <dl id="meta"></dl>
     <h3 data-i18n="analysis">Analysis</h3>
     <div id="analysis">

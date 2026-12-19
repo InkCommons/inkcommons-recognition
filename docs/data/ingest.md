@@ -264,9 +264,9 @@ capture.
 
 ### Captures list and capture page
 
-**Captures** lists everything under `captures/`, newest folder first,
-20 per page. A capture is named by an id, never by a path: the folder
-name, followed by `~<key>` when the folder holds several captures (the stem
+**Captures** lists everything under `captures/`, 20 per page, newest
+received first (see [Dates](#dates); any date column sorts, either way).
+A capture is named by an id, never by a path: the folder name, followed by `~<key>` when the folder holds several captures (the stem
 of each ZIP, or `extracted` for capture files extracted in the folder by
 hand before `inkinbox`). A raw InkML folder (see below) is one capture of
 one sample. Other folders with only loose InkML are listed as not
@@ -295,6 +295,32 @@ order, `t` in milliseconds from the first point and `p` the pressure (null
 when the trace has no such channel), plus `timed` and `pressure` flags. The
 page fetches the JSON with the token and draws the ink as inline SVG, so no
 ink is ever reachable without the token.
+
+### Dates
+
+The list and the top of the capture page show four dates. Each one is
+shown only when a file records it; otherwise the page shows « — », never a
+guess.
+
+| Date | Source |
+| --- | --- |
+| Captured | When the ink was written: `run.at` of an Evaluate run (the end of the run), or the export stamp in the name of a raw InkML file from the demo page (`inkcommons-YYYY-MM-DDTHH-MM-SS.inkml`, UTC). Capture pages record no writing time, so their captures show « — ». A range is shown when the first and last times fall on different days. |
+| Received | `at` of the accepted intake log entry with the same SHA-256. Folders filed by hand before `inkinbox` have none. |
+| Decision | The latest routing decision in the registry for this capture and these bytes: route, split and time. |
+| Analysed | `finished` of the analysis results for these bytes. Final test lists (`math-v1`, `math-v3`) show « reserved for the test » instead, even if results were put there by hand. |
+
+**Storage rule.** Every time `inkinbox` writes (intake log `at`, registry
+`at`, analysis `started` and `finished`) is UTC, ISO 8601 with `Z`:
+`YYYY-MM-DDTHH:MM:SSZ`. The server sends UTC only; the page shows each
+date in the browser's time zone with an absolute date (`19 déc. 2026,
+16:42`), in a `<time datetime>` holding the UTC value, which is also the
+tooltip. The intake list uses the same rule.
+
+**Legacy values** are read tolerantly and never rewritten: a numeric offset
+(`+01:00`) is converted to UTC; a value without any offset is assumed to be
+UTC already, since every `inkinbox` writer has always written UTC, and is
+flagged `assumed_utc` (the tooltip says so). A value that cannot be read is
+left out. No migration is needed, so there is no migration command.
 
 ### Maths readings
 

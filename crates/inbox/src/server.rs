@@ -373,7 +373,14 @@ fn load(app: &App, id: &str) -> Result<Arc<Loaded>, (u16, String)> {
 }
 
 fn captures(app: &App, url: &str) -> Reply {
-    let rows = store::list(&app.ctx);
+    let sort = query(url, "sort");
+    let sort = if crate::dates::SORTS.contains(&sort.as_str()) {
+        sort
+    } else {
+        "received".to_string()
+    };
+    let descending = query(url, "order") != "asc";
+    let rows = store::list(&app.ctx, &sort, descending);
     let pages = rows.len().div_ceil(CAPTURES_PER_PAGE).max(1);
     let page = page_number(url).min(pages);
     let slice: Vec<&Value> = rows
@@ -383,7 +390,8 @@ fn captures(app: &App, url: &str) -> Reply {
         .collect();
     json_reply(
         200,
-        &json!({"total": rows.len(), "page": page, "pages": pages, "captures": slice}),
+        &json!({"total": rows.len(), "page": page, "pages": pages, "captures": slice,
+                "sort": sort, "order": if descending { "desc" } else { "asc" }}),
     )
 }
 
@@ -498,6 +506,7 @@ fn capture_page(app: &App, url: &str) -> Reply {
         200,
         &json!({
             "meta": store::meta(&l), "page": page, "pages": pages, "per_page": SAMPLES_PER_PAGE,
+            "dates": crate::dates::of(&l, &crate::dates::received_index(&ingest::read_log(&app.ctx)), &registry),
             "samples": samples, "routes": counts, "allowed": allowed(&l),
             "analysis": analysis_view(app, &l), "reads_test": reads_test(app, &l),
         }),
