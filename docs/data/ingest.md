@@ -31,7 +31,8 @@ For each ZIP:
      `contributor` (credit, name form, uses, training only with evaluation),
      `licence` and a `publishable` flag recomputed from it, `input` method,
      samples against `refs.tsv` and the `corrected` flags, each InkML's truth,
-     source and language annotations and stroke count, each `reading`, and the
+     source and language annotations and stroke count, each `reading` and
+     `adaptedReading` (same model and reading type, one adapter hash), and the
      `run` summary (count equal to the samples, exact ≤ count).
    - **Maths** ([math-capture.md](math-capture.md)): manifest v1, prompt list
      name, version and SHA-256 against this repository's list (`math-v1` is

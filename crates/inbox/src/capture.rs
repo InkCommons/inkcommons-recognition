@@ -303,6 +303,30 @@ fn ink(
     Ok(doc.ink.strokes.len())
 }
 
+/// The optional reading after adapting the model to the writer: a reading by
+/// the same model and reading type as `reading`, with `adapter`, the SHA-256
+/// of the personal adapter file, the same for every sample, and `split`,
+/// "train" or "heldout". The adapter file itself never comes in a ZIP.
+fn adapted_reading(v: &Value, base: &Value, adapter: &mut Option<String>) -> Check<()> {
+    let object = v.as_object().ok_or("adapted reading")?;
+    let hash = v["adapter"]
+        .as_str()
+        .filter(|h| h.len() == 64 && h.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')))
+        .ok_or("adapted reading")?;
+    let mut rest = object.clone();
+    rest.remove("adapter");
+    rest.remove("split");
+    reading(&Value::Object(rest)).map_err(|_| "adapted reading".to_string())?;
+    ensure(
+        matches!(v["split"].as_str(), Some("train" | "heldout"))
+            && base.is_object()
+            && v["model"] == base["model"]
+            && v["outputType"] == base["outputType"]
+            && adapter.get_or_insert_with(|| hash.to_string()) == hash,
+        "adapted reading",
+    )
+}
+
 fn reading(v: &Value) -> Check<(u64, f64)> {
     let model = &v["model"];
     let id_ok = model["id"].as_str().is_some_and(|id| {
@@ -460,6 +484,7 @@ fn words(files: &BTreeMap<String, Vec<u8>>, m: &Map<String, Value>) -> Check<Cap
         "refs.tsv lines",
     )?;
     let mut pressure = None;
+    let mut adapter = None;
     let mut samples = Vec::new();
     for (i, s) in entries.iter().enumerate() {
         let id = format!("word-{:04}", i + 1);
@@ -475,6 +500,7 @@ fn words(files: &BTreeMap<String, Vec<u8>>, m: &Map<String, Value>) -> Check<Cap
                     "pointerTypes",
                     "guides",
                     "reading",
+                    "adaptedReading",
                 ],
             ) && s["id"] == id.as_str()
                 && s["file"] == file.as_str(),
@@ -509,6 +535,9 @@ fn words(files: &BTreeMap<String, Vec<u8>>, m: &Map<String, Value>) -> Check<Cap
             Some(r) => Some(reading(r).map_err(|e| format!("{id}: {e}"))?),
             None => None,
         };
+        if let Some(a) = s.get("adaptedReading") {
+            adapted_reading(a, &s["reading"], &mut adapter).map_err(|e| format!("{id}: {e}"))?;
+        }
         samples.push(Sample {
             id,
             prompt: prompt.into(),

@@ -173,6 +173,18 @@ format, so older capture files stay valid.
   samples, each carrying a reading. Readings are recognition annotations:
   intake stores them separately from the ink (step 5 below) and they never
   change the reference text.
+- **Readings after adaptation.** When the writer adapts the model to the
+  run on the evaluate page (the writer head of ADR 0018, rebuilt from the
+  run's samples as in ADR 0019, with part of them held out), each sample may
+  also keep what the adapted model read:
+  `"adaptedReading": { "text", "errors", "cer", "model", "outputType", "decoding", "adapter", "split" }`.
+  The first six fields are those of `reading`, with the same `model` and
+  `outputType`. `adapter` is the SHA-256 (lowercase hex) of the personal
+  adapter file (`.icwa`) that read it, the same for every sample of a ZIP.
+  `split` is `train` when the sample trained that adapter and `heldout` when
+  it was kept out to measure it: only `heldout` samples measure the
+  adaptation. The adapter file is personal and never goes in a ZIP. A sample
+  with `adaptedReading` also has `reading`; both are optional.
 - **Pressure range.** Each sample records `"pressure": { "min", "max" }`, the
   lowest and highest value of its F channel while writing, next to
   `pointerTypes`. Lift points are left out: points with pressure 0, which a

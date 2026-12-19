@@ -95,6 +95,25 @@ fn a_v1_words_zip_without_run_files_under_its_list() {
 }
 
 #[test]
+fn readings_after_adaptation_are_accepted_and_checked() {
+    let ctx = context("adapted");
+    let mut m = words_manifest(true, true, true, true);
+    for (i, split) in ["train", "heldout"].into_iter().enumerate() {
+        let mut adapted = m["samples"][i]["reading"].clone();
+        adapted["adapter"] = "ab".repeat(32).into();
+        adapted["split"] = split.into();
+        m["samples"][i]["adaptedReading"] = adapted;
+    }
+    let r = ingest_bytes(&ctx, &words_zip_from(&m), "a.zip", "bob");
+    assert_eq!(r["status"], "accepted", "{r}");
+    // Every adapted reading names the same adapter.
+    m["samples"][1]["adaptedReading"]["adapter"] = "cd".repeat(32).into();
+    m["device"] = "phone".into();
+    let r = ingest_bytes(&ctx, &words_zip_from(&m), "b.zip", "bob");
+    assert!(reasons(&r).contains("adapted reading"), "{r}");
+}
+
+#[test]
 fn good_maths_zips_go_to_their_list() {
     let ctx = context("math");
     let r = ingest_bytes(&ctx, &math_v1_zip(), "inkcommons-math-capture.zip", "alice");
@@ -293,6 +312,15 @@ fn inconsistent_manifests_are_rejected_with_reasons() {
         ),
         (Box::new(|m| m["run"]["count"] = 3.into()), "run summary"),
         (Box::new(|m| m["extra"] = 1.into()), "manifest fields"),
+        (
+            Box::new(|m| {
+                let mut adapted = m["samples"][0]["reading"].clone();
+                adapted["adapter"] = "ab".repeat(32).into();
+                adapted["split"] = "test".into();
+                m["samples"][0]["adaptedReading"] = adapted;
+            }),
+            "adapted reading",
+        ),
         (
             Box::new(|m| {
                 m["samples"][0]["guides"] = serde_json::json!(
