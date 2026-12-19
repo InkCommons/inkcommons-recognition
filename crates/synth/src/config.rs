@@ -20,6 +20,8 @@ pub struct Config {
     pub tablet: Option<Tablet>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub robustness: Option<crate::robust::Robustness>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub delayed: Option<crate::delayed::Delayed>,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -115,6 +117,9 @@ impl Config {
         }
         if let Some(r) = &self.robustness {
             r.validate()?;
+        }
+        if let Some(d) = &self.delayed {
+            d.validate()?;
         }
         Ok(())
     }
