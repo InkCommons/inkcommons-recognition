@@ -7,7 +7,7 @@
 //! inkrec image-features corpus out
 //! inkrec math-symbols corpus out
 //! inkrec math-pairs corpus out
-//! inkrec math-recognize pairs_dir context_dir corpus split out [--candidates N] [--list V] [--score]
+//! inkrec math-recognize pairs_dir context_dir corpus split out [--candidates N] [--list V] [--prior FILE WEIGHT] [--score]
 //! inkrec math-prompts data/prompts/math-v1.toml out.js
 //! inkrec text-prompts data/prompts/text-v2 out.js
 //! inkrec math-regions pairs_dir context_dir corpus split [--truth-lines] [--out summary.json] [--misses misses.tsv]
@@ -84,6 +84,7 @@ fn main() -> ExitCode {
             let mut candidates = Ok(1);
             let mut score = false;
             let mut list = None;
+            let mut prior = None;
             let mut rest = flags;
             while let Some((&flag, tail)) = rest.split_first() {
                 match (flag, tail) {
@@ -99,9 +100,15 @@ fn main() -> ExitCode {
                         list = v.parse().ok();
                         rest = tail;
                     }
+                    ("--prior", [file, w, tail @ ..]) if w.parse::<f32>().is_ok_and(|w| w >= 0.0) => {
+                        prior = Some((*file, w.parse::<f32>().unwrap()));
+                        rest = tail;
+                    }
                     _ => {
-                        candidates =
-                            Err("expected --candidates N, --list V or --score".to_string());
+                        candidates = Err(
+                            "expected --candidates N, --list V, --prior FILE WEIGHT or --score"
+                                .to_string(),
+                        );
                         break;
                     }
                 }
@@ -116,10 +123,12 @@ fn main() -> ExitCode {
                     n,
                     score,
                     list,
+                    prior.map(|(f, w)| (std::path::Path::new(f), w)),
                 )
                 .map_err(|e| format!("math-recognize: {e}"))
             })
         }
+        ["math-prior", root, split, out] => math_prior(root, split, out),
         ["math-prompts", list, out] => math_prompts(list, out),
         ["text-prompts", dir, out] => text_prompts(dir, out),
         ["math-regions", pairs, context, root, split, ref flags @ ..] => {
@@ -202,7 +211,8 @@ fn main() -> ExitCode {
              inkrec image-features <corpus> <out>\n\
              inkrec math-symbols <corpus> <out>\n\
              inkrec math-pairs <corpus> <out>\n\
-             inkrec math-recognize <pairs_dir> <context_dir> <corpus> <split> <out> [--candidates N] [--list V]\n\
+             inkrec math-recognize <pairs_dir> <context_dir> <corpus> <split> <out> [--candidates N] [--list V] [--prior FILE WEIGHT]\n\
+             inkrec math-prior <corpus> <split> <out.tsv>\n\
              inkrec batch <model.safetensors> <corpus> <split> <out> \
              [--mark-order off|strokes|split] [--school-order | --letter-order] [--output-type TYPE] [--numeric-log-prob LOGP] [--symbol-lm prose:DIR|FILE ORDER WEIGHT WORD_BONUS CHAR_BONUS class|plain] [--beam WIDTH [--lm DIR ORDER WEIGHT WORD_BONUS [CHAR_BONUS] | --lexicon DIR COST]]\n\
              inkrec score <references.tsv> <hypotheses.tsv> [--per-sample]\n\
@@ -254,6 +264,33 @@ fn check_texts(path: &str, training_chars: bool) -> Result<(), String> {
 }
 
 /// Check a maths prompt list and write the capture page's copy of it.
+/// M8.11c: a LaTeX token prior from the canonical LaTeX lines of one split
+/// of a synthetic maths corpus (index rows with a `latex` array).
+fn math_prior(root: &str, split: &str, out: &str) -> Result<(), String> {
+    let path = format!("{root}/{split}/index.jsonl");
+    let index = std::fs::read_to_string(&path).map_err(|e| format!("{path}: {e}"))?;
+    let mut lines = Vec::new();
+    for row in index.lines() {
+        let row: serde_json::Value =
+            serde_json::from_str(row).map_err(|e| format!("{path}: {e}"))?;
+        let latex = row["latex"]
+            .as_array()
+            .ok_or(format!("{path}: row without latex"))?;
+        lines.extend(latex.iter().filter_map(|l| l.as_str().map(str::to_string)));
+    }
+    let prior =
+        inkcommons_recognizer::math_prior::LatexPrior::build(lines.iter().map(String::as_str));
+    let text = prior.to_text();
+    std::fs::write(out, &text).map_err(|e| format!("{out}: {e}"))?;
+    println!(
+        "{out}: {} lines, {} n-grams, sha256 {}",
+        lines.len(),
+        text.lines().count() - 1,
+        sha256(text.as_bytes())
+    );
+    Ok(())
+}
+
 fn math_prompts(list: &str, out: &str) -> Result<(), String> {
     let bytes = std::fs::read(list).map_err(|e| format!("{list}: {e}"))?;
     let text = String::from_utf8(bytes.clone()).map_err(|e| format!("{list}: {e}"))?;

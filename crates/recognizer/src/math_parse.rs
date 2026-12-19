@@ -44,6 +44,23 @@ pub const VARIANTS: usize = 12;
 /// Merges with a probability in `[UNCERTAIN, 1 - UNCERTAIN]` may be
 /// reversed in other candidates.
 pub const UNCERTAIN: f32 = 0.02;
+/// Rescoring (M8.11c): labels kept per symbol when combining label changes,
+/// and their probability floor.
+pub const COMBINED_LABELS: usize = 3;
+pub const COMBINED_FLOOR: f32 = 0.01;
+/// Rescoring (M8.11c): combinations of label changes tried.
+pub const COMBINATIONS: usize = 32;
+
+/// Optional n-best rescoring with a LaTeX token prior (M8.11c). With it,
+/// [`recognize_n_rescored`] also tries combinations of label changes of the
+/// best reading, and ranks every reading by its score times the prior's
+/// mean token probability to the power `weight`.
+#[derive(Clone, Copy, Debug)]
+pub struct Rescoring<'a> {
+    pub prior: &'a crate::math_prior::LatexPrior,
+    pub weight: f32,
+}
+
 /// Merge probability above which two strokes form one symbol.
 pub const MERGE_THRESHOLD: f32 = 0.5;
 
@@ -551,6 +568,58 @@ pub fn recognize_n(
     id: &Model,
     n: usize,
 ) -> Result<MathRecognition, StrokeModelError> {
+    recognize_n_rescored(model, ink, strokes, id, n, None)
+}
+
+/// Label changes of the best reading's groups, combined: up to
+/// [`COMBINATIONS`] sets of changes with the smallest loss in log
+/// probability, each group keeping its first [`COMBINED_LABELS`] labels
+/// at or above [`COMBINED_FLOOR`].
+fn combinations(groups: &[Group]) -> Vec<Vec<(usize, usize)>> {
+    let mut beam: Vec<(f32, Vec<(usize, usize)>)> = vec![(0.0, Vec::new())];
+    for (g, group) in groups.iter().enumerate() {
+        let p = &group.probabilities;
+        let options: Vec<usize> = ranked(p)
+            .into_iter()
+            .take(COMBINED_LABELS)
+            .filter(|&k| k != group.label && p[k] >= COMBINED_FLOOR)
+            .collect();
+        if options.is_empty() {
+            continue;
+        }
+        let mut next = beam.clone();
+        for (loss, changes) in &beam {
+            for &k in &options {
+                let mut c = changes.clone();
+                c.push((g, k));
+                next.push((
+                    loss + p[group.label].max(1e-9).ln() - p[k].max(1e-9).ln(),
+                    c,
+                ));
+            }
+        }
+        next.sort_by(|a, b| a.0.total_cmp(&b.0));
+        next.truncate(COMBINATIONS + 1);
+        beam = next;
+    }
+    beam.into_iter()
+        .map(|(_, c)| c)
+        .filter(|c| c.len() > 1)
+        .collect()
+}
+
+/// [`recognize_n`] with optional [`Rescoring`]. Without it, the result is
+/// that of [`recognize_n`]. With it, candidate scores are the reading
+/// score times the prior's mean token probability to the power `weight`,
+/// so they stay in `[0, 1]` and rank the candidates.
+pub fn recognize_n_rescored(
+    model: &StrokeModel,
+    ink: &Ink,
+    strokes: &[u32],
+    id: &Model,
+    n: usize,
+    rescoring: Option<&Rescoring>,
+) -> Result<MathRecognition, StrokeModelError> {
     let (scale, pairs) = model.score_pairs(ink, strokes)?;
     let region = Region {
         ink,
@@ -568,6 +637,20 @@ pub fn recognize_n(
     let (graph, _) = layout(&mut groups, &scores, Vec::new());
     let best = reading(&region, groups, &scores, &graph)?;
     let mut readings = vec![best.candidate.clone()];
+    if let Some(r) = rescoring {
+        for changes in combinations(&best.groups) {
+            let mut groups = best.groups.clone();
+            for &(g, k) in &changes {
+                groups[g].label = k;
+            }
+            let (graph, _) = layout(&mut groups, &scores, Vec::new());
+            readings.push(reading(&region, groups, &scores, &graph)?.candidate);
+        }
+        if n == 1 {
+            rescore(&mut readings, r);
+            readings.truncate(1);
+        }
+    }
     if n > 1 {
         let mut changes: Vec<(f32, Change)> = Vec::new();
         let loss = |a: f32, b: f32| a.max(1e-9).ln() - b.max(1e-9).ln();
@@ -610,6 +693,9 @@ pub fn recognize_n(
             let (graph, _) = layout(&mut groups, &scores, banned);
             readings.push(reading(&region, groups, &scores, &graph)?.candidate);
         }
+        if let Some(r) = rescoring {
+            rescore(&mut readings, r);
+        }
         readings.sort_by(|a, b| b.score.total_cmp(&a.score));
         let mut seen = std::collections::BTreeSet::new();
         readings.retain(|c| {
@@ -630,6 +716,15 @@ pub fn recognize_n(
         model: id.clone(),
         candidates: readings,
     })
+}
+
+/// Multiply each score by the prior's mean token probability to the power
+/// `weight`, best first.
+fn rescore(readings: &mut [MathCandidate], r: &Rescoring) {
+    for c in readings.iter_mut() {
+        c.score *= (f64::from(r.weight) * r.prior.mean_log_prob(&c.latex)).exp();
+    }
+    readings.sort_by(|a, b| b.score.total_cmp(&a.score));
 }
 
 /// The label graph of a candidate, with region stroke indices.
