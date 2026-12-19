@@ -13,7 +13,7 @@ use sha2::{Digest, Sha256};
 use std::fs;
 use std::path::PathBuf;
 
-const USAGE: &str = "inksynth math-capture --out NEW_DIR --prompts m01,m02 [--seed N] [--hand NAME] [--no-licence] [--no-evaluation] [--list 1|2|3|eval] [--input METHOD] [--guides X_HEIGHT]";
+const USAGE: &str = "inksynth math-capture --out NEW_DIR --prompts m01,m02 [--seed N] [--hand NAME] [--no-licence] [--no-evaluation] [--list 1|2|3|eval] [--input METHOD] [--guides X_HEIGHT] [--times]";
 
 /// CSS pixels per engine unit, close to a formula written on a phone.
 const SCALE: f64 = 40.0;
@@ -31,7 +31,12 @@ fn js(value: f64) -> String {
 }
 
 /// One InkML document in the capture profile with the maths annotations.
-fn document(traces: &[String], latex: &str, prompt: &str) -> String {
+/// With `started_at`, the context ends with the `<timestamp>` the T channel
+/// counts from (docs/spec/inkml-profile.md).
+fn document(traces: &[String], latex: &str, prompt: &str, started_at: Option<&str>) -> String {
+    let timestamp = started_at
+        .map(|at| format!("\n    <timestamp xml:id=\"start\" timeString=\"{at}\"/>"))
+        .unwrap_or_default();
     let ids: Vec<String> = (0..traces.len()).map(|i| format!("t{i}")).collect();
     let profile = json!({"version": 1, "traceIds": ids, "truthSpans": [], "recognition": null});
     let escape = |s: &str| {
@@ -53,7 +58,7 @@ fn document(traces: &[String], latex: &str, prompt: &str) -> String {
       <channel name=\"Y\" type=\"decimal\"/>
       <channel name=\"T\" type=\"decimal\" units=\"ms\"/>
       <channel name=\"F\" type=\"decimal\"/>
-    </traceFormat>
+    </traceFormat>{timestamp}
   </context>
   <annotation type=\"truth\">{}</annotation>
   <annotation type=\"source\">inkcommons-math-capture</annotation>
@@ -65,6 +70,19 @@ fn document(traces: &[String], latex: &str, prompt: &str) -> String {
 ",
         escape(latex),
         body.join("\n")
+    )
+}
+
+/// A synthetic UTC time on 2026-12-19, `ms` after midnight, as
+/// `toISOString` writes it.
+fn utc(ms: u64) -> String {
+    let (s, ms) = (ms / 1000, ms % 1000);
+    assert!(s < 86_400, "one day only");
+    format!(
+        "2026-12-19T{:02}:{:02}:{:02}.{ms:03}Z",
+        s / 3600,
+        s / 60 % 60,
+        s % 60
     )
 }
 
@@ -92,6 +110,7 @@ pub fn main(mut args: impl Iterator<Item = String>) -> Result<()> {
     let mut list_id = LIST_ID;
     let mut input = None;
     let mut guides = None;
+    let mut times = false;
     while let Some(flag) = args.next() {
         let mut value = || args.next().ok_or(USAGE);
         match flag.as_str() {
@@ -118,6 +137,9 @@ pub fn main(mut args: impl Iterator<Item = String>) -> Result<()> {
             // The pad's guides as the page records them for a chosen x-height
             // (CSS px): line height x / 0.26, baseline at 70 % of it.
             "--guides" => guides = Some(pad_guides(value()?.parse()?)),
+            // Synthetic writing times: formula i starts at 09:00 + i minutes
+            // on 2026-12-19 UTC and ends at its last point.
+            "--times" => times = true,
             _ => return Err(USAGE.into()),
         }
     }
@@ -154,7 +176,19 @@ pub fn main(mut args: impl Iterator<Item = String>) -> Result<()> {
         let traces: Vec<String> = traces.iter().map(|t| t.join(", ")).collect();
         let sample = format!("formula-{:04}", i + 1);
         let file = format!("{sample}.inkml");
-        fs::write(out.join(&file), document(&traces, &prompt.canonical, id))?;
+        let last = gesture
+            .points
+            .last()
+            .map_or(0.0, |p| (p.time_ms - start).round());
+        let written = times.then(|| {
+            let begin = 9 * 3_600_000 + i as u64 * 60_000;
+            (utc(begin), utc(begin + last as u64))
+        });
+        let started_at = written.as_ref().map(|(a, _)| a.as_str());
+        fs::write(
+            out.join(&file),
+            document(&traces, &prompt.canonical, id, started_at),
+        )?;
         refs.push_str(&format!("{sample}\t{id}\t{}\n", prompt.canonical));
         let mut entry = json!({
             "id": sample, "file": file, "prompt": id, "latex": prompt.canonical,
@@ -162,6 +196,10 @@ pub fn main(mut args: impl Iterator<Item = String>) -> Result<()> {
         });
         if let Some(guides) = &guides {
             entry["guides"] = guides.clone();
+        }
+        if let Some((started_at, ended_at)) = written {
+            entry["startedAt"] = json!(started_at);
+            entry["endedAt"] = json!(ended_at);
         }
         samples.push(entry);
     }
@@ -210,5 +248,14 @@ mod tests {
         assert_eq!(js(0.12345), "0.123");
         assert_eq!(js(-0.0001), "0");
         assert_eq!(js(-3.25), "-3.25");
+    }
+
+    #[test]
+    fn synthetic_times_are_written_as_to_iso_string_does() {
+        assert_eq!(super::utc(0), "2026-12-19T00:00:00.000Z");
+        assert_eq!(
+            super::utc(9 * 3_600_000 + 61_007),
+            "2026-12-19T09:01:01.007Z"
+        );
     }
 }

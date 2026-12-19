@@ -8,7 +8,7 @@
 //! the canonical LaTeX: the writer confirms the formula, not which strokes
 //! belong to which symbol. See docs/data/math-capture.md.
 use crate::{hash, Inputs, Result};
-use inkcommons_eval::{decimals, math_prompts, math_reading};
+use inkcommons_eval::{capture_times, decimals, math_prompts, math_reading};
 use inkcommons_math::{lg, LabelGraph};
 use inkcommons_recognizer::math::{MathAnnotation, MathRegion};
 use inkcommons_recognizer::Ink;
@@ -133,6 +133,8 @@ struct Formula {
     lang: Option<String>,
     /// Whether the writer opened the handwritten model, when recorded.
     model_shown: Option<bool>,
+    /// When it was written (`startedAt`, `endedAt`, UTC), when recorded.
+    times: Option<(String, String)>,
 }
 
 #[derive(Default)]
@@ -248,6 +250,8 @@ fn session(files: &BTreeMap<String, String>, counts: &mut Counts) -> Result<Vec<
         let lang = decimals::lang(s).map_err(|e| format!("invalid maths capture: {id}: {e}"))?;
         let model_shown =
             decimals::model_shown(s).map_err(|e| format!("invalid maths capture: {id}: {e}"))?;
+        let times =
+            capture_times::sample(s).map_err(|e| format!("invalid maths capture: {id}: {e}"))?;
         decimals::check_math_latex(latex, &expected.canonical, lang)
             .map_err(|e| format!("invalid maths capture: {id}: {e}"))?;
         check(refs[i] == format!("{id}\t{prompt}\t{latex}"), "references")?;
@@ -256,7 +260,8 @@ fn session(files: &BTreeMap<String, String>, counts: &mut Counts) -> Result<Vec<
             counts.unconfirmed += 1;
             continue;
         }
-        let doc = inkcommons_inkml::read(files.get(&file).ok_or("sample file missing")?)?;
+        let xml = files.get(&file).ok_or("sample file missing")?;
+        let doc = inkcommons_inkml::read(xml)?;
         check(doc.annotation("truth") == Some(latex), "InkML truth")?;
         check(doc.annotation("prompt") == Some(prompt), "InkML prompt")?;
         check(
@@ -273,6 +278,8 @@ fn session(files: &BTreeMap<String, String>, counts: &mut Counts) -> Result<Vec<
             "strokes",
         )?;
         pressure_matches(s, &doc.ink)?;
+        capture_times::inkml(xml, times.as_ref().map(|t| t.0.as_str()))
+            .map_err(|e| format!("invalid maths capture: {file}: {e}"))?;
         let guides = guides(s)?;
         out.push(Formula {
             split,
@@ -287,6 +294,7 @@ fn session(files: &BTreeMap<String, String>, counts: &mut Counts) -> Result<Vec<
             reading,
             lang: lang.map(Into::into),
             model_shown,
+            times,
         });
     }
     Ok(out)
@@ -513,6 +521,11 @@ fn index_row(f: &Formula, id: usize, name: &str) -> Value {
     }
     if let Some(shown) = f.model_shown {
         row["model_shown"] = json!(shown);
+    }
+    // Copied as written, UTC.
+    if let Some(t) = &f.times {
+        row["startedAt"] = json!(t.0);
+        row["endedAt"] = json!(t.1);
     }
     row
 }
@@ -894,6 +907,84 @@ mod tests {
                 Err(e) => e.to_string(),
             };
             assert!(err.contains(why), "{extra}: {err}");
+        }
+    }
+
+    #[test]
+    fn writing_times_are_checked_against_the_ink_and_copied() {
+        let dev = |edit: &dyn Fn(&mut Value, &mut String)| {
+            let mut m: Value =
+                serde_json::from_str(include_str!("../tests/data/math-capture/dev/manifest.json"))
+                    .unwrap();
+            let mut ink =
+                include_str!("../tests/data/math-capture/dev/formula-0001.inkml").to_string();
+            edit(&mut m, &mut ink);
+            let files = BTreeMap::from([
+                ("manifest.json".to_string(), m.to_string()),
+                (
+                    "refs.tsv".to_string(),
+                    include_str!("../tests/data/math-capture/dev/refs.tsv").into(),
+                ),
+                ("formula-0001.inkml".to_string(), ink),
+                (
+                    "formula-0002.inkml".to_string(),
+                    include_str!("../tests/data/math-capture/dev/formula-0002.inkml").into(),
+                ),
+            ]);
+            session(&files, &mut Counts::default()).map_err(|e| e.to_string())
+        };
+        let out = dev(&|_, _| {}).unwrap();
+        let row = index_row(&out[0], 1, "00000001");
+        assert_eq!(row["startedAt"], "2026-12-19T09:00:00.000Z");
+        assert_eq!(row["endedAt"], "2026-12-19T09:00:02.513Z");
+        let stamp = "\n    <timestamp xml:id=\"start\" timeString=\"2026-12-19T09:00:00.000Z\"/>";
+        // Without times anywhere: accepted, no columns.
+        let out = dev(&|m, ink| {
+            let s = m["samples"][0].as_object_mut().unwrap();
+            s.remove("startedAt");
+            s.remove("endedAt");
+            *ink = ink.replace(stamp, "");
+        })
+        .unwrap();
+        assert!(index_row(&out[0], 1, "00000001").get("startedAt").is_none());
+        type Edit = fn(&mut Value, &mut String);
+        let cases: [(Edit, &str); 6] = [
+            (
+                |m, _| m["samples"][0]["startedAt"] = json!("2026-12-19T09:00:00Z"),
+                "startedAt",
+            ),
+            (
+                |m, _| {
+                    m["samples"][0].as_object_mut().unwrap().remove("endedAt");
+                },
+                "both or neither",
+            ),
+            (
+                |m, _| m["samples"][0]["endedAt"] = json!("2026-12-18T09:00:00.000Z"),
+                "before startedAt",
+            ),
+            (
+                |_, ink| *ink = ink.replace("09:00:00.000Z", "09:00:00.001Z"),
+                "differs from startedAt",
+            ),
+            (
+                |_, ink| *ink = ink.replace("    <timestamp", "    <!-- --><timestamp-x"),
+                "no timestamp",
+            ),
+            (
+                |m, _| {
+                    let s = m["samples"][0].as_object_mut().unwrap();
+                    s.remove("startedAt");
+                    s.remove("endedAt");
+                },
+                "without startedAt",
+            ),
+        ];
+        for (i, (edit, why)) in cases.into_iter().enumerate() {
+            let Err(err) = dev(&edit) else {
+                panic!("case {i}: accepted")
+            };
+            assert!(err.contains(why), "case {i}: {err}");
         }
     }
 

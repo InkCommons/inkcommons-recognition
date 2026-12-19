@@ -475,6 +475,9 @@ pub fn sample(l: &Loaded, s: &capture::Sample) -> Value {
         "lines": e["lines"],
         "lang": e.get("lang"),
         "model_shown": e.get("model_shown"),
+        // When it was written: UTC ISO 8601, shown in local time by the page.
+        "started_at": e.get("startedAt"),
+        "ended_at": e.get("endedAt"),
         // Maths: the reference as MathML, the list's LaTeX and the tokens.
         "math": math.then(|| {
             crate::formula::view(

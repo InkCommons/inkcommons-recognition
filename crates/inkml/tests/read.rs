@@ -85,3 +85,39 @@ fn numeric_character_references_are_resolved() {
     .unwrap();
     assert_eq!(doc.annotation("truth"), Some("été"));
 }
+
+/// The capture profile's optional start of writing: a standard `<timestamp>`
+/// as the last child of `<context>`. Its `xml:id` "start" sits beside the
+/// trace ids t0, t1… and the ink reads as without it.
+#[test]
+fn reads_the_capture_context_timestamp() {
+    let with = r#"<?xml version="1.0" encoding="UTF-8"?>
+<ink xmlns="http://www.w3.org/2003/InkML">
+  <context>
+    <traceFormat>
+      <channel name="X" type="decimal"/>
+      <channel name="Y" type="decimal"/>
+      <channel name="T" type="decimal" units="ms"/>
+      <channel name="F" type="decimal"/>
+    </traceFormat>
+    <timestamp xml:id="start" timeString="2026-12-19T09:00:00.000Z"/>
+  </context>
+  <annotation type="truth">a</annotation>
+  <trace xml:id="t0">1 2 0 0.5, 3 4 16 0</trace>
+  <trace xml:id="t1">5 6 40 0.5</trace>
+</ink>
+"#;
+    let doc = read(with).unwrap();
+    assert_eq!(doc.timestamp.as_deref(), Some("2026-12-19T09:00:00.000Z"));
+    assert_eq!(doc.trace_ids, [Some("t0".into()), Some("t1".into())]);
+    let without = read(&with.replace(
+        "    <timestamp xml:id=\"start\" timeString=\"2026-12-19T09:00:00.000Z\"/>\n",
+        "",
+    ))
+    .unwrap();
+    assert_eq!(without.timestamp, None);
+    assert_eq!(without.ink, doc.ink);
+    assert_eq!(without.annotations, doc.annotations);
+    // The id stays unique: a trace named "start" too is refused.
+    assert!(read(&with.replace("xml:id=\"t1\"", "xml:id=\"start\"")).is_err());
+}

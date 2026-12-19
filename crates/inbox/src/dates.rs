@@ -148,10 +148,26 @@ fn file_stamp(name: &str) -> Option<Utc> {
     ))
 }
 
-/// When the ink was written, as far as the files say: the end of an
-/// Evaluate run (`run.at`), or the export stamp of a raw InkML file from
-/// the demo page. Capture pages record no writing time.
+/// When the ink was written, as far as the files say: the first `startedAt`
+/// and the last `endedAt` of the samples (capture pages since 2026-12-19),
+/// else the end of an Evaluate run (`run.at`), or the export stamp of a raw
+/// InkML file from the demo page.
 fn captured(l: &Loaded) -> Value {
+    let samples = l.manifest["samples"].as_array().into_iter().flatten();
+    let (mut first, mut last): (Option<Utc>, Option<Utc>) = (None, None);
+    for s in samples {
+        if let (Some(a), Some(b)) = (value(&s["startedAt"]), value(&s["endedAt"])) {
+            if first.as_ref().is_none_or(|f| a.at < f.at) {
+                first = Some(a);
+            }
+            if last.as_ref().is_none_or(|l| b.at > l.at) {
+                last = Some(b);
+            }
+        }
+    }
+    if let (Some(first), Some(last)) = (first, last) {
+        return json!({"first": time(&first), "last": time(&last), "basis": "samples"});
+    }
     if let Some(u) = value(&l.manifest["run"]["at"]) {
         return json!({"first": null, "last": time(&u), "basis": "run"});
     }
