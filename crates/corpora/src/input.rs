@@ -48,6 +48,10 @@ impl Inputs {
             "detexify" => bundled!("detexify", "detexify.sql", "symbols.json"),
             "math-capture" => bundled!(
                 "math-capture",
+                "dev/manifest.json",
+                "dev/refs.tsv",
+                "dev/formula-0001.inkml",
+                "dev/formula-0002.inkml",
                 "licensed/manifest.json",
                 "licensed/refs.tsv",
                 "licensed/formula-0001.inkml",

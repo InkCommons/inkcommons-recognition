@@ -64,6 +64,9 @@ test -s "$synth_dir/math-pairs/train.pairs.f32"
 cargo run --quiet --locked -p inkcommons-synth -- math-capture --out "$synth_dir/math-capture" \
   --prompts m04,m24,m36 --seed 7
 diff -r "$synth_dir/math-capture" crates/corpora/tests/data/math-capture/licensed
+cargo run --quiet --locked -p inkcommons-synth -- math-capture --list 2 --out "$synth_dir/math-capture-dev" \
+  --prompts d13,d37 --seed 5 --hand ecole
+diff -r "$synth_dir/math-capture-dev" crates/corpora/tests/data/math-capture/dev
 
 step "Fixtures up to date"
 cargo run --quiet --locked -p inkcommons-fixtures

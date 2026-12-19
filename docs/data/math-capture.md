@@ -31,10 +31,21 @@ each prompt. The page renders the MathML natively, with no maths library:
 ```sh
 cargo run --locked -p inkcommons-eval -- math-prompts data/prompts/math-v1.toml \
   ../inkcommons.github.io/recognition/capture/math-prompts.js
+cargo run --locked -p inkcommons-eval -- math-prompts data/prompts/math-v2.toml \
+  ../inkcommons.github.io/recognition/capture/math-prompts-v2.js
 ```
 
 The module records the SHA-256 of the TOML source. Regenerate and commit it
 in the website whenever the list changes.
+
+**Two lists, two splits.** [`math-v2.toml`](../../data/prompts/math-v2.toml)
+holds 40 other formulas, `d01` to `d40`, over the same topics in about the
+same proportions. No canonical form is shared with list 1 (checked by the
+tests), and none only renumbers a list 1 formula. Sessions written from list 1
+("Set 1 (test)" on the page) form the held-out **test** split. Sessions
+written from list 2 ("Set 2 (dev)") form the **dev** split, named `valid`
+as in the rest of this repository, for M8.11. The page offers Set 2 by
+default, and `?set=1` or `?set=2` selects a set in the address.
 
 ## Consent, licence and confirmation
 
@@ -110,7 +121,8 @@ annotations against the manifest, and drops:
 - formulas not confirmed by the writer.
 
 It writes a [maths corpus](../datasets/inkcommons-synthetic-math.md#layout-of-a-run)
-with one split:
+with a `test` split for list 1 and a `valid` (dev) split for list 2, laid
+out the same way:
 
 ```text
 manifest.json     dataset approval, prompt list hash, split rule, counts,
@@ -123,10 +135,13 @@ test/<id>.inkml   ink with an inkcommons-math annotation: one region over
 test/<id>.lg      layout-only reference label graph of the canonical LaTeX
 ```
 
-**Split.** Rule `all-test-v1`: every formula of list v1 goes to test. This
-first set is a test set only; nothing is trained or tuned on it, whatever
-the training box says. Formulas are numbered after sorting by session (a
-hash of the session manifest) and sample identifier, so the same inputs give
+**Split.** Rule `by-prompt-list-v1`: the `prompts.version` field of each
+session manifest decides, never file names or order. List 1 sessions go to
+`test/`, list 2 sessions to `valid/` (dev), each with its own `index.jsonl`.
+Nothing is trained or tuned on the test split, whatever the training box
+says. The same session given twice is an error. Formulas are numbered after
+sorting by split, session (a hash of the session manifest) and sample
+identifier, so the same inputs give
 the same bytes in any order. A later rule that sends some writers to train
 must keep a writer once in test in test, as M1.5 requires.
 
@@ -159,9 +174,17 @@ rate and symbol and relation recall and precision keep their meaning.
    `status = "approved"`) once the legal points of M1.5 that apply are settled.
 2. On the website, open `/recognition/capture/`, choose **Maths formulas**,
    write, then tick CC BY 4.0 and evaluation and export.
-3. Put the ZIPs, unchanged, in `data/raw/inkcommons-volunteer-math/`
-   (ignored by Git).
-4. Convert, then score:
+3. Add each ZIP and rebuild the corpus in one command. The script copies the
+   ZIP, named by its hash, to `data/raw/inkcommons-volunteer-math/`
+   (ignored by Git), skips a ZIP already there, and converts every session
+   again into `data/generated/inkcommons-volunteer-math`:
+
+   ```sh
+   scripts/add-math-capture.sh ~/Downloads/inkcommons-math-capture-set2-dev.zip
+   ```
+
+4. Or put the ZIPs, unchanged, in `data/raw/inkcommons-volunteer-math/`,
+   then convert and score (split `test` or `valid`):
 
    ```sh
    cargo run --locked -p inkcommons-corpora -- convert --format math-capture \

@@ -1,0 +1,212 @@
+# Maths prompts for volunteer contributions (M8.14), list version 2: the
+# dev set of inkcommons-volunteer-math (M8.11). List version 1 is the
+# held-out test set.
+#
+# Same rules as math-v1.toml: one formula per prompt in the LaTeX subset of
+# maths vocabulary v1, reference = canonical form of `latex`, `~` marks the
+# space before a unit. No formula repeats or only renumbers one of list 1;
+# the tests check that no canonical form is shared. Identifiers start with
+# `d` so that they never collide with list 1. Same topics and about the same
+# proportions as list 1. MIT licence, part of this repository.
+
+version = 2
+
+[[prompt]]
+id = "d01"
+topic = "equation"
+latex = "5x - 4 = 2x + 8"
+
+[[prompt]]
+id = "d02"
+topic = "equation"
+latex = "\\frac{x}{3} + 2 = 5"
+
+[[prompt]]
+id = "d03"
+topic = "equation"
+latex = "(x - 2)(x + 3) = 0"
+
+[[prompt]]
+id = "d04"
+topic = "equation"
+latex = "2x^2 + 7x - 4 = 0"
+
+[[prompt]]
+id = "d05"
+topic = "equation"
+latex = "4(2 - y) = 3y - 6"
+
+[[prompt]]
+id = "d06"
+topic = "equation"
+latex = "a^2 - b^2 = (a - b)(a + b)"
+
+[[prompt]]
+id = "d07"
+topic = "equation"
+latex = "x^3 - 1 = (x - 1)(x^2 + x + 1)"
+
+[[prompt]]
+id = "d08"
+topic = "equation"
+latex = "|x - 3| < 2"
+
+[[prompt]]
+id = "d09"
+topic = "fraction"
+latex = "\\frac{2}{5} + \\frac{3}{10} = \\frac{7}{10}"
+
+[[prompt]]
+id = "d10"
+topic = "fraction"
+latex = "\\frac{1}{x} - \\frac{1}{y} = \\frac{y - x}{xy}"
+
+[[prompt]]
+id = "d11"
+topic = "fraction"
+latex = "\\frac{\\frac{a}{b}}{c} = \\frac{a}{bc}"
+
+[[prompt]]
+id = "d12"
+topic = "fraction"
+latex = "\\frac{6}{8} = \\frac{3}{4}"
+
+[[prompt]]
+id = "d13"
+topic = "power"
+latex = "3^4 = 81"
+
+[[prompt]]
+id = "d14"
+topic = "power"
+latex = "(a^m)^n = a^{mn}"
+
+[[prompt]]
+id = "d15"
+topic = "power"
+latex = "\\frac{a^m}{a^n} = a^{m - n}"
+
+[[prompt]]
+id = "d16"
+topic = "power"
+latex = "u_n = u_0 + n r"
+
+[[prompt]]
+id = "d17"
+topic = "power"
+latex = "x^{-1} = \\frac{1}{x}"
+
+[[prompt]]
+id = "d18"
+topic = "root"
+latex = "\\sqrt{16} = 4"
+
+[[prompt]]
+id = "d19"
+topic = "root"
+latex = "\\sqrt{ab} = \\sqrt{a} \\sqrt{b}"
+
+[[prompt]]
+id = "d20"
+topic = "root"
+latex = "\\sqrt[n]{x} = x^{\\frac{1}{n}}"
+
+[[prompt]]
+id = "d21"
+topic = "sum"
+latex = "\\sum_{i=1}^{n} i^2 = \\frac{n(n + 1)(2n + 1)}{6}"
+
+[[prompt]]
+id = "d22"
+topic = "sum"
+latex = "\\sum_{k=0}^{n} q^k = \\frac{1 - q^{n + 1}}{1 - q}"
+
+[[prompt]]
+id = "d23"
+topic = "sum"
+latex = "\\prod_{k=1}^{n} 2 = 2^n"
+
+[[prompt]]
+id = "d24"
+topic = "integral"
+latex = "\\int_0^{\\pi} \\sin x dx = 2"
+
+[[prompt]]
+id = "d25"
+topic = "integral"
+latex = "\\int \\frac{1}{x} dx = \\ln |x| + C"
+
+[[prompt]]
+id = "d26"
+topic = "integral"
+latex = "\\int e^x dx = e^x + C"
+
+[[prompt]]
+id = "d27"
+topic = "limit"
+latex = "\\lim_{x \\to \\infty} \\frac{1}{x} = 0"
+
+[[prompt]]
+id = "d28"
+topic = "limit"
+latex = "\\lim_{h \\to 0} \\frac{f(x + h) - f(x)}{h}"
+
+[[prompt]]
+id = "d29"
+topic = "function"
+latex = "\\cos(2\\theta) = 1 - 2 \\sin^2 \\theta"
+
+[[prompt]]
+id = "d30"
+topic = "function"
+latex = "\\sin(a + b) = \\sin a \\cos b + \\cos a \\sin b"
+
+[[prompt]]
+id = "d31"
+topic = "function"
+latex = "\\exp(\\ln x) = x"
+
+[[prompt]]
+id = "d32"
+topic = "function"
+latex = "\\tan \\frac{\\pi}{4} = 1"
+
+[[prompt]]
+id = "d33"
+topic = "greek"
+latex = "\\mu = \\frac{1}{n} \\sum_{i=1}^{n} x_i"
+
+[[prompt]]
+id = "d34"
+topic = "greek"
+latex = "\\alpha + \\beta + \\gamma = \\pi"
+
+[[prompt]]
+id = "d35"
+topic = "physics"
+latex = "P = U I"
+
+[[prompt]]
+id = "d36"
+topic = "physics"
+latex = "p = m v"
+
+[[prompt]]
+id = "d37"
+topic = "physics"
+latex = "a = \\frac{\\Delta v}{\\Delta t}"
+
+[[prompt]]
+id = "d38"
+topic = "physics"
+latex = "W = F d \\cos \\theta"
+
+[[prompt]]
+id = "d39"
+topic = "physics"
+latex = "\\rho = \\frac{m}{V}"
+
+[[prompt]]
+id = "d40"
+topic = "physics"
+latex = "c \\approx 3 \\times 10^8~m/s"
