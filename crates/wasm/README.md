@@ -485,8 +485,10 @@ async function readLine(strokes, show, handleError) {
 `math.wasm` and `math.mjs` read handwritten formulas into
 [maths result v1](../../docs/spec/math-result.md) objects: symbols with
 their strokes, relations, canonical LaTeX and MathML ([ADR 0033](../../docs/adr/0033-wasm-math-module.md)).
-They need the pair and context models of the M8.8 stroke model. Check them
-against native Rust with
+They need the pair and context models of the M8.8 stroke model. Their
+[draft model card](../../docs/models/m8.10-math-preview.md) lists the files
+and hashes; they are not on the Hub yet. Check the module against native
+Rust with
 
 ```sh
 cargo run --quiet --locked -p inkcommons-wasm --example math_smoke | node crates/wasm/js/math-smoke.mjs target/wasm
