@@ -107,7 +107,8 @@ in the dialect of the word capture (ADR 0019):
 ink while writing: points with pressure 0 (lift points, such as the pen-up
 point at the end of each stroke) are left out, and a sample with only such
 points gives 0 to 0. The loader checks it against the InkML when present, with
-the same rule (`Ink::pressure_range`).
+the same rule (`Ink::pressure_range`), and also accepts the earlier
+definition that included lift points.
 `input` is the input method the writer confirmed before export, with the
 page's guess, as in the word capture
 ([input method and readings](contribution-protocol.md#input-method-and-readings)):

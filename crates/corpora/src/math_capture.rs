@@ -298,13 +298,24 @@ fn pressure_matches(sample: &Value, ink: &Ink) -> Result<()> {
     let (min, max) = ink
         .pressure_range()
         .map_or((f64::NAN, f64::NAN), |(lo, hi)| (lo as f64, hi as f64));
+    // Captures written before lift points were left out kept every point.
+    let (old_min, old_max) = ink
+        .strokes
+        .iter()
+        .flat_map(|s| &s.points)
+        .filter_map(|p| p.pressure)
+        .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), f| {
+            (lo.min(f as f64), hi.max(f as f64))
+        });
     let close = |key: &str, value: f64| {
         range[key]
             .as_f64()
             .is_some_and(|v| (v - value).abs() < 1e-6)
     };
     check(
-        range.as_object().is_some_and(|o| o.len() == 2) && close("min", min) && close("max", max),
+        range.as_object().is_some_and(|o| o.len() == 2)
+            && ((close("min", min) && close("max", max))
+                || (close("min", old_min) && close("max", old_max))),
         "pressure",
     )
 }
@@ -543,8 +554,10 @@ mod tests {
         );
         // The lift point, with pressure 0, is left out of the minimum.
         assert!(pressure_matches(&json!({"pressure": {"min": 0.25, "max": 0.5}}), &ink).is_ok());
+        // Captures from before that rule kept it, and still load.
+        assert!(pressure_matches(&json!({"pressure": {"min": 0, "max": 0.5}}), &ink).is_ok());
         for bad in [
-            json!({"min": 0, "max": 0.5}),
+            json!({"min": 0.25, "max": 0.25}),
             json!({"min": 0, "max": 0.25}),
             json!({"min": 0}),
             json!({"min": 0, "max": 0.5, "mean": 0.2}),

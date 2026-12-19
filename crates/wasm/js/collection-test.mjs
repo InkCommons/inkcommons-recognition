@@ -336,6 +336,8 @@ async function testPressure({ readCaptureZip, writeCaptureZip }, collection, fil
     // A manifest that contradicts the ink is rejected; one without the field reads.
     for (const [edit, valid] of [[s => { s.pressure = { min: 0, max: 0.9 }; }, false],
         [s => { s.pressure = { min: 0, max: 0.25 }; }, false],
+        // Written before lift points were left out: accepted, read with the new rule.
+        [s => { s.pressure = { min: 0, max: 0.5 }; }, true],
         [s => { s.pressure = { min: 0, max: 0.25, mean: 0.1 }; }, false], [s => { delete s.pressure; }, true]]) {
         const copy = structuredClone(manifest);
         edit(copy.samples[0]);
