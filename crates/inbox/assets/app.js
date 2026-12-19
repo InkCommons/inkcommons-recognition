@@ -68,6 +68,7 @@ const strings = {
     reservedTest: 'reserved for the test', assumedUtc: 'stored without offset, read as UTC',
     capturedRun: 'end of the Evaluate run', capturedFile: 'export time in the file name',
     capturedSamples: 'first pen-down to last pen-up of the samples',
+    writtenAt: 'Written',
     dates: 'Dates', sortBy: 'Sort by this date',
     lineCol: 'Line', expectedLine: 'Expected', lineBoxes: 'line boxes',
     linesMismatch: 'line counts differ, so each line is shown without a score',
@@ -137,6 +138,7 @@ const strings = {
     reservedTest: 'réservé au test', assumedUtc: 'stocké sans décalage horaire, lu comme UTC',
     capturedRun: 'fin de la session Évaluer', capturedFile: 'heure d’export dans le nom du fichier',
     capturedSamples: 'du premier posé au dernier levé de stylo des échantillons',
+    writtenAt: 'Écrit le',
     dates: 'Dates', sortBy: 'Trier sur cette date',
     lineCol: 'Ligne', expectedLine: 'Attendu', lineBoxes: 'cadres de lignes',
     linesMismatch: 'nombres de lignes différents : chaque ligne est montrée sans score',
@@ -550,6 +552,38 @@ const DATE_COLUMNS = [
   ['analysed', 'analysedAt', d => analysedNode(d?.analysed)],
 ];
 
+
+// A short duration: ms under a second, then seconds, then minutes.
+function duration(secs) {
+  if (secs < 1) return `${Math.round(secs * 1000)} ms`;
+  if (secs < 60) return `${secs.toFixed(1)} s`;
+  return `${Math.floor(secs / 60)} min ${Math.round(secs % 60)} s`;
+}
+
+// A sample's own writing time (`started_at` → `ended_at`, UTC): local start
+// with seconds, the end's time (with its date only on another local day)
+// and the duration. Null when the sample records no times.
+function sampleTimeNode(s) {
+  const a = s?.started_at ? new Date(s.started_at) : null;
+  const b = s?.ended_at ? new Date(s.ended_at) : null;
+  if (!a || !b || Number.isNaN(a.getTime()) || Number.isNaN(b.getTime())) return null;
+  const locale = lang === 'fr' ? 'fr-FR' : 'en-GB';
+  const full = new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short', year: 'numeric',
+    hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  const clock = new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  const sameDay = dayFormat().format(a) === dayFormat().format(b);
+  const stamp = (d, iso, fmt) => {
+    const e = el('time', fmt.format(d));
+    e.dateTime = iso;
+    e.title = iso;
+    return e;
+  };
+  const span = el('span', null, 'written');
+  const secs = Math.max(0, (b - a) / 1000);
+  span.append(stamp(a, s.started_at, full), ' → ', stamp(b, s.ended_at, sameDay ? clock : full),
+    el('span', ` (${duration(secs)})`, 'muted'));
+  return span;
+}
 function dateRows(dates) {
   return DATE_COLUMNS.map(([, label, node]) => [label, node(dates)]);
 }
@@ -1115,6 +1149,8 @@ async function openViewer(id, sample) {
   reference.replaceChildren();
   const shown = samplesShown.get(sample);
   if (shown?.math) reference.append(formula(shown.math, 'large'));
+  const written = sampleTimeNode(shown);
+  $('viewer-written').replaceChildren(...(written ? [`${t('writtenAt')} `, written] : []));
   const target = $('viewer-ink');
   target.replaceChildren();
   let ink;
@@ -1460,6 +1496,8 @@ function card(data, s) {
   const flat = v => String(v ?? '').replace(/\s+/g, ' ');
   if (s.math) rows.push([t('reference'), formula(s.math)]);
   else if (flat(s.reference) !== flat(s.prompt)) rows.push([t('reference'), s.reference]);
+  const written = sampleTimeNode(s);
+  if (written) rows.push([t('writtenAt'), written]);
   if (s.output_type) rows.push([t('type'), s.output_type]);
   if (s.reading?.math) {
     const dd = formula(s.reading.math);
