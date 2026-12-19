@@ -289,3 +289,43 @@ pub fn line_zip(split: &str, prompts: &[&str], training: bool) -> Vec<u8> {
     entries.push(("manifest.json", m.as_bytes()));
     zip::write(&entries)
 }
+
+/// The Evaluate fixture capture rewritten as a list 4 (`math-v4`) capture on
+/// `prompts`, three of them, each formula written as its prompt.
+pub fn math_v4_zip(prompts: [&str; 3]) -> Vec<u8> {
+    use inkcommons_eval::math_prompts;
+    use sha2::{Digest, Sha256};
+    let list = math_prompts::list_in(math_prompts::LIST_ID, 4).unwrap();
+    let files = zip::read(&math_eval_zip(), &zip::Limits::default()).unwrap();
+    let mut m: Value = serde_json::from_slice(&files["manifest.json"]).unwrap();
+    m["prompts"] = json!({"list": math_prompts::LIST_ID, "version": 4,
+        "sha256": format!("{:x}", Sha256::digest(math_prompts::LIST_V4))});
+    let mut out: Vec<(String, Vec<u8>)> = Vec::new();
+    let mut refs = String::new();
+    for (i, new) in prompts.into_iter().enumerate() {
+        let id = format!("formula-{:04}", i + 1);
+        let s = &mut m["samples"][i];
+        let (old, old_latex) = (
+            s["prompt"].as_str().unwrap().to_string(),
+            s["latex"].as_str().unwrap().to_string(),
+        );
+        let latex = list.get(new).unwrap().canonical.clone();
+        s["prompt"] = new.into();
+        s["latex"] = latex.clone().into();
+        s.as_object_mut().unwrap().remove("reading");
+        refs.push_str(&format!("{id}\t{new}\t{latex}\n"));
+        let ink = String::from_utf8(files[&format!("{id}.inkml")].clone())
+            .unwrap()
+            .replace(&format!(">{old_latex}<"), &format!(">{latex}<"))
+            .replace(&format!(">{old}<"), &format!(">{new}<"));
+        out.push((format!("{id}.inkml"), ink.into_bytes()));
+    }
+    out.push(("refs.tsv".into(), refs.into_bytes()));
+    let text = serde_json::to_string_pretty(&m).unwrap() + "\n";
+    out.push(("manifest.json".into(), text.into_bytes()));
+    let entries: Vec<(&str, &[u8])> = out
+        .iter()
+        .map(|(n, d)| (n.as_str(), d.as_slice()))
+        .collect();
+    zip::write(&entries)
+}

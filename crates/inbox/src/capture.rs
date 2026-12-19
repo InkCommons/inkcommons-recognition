@@ -56,7 +56,7 @@ pub struct Sample {
     /// Edit distance and error rate of the evaluate page's reading, if any:
     /// characters and CER for words, LaTeX tokens and token error rate for maths.
     pub reading: Option<(u64, f64)>,
-    /// Multi-line only: the corpus split of the sample's prompt, `valid`
+    /// Multi-line and maths list 4 only: the corpus split of the sample's prompt, `valid`
     /// (dev prompts) or `test`.
     pub split: Option<&'static str>,
 }
@@ -74,7 +74,7 @@ pub struct Run {
 pub struct Capture {
     pub kind: Kind,
     pub manifest_version: u64,
-    /// `fr`, `en` or `custom` for words; `math-v1`, `math-v2` or `math-v3` for maths.
+    /// `fr`, `en` or `custom` for words; `math-v1` to `math-v4` or `math-eval-v1` for maths.
     pub list: String,
     pub language: String,
     pub device: String,
@@ -885,6 +885,7 @@ fn math(files: &BTreeMap<String, Vec<u8>>, m: &Map<String, Value>) -> Check<Capt
         "prompt list name or version",
     )?;
     let source = math_prompts::source_in(list_id, version).expect("checked");
+    let per_prompt = list_id == math_prompts::LIST_ID && version >= 4;
     let digest = format!("{:x}", Sha256::digest(source));
     ensure(
         prompts["sha256"] == digest.as_str(),
@@ -991,9 +992,21 @@ fn math(files: &BTreeMap<String, Vec<u8>>, m: &Map<String, Value>) -> Check<Capt
             confirmed,
             strokes,
             reading,
-            split: None,
+            // List 4: the prompt's own split (`valid` or `test`).
+            split: per_prompt.then_some(expected.split),
         });
     }
+    // List 4: test when any sample is on a test prompt, else dev, as for
+    // multi-line captures.
+    let split = if per_prompt {
+        Some(if samples.iter().any(|s| s.split == Some("test")) {
+            "test"
+        } else {
+            "valid"
+        })
+    } else {
+        split
+    };
     Ok(Capture {
         kind: Kind::Math,
         manifest_version: 1,

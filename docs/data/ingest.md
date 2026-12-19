@@ -54,7 +54,7 @@ For each ZIP:
      verifies they are current.
    - **Maths** ([math-capture.md](math-capture.md)): manifest v1, prompt list
      name, version and SHA-256 against this repository's list (`math-v1` and
-     `math-v3` go to the test split, `math-v2` to the dev split, and the
+     `math-v3` go to the test split, `math-v2` to the dev split, `math-v4` samples to the split of their prompt, and the
      Evaluate page's `math-eval-v1` to `eval-extra`, never test or dev), the
      licence, uses and input method, each formula's canonical LaTeX against the list
      (the prompt form or its French decimal-comma form, as the optional `lang`
@@ -507,7 +507,7 @@ viewer shows it in each sample's details.
 ### Analysis
 
 **Final test lists are never analysed from the page.** A maths capture on
-a test list (`math-v1`, `math-v3`), or a multi-line capture with any sample
+a test list (`math-v1`, `math-v3`), a `math-v4` or multi-line capture with any sample
 on a test prompt, is read once only, for the final report,
 by the training agent on the maintainer's signal. Its page shows the ink,
 the replay and the references only: **Analyse** is disabled with that
@@ -581,7 +581,7 @@ Per capture or per selected samples, the maintainer can:
 
 The page greys out what the contributor did not allow and the server
 refuses it: training needs *training* in `contributor.uses`, evaluation
-needs *evaluation*. Maths captures on a test list (`math-v1`, `math-v3`) or
+needs *evaluation*. Maths captures on a test list (`math-v1`, `math-v3`), on `math-v4` (each sample to its prompt's split) or
 the dev list (`math-v2`) can only go to that split and never to training;
 captures of the Evaluate page's list (`math-eval-v1`, intake split
 `eval-extra`) are evaluated in `eval-private` only, and may be marked for

@@ -12,7 +12,7 @@ usage:
   inkinbox token [--config FILE] [--rotate]   create (or replace) the upload token, print where it is
   inkinbox show-token [--config FILE]         print the upload token
   inkinbox analyse [--config FILE] [--read-test-once] ID   read a filed capture with the current models (run by the page at nice 19);
-      a final maths test list (math-v1, math-v3) or a multi-line capture with test prompts needs --read-test-once: its one reading, for the final report
+      a final maths test list (math-v1, math-v3, or math-v4 with test prompts) or a multi-line capture with test prompts needs --read-test-once: its one reading, for the final report
   inkinbox models status|fetch [TAG...] [--config FILE]   pinned model bundles in [analysis] model_cache
   inkinbox models import TAG FILE... [--config FILE]     reuse local copies, matched by SHA-256
   inkinbox registry list [--route eval|train|exclude] [--config FILE]   current routes, one JSON line per sample
@@ -193,7 +193,7 @@ fn main_inner() -> Result<ExitCode, String> {
             let l = inkcommons_inbox::store::open(&ctx, &id)?;
             if registry::test_list(&l.capture) && !args.read_test_once {
                 return Err(format!(
-                    "{id} is a final test list (math-v1, math-v3, or multi-line test prompts), read once only for the \
+                    "{id} is a final test list (math-v1, math-v3, math-v4 test prompts, or multi-line test prompts), read once only for the \
                      final report: pass --read-test-once to make that one reading"
                 ));
             }

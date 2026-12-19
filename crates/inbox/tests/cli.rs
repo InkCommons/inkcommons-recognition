@@ -229,3 +229,57 @@ fn held_out_line_captures_never_go_to_training() {
     assert!(!ok && err.contains("--read-test-once"), "{err}");
     let _ = std::fs::remove_dir_all(&root);
 }
+
+#[test]
+fn list_four_maths_samples_go_to_the_split_of_their_prompt_never_to_training() {
+    let root = private_root("math-v4");
+    let cfg = config(&root);
+    // formula-0001 is on a dev prompt, formula-0002 and formula-0003 on test prompts.
+    let mixed = file(&root, &allow_training(&math_v4_zip(["u20", "u58", "u60"])));
+    let dev = file(&root, &math_v4_zip(["u01", "u02", "u03"]));
+    let route = |id: &str, extra: &[&str]| {
+        let mut args = vec!["registry", "route", id];
+        args.extend_from_slice(extra);
+        inkinbox(&cfg, &args)
+    };
+    // Never training, even with the contributor's tick.
+    let (ok, _, err) = route(&mixed, &["--route", "train"]);
+    assert!(!ok && err.contains("reserved"), "{err}");
+    // A dev-only capture: dev, never test or eval-private.
+    let (ok, _, err) = route(&dev, &["--route", "eval", "--split", "eval-private"]);
+    assert!(!ok && err.contains("fixes its split"), "{err}");
+    let (ok, _, err) = route(&dev, &["--route", "eval", "--split", "dev"]);
+    assert!(ok, "{err}");
+    // A mixed capture: every sample to the split of its prompt.
+    let (ok, _, err) = route(&mixed, &["--route", "eval", "--split", "dev"]);
+    assert!(!ok && err.contains("split of its prompt"), "{err}");
+    let (ok, _, err) = route(
+        &mixed,
+        &[
+            "--route",
+            "eval",
+            "--split",
+            "dev",
+            "--samples",
+            "formula-0001",
+        ],
+    );
+    assert!(ok, "{err}");
+    let test = [
+        "--route",
+        "eval",
+        "--split",
+        "test",
+        "--samples",
+        "formula-0002,formula-0003",
+    ];
+    let (ok, _, err) = route(&mixed, &test);
+    assert!(!ok && err.contains("confirm"), "{err}");
+    let (ok, _, err) = route(&mixed, &[&test[..], &["--confirm-test"]].concat());
+    assert!(ok, "{err}");
+    // Test prompts are never analysed from the page without the flag; a
+    // dev-only capture is.
+    let (ok, _, err) = inkinbox(&cfg, &["analyse", &mixed]);
+    assert!(!ok && err.contains("--read-test-once"), "{err}");
+    let _ = std::fs::remove_dir_all(&root);
+}

@@ -417,7 +417,7 @@ fn allowed(l: &Loaded) -> Value {
 
 /// Why a final test list is never analysed from the page.
 const TEST_LIST_BLOCKED: &str =
-    "final test list (math-v1, math-v3, or multi-line test prompts): it is read once only, \
+    "final test list (math-v1, math-v3, math-v4 test prompts, or multi-line test prompts): it is read once only, \
      for the final report, by the training agent; it is never analysed from this page";
 
 fn analysis_view(app: &App, l: &Loaded) -> Value {

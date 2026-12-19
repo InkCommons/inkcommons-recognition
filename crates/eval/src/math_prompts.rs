@@ -1,6 +1,7 @@
 //! Maths prompts for volunteer contributions (M8.14): the lists in
 //! `data/prompts/math-v1.toml` (M8.11 test set), `math-v2.toml` (dev set) and
-//! `math-v3.toml` (M8.11b test set), the Evaluate page's own list
+//! `math-v3.toml` (M8.11b test set), `math-v4.toml` (M8.11e held-out list,
+//! each prompt with its own split, dev or test), the Evaluate page's own list
 //! `math-eval-v1.toml` (split `eval-extra`, never test or dev), their checks
 //! and the copies used by the capture and evaluate pages of the website. See
 //! `docs/data/math-capture.md`.
@@ -21,6 +22,11 @@ pub const LIST_V2: &str = include_str!("../../../data/prompts/math-v2.toml");
 /// 1 and 2.
 pub const LIST_V3: &str = include_str!("../../../data/prompts/math-v3.toml");
 
+/// List version 4, the M8.11e held-out list: new formulas, none of them in
+/// versions 1 to 3 or the Evaluate list. Each prompt has its own split: `dev`
+/// prompts go to `valid`, `test` prompts to `test` (see [`Prompt::split`]).
+pub const LIST_V4: &str = include_str!("../../../data/prompts/math-v4.toml");
+
 /// The Evaluate page's list, version 1: formulas writers see while testing
 /// the maths reader, so never a test or dev list. None of them is in lists 1
 /// to 3.
@@ -39,6 +45,7 @@ pub fn source(version: u32) -> Option<&'static str> {
         1 => Some(LIST),
         2 => Some(LIST_V2),
         3 => Some(LIST_V3),
+        4 => Some(LIST_V4),
         _ => None,
     }
 }
@@ -47,12 +54,15 @@ pub fn source(version: u32) -> Option<&'static str> {
 /// belong to: versions 1 and 3 are held-out test sets, version 2 the dev set
 /// (`valid`, the name of the dev split in this repository). Both test lists
 /// share the `test` split; readers choose one with [`version_of`] (for
-/// example `inkrec math-recognize --list 3`).
+/// example `inkrec math-recognize --list 3`). Version 4 has a split per
+/// prompt ([`Prompt::split`]); its value here, `test`, is the split of a
+/// capture with any test prompt, as for multi-line captures.
 pub fn split(version: u32) -> Option<&'static str> {
     match version {
         1 => Some("test"),
         2 => Some("valid"),
         3 => Some("test"),
+        4 => Some("test"),
         _ => None,
     }
 }
@@ -86,18 +96,27 @@ pub fn name_in(list: &str, version: u32) -> Option<String> {
 }
 
 /// The licence of a list's prompts, as its TOML header states: the capture
-/// lists (math-v1 to math-v3) are part of this repository under MIT, the
-/// Evaluate page's list is CC0 1.0.
+/// lists math-v1 to math-v3 are part of this repository under MIT, list
+/// math-v4 and the Evaluate page's list are CC0 1.0.
 pub fn licence_in(list: &str, version: u32) -> Option<&'static str> {
     source_in(list, version)?;
     Some(match list {
-        EVAL_LIST_ID => "CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/)",
+        EVAL_LIST_ID => CC0,
+        _ if version >= 4 => CC0,
         _ => "MIT",
     })
 }
 
+const CC0: &str = "CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/)";
+
 /// Every list of this repository, as `(identifier, version)`.
-pub const LISTS: [(&str, u32); 4] = [(LIST_ID, 1), (LIST_ID, 2), (LIST_ID, 3), (EVAL_LIST_ID, 1)];
+pub const LISTS: [(&str, u32); 5] = [
+    (LIST_ID, 1),
+    (LIST_ID, 2),
+    (LIST_ID, 3),
+    (LIST_ID, 4),
+    (EVAL_LIST_ID, 1),
+];
 
 /// The list of a prompt identifier, from its prefix.
 pub fn list_of(id: &str) -> Option<(&'static str, u32)> {
@@ -126,13 +145,14 @@ fn prefix(version: u32) -> Option<char> {
         1 => Some('m'),
         2 => Some('d'),
         3 => Some('t'),
+        4 => Some('u'),
         _ => None,
     }
 }
 
 /// The list version of a prompt identifier, from its prefix.
 pub fn version_of(id: &str) -> Option<u32> {
-    (1..=3).find(|&v| prefix(v).is_some_and(|c| id.starts_with(c)))
+    (1..=4).find(|&v| prefix(v).is_some_and(|c| id.starts_with(c)))
 }
 
 /// Identifier of the list in capture manifests.
@@ -158,6 +178,9 @@ struct File {
 #[serde(deny_unknown_fields)]
 struct Entry {
     id: String,
+    /// List version 4 only: `dev` or `test`.
+    #[serde(default)]
+    split: Option<String>,
     topic: String,
     latex: String,
 }
@@ -171,6 +194,10 @@ pub struct Prompt {
     pub latex: String,
     /// Canonical LaTeX of vocabulary v1: the reference of the written formula.
     pub canonical: String,
+    /// Corpus split of the prompt's samples: the list's split for versions 1
+    /// to 3 and the Evaluate list; for version 4 the prompt's own split, `dev`
+    /// prompts `valid` and `test` prompts `test`.
+    pub split: &'static str,
 }
 
 /// A checked prompt list.
@@ -188,9 +215,10 @@ impl Prompts {
     }
 }
 
-/// Read and check a list: version 1, 2 or 3, identifiers `m` (version 1), `d`
-/// (version 2) or `t` (version 3) and two or more digits,
-/// unique, known topics, and LaTeX that parses into the subset of vocabulary v1
+/// Read and check a list: version 1 to 4, identifiers `m` (version 1), `d`
+/// (version 2), `t` (version 3) or `u` (version 4) and two or more digits,
+/// unique, known topics, a `split` of `dev` or `test` on every prompt of
+/// version 4 and on no other, and LaTeX that parses into the subset of vocabulary v1
 /// with a canonical form that differs between prompts.
 pub fn parse(text: &str) -> Result<Prompts, Vec<String>> {
     let file: File = toml::from_str(text).map_err(|e| vec![e.to_string()])?;
@@ -210,6 +238,8 @@ pub fn parse(text: &str) -> Result<Prompts, Vec<String>> {
     if file.prompt.is_empty() {
         errors.push("no prompt".into());
     }
+    let per_prompt = list == LIST_ID && file.version >= 4;
+    let list_split = split_in(list, file.version).unwrap_or("test");
     let (mut ids, mut forms) = (BTreeSet::new(), BTreeSet::new());
     let mut prompts = Vec::new();
     for entry in file.prompt {
@@ -226,6 +256,21 @@ pub fn parse(text: &str) -> Result<Prompts, Vec<String>> {
         if !TOPICS.contains(&entry.topic.as_str()) {
             errors.push(format!("{id}: unknown topic {}", entry.topic));
         }
+        // Version 4 prompts carry their own split; earlier lists take the
+        // list's split and must not name one.
+        let split = match (per_prompt, entry.split.as_deref()) {
+            (true, Some("dev")) => "valid",
+            (true, Some("test")) => "test",
+            (true, other) => {
+                errors.push(format!("{id}: split must be dev or test, not {other:?}"));
+                "test"
+            }
+            (false, None) => list_split,
+            (false, Some(_)) => {
+                errors.push(format!("{id}: only list version 4 has a split per prompt"));
+                list_split
+            }
+        };
         match latex::normalize(&entry.latex) {
             Ok(canonical) => {
                 if !forms.insert(canonical.clone()) {
@@ -236,6 +281,7 @@ pub fn parse(text: &str) -> Result<Prompts, Vec<String>> {
                     topic: entry.topic,
                     latex: entry.latex,
                     canonical,
+                    split,
                 });
             }
             Err(e) => errors.push(format!("{id}: {e}")),
@@ -271,7 +317,12 @@ pub fn site_module(text: &str, sha256: &str) -> Result<String, Vec<String>> {
     for p in &prompts.prompts {
         let graph = LabelGraph::from_latex(&p.canonical).map_err(|e| vec![e.to_string()])?;
         let mathml = graph.mathml().map_err(|e| vec![e.to_string()])?;
-        rows.push(json!({"id": p.id, "topic": p.topic, "latex": p.canonical, "mathml": mathml}));
+        let mut row = json!({"id": p.id, "topic": p.topic, "latex": p.canonical, "mathml": mathml});
+        // Version 4: the prompt's own split, as written in the list.
+        if prompts.list == LIST_ID && prompts.version >= 4 {
+            row["split"] = json!(if p.split == "valid" { "dev" } else { "test" });
+        }
+        rows.push(row);
     }
     let list = json!({"list": prompts.list, "version": prompts.version, "sha256": sha256});
     let lines: Vec<String> = rows.iter().map(Value::to_string).collect();
@@ -347,8 +398,14 @@ mod tests {
             );
         }
         assert_eq!(
-            (split(1), split(2), split(3), split(4)),
-            (Some("test"), Some("valid"), Some("test"), None)
+            (split(1), split(2), split(3), split(4), split(5)),
+            (
+                Some("test"),
+                Some("valid"),
+                Some("test"),
+                Some("test"),
+                None
+            )
         );
         // A list 2 id in a list 1 file, and the reverse, are refused.
         assert!(parse(&LIST.replacen("id = \"m01\"", "id = \"d01\"", 1)).is_err());
@@ -376,10 +433,116 @@ mod tests {
             );
         }
         assert_eq!(
-            ["m01", "d40", "t07", "x01"].map(version_of),
-            [Some(1), Some(2), Some(3), None]
+            ["m01", "d40", "t07", "u12", "x01"].map(version_of),
+            [Some(1), Some(2), Some(3), Some(4), None]
         );
         assert!(parse(&LIST_V3.replacen("id = \"t01\"", "id = \"m01\"", 1)).is_err());
+    }
+
+    /// Whether a canonical form has a capital letter in the numerator or
+    /// denominator of a fraction.
+    fn capital_in_fraction(canonical: &str) -> bool {
+        let t: Vec<&str> = canonical.split_whitespace().collect();
+        (0..t.len()).filter(|&i| t[i] == r"\frac").any(|i| {
+            let (mut depth, mut groups, mut j) = (0, 0, i + 1);
+            while j < t.len() && groups < 2 {
+                match t[j] {
+                    "{" => depth += 1,
+                    "}" => {
+                        depth -= 1;
+                        if depth == 0 {
+                            groups += 1;
+                        }
+                    }
+                    s if s.len() == 1 && s.as_bytes()[0].is_ascii_uppercase() => return true,
+                    _ => {}
+                }
+                j += 1;
+            }
+            false
+        })
+    }
+
+    #[test]
+    fn list_four_is_new_has_a_split_per_prompt_and_covers_the_targets() {
+        let four = parse(LIST_V4).unwrap_or_else(|e| panic!("{}", e.join("\n")));
+        assert_eq!((four.list, four.version), (LIST_ID, 4));
+        assert_eq!(four.prompts.len(), 60);
+        assert!(four.prompts.iter().all(|p| p.id.starts_with('u')));
+        // u01 to u20 are dev (valid), u21 to u60 test.
+        for (i, p) in four.prompts.iter().enumerate() {
+            assert_eq!(p.id, format!("u{:02}", i + 1));
+            assert_eq!(p.split, if i < 20 { "valid" } else { "test" }, "{}", p.id);
+        }
+        // No formula of list 4 is in any other list of this repository.
+        let mut repeats = Vec::new();
+        for (list, version) in LISTS.into_iter().filter(|&l| l != (LIST_ID, 4)) {
+            let other = list_in(list, version).unwrap();
+            for p in &four.prompts {
+                if let Some(q) = other.prompts.iter().find(|q| q.canonical == p.canonical) {
+                    repeats.push(format!("{} = {}", p.id, q.id));
+                }
+            }
+        }
+        assert!(repeats.is_empty(), "repeated formulas: {repeats:?}");
+        // The targeted categories, per split, at least (dev, test).
+        let functions = [r"\sin", r"\cos", r"\tan", r"\ln", r"\log", r"\exp"];
+        let greek = |c: &str| {
+            c.split_whitespace().any(|s| {
+                inkcommons_math::VOCABULARY
+                    .iter()
+                    .any(|y| y.latex == s && y.class == inkcommons_math::SymbolClass::Greek)
+            })
+        };
+        let has = |c: &str, set: &[&str]| c.split_whitespace().any(|s| set.contains(&s));
+        type Test<'a> = Box<dyn Fn(&str) -> bool + 'a>;
+        let categories: [(&str, Test, usize, usize); 4] = [
+            ("integral", Box::new(|c: &str| has(c, &[r"\int"])), 4, 8),
+            (
+                "function",
+                Box::new(move |c: &str| has(c, &functions)),
+                5,
+                10,
+            ),
+            ("greek", Box::new(greek), 4, 8),
+            ("capital in fraction", Box::new(capital_in_fraction), 3, 6),
+        ];
+        for (name, test, dev_min, test_min) in &categories {
+            let count = |split: &str| {
+                four.prompts
+                    .iter()
+                    .filter(|p| p.split == split && test(&p.canonical))
+                    .count()
+            };
+            assert!(count("valid") >= *dev_min, "{name} dev {}", count("valid"));
+            assert!(count("test") >= *test_min, "{name} test {}", count("test"));
+        }
+        for f in functions {
+            assert!(
+                four.prompts
+                    .iter()
+                    .any(|p| p.split == "test" && has(&p.canonical, &[f])),
+                "{f} in test"
+            );
+        }
+        assert!(capital_in_fraction(r"f = \frac { 1 } { T }"));
+        assert!(!capital_in_fraction(r"T = \frac { 1 } { f }"));
+        // A split is required in list 4 and refused in the others.
+        assert!(parse(&LIST_V4.replacen("split = \"dev\"\n", "", 1)).is_err());
+        assert!(parse(&LIST_V4.replacen("split = \"dev\"", "split = \"train\"", 1)).is_err());
+        assert!(
+            parse(&LIST_V3.replacen("id = \"t01\"\n", "id = \"t01\"\nsplit = \"dev\"\n", 1))
+                .is_err()
+        );
+        assert_eq!(licence_in(LIST_ID, 4), Some(CC0));
+        assert_eq!(name_in(LIST_ID, 4).as_deref(), Some("math-v4"));
+        assert_eq!(list_of("u31"), Some((LIST_ID, 4)));
+        // The site copy names each prompt's split; earlier lists' copies do not.
+        let module = site_module(LIST_V4, "abc").unwrap();
+        assert_eq!(module.matches(r#""split":"dev""#).count(), 20);
+        assert_eq!(module.matches(r#""split":"test""#).count(), 40);
+        assert!(module.contains("// Prompts: CC0 1.0"));
+        assert!(!site_module(LIST_V3, "abc").unwrap().contains("\"split\""));
     }
 
     #[test]
@@ -392,7 +555,7 @@ mod tests {
             assert!(eval.prompts.iter().any(|p| p.topic == *topic), "{topic}");
         }
         // Prompts seen on the Evaluate page never appear in a test or dev list.
-        for version in 1..=3 {
+        for version in 1..=4 {
             let other = list_version(version).unwrap();
             for p in &eval.prompts {
                 assert!(

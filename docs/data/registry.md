@@ -63,7 +63,7 @@ The page and the server check every decision against the capture:
   `test` without the explicit confirmation. Analysing a capture that holds
   test samples asks for the same confirmation.
 - **Maths prompt lists are splits.** A maths capture on list `math-v1` or
-  `math-v3` is test data and one on `math-v2` dev data (see
+  `math-v3` is test data and one on `math-v2` dev data; on `math-v4` each sample goes to the split of its prompt, dev or test (see
   [math-capture.md](math-capture.md)): its only evaluation split is `test`
   or `dev` respectively, and it is never marked for training. A capture of
   the Evaluate page's list `math-eval-v1` (intake split `eval-extra`,
