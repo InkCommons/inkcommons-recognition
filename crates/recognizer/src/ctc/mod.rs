@@ -136,6 +136,13 @@ impl CtcRecognizer {
     /// Decode with custom search and language resources. The request's
     /// `options.max_candidates` and `options.output_type` take precedence
     /// over the same fields of `beam`.
+    /// The per-frame natural log probabilities the decoder reads for `ink`
+    /// (after delayed-mark reordering), for rescoring candidates found
+    /// elsewhere with [crate::decode::Alphabet::ctc_score].
+    pub fn line_log_probs(&self, ink: &Ink, options: &Options) -> Result<Vec<f32>, Error> {
+        Ok(self.encode(ink, options)?.log_probs)
+    }
+
     pub fn recognize_with_beam(
         &self,
         ink: &Ink,

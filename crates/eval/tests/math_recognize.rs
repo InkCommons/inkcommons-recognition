@@ -111,12 +111,47 @@ fn every_line_gets_a_reference_and_a_hypothesis() {
     let read = |sub: &str| fs::read_to_string(dir.join("out").join(sub).join("00000003-0.lg"));
     let (reference, hypothesis) = (read("references"), read("hypotheses"));
     let run = fs::read_to_string(dir.join("out/run.json"));
+    // A two-seed ensemble (here the same model twice), fused, with the
+    // structure penalty; fusion needs two seeds.
+    let joined = |name: &str| {
+        let d = dir.join(name).to_string_lossy().into_owned();
+        format!("{d},{d}")
+    };
+    let fused = Command::new(env!("CARGO_BIN_EXE_inkrec"))
+        .arg("math-recognize")
+        .args([joined("pairs"), joined("context")])
+        .arg(dir.join("corpus"))
+        .arg("test")
+        .arg(dir.join("fused"))
+        .args(["--candidates", "3", "--fuse-nbest", "--structure", "0.5"])
+        .output()
+        .unwrap();
+    let fused_run = fs::read_to_string(dir.join("fused/run.json"));
+    let alone = Command::new(env!("CARGO_BIN_EXE_inkrec"))
+        .arg("math-recognize")
+        .args([dir.join("pairs"), dir.join("context"), dir.join("corpus")])
+        .arg("test")
+        .arg(dir.join("alone"))
+        .arg("--fuse-nbest")
+        .output()
+        .unwrap();
     fs::remove_dir_all(&dir).unwrap();
     assert!(
         output.status.success(),
         "{}",
         String::from_utf8_lossy(&output.stderr)
     );
+    assert!(
+        fused.status.success(),
+        "{}",
+        String::from_utf8_lossy(&fused.stderr)
+    );
+    let fused_run = fused_run.unwrap();
+    assert!(fused_run.contains("\"members\": 2"));
+    assert!(fused_run.contains("\"fuse_nbest\": true"));
+    assert!(fused_run.contains("\"structure_penalty\": 0.5"));
+    assert!(fused_run.contains("\"references_with_violations\": 0"));
+    assert!(!alone.status.success());
     let reference = lg::read(&reference.unwrap()).unwrap();
     assert_eq!(reference.canonical_latex().unwrap(), "x ^ { 2 }");
     // Uniform models: no merge, so three single-stroke symbols.
@@ -126,6 +161,8 @@ fn every_line_gets_a_reference_and_a_hypothesis() {
     let run = run.unwrap();
     assert!(run.contains("\"lines\": 1"));
     assert!(run.contains("\"candidates\": 3"));
+    assert!(run.contains("\"members\": 1"));
+    assert!(!run.contains("\"pairs_sha256\": ["));
     assert!(run.contains("\"top_k_exact\": ["));
 }
 

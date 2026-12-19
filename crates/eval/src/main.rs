@@ -45,6 +45,7 @@ mod lm;
 mod math_cli;
 mod math_recognize;
 mod math_regions;
+mod math_timing;
 mod math_train;
 mod multiline_recognize;
 mod pairs;
@@ -146,6 +147,10 @@ fn main() -> ExitCode {
                 )
                 .map_err(|e| format!("math-recognize: {e}"))
             })
+        }
+        ["math-timing", pairs, context, root, split] => {
+            math_timing::run(pairs.as_ref(), context.as_ref(), root.as_ref(), split)
+                .map_err(|e| format!("math-timing: {e}"))
         }
         ["math-prior", root, split, out] => math_prior(root, split, out),
         ["math-align", pairs, context, root, split, out] => math_train::align(

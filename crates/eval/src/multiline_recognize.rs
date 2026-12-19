@@ -171,7 +171,19 @@ pub fn run(corpus: &Path, out: &Path, flags: &[&str]) -> Result<()> {
                     max_candidates: 1,
                     ..Default::default()
                 };
-                let beam = BeamOptions {
+                // Exploration: INKREC_LEXICON=FILE:COST, an open lexicon with an
+                // unknown-word penalty next to the LM.
+                let lex_spec = std::env::var("INKREC_LEXICON").ok();
+                let lexicon = match &lex_spec {
+                    Some(s) => {
+                        let (file, _) = s.rsplit_once(':').ok_or("FILE:COST")?;
+                        Some(inkcommons_recognizer::decode::Lexicon::new(
+                            fs::read_to_string(file)?.lines(),
+                        )?)
+                    }
+                    None => None,
+                };
+                let mut beam = BeamOptions {
                     width,
                     max_candidates: 1,
                     lm: lm.map(|l| &l.model),
@@ -181,8 +193,31 @@ pub fn run(corpus: &Path, out: &Path, flags: &[&str]) -> Result<()> {
                     char_bonus: lm.map_or(0.0, |l| l.weights.2),
                     ..Default::default()
                 };
+                if let (Some(l), Some(s)) = (&lexicon, &lex_spec) {
+                    beam.lexicon = Some(l);
+                    beam.unknown_word_penalty = Some(s.rsplit_once(':').unwrap().1.parse()?);
+                }
+                // Exploration: INKREC_TTA="sx1.15,sx0.87,sh0.15,sh-0.15".
+                let tta: Vec<(f32, f32)> = std::env::var("INKREC_TTA")
+                    .unwrap_or_default()
+                    .split(',')
+                    .filter(|v| v.len() > 2)
+                    .map(|v| {
+                        let x: f32 = v[2..].parse().expect("tta value");
+                        if v.starts_with("sx") {
+                            (x, 0.)
+                        } else {
+                            (1., x)
+                        }
+                    })
+                    .collect();
                 let read = recognize_lines(&doc.ink, |line| {
-                    model.recognize_with_beam(line, &options, beam)
+                    if tta.is_empty() {
+                        model.recognize_with_beam(line, &options, beam)
+                    } else {
+                        crate::batch::tta_read(model, line, &options, beam, &tta, 4)
+                            .map_err(|e| inkcommons_recognizer::Error::Backend(e.to_string()))
+                    }
                 })?;
                 let text = read.text();
                 (read.lines, Some(text))

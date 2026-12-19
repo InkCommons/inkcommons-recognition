@@ -357,6 +357,37 @@ impl StrokeModel {
                 probabilities: mean_probabilities(&self.pairs, &features)?,
             });
         }
+        // Exploration (2026-12-19): INKREC_TIMING=W adds W times a binned
+        // log likelihood ratio of the pen-up gap to the merge log odds of
+        // consecutive strokes. Fitted on 325 aligned pairs of one writer.
+        if let Some(w) = std::env::var("INKREC_TIMING")
+            .ok()
+            .and_then(|v| v.parse::<f32>().ok())
+        {
+            const EDGES: [f32; 7] = [120., 180., 250., 350., 500., 750., 1200.];
+            const LLR: [f32; 8] = [2.89, 3.01, 1.34, 1.16, -0.51, -1.87, -2.95, -2.86];
+            for pair in &mut out {
+                if pair.b != pair.a + 1 {
+                    continue;
+                }
+                let last = ink.strokes[strokes[pair.a as usize] as usize].points.last();
+                let first = ink.strokes[strokes[pair.b as usize] as usize]
+                    .points
+                    .first();
+                let (Some(t0), Some(t1)) = (last.and_then(|p| p.t), first.and_then(|p| p.t)) else {
+                    continue;
+                };
+                let gap = t1 - t0;
+                let k = EDGES.iter().position(|&e| gap < e).unwrap_or(7);
+                let p = pair.probabilities[1].clamp(1e-6, 1. - 1e-6);
+                let odds = (p / (1. - p)).ln() + w * LLR[k];
+                let q = 1. / (1. + (-odds).exp());
+                let rest = (1. - q) / (1. - p);
+                for (i, v) in pair.probabilities.iter_mut().enumerate() {
+                    *v = if i == 1 { q } else { *v * rest };
+                }
+            }
+        }
         Ok((scale, out))
     }
 

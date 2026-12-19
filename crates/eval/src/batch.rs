@@ -42,6 +42,10 @@ pub fn run(weights: &Path, corpus: &Path, split: &str, out: &Path, flags: &[&str
     let mut output_type = OutputType::Auto;
     let mut numeric_log_prob = NUMERIC_LOG_PROB;
     let mut symbol: Option<[&str; 6]> = None;
+    // Exploration: test-time augmentation, e.g. `--tta sx1.3,sx0.87,sh0.15,sh-0.15`.
+    let mut tta: Vec<(f32, f32)> = Vec::new();
+    let mut tta_n = 4usize;
+    let mut format_w = 0f64;
     let mut flags = flags;
     loop {
         flags = match flags {
@@ -52,6 +56,26 @@ pub fn run(weights: &Path, corpus: &Path, split: &str, out: &Path, flags: &[&str
                     "split" => MarkOrder::Split,
                     _ => return Err("expected --mark-order off, strokes or split".into()),
                 };
+                rest
+            }
+            ["--tta", spec, rest @ ..] => {
+                for v in spec.split(',') {
+                    let (k, x) = v.split_at(2);
+                    let x: f32 = x.parse()?;
+                    tta.push(match k {
+                        "sx" => (x, 0.0),
+                        "sh" => (1.0, x),
+                        _ => return Err("expected --tta sxF|shF,...".into()),
+                    });
+                }
+                rest
+            }
+            ["--format-prior", w, rest @ ..] => {
+                format_w = w.parse()?;
+                rest
+            }
+            ["--tta-n", n, rest @ ..] => {
+                tta_n = n.parse()?;
                 rest
             }
             ["--output-type", name, rest @ ..] => {
@@ -159,6 +183,7 @@ pub fn run(weights: &Path, corpus: &Path, split: &str, out: &Path, flags: &[&str
         };
         let lm;
         let lexicon;
+        let extra_lexicon;
         let symbol_lm;
         if let Some([source, order, weight, word, char, mode]) = symbol {
             let order: u8 = order.parse()?;
@@ -207,6 +232,16 @@ pub fn run(weights: &Path, corpus: &Path, split: &str, out: &Path, flags: &[&str
                         .into(),
                 )
             }
+        }
+        // Exploration: INKREC_LEXICON=DIR:COST adds DIR/LANG.lex as an open
+        // lexicon next to the LM.
+        if let Ok(spec) = std::env::var("INKREC_LEXICON") {
+            let (dir, cost) = spec.rsplit_once(':').ok_or("DIR:COST")?;
+            extra_lexicon = Lexicon::new(
+                fs::read_to_string(Path::new(dir).join(format!("{decoder_lang}.lex")))?.lines(),
+            )?;
+            beam.lexicon = Some(&extra_lexicon);
+            beam.unknown_word_penalty = Some(cost.parse()?);
         }
         let options = Options {
             languages: vec![decoder_lang.into()],
@@ -290,9 +325,16 @@ pub fn run(weights: &Path, corpus: &Path, split: &str, out: &Path, flags: &[&str
                 }
             }
             let start = Instant::now();
-            let result = model.recognize_with_beam(&doc.ink, &options, beam)?;
+            let hyp = if tta.is_empty() && format_w == 0. {
+                let result = model.recognize_with_beam(&doc.ink, &options, beam)?;
+                result.best().map_or(String::new(), |c| c.text.clone())
+            } else {
+                tta_read_with(model, &doc.ink, &options, beam, &tta, tta_n, format_w)?
+                    .best()
+                    .map_or(String::new(), |c| c.text.clone())
+            };
             let elapsed = start.elapsed().as_nanos();
-            let hyp = result.best().map_or("", |c| c.text.as_str());
+            let hyp = hyp.as_str();
             record(row.id, &row.unit, &truth, hyp, elapsed)?;
         }
     }
@@ -317,4 +359,131 @@ pub fn run(weights: &Path, corpus: &Path, split: &str, out: &Path, flags: &[&str
     });
     fs::write(out.join("run.json"), serde_json::to_vec_pretty(&run)?)?;
     Ok(())
+}
+
+/// Test-time augmentation (exploration): read the line as written and under
+/// each `(x stretch, shear)` variant, pool the `n` best texts of every
+/// reading, and keep the text with the best mean CTC log likelihood over
+/// all readings plus the decoder's language terms.
+pub(crate) fn tta_read(
+    model: &CtcRecognizer,
+    ink: &inkcommons_recognizer::Ink,
+    options: &Options,
+    beam: inkcommons_recognizer::decode::BeamOptions<'_>,
+    variants: &[(f32, f32)],
+    n: usize,
+) -> Result<inkcommons_recognizer::Recognition> {
+    tta_read_with(model, ink, options, beam, variants, n, 0.)
+}
+
+/// Digit grouping (exploration): +1 per well-grouped number (1 to 3 digits
+/// then groups of exactly 3, separated by single spaces), -1 per number
+/// with spaces between digit groups that break that rule.
+pub(crate) fn format_score(text: &str) -> f64 {
+    let mut score = 0.;
+    let chars: Vec<char> = text.chars().collect();
+    let mut i = 0;
+    while i < chars.len() {
+        if !chars[i].is_ascii_digit()
+            || (i > 0
+                && (chars[i - 1].is_ascii_digit() || chars[i - 1] == ',' || chars[i - 1] == '.'))
+        {
+            i += 1;
+            continue;
+        }
+        let mut groups = vec![0usize];
+        let mut j = i;
+        while j < chars.len() {
+            if chars[j].is_ascii_digit() {
+                *groups.last_mut().unwrap() += 1;
+                j += 1;
+            } else if chars[j] == ' ' && j + 1 < chars.len() && chars[j + 1].is_ascii_digit() {
+                groups.push(0);
+                j += 1;
+            } else {
+                break;
+            }
+        }
+        if groups.len() > 1 {
+            let ok = (1..=3).contains(&groups[0]) && groups[1..].iter().all(|&g| g == 3);
+            score += if ok { 1. } else { -1. };
+        } else if groups[0] >= 5 && !(j < chars.len() && matches!(chars[j], '-' | '/')) {
+            // A long digit run with no grouping: a lost group space.
+            score -= 0.5;
+        }
+        i = j.max(i + 1);
+    }
+    score
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn tta_read_with(
+    model: &CtcRecognizer,
+    ink: &inkcommons_recognizer::Ink,
+    options: &Options,
+    beam: inkcommons_recognizer::decode::BeamOptions<'_>,
+    variants: &[(f32, f32)],
+    n: usize,
+    format_w: f64,
+) -> Result<inkcommons_recognizer::Recognition> {
+    let points = ink.strokes.iter().flat_map(|s| &s.points);
+    let (mut cx, mut cy, mut count) = (0f32, 0f32, 0f32);
+    for p in points {
+        cx += p.x;
+        cy += p.y;
+        count += 1.;
+    }
+    let (cx, cy) = (cx / count.max(1.), cy / count.max(1.));
+    let mut inks = vec![ink.clone()];
+    for &(sx, sh) in variants {
+        let mut v = ink.clone();
+        for s in &mut v.strokes {
+            for p in &mut s.points {
+                p.x = cx + sx * (p.x - cx) + sh * (p.y - cy);
+            }
+        }
+        inks.push(v);
+    }
+    let many = Options {
+        max_candidates: n,
+        ..options.clone()
+    };
+    let mut texts = std::collections::BTreeSet::new();
+    let mut probs = Vec::new();
+    let mut readings = Vec::new();
+    for v in &inks {
+        let r = model.recognize_with_beam(v, &many, beam)?;
+        texts.extend(r.candidates.iter().map(|c| c.text.clone()));
+        probs.push(model.line_log_probs(v, options)?);
+        readings.push(r);
+    }
+    let alphabet = model.alphabet();
+    let mut best = (f64::NEG_INFINITY, String::new());
+    for t in texts {
+        let mut optical = 0.;
+        for lp in &probs {
+            optical += alphabet.ctc_score(lp, &t)?;
+        }
+        let s = optical / probs.len() as f64
+            + beam.score_parts(&t).total()
+            + format_w * format_score(&t);
+        if s > best.0 {
+            best = (s, t);
+        }
+    }
+    // The reading that proposed the text, with it first: its spans index the
+    // same strokes and points as the plain ink.
+    let mut out = readings
+        .into_iter()
+        .find(|r| r.candidates.iter().any(|c| c.text == best.1))
+        .expect("a reading proposed it");
+    let k = out
+        .candidates
+        .iter()
+        .position(|c| c.text == best.1)
+        .unwrap();
+    let chosen = out.candidates.remove(k);
+    out.candidates.insert(0, chosen);
+    out.candidates.truncate(options.max_candidates.max(1));
+    Ok(out)
 }

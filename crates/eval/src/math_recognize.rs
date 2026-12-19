@@ -89,6 +89,21 @@ pub fn run(
         Vec::new()
     };
     let model = StrokeModel::ensemble(members)?;
+    // Exploration: INKREC_TTA="sx1.15,sx0.87,sh0.15,sh-0.15" adds readings of
+    // stretched or sheared ink, fused with the plain one.
+    let tta: Vec<(f32, f32)> = std::env::var("INKREC_TTA")
+        .unwrap_or_default()
+        .split(',')
+        .filter(|v| v.len() > 2)
+        .map(|v| {
+            let x: f32 = v[2..].parse().expect("tta value");
+            if v.starts_with("sx") {
+                (x, 0.)
+            } else {
+                (1., x)
+            }
+        })
+        .collect();
     let (mut ref_violations, mut hyp_violations) = (0usize, 0usize);
     let id = Model {
         id: "inkcommons-math-stroke-model".into(),
@@ -191,10 +206,33 @@ pub fn run(
                 }
             };
             let started = Instant::now();
-            let read = |m: &StrokeModel| {
+            let read = |m: &StrokeModel, t: Option<(f32, f32)>| {
+                let ink = match t {
+                    None => doc.ink.clone(),
+                    Some((sx, sh)) => {
+                        let pts = region
+                            .strokes
+                            .iter()
+                            .flat_map(|&s| &doc.ink.strokes[s as usize].points);
+                        let (mut cx, mut cy, mut k) = (0f32, 0f32, 0f32);
+                        for p in pts {
+                            cx += p.x;
+                            cy += p.y;
+                            k += 1.;
+                        }
+                        let (cx, cy) = (cx / k.max(1.), cy / k.max(1.));
+                        let mut v = doc.ink.clone();
+                        for s in &mut v.strokes {
+                            for p in &mut s.points {
+                                p.x = cx + sx * (p.x - cx) + sh * (p.y - cy);
+                            }
+                        }
+                        v
+                    }
+                };
                 recognize_n_ranked(
                     m,
-                    &doc.ink,
+                    &ink,
                     &region.strokes,
                     &id,
                     candidates,
@@ -203,17 +241,29 @@ pub fn run(
                 )
                 .map_err(|e| format!("{path}: line {l}: {e}"))
             };
-            let result = if fuse {
+            let mut readers: Vec<(&StrokeModel, Option<(f32, f32)>)> = Vec::new();
+            let bases: Vec<&StrokeModel> = if fuse {
+                singles.iter().collect()
+            } else {
+                vec![&model]
+            };
+            for m in &bases {
+                readers.push((m, None));
+                for &t in &tta {
+                    readers.push((m, Some(t)));
+                }
+            }
+            let result = if readers.len() > 1 {
                 let mut fused: std::collections::BTreeMap<
                     String,
                     (f64, f64, inkcommons_recognizer::math::MathCandidate),
                 > = Default::default();
                 let mut first = None;
-                for m in &singles {
-                    let r = read(m)?;
+                for &(m, t) in &readers {
+                    let r = read(m, t)?;
                     for c in &r.candidates {
                         let e = fused.entry(c.latex.clone()).or_insert((0., -1., c.clone()));
-                        e.0 += c.score / singles.len() as f64;
+                        e.0 += c.score / readers.len() as f64;
                         if c.score > e.1 {
                             e.1 = c.score;
                             e.2 = c.clone();
@@ -234,7 +284,7 @@ pub fn run(
                 r.candidates = list;
                 r
             } else {
-                read(&model)?
+                read(&model, None)?
             };
             if inkcommons_recognizer::math_structure::violations(&reference) > 0 {
                 ref_violations += 1;
@@ -293,11 +343,23 @@ pub fn run(
     let digest = |dir: &Path, name: &str| -> Result<String> {
         Ok(sha256(&fs::read(dir.join(format!("{name}.safetensors")))?))
     };
+    // One hash as a string, as before; a list for a seed ensemble.
+    let hashes = |dirs: &[std::path::PathBuf], name: &str| -> Result<Value> {
+        let all = dirs
+            .iter()
+            .map(|d| digest(d, name))
+            .collect::<Result<Vec<_>>>()?;
+        Ok(if all.len() == 1 {
+            json!(all[0])
+        } else {
+            json!(all)
+        })
+    };
     let run = json!({
         "inkrec": env!("CARGO_PKG_VERSION"), "corpus": root, "split": split, "list": list,
         "prior_sha256": loaded.as_ref().map(|l| l.2.clone()), "prior_weight": loaded.as_ref().map(|l| l.1),
-        "index_sha256": sha256(index.as_bytes()), "pairs_sha256": pair_dirs.iter().map(|d| digest(d, "pairs")).collect::<Result<Vec<_>>>()?,
-        "context_sha256": context_dirs.iter().map(|d| digest(d, "context")).collect::<Result<Vec<_>>>()?, "lines": lines,
+        "index_sha256": sha256(index.as_bytes()), "pairs_sha256": hashes(&pair_dirs, "pairs")?,
+        "context_sha256": hashes(&context_dirs, "context")?, "lines": lines,
         "seconds": seconds, "slowest_seconds": slowest, "candidates": candidates,
         "mean_candidates": offered as f64 / lines.max(1) as f64,
         "top_k_exact": found.iter().map(|&f| f as f64 / lines.max(1) as f64).collect::<Vec<_>>(),

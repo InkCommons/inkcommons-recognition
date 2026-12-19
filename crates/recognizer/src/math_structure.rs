@@ -1,4 +1,4 @@
-//! Structural checks of a maths reading (exploration, 2026-12-19).
+//! Structural checks of a maths reading.
 //!
 //! [`violations`] counts layouts that the vocabulary allows but that are
 //! almost never written on purpose. They are used to down-weight or reject
@@ -148,7 +148,7 @@ mod tests {
             "-x+y",
             "=x+1",
             "[x]_{0}^{1}",
-            "\\frac{\\frac{a}{b}}{c}",
+            "1+\\frac{1}{\\frac{2}{3}}",
         ] {
             assert_eq!(v(f), [0; 4], "{f}");
         }
