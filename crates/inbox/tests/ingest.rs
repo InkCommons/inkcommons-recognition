@@ -5,7 +5,7 @@ use common::*;
 use inkcommons_inbox::ingest::{ingest_bytes, ingest_file, read_log, recent};
 use inkcommons_inbox::util;
 use inkcommons_inbox::zip;
-use serde_json::Value;
+use serde_json::{json, Value};
 use std::fs;
 
 fn reasons(report: &Value) -> String {
@@ -571,5 +571,78 @@ fn maths_sessions_of_the_evaluate_list_go_to_their_own_split() {
         );
         assert_eq!(r["status"], "rejected", "{name}: {r}");
         assert!(reasons(&r).contains(reason), "{name}: {r}");
+    }
+}
+
+/// What the Evaluate page's maths model read, as the page writes it: the
+/// first formula exact, the second with one token wrong, the third with no
+/// reading (older ZIPs have none at all).
+fn with_readings(m: &mut Value) {
+    let reading = |latex: &str, errors: u64, ter: f64| {
+        json!({
+            "latex": latex, "errors": errors, "ter": ter, "exact": errors == 0,
+            "model": {"id": "InkCommons/inkcommons-recognition-preview",
+                      "revision": "28e3724d979ec36786a3932243dabdf2bb0dfc29"},
+            "outputType": "formula",
+            "decoding": {"maxCandidates": 5, "latexPrior": true, "priorWeight": 0.25},
+        })
+    };
+    m["samples"][0]["reading"] = reading("2 y + 5 \\leq 1 3", 0, 0.0);
+    m["samples"][1]["reading"] = reading("\\sqrt { 1 2 } = 2 \\sqrt { 8 }", 1, 1.0 / 11.0);
+}
+
+#[test]
+fn maths_readings_from_the_evaluate_page_are_checked() {
+    let ctx = context("math-reading");
+    let r = ingest_bytes(
+        &ctx,
+        &edited(&math_eval_zip(), with_readings),
+        "inkcommons-evaluate-maths.zip",
+        "alice",
+    );
+    assert_eq!(r["status"], "accepted", "{r}");
+    assert_eq!(r["split"], "eval-extra");
+    let consent = fs::read_to_string(
+        ctx.private_root
+            .join("captures/2026-01-02-math-eval-v1/CONSENT.md"),
+    )
+    .unwrap();
+    assert!(
+        consent.contains("- Model readings: 2 of 3 formulas, 1 exact (LaTeX tokens)."),
+        "{consent}"
+    );
+    // A reading whose counts do not match its tokens, without the LaTeX
+    // prior setting, or of another output type is rejected.
+    type Edit = fn(&mut Value);
+    let cases: [(&str, Edit); 4] = [
+        ("errors", |m| {
+            with_readings(m);
+            m["samples"][1]["reading"]["errors"] = 0.into();
+        }),
+        ("exact", |m| {
+            with_readings(m);
+            m["samples"][0]["reading"]["exact"] = false.into();
+        }),
+        ("prior", |m| {
+            with_readings(m);
+            m["samples"][0]["reading"]["decoding"]
+                .as_object_mut()
+                .unwrap()
+                .remove("latexPrior");
+        }),
+        ("type", |m| {
+            with_readings(m);
+            m["samples"][0]["reading"]["outputType"] = "text".into();
+        }),
+    ];
+    for (name, edit) in cases {
+        let r = ingest_bytes(
+            &context("math-reading-bad"),
+            &edited(&math_eval_zip(), edit),
+            "a.zip",
+            "bob",
+        );
+        assert_eq!(r["status"], "rejected", "{name}: {r}");
+        assert!(reasons(&r).contains("maths reading"), "{name}: {r}");
     }
 }

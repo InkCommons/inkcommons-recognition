@@ -8,7 +8,7 @@
 //! the canonical LaTeX: the writer confirms the formula, not which strokes
 //! belong to which symbol. See docs/data/math-capture.md.
 use crate::{hash, Inputs, Result};
-use inkcommons_eval::math_prompts;
+use inkcommons_eval::{math_prompts, math_reading};
 use inkcommons_math::{lg, LabelGraph};
 use inkcommons_recognizer::math::{MathAnnotation, MathRegion};
 use inkcommons_recognizer::Ink;
@@ -127,6 +127,8 @@ struct Formula {
     input: &'static str,
     /// The pad's guide geometry, in ink coordinates, when the page recorded it.
     guides: Option<Value>,
+    /// What the Evaluate page's maths model read, when the page recorded it.
+    reading: Option<Value>,
 }
 
 #[derive(Default)]
@@ -242,6 +244,7 @@ fn session(files: &BTreeMap<String, String>, counts: &mut Counts) -> Result<Vec<
             "LaTeX differs from the prompt list",
         )?;
         check(refs[i] == format!("{id}\t{prompt}\t{latex}"), "references")?;
+        let reading = reading(s, latex)?;
         if s["confirmed"] != true {
             counts.unconfirmed += 1;
             continue;
@@ -274,6 +277,7 @@ fn session(files: &BTreeMap<String, String>, counts: &mut Counts) -> Result<Vec<
             training,
             input,
             guides,
+            reading,
         });
     }
     Ok(out)
@@ -323,6 +327,17 @@ fn pressure_matches(sample: &Value, ink: &Ink) -> Result<()> {
                 || (close("min", old_min) && close("max", old_max))),
         "pressure",
     )
+}
+
+/// The optional `reading` of a sample: the Evaluate page's maths model
+/// reading, checked against the formula's tokens (`math_reading::check`).
+/// Older captures and capture-page sessions have none.
+fn reading(sample: &Value, latex: &str) -> Result<Option<Value>> {
+    let Some(reading) = sample.get("reading") else {
+        return Ok(None);
+    };
+    math_reading::check(reading, latex).map_err(|e| format!("invalid maths capture: {e}"))?;
+    Ok(Some(reading.clone()))
 }
 
 /// The optional `guides` of a sample: the pad's x-height, line height and
@@ -487,6 +502,9 @@ fn write(
         if let Some(guides) = &f.guides {
             row["guides"] = guides.clone();
         }
+        if let Some(reading) = &f.reading {
+            row["reading"] = reading.clone();
+        }
         indexes
             .entry(split)
             .or_default()
@@ -605,6 +623,25 @@ mod tests {
                 "{bad}"
             );
         }
+    }
+
+    #[test]
+    fn readings_are_optional_and_checked() {
+        let truth = "f ( x ) = 3 x - 2";
+        assert_eq!(reading(&json!({}), truth).unwrap(), None);
+        let good = json!({
+            "latex": "f ( x ) = 3 x + 2", "errors": 1, "ter": 1.0 / 9.0, "exact": false,
+            "model": {"id": "InkCommons/inkcommons-recognition-preview", "revision": "local"},
+            "outputType": "formula", "decoding": {"maxCandidates": 5, "latexPrior": false},
+        });
+        assert_eq!(
+            reading(&json!({ "reading": good }), truth).unwrap(),
+            Some(good.clone())
+        );
+        let mut bad = good;
+        bad["exact"] = json!(true);
+        let err = reading(&json!({ "reading": bad }), truth).unwrap_err();
+        assert!(err.to_string().contains("maths reading"), "{err}");
     }
 
     #[test]
