@@ -232,3 +232,21 @@ fn bad_maths_times_are_rejected() {
         "formula-0001",
     );
 }
+
+#[test]
+fn the_viewer_shows_sample_times_in_local_time_with_utc_kept() {
+    // The card and the enlarged view show started_at → ended_at through
+    // sampleTimeNode: local time from Intl (no forced zone), the UTC value in
+    // <time datetime> and its title.
+    let js = include_str!("../assets/app.js");
+    let start = js
+        .find("function sampleTimeNode(s)")
+        .expect("sampleTimeNode");
+    let body = &js[start..start + js[start..].find("\n}\n").unwrap()];
+    assert!(body.contains("el('time', fmt.format(d))") && body.contains("e.dateTime = iso"));
+    assert!(body.contains("s.started_at") && body.contains("s.ended_at"));
+    assert!(!body.contains("timeZone"));
+    assert!(js.contains("const written = sampleTimeNode(s);"));
+    assert!(js.contains("const written = sampleTimeNode(shown);"));
+    assert!(include_str!("../assets/index.html").contains("id=\"viewer-written\""));
+}
