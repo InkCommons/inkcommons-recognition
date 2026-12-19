@@ -340,6 +340,20 @@ per region. `hypotheses/` still holds the first one, and `run.json` adds
 is one of the first `k` candidates, with no label error and the right
 structure.
 
+Several seeds can read together: give comma-separated directories for
+both models (`r05/7/pairs,r05/8/pairs,r05/9/pairs` and the matching
+context directories). By default their probabilities are averaged before
+one parse. With `--fuse-nbest`, each seed reads the region alone and the
+n-best lists are merged by canonical LaTeX, each reading scored by the
+mean of the seeds' scores (0 for a seed that lacks it); this costs one
+reading per seed. With `--structure P` (`0 ⩽ P ⩽ 1`), each candidate's
+score is multiplied by `P` per structure violation
+(`inkcommons_recognizer::math_structure`: a fraction part that is a lone
+operator, a script on an opening bracket, an operator or punctuation,
+unbalanced brackets, an operator ending a row or two in a row) before the
+candidates are ranked. `run.json` records the members, both options, and
+how many references and first readings have a violation.
+
 A region whose `truth` is `null`, such as a written prompt
 ([M8.14](data/math-capture.md)), takes its reference from the `latex`
 field of its index row: a layout-only graph, compared by layout in
