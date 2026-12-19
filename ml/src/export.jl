@@ -24,7 +24,7 @@ used by `preprocess` during training.
 function save_model(path, model::CtcModel, alphabet; metadata, config::FeatureConfig = FeatureConfig())
     _, ext = splitext(path)
     ext == ".safetensors" || throw(ArgumentError("expected a .safetensors path"))
-    config.version == FEATURES_VERSION && config.step > 0 &&
+    config.version in (FEATURES_VERSION, FEATURES_VERSION_START) && config.step > 0 &&
         all(isfinite, (config.step, config.baseline, config.slant)) ||
         throw(ArgumentError("unsupported feature configuration"))
     classes, width = size(model.head.weight)

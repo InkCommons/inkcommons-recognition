@@ -1,5 +1,8 @@
 # Keep the isbits layouts in sync with crates/preprocess-ffi/preprocess.h.
 const FEATURES_VERSION = UInt32(1)
+# Version 2 (ADR 0035): the first row is the approach from a virtual pen
+# origin left of the line box, at its bottom, instead of zero.
+const FEATURES_VERSION_START = UInt32(2)
 
 """Line feature settings. Baseline is dy/dx and slant is dx/dy after baseline correction."""
 Base.@kwdef struct FeatureConfig

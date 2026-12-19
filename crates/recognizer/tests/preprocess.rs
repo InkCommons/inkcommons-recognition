@@ -1,5 +1,6 @@
 use inkcommons_recognizer::preprocess::{
-    normalize_height, preprocess, resample, FeatureConfig, FeatureError, Features, FEATURES_VERSION,
+    normalize_height, preprocess, resample, FeatureConfig, FeatureError, Features,
+    FEATURES_VERSION, FEATURES_VERSION_START, START_ORIGIN,
 };
 use inkcommons_recognizer::{Ink, Point, Stroke};
 
@@ -192,5 +193,47 @@ fn invalid_or_unbounded_requests_fail() {
     assert_eq!(
         preprocess(&line(&[(0., f32::NAN)]), config),
         Err(FeatureError::NonFinitePoint)
+    );
+}
+
+#[test]
+fn version_two_starts_from_the_virtual_origin() {
+    // Two strokes: a stroke from mid-height to the top, then one at the bottom.
+    let ink = Ink {
+        strokes: vec![
+            Stroke {
+                points: vec![Point::new(1., 1.), Point::new(1., 0.)],
+            },
+            Stroke {
+                points: vec![Point::new(2., 2.), Point::new(3., 2.)],
+            },
+        ],
+    };
+    let v1 = FeatureConfig {
+        step: 0.25,
+        ..Default::default()
+    };
+    let v2 = FeatureConfig {
+        version: FEATURES_VERSION_START,
+        ..v1
+    };
+    let (a, b) = (preprocess(&ink, v1).unwrap(), preprocess(&ink, v2).unwrap());
+    assert_eq!(a.index_map, b.index_map);
+    assert_eq!(a.rows[1..], b.rows[1..]);
+    assert_eq!(a.rows[0], [0., 0., 1.]);
+    // Normalised line: height 2 maps to 1, the box starts at x = 1, so the
+    // first point is (0, 0.5) and the bottom of the line is y = 1.
+    let [x, y, start] = b.rows[0];
+    assert_eq!(start, 1.);
+    assert!((x - (0. - START_ORIGIN[0])).abs() < 1e-6);
+    assert!((y - (0.5 - 1.)).abs() < 1e-6);
+    assert_eq!(
+        preprocess(&ink, FeatureConfig { version: 3, ..v1 }),
+        Err(FeatureError::UnsupportedVersion)
+    );
+    // An empty line has no first row in either version.
+    assert_eq!(
+        preprocess(&Ink::default(), v2).unwrap(),
+        Features::default()
     );
 }
