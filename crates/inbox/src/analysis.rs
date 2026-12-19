@@ -19,6 +19,7 @@ use crate::models::{self, Family, Verified};
 use crate::store::{self, Loaded};
 use crate::util;
 use inkcommons_recognizer::decode::{BeamOptions, LanguageModel, OutputType, SymbolLm};
+use inkcommons_recognizer::lines::{line_ink, segment_lines};
 use inkcommons_recognizer::math_parse::{recognize_n_rescored, Rescoring};
 use inkcommons_recognizer::math_prior::LatexPrior;
 use inkcommons_recognizer::metrics::{edit_distance, normalize};
@@ -675,6 +676,7 @@ fn analyse(l: &Loaded, settings: &Settings, started: &str, pid: u64) -> Result<V
         }
     }
     let tags: Vec<String> = readers.iter().map(|(t, _)| t.clone()).collect();
+    let multiline = is_multiline(l);
     let samples: Vec<&crate::capture::Sample> =
         l.capture.samples.iter().filter(|s| s.confirmed).collect();
     let total = samples.len() * readers.len();
@@ -700,7 +702,33 @@ fn analyse(l: &Loaded, settings: &Settings, started: &str, pid: u64) -> Result<V
                     let output = output_type(entry);
                     let mut per_model = Map::new();
                     let ink = l.ink(&s.id);
+                    // A multi-line text: segmented into lines, each line read
+                    // by the line models (maths stay one formula).
+                    let lines = match &ink {
+                        Ok(ink) if multiline => Some(segment_lines(ink)),
+                        _ => None,
+                    };
+                    let expected: Vec<&str> = s
+                        .prompt
+                        .lines()
+                        .map(str::trim)
+                        .filter(|t| !t.is_empty())
+                        .collect();
                     for (tag, reader) in readers {
+                        if let (Some(lines), Ok(ink), Reader::Line(r)) = (&lines, &ink, reader) {
+                            per_model.insert(
+                                tag.clone(),
+                                score_lines(
+                                    &s.text,
+                                    &expected,
+                                    lines.iter().map(|line| {
+                                        r.read(&line_ink(ink, line), &l.capture.language, output)
+                                    }),
+                                ),
+                            );
+                            progress(done.fetch_add(1, Ordering::SeqCst) + 1);
+                            continue;
+                        }
                         let reading = ink.clone().and_then(|ink| match reader {
                             Reader::Line(r) => r.read(&ink, &l.capture.language, output),
                             Reader::Math(r, prior) => r.read(&ink, *prior),
@@ -714,10 +742,18 @@ fn analyse(l: &Loaded, settings: &Settings, started: &str, pid: u64) -> Result<V
                         );
                         progress(done.fetch_add(1, Ordering::SeqCst) + 1);
                     }
-                    let row = json!({
+                    let mut row = json!({
                         "output_type": if kind == Kind::Math { "math" } else { output_name(entry) },
                         "models": per_model,
                     });
+                    if let Some(lines) = &lines {
+                        row["segmentation"] = json!({
+                            "expected": expected.len(),
+                            "lines": lines.iter().map(|line| json!({
+                                "strokes": line.strokes, "box": line.bbox, "slope": line.slope,
+                            })).collect::<Vec<_>>(),
+                        });
+                    }
                     results.lock().unwrap().insert(s.id.clone(), row);
                 }
             });
@@ -753,6 +789,57 @@ fn analyse(l: &Loaded, settings: &Settings, started: &str, pid: u64) -> Result<V
     Ok(value)
 }
 
+/// A words capture whose text spans several lines (raw InkML marked
+/// multi-line): segmented into lines before reading.
+pub fn is_multiline(l: &Loaded) -> bool {
+    l.capture.kind == Kind::Words && l.manifest["lines"] == "multi"
+}
+
+/// Score a multi-line reading: the lines' best readings joined by spaces
+/// against the whole reference (`reference`, lines joined by spaces), and
+/// each line against the expected line of the same rank when the line
+/// counts agree.
+pub fn score_lines(
+    reference: &str,
+    expected: &[&str],
+    lines: impl Iterator<Item = Result<Vec<Value>, String>>,
+) -> Value {
+    let readings: Vec<Result<Vec<Value>, String>> = lines.collect();
+    if let Some(Err(e)) = readings.iter().find(|r| r.is_err()) {
+        return json!({"error": e});
+    }
+    let readings: Vec<Vec<Value>> = readings.into_iter().flatten().collect();
+    let top = |n: &[Value]| {
+        n.first()
+            .and_then(|c| c["text"].as_str())
+            .unwrap_or("")
+            .to_string()
+    };
+    let joined = readings
+        .iter()
+        .map(|n| top(n))
+        .filter(|t| !t.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ");
+    let mut v = score(Kind::Words, reference, vec![json!({"text": joined})]);
+    let aligned = readings.len() == expected.len();
+    v["lines"] = json!(readings
+        .iter()
+        .enumerate()
+        .map(|(i, n)| {
+            if aligned {
+                let mut line = score(Kind::Words, expected[i], n.clone());
+                line["reference"] = json!(expected[i]);
+                line
+            } else {
+                json!({"top": top(n), "reference": null})
+            }
+        })
+        .collect::<Vec<_>>());
+    v["line_counts"] = json!({"found": readings.len(), "expected": expected.len()});
+    v
+}
+
 /// True if cached results were made from this ZIP with these models.
 pub fn current(results: &Value, l: &Loaded, settings: &Settings) -> bool {
     let tags: Vec<&str> = results["models"]
@@ -776,7 +863,13 @@ pub fn current(results: &Value, l: &Loaded, settings: &Settings) -> bool {
         .flatten()
         .filter_map(Value::as_str)
         .collect();
+    // Multi-line texts analysed before line segmentation are stale.
+    let segmented = !is_multiline(l)
+        || results["samples"]
+            .as_object()
+            .is_some_and(|m| m.values().all(|s| s.get("segmentation").is_some()));
     results["zip_sha256"] == l.sha256.as_str()
+        && segmented
         && pins_match
         && tags == settings.tags(l.capture.kind)
         && readings == settings.labels(l.capture.kind)
@@ -841,5 +934,33 @@ mod tests {
         assert_eq!(agg["a"]["samples"], 1);
         assert_eq!(agg["a"]["categories"]["accent_lost"], 2);
         assert_eq!(agg["a"]["by_output_type"]["text"]["exact"], 0);
+    }
+
+    #[test]
+    fn multiline_scores_each_line_and_the_whole() {
+        let n = |t: &str| Ok(vec![json!({"text": t, "score": 1.0})]);
+        let v = score_lines(
+            "abc def ghi",
+            &["abc def", "ghi"],
+            vec![n("abc def"), n("ghx")].into_iter(),
+        );
+        assert_eq!(v["top"], "abc def ghx");
+        assert_eq!(v["exact"], false);
+        assert_eq!(v["lines"][0]["exact"], true);
+        assert_eq!(v["lines"][0]["reference"], "abc def");
+        assert_eq!(v["lines"][1]["rate"], 1.0 / 3.0);
+        assert_eq!(v["line_counts"], json!({"found": 2, "expected": 2}));
+        // Line counts differ: whole-text score only, lines unscored.
+        let v = score_lines(
+            "abc def ghi",
+            &["abc def", "ghi"],
+            vec![n("abc def ghi")].into_iter(),
+        );
+        assert_eq!(v["exact"], true);
+        assert!(v["lines"][0]["reference"].is_null());
+        assert_eq!(v["line_counts"]["found"], 1);
+        // An error on any line is the model's error.
+        let e = score_lines("a", &["a"], vec![Err("boom".to_string())].into_iter());
+        assert_eq!(e["error"], "boom");
     }
 }

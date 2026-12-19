@@ -57,8 +57,8 @@ const strings = {
     allowEval: 'evaluation allowed', allowTrain: 'training allowed', ccby: 'CC BY 4.0 licence accepted',
     fileIt: 'File it', filed: 'Filed in', traces: 'traces', nPoints: 'points', timed: 'with time',
     untimedFile: 'no time channel', tooLarge: 'file too large', rawInkml: 'raw InkML (generated manifest)',
-    rawDerived: 'raw InkML, manifest derived from CONSENT.md', multilinePending: 'multi-line: segmentation to come, ' +
-      'read as one line', linesCount: 'lines', notConfirmed: 'no expected text: not analysed',
+    rawDerived: 'raw InkML, manifest derived from CONSENT.md', multilinePending: 'multi-line: segmented into lines at analysis',
+    linesFound: 'lines found', linesExpected: 'expected', lineShort: 'L', linesCount: 'lines', notConfirmed: 'no expected text: not analysed',
     'im-finger': 'finger', 'im-stylus-screen': 'stylus on screen', 'im-pen-tablet': 'pen tablet',
     'im-mouse': 'mouse', 'im-trackpad': 'trackpad', 'im-other': 'other',
   },
@@ -116,8 +116,8 @@ const strings = {
     allowEval: 'évaluation permise', allowTrain: 'entraînement permis', ccby: 'licence CC BY 4.0 acceptée',
     fileIt: 'Classer', filed: 'Classé dans', traces: 'traits', nPoints: 'points', timed: 'avec le temps',
     untimedFile: 'pas de canal temps', tooLarge: 'fichier trop gros', rawInkml: 'InkML brut (manifeste généré)',
-    rawDerived: 'InkML brut, manifeste déduit de CONSENT.md', multilinePending: 'multiligne : segmentation à venir, ' +
-      'lu comme une seule ligne', linesCount: 'lignes', notConfirmed: 'pas de texte attendu : non analysé',
+    rawDerived: 'InkML brut, manifeste déduit de CONSENT.md', multilinePending: 'multiligne : segmentée en lignes à l’analyse',
+    linesFound: 'lignes trouvées', linesExpected: 'attendues', lineShort: 'L', linesCount: 'lignes', notConfirmed: 'pas de texte attendu : non analysé',
     'im-finger': 'doigt', 'im-stylus-screen': 'stylet sur écran', 'im-pen-tablet': 'tablette graphique',
     'im-mouse': 'souris', 'im-trackpad': 'pavé tactile', 'im-other': 'autre',
   },
@@ -578,6 +578,7 @@ class Player {
     });
     this.playing = false;
     this.order = false;
+    this.boxes = [];
     this.onchange = null;
     this.build();
     this.time = this.duration;
@@ -630,10 +631,29 @@ class Player {
     });
     this.numbers.setAttribute('display', this.order ? 'inline' : 'none');
     this.svg.append(this.numbers);
+    // Line boxes of the segmentation, numbered top to bottom.
+    this.boxes.forEach((b, i) => {
+      if (!Array.isArray(b) || b.length !== 4) return;
+      const [x0, y0, x1, y1] = b.map(num);
+      const pad = size * 0.01;
+      this.svg.append(svgEl('rect', {
+        class: 'line-box', x: x0 - pad, y: y0 - pad, width: x1 - x0 + 2 * pad, height: y1 - y0 + 2 * pad,
+        'stroke-width': width / 2, 'stroke-dasharray': `${width * 2} ${width}`,
+      }));
+      const label = svgEl('text', { class: 'line-label', x: x0 - pad, y: y0 - 2 * pad, stroke: 'none',
+        'font-size': (size * 0.04).toFixed(1) });
+      label.textContent = `${t('lineShort')}${i + 1}`;
+      this.svg.append(label);
+    });
     this.tip = svgEl('circle', { class: 'tip', r: Math.min(width * 1.6, size * 0.02), display: 'none' });
     this.svg.append(this.tip);
     this.time = fraction * this.line.duration;
     if (this.parts.length) this.render(this.time);
+  }
+
+  showLines(boxes) {
+    this.boxes = boxes || [];
+    this.build();
   }
 
   showOrder(on) {
@@ -932,6 +952,7 @@ async function openViewer(id, sample) {
   stopGroup();
   const p = new Player(ink, `${t('inkOf')} ${sample}`);
   viewer.player = p;
+  if (segmentations.get(sample)?.length) p.showLines(segmentations.get(sample));
   p.showOrder($('viewer-order').checked);
   target.append(p.svg);
   p.onchange = () => { $('viewer-play').textContent = p.playing ? t('pause') : t('replay'); };
@@ -1108,11 +1129,26 @@ function modelBlock(tag, r, kind) {
     d.append(ol);
     div.append(d);
   }
+  if (Array.isArray(r.lines) && kind !== 'math') {
+    const ol = el('ol', null, 'lines');
+    for (const line of r.lines) {
+      const li = el('li');
+      if (line.error) li.append(el('span', line.error, 'error'));
+      else if (line.reference === null || line.reference === undefined) li.append(el('span', line.top || '∅', 'reading'));
+      else {
+        li.append(el('span', line.exact ? '✓ ' : '✗ ', line.exact ? 'ok' : 'ko'), diff(line.segments, line.top),
+          el('span', ` ${pct(line.rate)}`, 'muted'));
+      }
+      ol.append(li);
+    }
+    div.append(ol);
+  }
   const cats = categoryText(r.categories);
   if (cats) div.append(el('div', cats, 'cats'));
   return div;
 }
 
+const segmentations = new Map(); // sample id → line boxes of its analysis
 const inkCache = new Map(); // sample id → ink JSON of the capture page shown
 const players = new Map(); // sample id → Player of the cards shown
 
@@ -1160,6 +1196,9 @@ function card(data, s) {
   fetchInk(data.meta.id, s.id).then(json => {
     const player = new Player(json, `${t('inkOf')} ${s.id}`);
     players.set(s.id, player);
+    const boxes = (s.segmentation?.lines || []).map(line => line.box);
+    segmentations.set(s.id, boxes);
+    if (boxes.length) player.showLines(boxes);
     ink.append(player.svg);
     untimed.hidden = json.timed;
     play.disabled = false;
@@ -1184,7 +1223,13 @@ function card(data, s) {
   for (const [k, v] of rows) info.append(el('dt', k), el('dd', v));
   div.append(info);
   if (!s.confirmed && data.meta.source?.startsWith('raw-inkml')) div.append(el('div', t('notConfirmed'), 'untimed'));
-  if (s.lines > 1) div.append(el('div', t('multilinePending'), 'untimed'));
+  if (s.segmentation) {
+    const c = s.segmentation;
+    div.append(el('div', `${c.lines.length} ${t('linesFound')}, ${c.expected} ${t('linesExpected')}`,
+      c.lines.length === c.expected ? 'muted' : 'untimed'));
+  } else if (s.lines > 1) {
+    div.append(el('div', t('multilinePending'), 'untimed'));
+  }
   for (const [tag, r] of Object.entries(s.analysis || {})) div.append(modelBlock(tag, r, data.meta.kind));
   return div;
 }

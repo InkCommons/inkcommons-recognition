@@ -156,3 +156,6 @@ dialog header h2 { margin: 0; }
 .raw-form textarea { display: block; width: 100%; box-sizing: border-box; margin-top: .2rem; }
 .raw-form label.block { display: block; }
 .raw-fields { display: flex; flex-wrap: wrap; gap: .8rem; }
+.ink .line-box { fill: none; stroke: var(--route-eval); }
+.ink .line-label { fill: var(--route-eval); font-family: system-ui, sans-serif; }
+.model ol.lines { margin: .2rem 0; padding-left: 1.6rem; }

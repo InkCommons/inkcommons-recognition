@@ -450,6 +450,10 @@ fn capture_page(app: &App, url: &str) -> Reply {
                 .as_ref()
                 .map(|r| r["samples"][s.id.as_str()]["models"].clone())
                 .unwrap_or(Value::Null);
+            v["segmentation"] = results
+                .as_ref()
+                .map(|r| r["samples"][s.id.as_str()]["segmentation"].clone())
+                .unwrap_or(Value::Null);
             v
         })
         .collect();

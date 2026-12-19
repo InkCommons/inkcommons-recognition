@@ -382,9 +382,17 @@ it a maths capture. Its uses are the `own_captures` rules if the folder is
 listed there, none otherwise. Without an expected text the sample is shown
 but not analysed.
 
-Until line segmentation lands in recognition, a multi-line text is read
-and scored as one line (its lines joined by spaces), and the page labels
-the result "multi-line: segmentation to come".
+A multi-line text (`"lines": "multi"`) is segmented into lines at analysis
+with the recognition's `segment_lines` (`crates/recognizer/src/lines.rs`,
+M5.2b): lines top to bottom, late accents and dots attached to their line.
+Each line model reads each line's ink. The results keep the segmentation
+(the strokes and box of each line) and, per model, the lines' best readings
+joined by spaces scored against the whole expected text (lines joined by
+spaces), and each line scored against the expected line of the same rank
+when the line counts agree. The page draws the numbered line boxes on the
+ink, lists the per-line readings with their errors and CER, and says how
+many lines were found and expected. Results made before segmentation are
+shown as stale. Maths stay one formula.
 
 ### Analysis
 
