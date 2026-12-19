@@ -36,6 +36,7 @@ Do not add `Co-Authored-By` lines, model names or "Generated with" footers to co
 | `crates/math/` | Maths symbol vocabulary, LaTeX subset and symbol label graphs (no dependencies, builds for WebAssembly) | Rust |
 | `crates/eval/` | `inkrec` command: CER and WER scoring, maths label graph metrics, dataset manifest checks | Rust |
 | `crates/fixtures/` | Generates `eval/fixtures/` from the InkCommons Cursive engine | Rust |
+| `crates/inbox/` | `inkinbox`: checks and files volunteer capture ZIPs in private storage, private upload page (native only, not WebAssembly) | Data |
 | `ml/` | Julia package `InkCommonsML`: training, experiments, analysis | Julia |
 | `schema/` | JSON schemas of the shared contracts | Contracts |
 | `data/datasets.toml` | Dataset candidates and their licence review | Data |
@@ -71,6 +72,7 @@ cargo run -p inkcommons-eval -- math-recognize pairs/ context/ corpus test out/ 
 cargo run -p inkcommons-eval -- math-prompts data/prompts/math-v1.toml out.js   # check the maths prompts, write the site copy
 cargo run -p inkcommons-eval -- math-regions pairs/ context/ corpus test --truth-lines   # page maths regions against truth formulas
 cargo run -p inkcommons-fixtures   # regenerate eval/fixtures/
+cargo run -p inkcommons-inbox -- ingest a.zip      # check, classify and file capture ZIPs (docs/data/ingest.md)
 cargo build -p inkcommons-recognizer -p inkcommons-inkml --target wasm32-unknown-unknown
 ```
 
