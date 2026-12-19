@@ -283,9 +283,11 @@ The capture page shows:
   range), pressure range, counts (samples, confirmed, strokes), reading
   types, the Evaluate run and whether the SHA-256 was verified;
 - **samples**, 24 per page: the ink rendered as SVG, the prompt, the
-  reference when it differs, the reading type, the reading stored in the
-  manifest (`reading`, and `adaptedReading` if present) with its CER, the
-  current route and the analysis.
+  reference when it differs, when it was written (`started_at` to
+  `ended_at` in local time, with the duration; also under the title of the
+  enlarged view), the reading type, the reading stored in the manifest
+  (`reading`, and `adaptedReading` if present) with its CER, the current
+  route and the analysis.
 
 The ink comes from `api/ink`, an authenticated endpoint built from the
 parsed ink only (numbers, no text from the file). By default it returns one
