@@ -29,16 +29,16 @@ git -C "$stage/repo" checkout --quiet --detach "$commit"
 git -C "$stage/repo" remote remove origin
 g=data/generated
 copy() { # source destination-relative-to-repo [split whose ink is kept]...
-  local src=$1 dst=$stage/repo/$2 split
+  # The ink of the other splits is never copied; every index is.
+  local src=$1 dst=$stage/repo/$2 split skip=()
   shift 2
-  mkdir -p "$(dirname "$dst")"
-  cp -a "$src" "$dst"
   if [ $# -gt 0 ]; then
     for split in train valid test; do
-      [[ " $* " == *" $split "* ]] && continue
-      find "$dst/$split" -mindepth 2 -maxdepth 2 -type d -name '[0-9]*' -exec rm -rf {} +
+      [[ " $* " == *" $split "* ]] || skip+=(--exclude "/$split/*/[0-9]*/")
     done
   fi
+  mkdir -p "$(dirname "$dst")"
+  if [ -d "$src" ]; then rsync -a "${skip[@]}" "$src/" "$dst/"; else cp -a "$src" "$dst"; fi
 }
 copy "$main/$g/m24c/tablet" "$g/m24c/tablet"
 copy "$main/$g/m24c/nluk.txt" "$g/m24c/nluk.txt"
