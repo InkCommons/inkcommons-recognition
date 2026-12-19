@@ -585,6 +585,17 @@ local files into a bundle, each where its SHA-256 is pinned, whatever its
 name. Every analysis checks the hashes again before loading. A bundle
 pinned without a revision (none at present) can only be imported.
 
+**Local line models.** `inkinbox read-lines ID OUT NAME=DIR...` reads a
+one-line capture (words, line held-out) with unpinned local line models,
+for a dev selection such as M2.10 (`scripts/m210/README.md`). Each `DIR`
+holds `model.safetensors`, `model.alphabet.txt` and `lm/` (`fr-4.lm`,
+`en-4.lm`, `math-5.lm`, `fr.lex`, `en.lex`). Every confirmed sample is read
+with the site decoder and its prompt's output type, with four decoding
+arms in one pass: plain, open lexicon (penalty 5, text output only), test-time
+augmentation (default variants, pool 4) and both. `OUT` must be new; it is
+written mode 600 and holds the readings, so it stays private. The command
+prints counts only. A capture with test prompts needs `--read-test-once`.
+
 ### Routing
 
 Per capture or per selected samples, the maintainer can:

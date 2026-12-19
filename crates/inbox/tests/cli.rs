@@ -283,3 +283,18 @@ fn list_four_maths_samples_go_to_the_split_of_their_prompt_never_to_training() {
     assert!(!ok && err.contains("--read-test-once"), "{err}");
     let _ = std::fs::remove_dir_all(&root);
 }
+
+#[test]
+fn read_lines_refuses_test_prompts_without_the_flag() {
+    let root = private_root("read-lines");
+    let cfg = config(&root);
+    let test = file(&root, &line_zip("test", &["h09"], false));
+    let out = root.join("readings.jsonl");
+    let out = out.to_str().unwrap();
+    let (ok, _, err) = inkinbox(&cfg, &["read-lines", &test, out, "base=/nonexistent"]);
+    assert!(!ok && err.contains("--read-test-once"), "{err}");
+    assert!(!std::path::Path::new(out).exists());
+    let (ok, _, err) = inkinbox(&cfg, &["read-lines", &test, out, "nodir"]);
+    assert!(!ok && err.contains("NAME=DIR"), "{err}");
+    let _ = std::fs::remove_dir_all(&root);
+}

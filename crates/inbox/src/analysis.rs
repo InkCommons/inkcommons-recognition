@@ -18,13 +18,13 @@ use crate::ingest::Context;
 use crate::models::{self, Family, Verified};
 use crate::store::{self, Loaded};
 use crate::util;
-use inkcommons_recognizer::decode::{BeamOptions, LanguageModel, OutputType, SymbolLm};
+use inkcommons_recognizer::decode::{BeamOptions, LanguageModel, Lexicon, OutputType, SymbolLm};
 use inkcommons_recognizer::lines::{line_ink, segment_lines};
 use inkcommons_recognizer::math_parse::{recognize_n_rescored, Rescoring};
 use inkcommons_recognizer::math_prior::LatexPrior;
 use inkcommons_recognizer::metrics::{edit_distance, normalize};
 use inkcommons_recognizer::symbol_mlp::{StrokeModel, SymbolMlp};
-use inkcommons_recognizer::{CtcRecognizer, Ink, Model, Options};
+use inkcommons_recognizer::{Augment, CtcRecognizer, Ink, Model, Options};
 use serde_json::{json, Map, Value};
 use std::collections::BTreeMap;
 use std::fs;
@@ -357,10 +357,47 @@ pub fn latex_tokens(latex: &str) -> Vec<String> {
 // Readers.
 
 struct Line {
-    tag: &'static str,
+    tag: String,
     model: CtcRecognizer,
     lms: BTreeMap<&'static str, LanguageModel>,
     math_lm: LanguageModel,
+    /// Open word lexicons (`lm/{fr,en}.lex`), only for the M2.10 decoding arms.
+    lexicons: BTreeMap<&'static str, Lexicon>,
+}
+
+/// The M2.10 decoding arms (eval/thresholds/m2.10-real.toml, [decoding]),
+/// with the semantics of `inkrec batch --open-lexicon DIR 5` and `--tta default`.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Decoding {
+    Plain,
+    Lexicon,
+    Tta,
+    LexiconTta,
+}
+
+impl Decoding {
+    const ALL: [Self; 4] = [Self::Plain, Self::Lexicon, Self::Tta, Self::LexiconTta];
+    /// Unknown-word penalty of the open lexicon arms.
+    const PENALTY: f32 = 5.0;
+    /// Variants decoded at once by the TTA arms (`--tta-pool` default).
+    const POOL: usize = 4;
+
+    fn name(self) -> &'static str {
+        match self {
+            Self::Plain => "plain",
+            Self::Lexicon => "lexicon",
+            Self::Tta => "tta",
+            Self::LexiconTta => "lexicon_tta",
+        }
+    }
+
+    fn lexicon(self) -> bool {
+        matches!(self, Self::Lexicon | Self::LexiconTta)
+    }
+
+    fn tta(self) -> bool {
+        matches!(self, Self::Tta | Self::LexiconTta)
+    }
 }
 
 fn read_file(v: &Verified, file: &str) -> Result<Vec<u8>, String> {
@@ -369,25 +406,63 @@ fn read_file(v: &Verified, file: &str) -> Result<Vec<u8>, String> {
 
 impl Line {
     fn load(v: &Verified) -> Result<Self, String> {
+        Self::from_files(v.tag, |f| read_file(v, f))
+    }
+
+    /// A line model from any files: `model.safetensors`, `model.alphabet.txt`
+    /// and `lm/{fr-4,en-4,math-5}.lm`.
+    fn from_files(
+        tag: &str,
+        read: impl Fn(&str) -> Result<Vec<u8>, String>,
+    ) -> Result<Self, String> {
         let lm = |f: &str| -> Result<LanguageModel, String> {
-            LanguageModel::from_bytes(&read_file(v, f)?).map_err(|e| format!("{}/{f}: {e}", v.tag))
+            LanguageModel::from_bytes(&read(f)?).map_err(|e| format!("{tag}/{f}: {e}"))
         };
         Ok(Self {
-            tag: v.tag,
+            tag: tag.to_string(),
             model: CtcRecognizer::from_bytes(
-                &read_file(v, "model.safetensors")?,
-                &read_file(v, "model.alphabet.txt")?,
+                &read("model.safetensors")?,
+                &read("model.alphabet.txt")?,
             )
-            .map_err(|e| format!("{}: {e}", v.tag))?,
+            .map_err(|e| format!("{tag}: {e}"))?,
             lms: [("fr", lm("lm/fr-4.lm")?), ("en", lm("lm/en-4.lm")?)]
                 .into_iter()
                 .collect(),
             math_lm: lm("lm/math-5.lm")?,
+            lexicons: BTreeMap::new(),
         })
+    }
+
+    /// Adds the open word lexicons `lm/{fr,en}.lex` for the decoding arms.
+    fn with_lexicons(
+        mut self,
+        read: impl Fn(&str) -> Result<Vec<u8>, String>,
+    ) -> Result<Self, String> {
+        for lang in ["fr", "en"] {
+            let f = format!("lm/{lang}.lex");
+            let text =
+                String::from_utf8(read(&f)?).map_err(|_| format!("{}/{f}: not UTF-8", self.tag))?;
+            let lexicon =
+                Lexicon::new(text.lines()).map_err(|e| format!("{}/{f}: {e}", self.tag))?;
+            self.lexicons.insert(lang, lexicon);
+        }
+        Ok(self)
     }
 
     /// The site's decoder (crates/wasm/src/lib.rs, Engine::beam) with its defaults.
     fn read(&self, ink: &Ink, language: &str, output: OutputType) -> Result<Vec<Value>, String> {
+        self.read_with(ink, language, output, Decoding::Plain)
+    }
+
+    /// [`Self::read`] with a decoding arm: the open lexicon only for text
+    /// output with a word LM (plain decoding otherwise), TTA on every output.
+    fn read_with(
+        &self,
+        ink: &Ink,
+        language: &str,
+        output: OutputType,
+        decoding: Decoding,
+    ) -> Result<Vec<Value>, String> {
         let lm = self.lms.get(language).filter(|_| output.uses_words());
         let math = matches!(output, OutputType::InlineMath | OutputType::Alphanumeric);
         let mut beam = if lm.is_some() {
@@ -422,6 +497,14 @@ impl Line {
                 numeric_class: false,
             });
         }
+        if decoding.lexicon() && output == OutputType::Text && lm.is_some() {
+            let lexicon = self
+                .lexicons
+                .get(language)
+                .ok_or_else(|| format!("{}: no lm/{language}.lex", self.tag))?;
+            beam.lexicon = Some(lexicon);
+            beam.unknown_word_penalty = Some(Decoding::PENALTY);
+        }
         beam.validate()?;
         let options = Options {
             languages: vec![if lm.is_some() { language } else { "fr" }.to_string()],
@@ -429,10 +512,13 @@ impl Line {
             output_type: output,
             ..Default::default()
         };
-        let result = self
-            .model
-            .recognize_with_beam(ink, &options, beam)
-            .map_err(|e| format!("{}: {e:?}", self.tag))?;
+        let result = if decoding.tta() {
+            self.model
+                .recognize_augmented(ink, &options, beam, &Augment::DEFAULT, Decoding::POOL)
+        } else {
+            self.model.recognize_with_beam(ink, &options, beam)
+        }
+        .map_err(|e| format!("{}: {e:?}", self.tag))?;
         Ok(result
             .candidates
             .iter()
@@ -626,6 +712,44 @@ pub fn aggregate(samples: &Map<String, Value>, tags: &[String]) -> Value {
 }
 
 /// Run the analysis of one capture in this process. Used by `inkinbox analyse`.
+/// Read every confirmed sample of a one-line capture (words, Evaluate or
+/// held-out line) with line models from local directories (M2.10
+/// candidates), with the site's decoder and each sample's output type.
+/// Each directory holds `model.safetensors`, `model.alphabet.txt` and
+/// `lm/{fr-4,en-4,math-5}.lm`. One row per model and sample: the private
+/// truth and the best reading, for the caller to score; nothing is written.
+pub fn read_lines(l: &Loaded, models: &[(String, PathBuf)]) -> Result<Vec<Value>, String> {
+    if matches!(l.capture.kind, Kind::Math | Kind::Multiline) {
+        return Err("read-lines reads one-line captures only".into());
+    }
+    let mut rows = Vec::new();
+    for (name, dir) in models {
+        let read =
+            |f: &str| fs::read(dir.join(f)).map_err(|e| format!("{}: {e}", dir.join(f).display()));
+        let line = Line::from_files(name, read)?.with_lexicons(read)?;
+        for s in l.capture.samples.iter().filter(|s| s.confirmed) {
+            let entry = l.entry(&s.id);
+            let output = output_type(entry);
+            let ink = l.ink(&s.id)?;
+            // Every decoding arm in the same pass: a test capture is read once.
+            for decoding in Decoding::ALL {
+                let top = line
+                    .read_with(&ink, &l.capture.language, output, decoding)?
+                    .first()
+                    .and_then(|c| c["text"].as_str())
+                    .unwrap_or("")
+                    .to_string();
+                rows.push(json!({
+                    "model": name, "decoding": decoding.name(), "sample": s.id,
+                    "prompt": s.prompt, "category": entry.and_then(|e| e["category"].as_str()),
+                    "output_type": output_name(entry), "truth": s.text, "top": top,
+                }));
+            }
+        }
+    }
+    Ok(rows)
+}
+
 pub fn run(ctx: &Context, settings: &Settings, id: &str) -> Result<Value, String> {
     let loaded = store::open(ctx, id)?;
     let capture_dir = loaded.analysis_dir.clone();
