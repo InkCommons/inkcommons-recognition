@@ -4,6 +4,11 @@
 - Scope: the symbols the on-screen maths keyboard of the formula editor in
   the website demo offers, and vectors as used in French secondary school
   and physics.
+- Update: the Engine column follows `inkcommons-cursive` at `8ace193`
+  (#28): own forms for ϵ ϑ ϕ ϖ ϱ ς, labelled as their v1 letter, and ψ Γ Θ
+  Λ Φ Ψ in the formula path. Since `1831a5c` (#26) the engine also writes an
+  empty group or an editor placeholder as an empty box. Other layers are
+  unchanged.
 - Bases audited: this repository at `045152f` (vocabulary v1,
   `inksynth-math-1`, the M8.11c prior), `inkcommons-cursive` at `6cc067b` (the
   website embeds `60cc5a8d`, which has the same symbol list), and
@@ -48,7 +53,7 @@ The other keyboard symbols, 81 rows:
 | Vocabulary v1 and canonicaliser | 35 | 4 | 42 |
 | Synthetic grammar (inksynth-math-1) | 35 | 3 | 43 |
 | LaTeX prior (M8.11c) | 35 | 3 | 43 |
-| Cursive engine (formula path) | 35 | 27 | 19 |
+| Cursive engine (formula path) | 47 | 15 | 19 |
 | Formula editor round trip | 33 | 46 | 2 |
 | Capture prompt lists | 27 | 0 | 54 |
 
@@ -59,8 +64,9 @@ In short:
   set theory, logic, double arrows, ∂, ∬, the decorations, half the Greek
   alphabet and all of vectors. The canonicaliser rejects them by design: the
   spec places accents, vector arrows, matrices and environments outside v1.
-- The **cursive engine** draws the same set in its formula path. It has
-  glyphs for most missing Greek letters, but only in its plain-text path.
+- The **cursive engine** draws the same set in its formula path. Since
+  `8ace193` it also draws the Greek variant forms, plus ψ Γ Θ Λ Φ Ψ. The
+  other missing Greek letters have glyphs only in its plain-text path.
 - The **formula editor** offers almost everything, but most of what it
   writes is rejected downstream. It sends the LaTeX to the engine without
   any rewriting, and the engine is the website's only canonicaliser.
@@ -272,7 +278,7 @@ they need a multi-row layout).
 | `\arcsin` `\arccos` `\arctan` | ✗ | ✗ | ✗ | ✗ | ~ | ✗ | `\arctan` (option only) | no key for `\arcsin`, `\arccos` |
 | `\ln` `\log` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | `\ln`, `\log` |  |
 | `\log_{10}` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | Shift: `\log_{10}` |  |
-| `\exp` | ✓ | ✓ | ✓ | ✓ | ~ | ✓ | `\exp\left(#0\right)` | 130 of 76,300 grammar lines; the key's placeholder must be filled |
+| `\exp` | ✓ | ✓ | ✓ | ✓ | ~ | ✓ | `\exp\left(#0\right)` | 130 of 76,300 grammar lines; an empty placeholder blocks the rewrite (site fix) |
 | `\lim`, `\lim_{x\to\infty}` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | `\lim_{#?}`, Shift: `\lim_{x\to\infty}` |  |
 | e | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | `\exponentialE` | alias added (PR below) |
 | `\pi` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | `\pi` |  |
@@ -361,14 +367,14 @@ they need a multi-row layout).
 | `\xi` ξ | ✗ | ✗ | ✗ | ~ | ~ | ✗ | `\xi` | the engine has the glyph in its text path only |
 | `\upsilon` υ | ✗ | ✗ | ✗ | ~ | ~ | ✗ | `\upsilon` | the engine has the glyph in its text path only |
 | `\chi` χ | ✗ | ✗ | ✗ | ~ | ~ | ✗ | `\chi` | the engine has the glyph in its text path only |
-| `\psi` ψ | ✗ | ✗ | ✗ | ~ | ~ | ✗ | `\psi` | the engine has the glyph in its text path only |
+| `\psi` ψ | ✗ | ✗ | ✗ | ✓ | ~ | ✗ | `\psi` | the engine writes it since `8ace193` |
 | `\omicron` ο | ✓ | ✓ | ✓ | ~ | ~ | ✗ | `\omicron` | read as Latin o (PR below); the engine rejects `\omicron` |
-| `\varepsilon` ϵ | ~ | ~ | ~ | ~ | ✓ | ✗ | `\varepsilon` | alias of `\epsilon` by design (one handwritten letter) |
-| `\varphi` ϕ | ~ | ~ | ~ | ~ | ✓ | ✗ | `\varphi` | alias of `\phi` |
-| `\vartheta` ϑ | ✗ | ✗ | ✗ | ~ | ~ | ✗ | `\vartheta` | the engine draws θ |
-| `\varpi` ϖ | ✗ | ✗ | ✗ | ~ | ~ | ✗ | `\varpi` | the engine draws π |
-| `\varrho` ϱ | ✗ | ✗ | ✗ | ~ | ~ | ✗ | `\varrho` | the engine draws ρ |
-| `\varsigma` ς | ✗ | ✗ | ✗ | ~ | ~ | ✗ | `\varsigma` | the engine draws σ, not ς |
+| `\varepsilon` ϵ | ~ | ~ | ~ | ✓ | ✓ | ✗ | `\varepsilon` | alias of `\epsilon` by design (one handwritten letter); the engine draws its own form since `8ace193`, labelled `\epsilon` |
+| `\varphi` ϕ | ~ | ~ | ~ | ✓ | ✓ | ✗ | `\varphi` | alias of `\phi`; own form in the engine, labelled `\phi` |
+| `\vartheta` ϑ | ✗ | ✗ | ✗ | ✓ | ~ | ✗ | `\vartheta` | own form in the engine since `8ace193`, labelled `\theta` |
+| `\varpi` ϖ | ✗ | ✗ | ✗ | ✓ | ~ | ✗ | `\varpi` | own form in the engine, labelled `\pi` |
+| `\varrho` ϱ | ✗ | ✗ | ✗ | ✓ | ~ | ✗ | `\varrho` | own form in the engine, labelled `\rho` |
+| `\varsigma` ς | ✗ | ✗ | ✗ | ✓ | ~ | ✗ | `\varsigma` | own form in the engine, labelled `\sigma` |
 | `\varkappa` ϰ | ✗ | ✗ | ✗ | ✗ | ~ | ✗ | `\varkappa` |  |
 
 ### Greek uppercase
@@ -377,13 +383,13 @@ they need a multi-row layout).
 | --- | :-: | :-: | :-: | :-: | :-: | :-: | --- | --- |
 | `\Delta` Δ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | `\Delta` |  |
 | `\Pi` `\Sigma` `\Omega` | ✓ | ✓ | ✓ | ✓ | ✓ | ✗ | `\Pi`, `\Sigma`, `\Omega` | as letters; ∑ and ∏ are in the lists |
-| `\Gamma` Γ | ✗ | ✗ | ✗ | ~ | ~ | ✗ | `\Gamma` | the engine has the glyph in its text path only |
-| `\Theta` Θ | ✗ | ✗ | ✗ | ~ | ~ | ✗ | `\Theta` | the engine has the glyph in its text path only |
-| `\Lambda` Λ | ✗ | ✗ | ✗ | ~ | ~ | ✗ | `\Lambda` | the engine has the glyph in its text path only |
+| `\Gamma` Γ | ✗ | ✗ | ✗ | ✓ | ~ | ✗ | `\Gamma` | the engine writes it since `8ace193` |
+| `\Theta` Θ | ✗ | ✗ | ✗ | ✓ | ~ | ✗ | `\Theta` | the engine writes it since `8ace193` |
+| `\Lambda` Λ | ✗ | ✗ | ✗ | ✓ | ~ | ✗ | `\Lambda` | the engine writes it since `8ace193` |
+| `\Phi` Φ | ✗ | ✗ | ✗ | ✓ | ~ | ✗ | `\Phi` | the engine writes it since `8ace193` |
+| `\Psi` Ψ | ✗ | ✗ | ✗ | ✓ | ~ | ✗ | `\Psi` | the engine writes it since `8ace193` |
 | `\Xi` Ξ | ✗ | ✗ | ✗ | ~ | ~ | ✗ | `\Xi` | the engine has the glyph in its text path only |
 | `\Upsilon` Υ | ✗ | ✗ | ✗ | ~ | ~ | ✗ | `\Upsilon` | the engine has the glyph in its text path only |
-| `\Phi` Φ | ✗ | ✗ | ✗ | ~ | ~ | ✗ | `\Phi` | the engine has the glyph in its text path only |
-| `\Psi` Ψ | ✗ | ✗ | ✗ | ~ | ~ | ✗ | `\Psi` | the engine has the glyph in its text path only |
 | Α Β Ε Ζ Η Ι Κ Μ Ν Ο Ρ Τ Χ | ✓ | ✓ | ✓ | ✓ | ~ | ✓ | `\char\"0391` … `\char\"03A7`; Κ: `\Kappa` | read as Latin capitals (PR below); the engine rejects `\char` and `\Kappa` |
 | ϒ (`\varUpsilon`) | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | no key |  |
 | Ɛ | ✗ | ✗ | ✗ | ✗ | ~ | ✗ | `\char\"0190` | Latin capital open E (U+0190), not Greek |
@@ -412,10 +418,11 @@ problems are all in the other direction, from the editor to the engine and
 to recognition:
 
 1. **Empty placeholders.** Keys such as `\lim_{#?}`, `\exp\left(#0\right)`
-   and `x^{#?}` leave a `\placeholder{}` until the slot is filled, and the
-   engine then rejects the formula. Reading the field without placeholders
-   would only leave an empty group, which is rejected too, so the current
-   « unsupported » message is correct. No change.
+   and `x^{#?}` leave a `\placeholder{}` until the slot is filled. Up to
+   engine `60cc5a8` an empty slot made the whole formula fail. Since
+   `1831a5c` (`inkcommons-cursive` #26) an empty group or placeholder is an
+   empty box, and the rest of the formula is written. The website picks
+   this up with its engine bump.
 2. **Editor spellings**: `\exponentialE`, `\mathrm{d}`, `\char"0391`,
    `\Kappa`, `\omicron`, `\lvert`, `\operatorname{…}`. Recognition now
    accepts them; the engine accepts some and was sent the rest.
