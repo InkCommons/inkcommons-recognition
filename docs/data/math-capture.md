@@ -57,6 +57,24 @@ List 1 was read once, as the M8.11 test, and is not read again; list 3
 **test** split: `inkrec math-recognize ... test OUT --list 3` reads only the
 list 3 formulas of that split, and `scripts/m8.11b.sh test` reads them once.
 
+**The Evaluate page's list, never test or dev.**
+[`math-eval-v1.toml`](../../data/prompts/math-eval-v1.toml) (CC0) holds 40
+short school and college formulas, `e01` to `e40`, for the **Math formulas**
+set of the website's Evaluate recognition page. Writers see these prompts
+while testing the reader, so the list is separate: its manifest identifier is
+`inkcommons-math-eval-prompts` (version 1, short name `math-eval-v1`), no
+canonical form is shared with lists 1 to 3 (checked by the tests), and its
+sessions go to their own split, **`eval-extra`**. `inkrec math-recognize`
+reads only `train`, `valid` and `test`, so `eval-extra` is never used for
+model selection or testing. The Evaluate page writes the same ZIP format as
+the capture page, with this list in `prompts`. Its site copy is generated as
+for the other lists:
+
+```sh
+cargo run --locked -p inkcommons-eval -- math-prompts data/prompts/math-eval-v1.toml \
+  ../inkcommons.github.io/recognition/evaluate/math-eval-prompts.js
+```
+
 ## Consent, licence and confirmation
 
 The maths mode uses the same consent block as the word capture: credit
@@ -156,8 +174,8 @@ annotations against the manifest, and drops:
 - formulas not confirmed by the writer.
 
 It writes a [maths corpus](../datasets/inkcommons-synthetic-math.md#layout-of-a-run)
-with a `test` split for list 1 and a `valid` (dev) split for list 2, laid
-out the same way:
+with a `test` split for lists 1 and 3, a `valid` (dev) split for list 2 and
+an `eval-extra` split for the Evaluate page's list, laid out the same way:
 
 ```text
 manifest.json     dataset approval, prompt list hash, split rule, counts,
@@ -172,8 +190,10 @@ test/<id>.lg      layout-only reference label graph of the canonical LaTeX
 ```
 
 **Split.** Rule `by-prompt-list-v1`: the `prompts.version` field of each
-session manifest decides, never file names or order. List 1 sessions go to
-`test/`, list 2 sessions to `valid/` (dev), each with its own `index.jsonl`.
+session manifest decides, never file names or order. List 1 and 3 sessions go
+to `test/`, list 2 sessions to `valid/` (dev) and `math-eval-v1` sessions
+(`prompts.list` = `inkcommons-math-eval-prompts`) to `eval-extra/`, each with
+its own `index.jsonl`.
 Nothing is trained or tuned on the test split, whatever the training box
 says. The same session given twice is an error. Formulas are numbered after
 sorting by split, session (a hash of the session manifest) and sample

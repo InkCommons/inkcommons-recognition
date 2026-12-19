@@ -359,14 +359,33 @@ fn maths_captures_keep_only_publishable_confirmed_formulas_split_by_prompt_list(
     .unwrap();
     let read = |p: &str| fs::read_to_string(out.join(p)).unwrap();
     let manifest: Value = serde_json::from_str(&read("manifest.json")).unwrap();
-    assert_eq!(manifest["formulas"], 5);
-    assert_eq!(manifest["sessions"], 3);
+    assert_eq!(manifest["formulas"], 8);
+    assert_eq!(manifest["sessions"], 4);
     // The second session did not accept CC BY 4.0: excluded.
     assert_eq!(manifest["excluded"]["unpublishable_formulas"], 1);
-    // The prompt list decides the split: list 1 is test, list 2 dev (valid).
+    // The prompt list decides the split: list 1 is test, list 2 dev (valid),
+    // the Evaluate page's list eval-extra, never test or valid.
     assert_eq!(manifest["split"]["rule"], "by-prompt-list-v1");
     assert_eq!(manifest["split"]["test"], 3);
     assert_eq!(manifest["split"]["valid"], 2);
+    assert_eq!(manifest["split"]["eval-extra"], 3);
+    let extra: Vec<Value> = read("eval-extra/index.jsonl")
+        .lines()
+        .map(|l| serde_json::from_str(l).unwrap())
+        .collect();
+    let extra_ids: Vec<(u64, &str)> = extra
+        .iter()
+        .map(|r| (r["id"].as_u64().unwrap(), r["prompt"].as_str().unwrap()))
+        .collect();
+    assert_eq!(extra_ids, [(1, "e03"), (2, "e17"), (3, "e29")]);
+    assert_eq!(extra[0]["latex"][0], r"2 y + 5 \leq 1 3");
+    assert_eq!(extra[0]["path"], "eval-extra/00000001.inkml");
+    let lists = manifest["prompts"].as_array().unwrap();
+    assert!(lists
+        .iter()
+        .any(|l| l["list"] == "inkcommons-math-eval-prompts"
+            && l["split"] == "eval-extra"
+            && l["used"] == true));
     assert_eq!(manifest["licence"], "CC-BY-4.0");
     assert!(!out.join("train").exists());
     let dev: Vec<Value> = read("valid/index.jsonl")
@@ -377,7 +396,7 @@ fn maths_captures_keep_only_publishable_confirmed_formulas_split_by_prompt_list(
         .iter()
         .map(|r| (r["id"].as_u64().unwrap(), r["prompt"].as_str().unwrap()))
         .collect();
-    assert_eq!(ids, [(4, "d13"), (5, "d37")]);
+    assert_eq!(ids, [(7, "d13"), (8, "d37")]);
     // The dev session records its input method; the older test sessions
     // have none and convert as "unknown". Both are counted.
     assert!(dev.iter().all(|r| r["input"] == "stylus-screen"));
@@ -386,9 +405,9 @@ fn maths_captures_keep_only_publishable_confirmed_formulas_split_by_prompt_list(
         == serde_json::json!({"xHeight": 40, "lineHeight": 153.85, "baselineY": 107.7, "unit": "CSS px"})));
     assert_eq!(
         manifest["input_methods"],
-        serde_json::json!({"stylus-screen": 2, "unknown": 3})
+        serde_json::json!({"finger": 3, "stylus-screen": 2, "unknown": 3})
     );
-    assert_eq!(dev[1]["path"], "valid/00000005.inkml");
+    assert_eq!(dev[1]["path"], "valid/00000008.inkml");
     let rows: Vec<Value> = read("test/index.jsonl")
         .lines()
         .map(|l| serde_json::from_str(l).unwrap())
@@ -402,12 +421,12 @@ fn maths_captures_keep_only_publishable_confirmed_formulas_split_by_prompt_list(
     );
     assert_eq!(rows[2]["latex"][0], "E = m c ^ { 2 }");
     // Strokes are kept and the maths region covers them, without truth.
-    let (doc, annotation) = inkcommons_inkml::math::read(&read("test/00000003.inkml")).unwrap();
+    let (doc, annotation) = inkcommons_inkml::math::read(&read("test/00000006.inkml")).unwrap();
     let region = &annotation.unwrap().regions[0];
     assert!(region.truth.is_none());
     assert_eq!(region.strokes.len(), doc.ink.strokes.len());
     assert_eq!(rows[2]["strokes"], doc.ink.strokes.len());
-    let reference = inkcommons_math::lg::read(&read("test/00000003.lg")).unwrap();
+    let reference = inkcommons_math::lg::read(&read("test/00000006.lg")).unwrap();
     assert_eq!(reference.canonical_latex().unwrap(), "E = m c ^ { 2 }");
     assert!(reference.symbols.iter().all(|s| s.strokes.is_empty()));
     // The same input gives the same bytes.
@@ -420,7 +439,11 @@ fn maths_captures_keep_only_publishable_confirmed_formulas_split_by_prompt_list(
         &["--test-fixtures"],
     )
     .unwrap();
-    for index in ["test/index.jsonl", "valid/index.jsonl"] {
+    for index in [
+        "test/index.jsonl",
+        "valid/index.jsonl",
+        "eval-extra/index.jsonl",
+    ] {
         assert_eq!(read(index), fs::read_to_string(again.join(index)).unwrap());
     }
     fs::remove_dir_all(&out).unwrap();

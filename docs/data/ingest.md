@@ -45,9 +45,10 @@ For each ZIP:
      (`node crates/wasm/js/site-capture-zips.mjs`), and the check script
      verifies they are current.
    - **Maths** ([math-capture.md](math-capture.md)): manifest v1, prompt list
-     name, version and SHA-256 against this repository's list (`math-v1` is
-     the test split, `math-v2` the dev split), the licence, uses and input
-     method, each formula's canonical LaTeX against the list, `refs.tsv`, the
+     name, version and SHA-256 against this repository's list (`math-v1` and
+     `math-v3` go to the test split, `math-v2` to the dev split, and the
+     Evaluate page's `math-eval-v1` to `eval-extra`, never test or dev), the
+     licence, uses and input method, each formula's canonical LaTeX against the list, `refs.tsv`, the
      InkML annotations of every confirmed formula, and each optional
      `pressure` (against the ink of confirmed formulas) and `guides`.
    - **Duplicates:** the SHA-256 of the ZIP is compared with every

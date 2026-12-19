@@ -6,14 +6,14 @@
 use crate::math::engine_row;
 use crate::Result;
 use inkcommons_cursive::{layout_formula, FormulaOptions, FrenchHand};
-use inkcommons_eval::math_prompts::{self, LIST_ID};
+use inkcommons_eval::math_prompts::{self, EVAL_LIST_ID, LIST_ID};
 use inkcommons_math::latex;
 use serde_json::json;
 use sha2::{Digest, Sha256};
 use std::fs;
 use std::path::PathBuf;
 
-const USAGE: &str = "inksynth math-capture --out NEW_DIR --prompts m01,m02 [--seed N] [--hand NAME] [--no-licence] [--no-evaluation] [--list 1|2|3] [--input METHOD] [--guides X_HEIGHT]";
+const USAGE: &str = "inksynth math-capture --out NEW_DIR --prompts m01,m02 [--seed N] [--hand NAME] [--no-licence] [--no-evaluation] [--list 1|2|3|eval] [--input METHOD] [--guides X_HEIGHT]";
 
 /// CSS pixels per engine unit, close to a formula written on a phone.
 const SCALE: f64 = 40.0;
@@ -89,6 +89,7 @@ fn pad_guides(x_height: f64) -> serde_json::Value {
 pub fn main(mut args: impl Iterator<Item = String>) -> Result<()> {
     let (mut out, mut ids, mut seed, mut hand) = (None, None, 7u64, FrenchHand::Connected);
     let (mut licence, mut evaluation, mut version) = (true, true, 1u32);
+    let mut list_id = LIST_ID;
     let mut input = None;
     let mut guides = None;
     while let Some(flag) = args.next() {
@@ -107,7 +108,11 @@ pub fn main(mut args: impl Iterator<Item = String>) -> Result<()> {
             }
             "--no-licence" => licence = false,
             "--no-evaluation" => evaluation = false,
-            "--list" => version = value()?.parse()?,
+            // `eval`: the Evaluate page's list (math-eval-v1, split eval-extra).
+            "--list" => match value()?.as_str() {
+                "eval" => (list_id, version) = (EVAL_LIST_ID, 1),
+                n => version = n.parse()?,
+            },
             // A confirmed input method, as the page writes it, guessed right.
             "--input" => input = Some(value()?),
             // The pad's guides as the page records them for a chosen x-height
@@ -118,7 +123,7 @@ pub fn main(mut args: impl Iterator<Item = String>) -> Result<()> {
     }
     let out = out.ok_or(USAGE)?;
     let ids = ids.ok_or(USAGE)?;
-    let list = math_prompts::list_version(version).ok_or("unknown list version")?;
+    let list = math_prompts::list_in(list_id, version).ok_or("unknown list version")?;
     fs::create_dir(&out)?;
     let options = FormulaOptions {
         hand,
@@ -163,8 +168,8 @@ pub fn main(mut args: impl Iterator<Item = String>) -> Result<()> {
     let mut manifest = json!({
         "version": 1,
         "kind": "math",
-        "prompts": {"list": LIST_ID, "version": list.version,
-                    "sha256": format!("{:x}", Sha256::digest(math_prompts::source(version).expect("known list")))},
+        "prompts": {"list": list_id, "version": list.version,
+                    "sha256": format!("{:x}", Sha256::digest(math_prompts::source_in(list_id, version).expect("known list")))},
         "language": "und",
         "device": "tablet",
         "units": {"X": "CSS px", "Y": "CSS px", "T": "ms from first point of sample",

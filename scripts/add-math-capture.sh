@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Add one maths capture ZIP to inkcommons-volunteer-math and rebuild the
-# corpus. The ZIP's prompt list decides its split: list 1 is test, list 2 dev
-# (valid). See docs/data/math-capture.md.
+# corpus. The ZIP's prompt list decides its split: lists 1 and 3 are test,
+# list 2 dev (valid), the Evaluate page's list (math-eval-v1) eval-extra,
+# never used for selection or testing. See docs/data/math-capture.md.
 # Usage: scripts/add-math-capture.sh path/to/inkcommons-math-capture-set2-dev.zip
 set -euo pipefail
 zip=$(realpath "${1:?usage: scripts/add-math-capture.sh ZIP}")

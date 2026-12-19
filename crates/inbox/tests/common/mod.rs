@@ -157,3 +157,14 @@ pub fn math_unlicensed_zip() -> Vec<u8> {
         fixture!("unlicensed", "manifest.json"),
     ])
 }
+
+/// Maths session of the Evaluate page's list (math-eval-v1, split eval-extra).
+pub fn math_eval_zip() -> Vec<u8> {
+    zip::write(&[
+        fixture!("eval", "formula-0001.inkml"),
+        fixture!("eval", "formula-0002.inkml"),
+        fixture!("eval", "formula-0003.inkml"),
+        fixture!("eval", "refs.tsv"),
+        fixture!("eval", "manifest.json"),
+    ])
+}

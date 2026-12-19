@@ -1,8 +1,9 @@
 //! Maths prompts for volunteer contributions (M8.14): the lists in
 //! `data/prompts/math-v1.toml` (M8.11 test set), `math-v2.toml` (dev set) and
-//! `math-v3.toml` (M8.11b test set), their
-//! checks and the copy used by the capture
-//! page of the website. See `docs/data/math-capture.md`.
+//! `math-v3.toml` (M8.11b test set), the Evaluate page's own list
+//! `math-eval-v1.toml` (split `eval-extra`, never test or dev), their checks
+//! and the copies used by the capture and evaluate pages of the website. See
+//! `docs/data/math-capture.md`.
 
 use inkcommons_math::{latex, LabelGraph};
 use serde::Deserialize;
@@ -19,6 +20,18 @@ pub const LIST_V2: &str = include_str!("../../../data/prompts/math-v2.toml");
 /// List version 3, the M8.11b test set: new formulas, none of them in versions
 /// 1 and 2.
 pub const LIST_V3: &str = include_str!("../../../data/prompts/math-v3.toml");
+
+/// The Evaluate page's list, version 1: formulas writers see while testing
+/// the maths reader, so never a test or dev list. None of them is in lists 1
+/// to 3.
+pub const EVAL_LIST_V1: &str = include_str!("../../../data/prompts/math-eval-v1.toml");
+
+/// Identifier of the Evaluate page's list in capture manifests.
+pub const EVAL_LIST_ID: &str = "inkcommons-math-eval-prompts";
+
+/// Split of the Evaluate page's sessions: kept apart, never used for model
+/// selection or testing.
+pub const EVAL_SPLIT: &str = "eval-extra";
 
 /// Source of a list version.
 pub fn source(version: u32) -> Option<&'static str> {
@@ -42,6 +55,58 @@ pub fn split(version: u32) -> Option<&'static str> {
         3 => Some("test"),
         _ => None,
     }
+}
+
+/// Source of a version of a list, by its manifest identifier.
+pub fn source_in(list: &str, version: u32) -> Option<&'static str> {
+    match (list, version) {
+        (LIST_ID, _) => source(version),
+        (EVAL_LIST_ID, 1) => Some(EVAL_LIST_V1),
+        _ => None,
+    }
+}
+
+/// The split of a version of a list: [`split`] for the capture lists,
+/// [`EVAL_SPLIT`] for the Evaluate page's list.
+pub fn split_in(list: &str, version: u32) -> Option<&'static str> {
+    match (list, version) {
+        (LIST_ID, _) => split(version),
+        (EVAL_LIST_ID, 1) => Some(EVAL_SPLIT),
+        _ => None,
+    }
+}
+
+/// Short name of a list version, as in folder names: `math-v2`, `math-eval-v1`.
+pub fn name_in(list: &str, version: u32) -> Option<String> {
+    source_in(list, version)?;
+    Some(match list {
+        EVAL_LIST_ID => format!("math-eval-v{version}"),
+        _ => format!("math-v{version}"),
+    })
+}
+
+/// Every list of this repository, as `(identifier, version)`.
+pub const LISTS: [(&str, u32); 4] = [(LIST_ID, 1), (LIST_ID, 2), (LIST_ID, 3), (EVAL_LIST_ID, 1)];
+
+/// The list of a prompt identifier, from its prefix.
+pub fn list_of(id: &str) -> Option<(&'static str, u32)> {
+    LISTS
+        .into_iter()
+        .find(|&(list, version)| prefix_in(list, version).is_some_and(|c| id.starts_with(c)))
+}
+
+fn prefix_in(list: &str, version: u32) -> Option<char> {
+    match (list, version) {
+        (LIST_ID, _) => prefix(version),
+        (EVAL_LIST_ID, 1) => Some('e'),
+        _ => None,
+    }
+}
+
+/// A checked version of a list by its manifest identifier.
+pub fn list_in(list: &str, version: u32) -> Option<Prompts> {
+    source_in(list, version)
+        .map(|text| parse(text).expect("the prompt lists are checked by the tests"))
 }
 
 /// Identifier prefix of each list version, so identifiers never collide.
@@ -71,6 +136,9 @@ pub const TOPICS: &[&str] = &[
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct File {
+    /// The list identifier; capture lists leave it out.
+    #[serde(default)]
+    list: Option<String>,
     version: u32,
     prompt: Vec<Entry>,
 }
@@ -97,6 +165,8 @@ pub struct Prompt {
 /// A checked prompt list.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Prompts {
+    /// Manifest identifier: [`LIST_ID`] or [`EVAL_LIST_ID`].
+    pub list: &'static str,
     pub version: u32,
     pub prompts: Vec<Prompt>,
 }
@@ -114,8 +184,16 @@ impl Prompts {
 pub fn parse(text: &str) -> Result<Prompts, Vec<String>> {
     let file: File = toml::from_str(text).map_err(|e| vec![e.to_string()])?;
     let mut errors = Vec::new();
-    let initial = prefix(file.version).unwrap_or('m');
-    if prefix(file.version).is_none() {
+    let list = match file.list.as_deref() {
+        None | Some(LIST_ID) => LIST_ID,
+        Some(EVAL_LIST_ID) => EVAL_LIST_ID,
+        Some(other) => {
+            errors.push(format!("unknown list {other}"));
+            LIST_ID
+        }
+    };
+    let initial = prefix_in(list, file.version).unwrap_or('m');
+    if prefix_in(list, file.version).is_none() {
         errors.push(format!("unsupported list version {}", file.version));
     }
     if file.prompt.is_empty() {
@@ -154,6 +232,7 @@ pub fn parse(text: &str) -> Result<Prompts, Vec<String>> {
     }
     if errors.is_empty() {
         Ok(Prompts {
+            list,
             version: file.version,
             prompts,
         })
@@ -183,14 +262,15 @@ pub fn site_module(text: &str, sha256: &str) -> Result<String, Vec<String>> {
         let mathml = graph.mathml().map_err(|e| vec![e.to_string()])?;
         rows.push(json!({"id": p.id, "topic": p.topic, "latex": p.canonical, "mathml": mathml}));
     }
-    let list = json!({"list": LIST_ID, "version": prompts.version, "sha256": sha256});
+    let list = json!({"list": prompts.list, "version": prompts.version, "sha256": sha256});
     let lines: Vec<String> = rows.iter().map(Value::to_string).collect();
+    let name = name_in(prompts.list, prompts.version)
+        .unwrap_or_else(|| format!("math-v{}", prompts.version));
     Ok(format!(
-        "// Generated by `inkrec math-prompts` from data/prompts/math-v{}.toml in\n\
-         // InkCommons/inkcommons-recognition (MIT). Do not edit by hand.\n\
+        "// Generated by `inkrec math-prompts` from data/prompts/{name}.toml in\n\
+         // InkCommons/inkcommons-recognition. Do not edit by hand.\n\
          export const list = {list};\n\
          export const prompts = [\n  {}\n];\n",
-        prompts.version,
         lines.join(",\n  ")
     ))
 }
@@ -287,6 +367,56 @@ mod tests {
             [Some(1), Some(2), Some(3), None]
         );
         assert!(parse(&LIST_V3.replacen("id = \"t01\"", "id = \"m01\"", 1)).is_err());
+    }
+
+    #[test]
+    fn the_evaluate_list_is_new_and_goes_to_its_own_split() {
+        let eval = parse(EVAL_LIST_V1).unwrap_or_else(|e| panic!("{}", e.join("\n")));
+        assert_eq!((eval.list, eval.version), (EVAL_LIST_ID, 1));
+        assert_eq!(eval.prompts.len(), 40);
+        assert!(eval.prompts.iter().all(|p| p.id.starts_with('e')));
+        for topic in TOPICS {
+            assert!(eval.prompts.iter().any(|p| p.topic == *topic), "{topic}");
+        }
+        // Prompts seen on the Evaluate page never appear in a test or dev list.
+        for version in 1..=3 {
+            let other = list_version(version).unwrap();
+            for p in &eval.prompts {
+                assert!(
+                    other.prompts.iter().all(|q| q.canonical != p.canonical),
+                    "{} repeats list {version}",
+                    p.id
+                );
+            }
+        }
+        assert_eq!(split_in(EVAL_LIST_ID, 1), Some(EVAL_SPLIT));
+        assert_eq!(split_in(EVAL_LIST_ID, 2), None);
+        assert_eq!(split_in(LIST_ID, 2), Some("valid"));
+        assert_eq!(split_in("other", 1), None);
+        assert_eq!(name_in(EVAL_LIST_ID, 1).as_deref(), Some("math-eval-v1"));
+        assert_eq!(name_in(LIST_ID, 3).as_deref(), Some("math-v3"));
+        assert_eq!(list_of("e07"), Some((EVAL_LIST_ID, 1)));
+        assert_eq!(list_of("d07"), Some((LIST_ID, 2)));
+        assert_eq!(version_of("e07"), None, "never read as a capture list");
+        assert_eq!(
+            list_in(EVAL_LIST_ID, 1)
+                .unwrap()
+                .get("e03")
+                .unwrap()
+                .canonical,
+            r"2 y + 5 \leq 1 3"
+        );
+        // An evaluate id in a capture list, an unknown list, and the reverse.
+        assert!(parse(&EVAL_LIST_V1.replacen("id = \"e01\"", "id = \"m01\"", 1)).is_err());
+        assert!(parse(&EVAL_LIST_V1.replacen(
+            "list = \"inkcommons-math-eval-prompts\"",
+            "list = \"inkcommons-math-other\"",
+            1
+        ))
+        .is_err());
+        let module = site_module(EVAL_LIST_V1, "abc").unwrap();
+        assert!(module.contains(r#""list":"inkcommons-math-eval-prompts""#));
+        assert!(module.contains("data/prompts/math-eval-v1.toml"));
     }
 
     #[test]

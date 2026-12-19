@@ -1,0 +1,217 @@
+# Maths prompts of the Evaluate recognition page on the website, list
+# `inkcommons-math-eval-prompts` version 1 (math-eval-v1). Writers see these
+# prompts while testing the maths reader, so they must never be a test or dev
+# list: contributions from them go to the separate split `eval-extra`, never
+# used for model selection or testing.
+#
+# Same rules as math-v1.toml: one formula per prompt in the LaTeX subset of
+# maths vocabulary v1, reference = canonical form of `latex`, `~` marks the
+# space before a unit. Short formulas of school and college maths. No
+# formula repeats or only renames one of lists 1, 2 and 3; the tests check
+# that no canonical form is shared. Identifiers start with `e`.
+#
+# Written by the InkCommons project and dedicated to the public domain under
+# CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/).
+
+list = "inkcommons-math-eval-prompts"
+version = 1
+
+[[prompt]]
+id = "e01"
+topic = "equation"
+latex = "4x - 1 = 11"
+
+[[prompt]]
+id = "e02"
+topic = "equation"
+latex = "x^2 = 49"
+
+[[prompt]]
+id = "e03"
+topic = "equation"
+latex = "2y + 5 \\leq 13"
+
+[[prompt]]
+id = "e04"
+topic = "equation"
+latex = "3t - 2 \\geq 7"
+
+[[prompt]]
+id = "e05"
+topic = "equation"
+latex = "6 - 2x > 0"
+
+[[prompt]]
+id = "e06"
+topic = "fraction"
+latex = "\\frac{3}{5} + \\frac{1}{5} = \\frac{4}{5}"
+
+[[prompt]]
+id = "e07"
+topic = "fraction"
+latex = "\\frac{7}{8} - \\frac{1}{2} = \\frac{3}{8}"
+
+[[prompt]]
+id = "e08"
+topic = "fraction"
+latex = "\\frac{4}{9} \\times 3 = \\frac{4}{3}"
+
+[[prompt]]
+id = "e09"
+topic = "fraction"
+latex = "\\frac{10}{15} = \\frac{2}{3}"
+
+[[prompt]]
+id = "e10"
+topic = "fraction"
+latex = "\\frac{x + 2}{3} = 4"
+
+[[prompt]]
+id = "e11"
+topic = "power"
+latex = "2^5 = 32"
+
+[[prompt]]
+id = "e12"
+topic = "power"
+latex = "u_n = 3n + 1"
+
+[[prompt]]
+id = "e13"
+topic = "power"
+latex = "4^{-1} = 0.25"
+
+[[prompt]]
+id = "e14"
+topic = "power"
+latex = "(x^2)^3 = x^6"
+
+[[prompt]]
+id = "e15"
+topic = "power"
+latex = "a^0 = 1"
+
+[[prompt]]
+id = "e16"
+topic = "root"
+latex = "\\sqrt{25} = 5"
+
+[[prompt]]
+id = "e17"
+topic = "root"
+latex = "\\sqrt{12} = 2 \\sqrt{3}"
+
+[[prompt]]
+id = "e18"
+topic = "root"
+latex = "\\sqrt{x} \\geq 0"
+
+[[prompt]]
+id = "e19"
+topic = "root"
+latex = "(\\sqrt{5})^2 = 5"
+
+[[prompt]]
+id = "e20"
+topic = "sum"
+latex = "\\sum_{k=1}^{4} k = 10"
+
+[[prompt]]
+id = "e21"
+topic = "sum"
+latex = "\\sum_{i=1}^{3} i^2 = 14"
+
+[[prompt]]
+id = "e22"
+topic = "sum"
+latex = "\\sum_{k=0}^{n} 1 = n + 1"
+
+[[prompt]]
+id = "e23"
+topic = "integral"
+latex = "\\int_0^1 2x dx = 1"
+
+[[prompt]]
+id = "e24"
+topic = "integral"
+latex = "\\int_1^2 x dx = \\frac{3}{2}"
+
+[[prompt]]
+id = "e25"
+topic = "integral"
+latex = "\\int_{-1}^{1} x^3 dx = 0"
+
+[[prompt]]
+id = "e26"
+topic = "integral"
+latex = "\\int x^2 dx = \\frac{x^3}{3} + C"
+
+[[prompt]]
+id = "e27"
+topic = "limit"
+latex = "\\lim_{x \\to 3} (2x - 1) = 5"
+
+[[prompt]]
+id = "e28"
+topic = "limit"
+latex = "\\lim_{x \\to \\infty} \\frac{2x}{x + 1} = 2"
+
+[[prompt]]
+id = "e29"
+topic = "function"
+latex = "f(x) = 3x - 2"
+
+[[prompt]]
+id = "e30"
+topic = "function"
+latex = "f(x) = x^2 + 1"
+
+[[prompt]]
+id = "e31"
+topic = "function"
+latex = "g(x) = \\frac{1}{x}"
+
+[[prompt]]
+id = "e32"
+topic = "function"
+latex = "f'(x) = 2x"
+
+[[prompt]]
+id = "e33"
+topic = "function"
+latex = "f(2) = 5"
+
+[[prompt]]
+id = "e34"
+topic = "function"
+latex = "h(t) = -5t^2 + 20t"
+
+[[prompt]]
+id = "e35"
+topic = "greek"
+latex = "\\alpha = 2 \\beta"
+
+[[prompt]]
+id = "e36"
+topic = "greek"
+latex = "\\pi \\approx 3.14"
+
+[[prompt]]
+id = "e37"
+topic = "physics"
+latex = "P = m g"
+
+[[prompt]]
+id = "e38"
+topic = "physics"
+latex = "Q = m c \\Delta T"
+
+[[prompt]]
+id = "e39"
+topic = "physics"
+latex = "I = \\frac{U}{R}"
+
+[[prompt]]
+id = "e40"
+topic = "physics"
+latex = "d = v t"
