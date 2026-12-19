@@ -214,8 +214,15 @@ format, so older capture files stay valid.
   10000: the lowercase height for baseline and lines, one square for grid,
   one main 8 mm interline for Seyès), only with a `paper` other than
   `"none"`; and `margin`, the Seyès margin in main squares from the left
-  edge (integer 0 to 3), only with `"seyes"`. Writers keep these keys when
-  present and never add them; files without them read as before.
+  edge (integer 0 to 3), only with `"seyes"`. A fourth optional key,
+  `ruling`, names the catalogue ruling drawn behind the pad: an id of the
+  InkCommons Core notebook rulings catalogue, listed in
+  [`schema/ruling-ids.json`](../../schema/ruling-ids.json) (for example
+  `"fr-seyes-2"`, `"de-lineatur-1"`, `"cn-tianzige-14"`). It is only valid
+  with a `paper` other than `"none"`, which then gives the closest of the
+  five papers, so readers that ignore `ruling` still see a sensible paper.
+  Writers keep these keys when present and never add them; files without
+  them read as before.
 - **Drawn prompts.** Runs drawn from the text prompt pools record the
   pool, its hash, the seed and the drawn prompt ids in `draw`, and each
   sample its prompt id, category and reading type

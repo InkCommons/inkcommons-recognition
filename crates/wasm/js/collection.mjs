@@ -371,22 +371,102 @@ function validateXml(ink, language, pointerTypes) {
 // ruling in CSS px, only with a paper other than none) and `margin` (the
 // Seyès margin in main squares from the left edge, only with Seyès). Kept
 // when present, never added when absent.
+// `ruling` (optional) names the catalogue ruling drawn behind the pad, an id
+// of the InkCommons Core rulings catalogue (schema/ruling-ids.json, copied
+// here); `paper` then gives the closest of the five papers, never none.
+export const rulingIds = Object.freeze([
+    'ar-naskh-dots',
+    'ar-ruqah-dots',
+    'ar-school-four-line',
+    'cal-copperplate-4',
+    'cal-copperplate-5',
+    'cal-copperplate-7',
+    'cal-foundational-3',
+    'cal-foundational-3.8',
+    'cal-gothic-2',
+    'cal-gothic-3.8',
+    'cal-italic-2',
+    'cal-italic-3',
+    'cal-italic-3.8',
+    'cal-ornamental-slanted-3',
+    'cal-ornamental-slanted-4',
+    'cn-fangge-10',
+    'cn-huigongge',
+    'cn-jiugongge',
+    'cn-mizige',
+    'cn-pinyin-4',
+    'cn-pinyin-tianzige',
+    'cn-tianzige-14',
+    'de-lineatur-1',
+    'de-lineatur-2',
+    'de-lineatur-27',
+    'de-lineatur-28',
+    'de-lineatur-3',
+    'de-lineatur-4',
+    'es-cuadricula-4',
+    'es-pauta-2.5',
+    'es-pauta-3.5',
+    'es-pauta-4-lines-5',
+    'es-squares-guides-3',
+    'es-squares-guides-4',
+    'fr-graphisme-10',
+    'fr-graphisme-20',
+    'fr-graphisme-30',
+    'fr-ligne-8',
+    'fr-petits-carreaux-5',
+    'fr-seyes-2',
+    'fr-seyes-2.5',
+    'fr-seyes-3',
+    'gb-handwriting-15',
+    'gb-narrow-feint',
+    'gb-wide-feint',
+    'hist-cahier-ecriture-fr',
+    'hist-copybook-roundhand',
+    'hist-copybook-us-slanted',
+    'in-devanagari-four-line',
+    'in-four-line',
+    'in-single-line',
+    'in-two-line',
+    'int-dys-highlighted',
+    'int-sky-grass-earth',
+    'it-quadretti-10',
+    'it-quadretti-5',
+    'it-rigatura-a',
+    'it-rigatura-b',
+    'it-rigatura-c',
+    'jp-genkoyoshi-20x20',
+    'jp-renshucho-10',
+    'jp-renshucho-15',
+    'kr-kkakdugi-10',
+    'kr-wongoji-20x20',
+    'ru-kletka-5',
+    'ru-kosaya-lineyka',
+    'ru-uzkaya-lineyka',
+    'us-college-ruled',
+    'us-narrow-ruled',
+    'us-primary-1-2',
+    'us-primary-5-8',
+    'us-wide-ruled',
+]);
+const knownRulings = new Set(rulingIds);
 function guidesFor(value) {
     const papers = ['none', 'baseline', 'lines', 'grid', 'seyes'];
     const paper = value?.paper;
     const ruled = paper !== undefined && paper !== 'none';
-    check(keys(value, ['xHeight', 'lineHeight', 'baselineY', 'unit', 'paper', 'paperSize', 'margin']) &&
+    check(keys(value, ['xHeight', 'lineHeight', 'baselineY', 'unit', 'paper', 'paperSize', 'margin', 'ruling']) &&
         value.unit === 'CSS px' &&
         finite(value.xHeight, 1e-3, 1e4) && finite(value.lineHeight, 1e-3, 1e4) &&
         value.xHeight <= value.lineHeight && finite(value.baselineY, -1e6, 1e6) &&
         (paper === undefined || papers.includes(paper)) &&
         (value.paperSize === undefined || (ruled && finite(value.paperSize, 1e-3, 1e4))) &&
         (value.margin === undefined || (paper === 'seyes' && Number.isInteger(value.margin) &&
-            value.margin >= 0 && value.margin <= 3)), 'guides');
+            value.margin >= 0 && value.margin <= 3)) &&
+        (value.ruling === undefined || (ruled && knownRulings.has(value.ruling))), 'guides');
     return { xHeight: value.xHeight, lineHeight: value.lineHeight, baselineY: value.baselineY, unit: 'CSS px',
         ...(paper === undefined ? {} : { paper }),
         ...(value.paperSize === undefined ? {} : { paperSize: value.paperSize }),
-        ...(value.margin === undefined ? {} : { margin: value.margin }) };
+        ...(value.margin === undefined ? {} : { margin: value.margin }),
+        ...(value.ruling === undefined ? {} : { ruling: value.ruling }) };
 }
 
 // Lowest and highest pressure (F channel) of a sample while writing. Points

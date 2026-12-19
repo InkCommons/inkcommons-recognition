@@ -54,7 +54,16 @@ export interface CaptureGuides {
     paperSize?: number;
     /** Seyès margin in main squares from the left edge, integer 0 to 3. Only with `paper: 'seyes'`. */
     margin?: 0 | 1 | 2 | 3;
+    /**
+     * The catalogue ruling drawn behind the pad: an id of the InkCommons Core
+     * rulings catalogue (`rulingIds`). Only with a `paper` other than `none`,
+     * which then names the closest of the five papers.
+     */
+    ruling?: string;
 }
+
+/** Ruling ids accepted as `guides.ruling` (schema/ruling-ids.json). */
+export const rulingIds: readonly string[];
 
 /** The site's Paper control: none, baseline, writing lines (baseline and x-height line), grid, Seyès ruling. */
 export type CapturePaper = 'none' | 'baseline' | 'lines' | 'grid' | 'seyes';

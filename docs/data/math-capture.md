@@ -152,8 +152,10 @@ It may also record the paper shown behind the pad: `paper` (`"none"`,
 `"baseline"`, `"lines"`, `"grid"` or `"seyes"`), `paperSize` (spacing of the
 drawn ruling in CSS px, 0.001 to 10000, only with a paper other than
 `"none"`) and `margin` (Seyès margin in main squares from the left edge,
-integer 0 to 3, only with `"seyes"`). All three are optional; the loader
-checks them and copies them with the rest of `guides`.
+integer 0 to 3, only with `"seyes"`), and `ruling`, a catalogue ruling id
+from [`schema/ruling-ids.json`](../../schema/ruling-ids.json), only with a
+paper other than `"none"` (the closest of the five). All four are optional;
+the loader checks them and copies them with the rest of `guides`.
 `reading` (optional) is what the maths model read, written by the site's
 Evaluate page (list `inkcommons-math-eval-prompts`) and never by the capture
 page. It mirrors the word manifest's `reading`

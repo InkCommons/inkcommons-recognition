@@ -380,6 +380,10 @@ fn guides(sample: &Value) -> Result<Option<Value>> {
     let margin_ok = guides.get("margin").is_none()
         || (paper.is_some_and(|p| p == "seyes")
             && guides["margin"].as_u64().is_some_and(|m| m <= 3));
+    // A catalogue ruling (inkcommons-core) shown behind the pad: a known id,
+    // with `paper` set to the closest of the five papers, never `none`.
+    let ruling_ok = guides.get("ruling").is_none()
+        || (ruled && inkcommons_eval::rulings::known(&guides["ruling"]));
     check(
         guides.as_object().is_some_and(|o| {
             o.keys().all(|k| {
@@ -392,6 +396,7 @@ fn guides(sample: &Value) -> Result<Option<Value>> {
                         | "paper"
                         | "paperSize"
                         | "margin"
+                        | "ruling"
                 )
             })
         }) && guides["unit"] == "CSS px"
@@ -399,7 +404,8 @@ fn guides(sample: &Value) -> Result<Option<Value>> {
             && number("baselineY", -1e6, 1e6).is_some()
             && paper_ok
             && size_ok
-            && margin_ok,
+            && margin_ok
+            && ruling_ok,
         "guides",
     )?;
     Ok(Some(guides.clone()))
@@ -749,6 +755,9 @@ mod tests {
             json!({"paper": "grid", "paperSize": 30.24}),
             json!({"paper": "seyes", "paperSize": 30.24, "margin": 2}),
             json!({"paper": "seyes", "margin": 0}),
+            json!({"paper": "seyes", "paperSize": 30.24, "margin": 1, "ruling": "fr-seyes-2"}),
+            json!({"paper": "lines", "paperSize": 40, "ruling": "de-lineatur-1"}),
+            json!({"paper": "grid", "paperSize": 53, "ruling": "cn-tianzige-14"}),
         ] {
             let g = with(paper);
             assert_eq!(guides(&json!({ "guides": g })).unwrap(), Some(g.clone()));
@@ -768,6 +777,11 @@ mod tests {
             json!({"paper": "seyes", "margin": "1"}),
             json!({"paper": "grid", "paperSize": 30, "margin": 1}),
             json!({"margin": 1}),
+            json!({"paper": "lines", "ruling": "fr-seyes-9"}),
+            json!({"paper": "none", "ruling": "fr-seyes-2"}),
+            json!({"ruling": "fr-seyes-2"}),
+            json!({"paper": "lines", "ruling": 1}),
+            json!({"paper": "lines", "ruling": null}),
         ] {
             let err = guides(&json!({ "guides": with(paper.clone()) })).unwrap_err();
             assert!(err.to_string().contains("guides"), "{paper}");

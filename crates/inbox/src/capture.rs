@@ -277,6 +277,10 @@ fn guides(s: &Value) -> Check<()> {
         g.get("paperSize").is_none() || (ruled && number("paperSize", 1e-3, 1e4).is_some());
     let margin_ok = g.get("margin").is_none()
         || (paper.is_some_and(|p| p == "seyes") && g["margin"].as_u64().is_some_and(|m| m <= 3));
+    // A catalogue ruling (inkcommons-core) shown behind the pad: a known id,
+    // with `paper` set to the closest of the five papers, never `none`.
+    let ruling_ok =
+        g.get("ruling").is_none() || (ruled && inkcommons_eval::rulings::known(&g["ruling"]));
     ensure(
         keys(
             g,
@@ -288,13 +292,15 @@ fn guides(s: &Value) -> Check<()> {
                 "paper",
                 "paperSize",
                 "margin",
+                "ruling",
             ],
         ) && g["unit"] == "CSS px"
             && x.zip(line).is_some_and(|(x, l)| x <= l)
             && number("baselineY", -1e6, 1e6).is_some()
             && paper_ok
             && size_ok
-            && margin_ok,
+            && margin_ok
+            && ruling_ok,
         "guides",
     )
 }

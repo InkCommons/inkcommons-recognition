@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { rulingIds } from './collection.mjs';
 
 const stroke = (pointerType, x) => ({ pointerType, points: [
     { x, y: 1, t: 101, pressure: 0.25 }, { x: 2, y: 4, t: 103.5, pressure: 0 },
@@ -418,6 +420,9 @@ async function testLang({ readCaptureZip, writeCaptureZip }, collection) {
 }
 
 async function testGuides({ readCaptureZip, writeCaptureZip }, collection) {
+    // The ruling ids copied into collection.mjs are the schema's.
+    const schema = JSON.parse(readFileSync(new URL('../../../schema/ruling-ids.json', import.meta.url), 'utf8'));
+    assert.deepEqual([...rulingIds], schema.ids, 'collection.mjs ruling ids match schema/ruling-ids.json');
     assert.ok(collection.samples.every(s => !('guides' in s)));
     const guides = { xHeight: 40, lineHeight: 153.85, baselineY: 107.7, unit: 'CSS px' };
     const samples = [{ ...collection.samples[0], guides }, collection.samples[1]];
@@ -448,7 +453,8 @@ async function testGuides({ readCaptureZip, writeCaptureZip }, collection) {
     // combinations checked.
     for (const paper of [{ paper: 'none' }, { paper: 'baseline', paperSize: 40 }, { paper: 'lines', paperSize: 40 },
         { paper: 'grid', paperSize: 30.24 }, { paper: 'seyes', paperSize: 30.24, margin: 2 }, { paper: 'seyes' },
-        { paper: 'seyes', margin: 0 }]) {
+        { paper: 'seyes', margin: 0 }, { paper: 'seyes', paperSize: 30.24, margin: 1, ruling: 'fr-seyes-2' },
+        { paper: 'lines', paperSize: 40, ruling: 'de-lineatur-1' }, { paper: 'grid', paperSize: 53, ruling: 'cn-tianzige-14' }]) {
         const papered = { ...guides, ...paper };
         const one = writeCaptureZip({ ...collection, samples: [{ ...collection.samples[0], guides: papered },
             collection.samples[1]] });
@@ -461,7 +467,9 @@ async function testGuides({ readCaptureZip, writeCaptureZip }, collection) {
     for (const bad of [{ paper: 'dots' }, { paper: 1 }, { paper: null }, { paperSize: 0 }, { paperSize: '30' },
         { paperSize: Infinity }, { paperSize: 2e4 }, { margin: 4 }, { margin: -1 }, { margin: 1.5 }, { margin: '1' },
         { paper: 'none', paperSize: 30, margin: undefined }, { paper: 'grid', margin: 1, paperSize: undefined },
-        { paper: undefined, paperSize: 30, margin: undefined }, { paper: undefined, paperSize: undefined, margin: 1 }]) {
+        { paper: undefined, paperSize: 30, margin: undefined }, { paper: undefined, paperSize: undefined, margin: 1 },
+        { ruling: 'fr-seyes-9' }, { ruling: 1 }, { ruling: null }, { paper: 'none', paperSize: undefined, margin: undefined, ruling: 'fr-seyes-2' },
+        { paper: undefined, paperSize: undefined, margin: undefined, ruling: 'fr-seyes-2' }]) {
         const value = Object.fromEntries(Object.entries({ ...seyes, ...bad }).filter(([, v]) => v !== undefined));
         const one = [{ ...collection.samples[0], guides: value }];
         assert.throws(() => writeCaptureZip({ ...collection, samples: one }), /guides/, JSON.stringify(bad));
