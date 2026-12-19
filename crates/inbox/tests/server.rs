@@ -1336,6 +1336,20 @@ fn multiline_results_carry_the_line_segmentation() {
         d["samples"][0]["segmentation"]["lines"][0]["strokes"],
         json!([0, 1, 2])
     );
+    // The viewer highlights a line by these stroke numbers: they index the
+    // strokes of `api/ink`, and every stroke is in exactly one line.
+    let shown = get(
+        &r,
+        &format!("/api/ink?id={id}&sample=word-0001&format=json"),
+    )
+    .json();
+    let count = shown["strokes"].as_array().unwrap().len();
+    let mut all: Vec<usize> = lines
+        .iter()
+        .flat_map(|l| l.strokes.iter().map(|&s| s as usize))
+        .collect();
+    all.sort_unstable();
+    assert_eq!(all, (0..count).collect::<Vec<_>>());
 }
 
 // ---------------------------------------------------------------------------

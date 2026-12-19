@@ -68,6 +68,8 @@ const strings = {
     reservedTest: 'reserved for the test', assumedUtc: 'stored without offset, read as UTC',
     capturedRun: 'end of the Evaluate run', capturedFile: 'export time in the file name',
     dates: 'Dates', sortBy: 'Sort by this date',
+    lineCol: 'Line', expectedLine: 'Expected', lineBoxes: 'line boxes',
+    linesMismatch: 'line counts differ, so each line is shown without a score',
   },
   fr: {
     other: 'English', title: 'Réception InkCommons', login: 'Connexion',
@@ -134,6 +136,8 @@ const strings = {
     reservedTest: 'réservé au test', assumedUtc: 'stocké sans décalage horaire, lu comme UTC',
     capturedRun: 'fin de la session Évaluer', capturedFile: 'heure d’export dans le nom du fichier',
     dates: 'Dates', sortBy: 'Trier sur cette date',
+    lineCol: 'Ligne', expectedLine: 'Attendu', lineBoxes: 'cadres de lignes',
+    linesMismatch: 'nombres de lignes différents : chaque ligne est montrée sans score',
   },
 };
 
@@ -613,7 +617,7 @@ function timeline(ink, compress) {
   const strokes = [];
   let clock = 0;
   let previous = null; // source time of the last point of the previous stroke
-  for (const pts of ink.strokes) {
+  for (const [index, pts] of ink.strokes.entries()) {
     if (!pts.length) continue;
     const source = [];
     for (let i = 0; i < pts.length; i++) {
@@ -626,7 +630,7 @@ function timeline(ink, compress) {
     if (compress) gap = Math.min(gap, PAUSE_CAP);
     const start = clock + gap;
     const times = source.map(v => start + v - source[0]);
-    strokes.push({ pts, times, start, end: times[times.length - 1], gap });
+    strokes.push({ pts, times, start, end: times[times.length - 1], gap, index }); // index: in ink.strokes
     clock = times[times.length - 1];
     previous = source[source.length - 1];
   }
@@ -666,7 +670,9 @@ class Player {
     });
     this.playing = false;
     this.order = false;
-    this.boxes = [];
+    this.lines = []; // segmentation lines: { box, strokes }
+    this.boxesShown = true;
+    this.active = null; // highlighted line, or null
     this.onchange = null;
     this.build();
     this.time = this.duration;
@@ -720,28 +726,56 @@ class Player {
     this.numbers.setAttribute('display', this.order ? 'inline' : 'none');
     this.svg.append(this.numbers);
     // Line boxes of the segmentation, numbered top to bottom.
-    this.boxes.forEach((b, i) => {
+    this.boxGroup = svgEl('g', { class: 'line-boxes' });
+    this.boxRects = [];
+    this.lines.forEach((line, i) => {
+      const b = line?.box;
       if (!Array.isArray(b) || b.length !== 4) return;
       const [x0, y0, x1, y1] = b.map(num);
       const pad = size * 0.01;
-      this.svg.append(svgEl('rect', {
+      const rect = svgEl('rect', {
         class: 'line-box', x: x0 - pad, y: y0 - pad, width: x1 - x0 + 2 * pad, height: y1 - y0 + 2 * pad,
         'stroke-width': width / 2, 'stroke-dasharray': `${width * 2} ${width}`,
-      }));
+      });
+      rect.dataset.line = String(i);
+      this.boxRects.push(rect);
+      this.boxGroup.append(rect);
       const label = svgEl('text', { class: 'line-label', x: x0 - pad, y: y0 - 2 * pad, stroke: 'none',
         'font-size': (size * 0.04).toFixed(1) });
       label.textContent = `${t('lineShort')}${i + 1}`;
-      this.svg.append(label);
+      this.boxGroup.append(label);
     });
+    this.boxGroup.setAttribute('display', this.boxesShown ? 'inline' : 'none');
+    this.svg.append(this.boxGroup);
+    this.highlight(this.active);
     this.tip = svgEl('circle', { class: 'tip', r: Math.min(width * 1.6, size * 0.02), display: 'none' });
     this.svg.append(this.tip);
     this.time = fraction * this.line.duration;
     if (this.parts.length) this.render(this.time);
   }
 
-  showLines(boxes) {
-    this.boxes = boxes || [];
+  // Segmentation lines ({ box, strokes }, strokes as indices in ink.strokes).
+  showLines(lines) {
+    this.lines = lines || [];
+    this.active = null;
     this.build();
+  }
+
+  showBoxes(on) {
+    this.boxesShown = on;
+    this.boxGroup?.setAttribute('display', on ? 'inline' : 'none');
+  }
+
+  // Highlight one line: its box stands out and the other strokes fade.
+  highlight(i) {
+    const line = i === null || i === undefined ? null : this.lines[i];
+    this.active = line ? i : null;
+    const keep = line ? new Set(line.strokes || []) : null;
+    for (const part of this.parts) {
+      const dim = keep !== null && !keep.has(part.stroke.index);
+      for (const e of [part.dot, part.group, part.poly, part.travel]) e?.classList.toggle('dim', dim);
+    }
+    for (const rect of this.boxRects || []) rect.classList.toggle('active', line !== null && rect.dataset.line === String(i));
   }
 
   showOrder(on) {
@@ -997,6 +1031,54 @@ function setReplay(change) {
 const viewer = { player: null };
 const seconds = ms => `${(ms / 1000).toFixed(2).replace('.', lang === 'fr' ? ',' : '.')} s`;
 
+// Per-line readings of a multi-line sample in the viewer: one row per line
+// of the segmentation, the expected line and each model's reading of it.
+// Hovering or focusing a row highlights that line's box and strokes.
+function viewerLines(p, shown) {
+  const target = $('viewer-lines');
+  target.replaceChildren();
+  const seg = shown?.segmentation;
+  const lines = seg?.lines || [];
+  $('viewer-boxes-label').hidden = !lines.length;
+  target.hidden = !lines.length;
+  if (!lines.length) return;
+  const models = Object.entries(shown.analysis || {}).filter(([, r]) => r && (Array.isArray(r.lines) || r.error));
+  const table = el('table', null, 'line-readings');
+  table.append(el('caption', `${lines.length} ${t('linesFound')}, ${seg.expected} ${t('linesExpected')}` +
+    (lines.length === seg.expected ? '' : ` — ${t('linesMismatch')}`)));
+  const head = table.createTHead().insertRow();
+  head.append(el('th', t('lineCol')), el('th', t('expectedLine')));
+  for (const [tag] of models) head.append(el('th', modelName(tag)));
+  const body = table.createTBody();
+  const rows = Math.max(lines.length, ...models.map(([, r]) => r.lines?.length ?? 0));
+  for (let i = 0; i < rows; i++) {
+    const row = body.insertRow();
+    row.tabIndex = 0;
+    row.append(el('th', `${t('lineShort')}${i + 1}`));
+    const expected = models.map(([, r]) => r.lines?.[i]?.reference).find(x => typeof x === 'string');
+    cell(row, expected ?? DASH, expected === undefined ? 'muted' : null);
+    for (const [, r] of models) {
+      const td = row.insertCell();
+      const line = r.lines?.[i];
+      if (r.error) td.append(el('span', r.error, 'error'));
+      else if (!line) td.append(dash());
+      else if (line.error) td.append(el('span', line.error, 'error'));
+      else if (line.reference === null || line.reference === undefined) td.append(el('span', line.top || '∅', 'reading'));
+      else {
+        td.append(el('span', line.exact ? '✓ ' : '✗ ', line.exact ? 'ok' : 'ko'), diff(line.segments, line.top),
+          el('span', ` ${pct(line.rate)}`, 'muted'));
+      }
+    }
+    const on = () => { if (i < lines.length) p.highlight(i); row.classList.add('active'); };
+    const off = () => { p.highlight(null); row.classList.remove('active'); };
+    row.addEventListener('mouseenter', on);
+    row.addEventListener('focus', on);
+    row.addEventListener('mouseleave', off);
+    row.addEventListener('blur', off);
+  }
+  target.append(table);
+}
+
 function viewerStrokes() {
   const p = viewer.player;
   const body = $('viewer-strokes').tBodies[0];
@@ -1045,6 +1127,8 @@ async function openViewer(id, sample) {
   const p = new Player(ink, `${t('inkOf')} ${sample}`);
   viewer.player = p;
   if (segmentations.get(sample)?.length) p.showLines(segmentations.get(sample));
+  p.showBoxes($('viewer-boxes').checked);
+  viewerLines(p, shown);
   p.showOrder($('viewer-order').checked);
   target.append(p.svg);
   p.onchange = () => { $('viewer-play').textContent = p.playing ? t('pause') : t('replay'); };
@@ -1305,7 +1389,7 @@ function modelBlock(tag, r, kind) {
 }
 
 const samplesShown = new Map(); // sample id → its data on the capture page shown
-const segmentations = new Map(); // sample id → line boxes of its analysis
+const segmentations = new Map(); // sample id → segmentation lines of its analysis ({ box, strokes })
 const inkCache = new Map(); // sample id → ink JSON of the capture page shown
 const players = new Map(); // sample id → Player of the cards shown
 
@@ -1353,9 +1437,9 @@ function card(data, s) {
   fetchInk(data.meta.id, s.id).then(json => {
     const player = new Player(json, `${t('inkOf')} ${s.id}`);
     players.set(s.id, player);
-    const boxes = (s.segmentation?.lines || []).map(line => line.box);
-    segmentations.set(s.id, boxes);
-    if (boxes.length) player.showLines(boxes);
+    const lines = s.segmentation?.lines || [];
+    segmentations.set(s.id, lines);
+    if (lines.length) player.showLines(lines);
     ink.append(player.svg);
     untimed.hidden = json.timed;
     play.disabled = false;
@@ -1419,7 +1503,6 @@ async function capturePage(id, page) {
     return;
   }
   current = data;
-  dl($('dates'), dateRows(data.dates));
   dl($('dates'), dateRows(data.dates));
   dl($('meta'), metaRows(data.meta));
   if (renderAnalysis(data.analysis, data)) startPolling(id);
@@ -1525,6 +1608,7 @@ document.addEventListener('DOMContentLoaded', () => {
   $('viewer-play').addEventListener('click', () => viewer.player?.toggle());
   $('viewer-restart').addEventListener('click', () => viewer.player?.restart());
   $('viewer-order').addEventListener('change', event => viewer.player?.showOrder(event.target.checked));
+  $('viewer-boxes').addEventListener('change', event => viewer.player?.showBoxes(event.target.checked));
   $('viewer-scrub').addEventListener('input', event => {
     const p = viewer.player;
     if (!p) return;

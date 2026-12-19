@@ -444,6 +444,14 @@ ink, lists the per-line readings with their errors and CER, and says how
 many lines were found and expected. Results made before segmentation are
 shown as stale. Maths stay one formula.
 
+The enlarged view adds a table with one row per line: the expected line
+and each model's reading of it, with its errors and CER. Without an
+expected line (the line counts differ), the reading is shown unscored.
+Hovering or focusing a row (Tab) highlights that line: its box is drawn
+solid and the strokes of the other lines fade. The line numbers in the
+results index the strokes of `api/ink`, so the highlight follows the
+segmentation exactly. A **line boxes** box hides or shows the boxes.
+
 ### Analysis
 
 **Final test lists are never analysed from the page.** A maths capture on
