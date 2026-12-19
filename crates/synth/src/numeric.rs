@@ -672,10 +672,185 @@ pub fn main(mut args: impl Iterator<Item = String>) -> Result<()> {
     Ok(())
 }
 
+const LONG_USAGE: &str = "inksynth long-number-texts --out DATA_DIR [--seed N]";
+/// Long-number words and lines per split (train, valid, test) and language.
+const LONG: ([usize; 3], [usize; 3]) = ([1500, 200, 200], [3000, 300, 300]);
+
+/// Digits with a non-zero lead, `n` long.
+fn lead(rng: &mut Rng, n: usize) -> String {
+    format!("{}{}", rng.u8(1..10), digits(rng, n - 1))
+}
+
+/// Groups of three from the right, joined by `sep`.
+fn group3(n: &str, sep: char) -> String {
+    let mut out = String::new();
+    for (i, c) in n.chars().enumerate() {
+        if i > 0 && (n.len() - i) % 3 == 0 {
+            out.push(sep);
+        }
+        out.push(c);
+    }
+    out
+}
+
+/// A long dense number written without spaces (M2.10): 5 to 12 digits,
+/// sometimes signed or with decimals.
+fn long_word(rng: &mut Rng, lang: Lang) -> String {
+    let len = rng.usize(5..13);
+    let n = lead(rng, len);
+    match rng.usize(..6) {
+        0 => format!("-{n}"),
+        1 => format!("{n}{}{}", lang.decimal_mark(), {
+            let k = rng.usize(1..4);
+            digits(rng, k)
+        }),
+        _ => n,
+    }
+}
+
+/// A long grouped number (M2.10): thousands by three (a plain space in
+/// French, the model's alphabet has no narrow space; a comma in English),
+/// sometimes signed or with decimals, or phone-like groups of two.
+fn long_line(rng: &mut Rng, lang: Lang) -> String {
+    let sep = lang.pick(" ", ",").chars().next().unwrap();
+    let len = rng.usize(5..16);
+    let n = group3(&lead(rng, len), sep);
+    match rng.usize(..8) {
+        0 => format!("-{n}"),
+        1 | 2 => format!("{n}{}{}", lang.decimal_mark(), {
+            let k = rng.usize(1..4);
+            digits(rng, k)
+        }),
+        3 => {
+            let groups: Vec<String> = (0..rng.usize(4..7)).map(|_| digits(rng, 2)).collect();
+            format!("0{} {}", rng.u8(1..10), groups.join(" "))
+        }
+        _ => n,
+    }
+}
+
+/// `inksynth long-number-texts`: the M2.10 register of long dense and
+/// grouped numbers, `texts-long-numbers.toml` with list files under
+/// `texts/`. No prompt is in the prose or numeric registers, or among the
+/// held-out line prompts (`data/prompts/line-heldout-v1.toml`), even with
+/// different spacing. MIT, commercial use OK.
+pub fn long_main(mut args: impl Iterator<Item = String>) -> Result<()> {
+    let (mut out, mut seed) = (None, 2610u64);
+    while let Some(flag) = args.next() {
+        let value = args.next().ok_or(LONG_USAGE)?;
+        match flag.as_str() {
+            "--out" => out = Some(PathBuf::from(value)),
+            "--seed" => seed = value.parse()?,
+            _ => return Err(LONG_USAGE.into()),
+        }
+    }
+    let out = out.ok_or(LONG_USAGE)?;
+    fs::create_dir_all(out.join("texts"))?;
+    let prose = texts::check_with(TEXTS, embedded_list).map_err(|e| e.join("\n"))?;
+    let mut taken: HashSet<String> = prose
+        .source
+        .iter()
+        .flat_map(|s| {
+            s.splits()
+                .map(|(_, p)| p.words.iter().chain(&p.lines).cloned().collect::<Vec<_>>())
+        })
+        .flatten()
+        .map(|t| key(&t))
+        .collect();
+    for name in ["numeric", "numeric-eval"] {
+        let path = out.join(format!("texts-{name}.toml"));
+        let register =
+            texts::check_in(&fs::read_to_string(&path)?, &out).map_err(|e| e.join("\n"))?;
+        for s in &register.source {
+            for (_, p) in s.splits() {
+                taken.extend(p.words.iter().chain(&p.lines).map(|t| key(t)));
+            }
+        }
+    }
+    let heldout = inkcommons_eval::line_prompts::repository();
+    taken.extend(heldout.prompts.iter().map(|p| key(&p.text)));
+    let mut pending = BTreeSet::new();
+    let mut cache = BTreeMap::new();
+    let engine = engine_commit()?;
+    let mut pools = Vec::new();
+    for (i, lang) in [Lang::Fr, Lang::En].into_iter().enumerate() {
+        let mut rng = Rng::with_seed(seed.wrapping_add(0x1010 + i as u64));
+        let mut fill = |counts: [usize; 3], unit: fn(&mut Rng, Lang) -> String, spaced: bool| {
+            let mut pools: [Vec<String>; 3] = Default::default();
+            for (pool, &n) in pools.iter_mut().zip(&counts) {
+                let mut attempts = 0;
+                while pool.len() < n {
+                    attempts += 1;
+                    if attempts > 1000 * n {
+                        return Err(format!("{}: cannot draw {n} long numbers", lang.tag()));
+                    }
+                    let text = unit(&mut rng, lang);
+                    if text.contains(' ') != spaced || text.chars().count() > MAX_LINE {
+                        continue;
+                    }
+                    if !renderable(&text, &mut cache) {
+                        pending.insert(text);
+                        continue;
+                    }
+                    if taken.insert(key(&text)) {
+                        pool.push(text);
+                    }
+                }
+            }
+            Ok(pools)
+        };
+        let words = fill(LONG.0, long_word, false)?;
+        let lines = fill(LONG.1, long_line, true)?;
+        pools.push((lang, Pools { words, lines }));
+    }
+    if !pending.is_empty() {
+        return Err(format!("{} long numbers the engine cannot write", pending.len()).into());
+    }
+    let header = format!(
+        "# Built by inksynth long-number-texts --seed {seed} (M2.10 training share). Do not edit; rerun.\n\
+         # engine_commit = {engine}\n\
+         # Prompts generated by crates/synth/src/numeric.rs, MIT, commercial use allowed.\n\
+         # None is in the prose or numeric registers or in data/prompts/line-heldout-v1.toml."
+    );
+    register(&out, "long-numbers", &header, pools)?;
+    println!("long-number texts in {}", out.display());
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::path::Path;
+
+    #[test]
+    fn long_numbers_are_long_seeded_and_held_out() {
+        let long = shipped("long-numbers");
+        let all = prompts(&long);
+        assert_eq!(all.len(), 2 * (1900 + 3600));
+        let heldout: HashSet<String> = inkcommons_eval::line_prompts::repository()
+            .prompts
+            .iter()
+            .map(|p| key(&p.text))
+            .collect();
+        let mut seen = HashSet::new();
+        for t in [
+            prompts(&shipped("numeric")),
+            prompts(&shipped("numeric-eval")),
+            all.clone(),
+        ]
+        .concat()
+        {
+            assert!(seen.insert(key(&t)), "duplicate {t:?}");
+        }
+        for t in &all {
+            assert!(!heldout.contains(&key(t)), "{t:?} is held out");
+            assert!(t.chars().filter(char::is_ascii_digit).count() >= 5, "{t:?}");
+        }
+        let mut a = Rng::with_seed(9);
+        let mut b = Rng::with_seed(9);
+        assert_eq!(long_line(&mut a, Lang::Fr), long_line(&mut b, Lang::Fr));
+        assert_eq!(group3("1234567", ' '), "1 234 567");
+    }
 
     fn shipped(name: &str) -> Texts {
         let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");

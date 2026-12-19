@@ -38,7 +38,8 @@ inksynth build-special --texts FILE --exclude-nluk-tokens FILE --out FILE [--see
 inksynth math --out data/generated/<name> [--config FILE] [--seed N] [--limit N]
 inksynth math-capture --out NEW_DIR --prompts m01,m02 [options]
 inksynth multiline-capture --out NEW_DIR --prompts p01,p09 [options]
-inksynth numeric-texts --out DATA_DIR [--seed N]";
+inksynth numeric-texts --out DATA_DIR [--seed N]
+inksynth long-number-texts --out DATA_DIR [--seed N]";
 
 #[derive(Default)]
 struct Options {
@@ -67,6 +68,9 @@ fn main() -> Result<()> {
     }
     if args.peek().map(String::as_str) == Some("numeric-texts") {
         return numeric::main(args.skip(1));
+    }
+    if args.peek().map(String::as_str) == Some("long-number-texts") {
+        return numeric::long_main(args.skip(1));
     }
     let mut out = None;
     let mut opts = Options::default();
