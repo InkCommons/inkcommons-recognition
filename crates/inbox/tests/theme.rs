@@ -101,6 +101,7 @@ const PAIRS: &[(&str, &str, f64)] = &[
     ("button-border", "button-bg", 3.0),
     ("drop-border", "bg", 3.0),
     ("route-train", "surface", 3.0),
+    ("route-eval", "ink-surface", 3.0),
     ("route-eval", "surface", 3.0),
     ("route-exclude", "surface", 3.0),
     ("focus", "bg", 3.0),

@@ -1225,3 +1225,39 @@ fn hand_filed_raw_inkml_folders_derive_their_manifest() {
     );
     assert_eq!(eval.status, 403, "{}", eval.body);
 }
+
+#[test]
+fn multiline_results_carry_the_line_segmentation() {
+    let (r, _) = start_filed("raw-multiline-results", &[], |_| {});
+    let inkml = raw_inkml(None, 2, 3);
+    let filed = raw_post(
+        &r,
+        "/api/inkml",
+        &json!({"name": "two.inkml", "inkml": inkml, "form": own_form("abc\ndef", "multi")}),
+    );
+    assert_eq!(filed.status, 200, "{}", filed.body);
+    let id = filed.json()["id"].as_str().unwrap().to_string();
+    let ctx = inkcommons_inbox::ingest::Context::new(r.root.clone());
+    let l = inkcommons_inbox::store::open(&ctx, &id).unwrap();
+    assert!(inkcommons_inbox::analysis::is_multiline(&l));
+    // The same segmentation the analysis runs: two lines of three strokes.
+    let ink = l.ink("word-0001").unwrap();
+    let lines = inkcommons_recognizer::lines::segment_lines(&ink);
+    assert_eq!(lines.len(), 2);
+    assert_eq!(lines[0].strokes, vec![0, 1, 2]);
+    // Results with a segmentation reach the page next to the readings.
+    let results = json!({
+        "version": 1, "capture": id, "zip_sha256": l.sha256, "kind": "words",
+        "models": [], "readings": [], "aggregates": {},
+        "samples": {"word-0001": {"output_type": "text", "models": {},
+            "segmentation": {"expected": 2, "lines": [{"strokes": [0, 1, 2], "box": lines[0].bbox, "slope": 0.0}]}}},
+    });
+    std::fs::create_dir_all(&l.analysis_dir).unwrap();
+    std::fs::write(l.analysis_dir.join("results.json"), results.to_string()).unwrap();
+    let d = get(&r, &format!("/api/capture?id={id}")).json();
+    assert_eq!(d["samples"][0]["segmentation"]["expected"], 2);
+    assert_eq!(
+        d["samples"][0]["segmentation"]["lines"][0]["strokes"],
+        json!([0, 1, 2])
+    );
+}
