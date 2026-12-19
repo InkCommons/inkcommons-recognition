@@ -1,8 +1,9 @@
 # M2.9 · Real handwriting: delayed marks and shapes. Accents, dots, bars
 # and the second strokes of 4, 5, 7 and x written after their letter or
 # word, moved, rotated and resized; school letter forms; the leading
-# character dropped. Prepared locally; trained on GEEKR9 only with the
-# owner's go (scripts/m29/). See eval/reports/m2.9-real-delayed-marks.md.
+# character dropped. Prepared locally; trained on WULFENIX (maintainer's
+# go, scripts/m29/); nothing trains on the local machine. See
+# eval/reports/m2.9-real-delayed-marks.md.
 
 [task]
 id = "M2.9"
@@ -72,7 +73,7 @@ clip_norm = 5.0
 step = 0.15
 mark_order = "strokes"
 seeds = [7, 17, 27]
-threads = 1 # per process; nine single-threaded processes
+threads = 1 # per process; nine single-threaded processes, nice 19, at most 10 threads
 
 # Never train, tune or select on test splits or on private ink.
 [evaluation]

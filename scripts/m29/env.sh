@@ -1,11 +1,14 @@
-# M2.9 on GEEKR9: source from ~/inkcommons-m29/repo inside
-# `nix shell nixpkgs#julia-bin nixpkgs#cargo nixpkgs#rustc nixpkgs#gcc nixpkgs#git`.
-# Keeps every cache and temporary file inside ~/inkcommons-m29.
+# M2.9 on WULFENIX: source from ~/inkcommons-m29/repo. Julia, cargo,
+# rustc and gcc come from the host's PATH (NixOS, no nix shell needed).
+# Keeps every cache and temporary file inside ~/inkcommons-m29. The
+# owner's Julia depot is stacked read-only after the run's own depot, so
+# packages it already holds are not downloaded again; nothing is written
+# there.
 set -euo pipefail
 umask 077
-export NIX_CONFIG="experimental-features = nix-command flakes
-max-jobs = 1
-cores = 4"
-export HOME="$PWD" XDG_CACHE_HOME="$PWD/.cache" XDG_CONFIG_HOME="$PWD/.config" XDG_DATA_HOME="$PWD/.local/share" TMPDIR="$PWD/tmp"
-export JULIA_DEPOT_PATH="$PWD/.julia:" CARGO_HOME="$PWD/.cargo" JULIA_NUM_PRECOMPILE_TASKS=3 OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 CARGO_BUILD_JOBS=4 RAYON_NUM_THREADS=1
-mkdir -p tmp .cache .config .local/share .julia .cargo
+owner_depot="$HOME/.julia"
+top=$(cd .. && pwd)
+export HOME="$PWD" XDG_CACHE_HOME="$top/.cache" XDG_CONFIG_HOME="$top/.config" XDG_DATA_HOME="$top/.local/share" TMPDIR="$top/tmp"
+export JULIA_DEPOT_PATH="$top/.julia:$owner_depot:" CARGO_HOME="$top/.cargo" JULIA_NUM_PRECOMPILE_TASKS=3
+export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 CARGO_BUILD_JOBS=4 RAYON_NUM_THREADS=1
+mkdir -p "$TMPDIR" "$XDG_CACHE_HOME" "$XDG_CONFIG_HOME" "$XDG_DATA_HOME" "$top/.julia" "$CARGO_HOME"
