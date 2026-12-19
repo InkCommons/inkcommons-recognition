@@ -229,6 +229,21 @@ impl Symbol {
             '∏' => "\\prod",
             '∫' => "\\int",
             '√' => "\\sqrt",
+            // Greek letters drawn like Latin ones.
+            'Α' => "A",
+            'Β' => "B",
+            'Ε' => "E",
+            'Ζ' => "Z",
+            'Η' => "H",
+            'Ι' => "I",
+            'Κ' => "K",
+            'Μ' => "M",
+            'Ν' => "N",
+            'Ο' => "O",
+            'Ρ' => "P",
+            'Τ' => "T",
+            'Χ' => "X",
+            'ο' => "o",
             _ => {
                 if c.is_ascii() {
                     let mut buf = [0u8; 4];

@@ -110,6 +110,24 @@ fn spellings_normalize_to_one_form() {
         ("x − 1 ≠ 0", r"x - 1 \neq 0"),
         ("√x · ∞ → ∑", r"\sqrt { x } \cdot \infty \to \sum"),
         (r"\sqrt[{]}]{x}", r"\sqrt [ { ] } ] { x }"),
+        // Spellings of the formula editor's on-screen maths keyboard.
+        (r"\int_0^1 x\,\mathrm{d}x", r"\int _ { 0 } ^ { 1 } x d x"),
+        (r"\mathrm d t", "d t"),
+        (
+            r"\operatorname{sin} x + \mathrm{ln}(x)",
+            r"\sin x + \ln ( x )",
+        ),
+        (r"\mathrm{\Delta} x", r"\Delta x"),
+        (r"\exponentialE^{\imaginaryI\pi}", r"e ^ { i \pi }"),
+        (r"\differentialD x", "d x"),
+        (r"\left\lvert x\right\rvert", "| x |"),
+        (r"x \longrightarrow 0", r"x \to 0"),
+        (r"a \leqslant b \geqslant c", r"a \leq b \geq c"),
+        (r"a \cdotp b \centerdot c", r"a \cdot b \cdot c"),
+        (r#"\char"0391 + \char"03A1 + \char913"#, "A + P + A"),
+        (r#"\char"03B1"#, r"\alpha"),
+        (r"\Kappa \Alpha \Rho \Chi \omicron", "K A P X o"),
+        ("Α Β Ε Ζ Η Ι Κ Μ Ν Ο Ρ Τ Χ ο", "A B E Z H I K M N O P T X o"),
     ];
     for (input, expected) in cases {
         assert_eq!(norm(input), expected, "{input}");
@@ -501,4 +519,21 @@ fn invalid_graphs_are_rejected() {
 fn minus_without_fraction_parts_is_a_minus() {
     let graph = LabelGraph::from_latex("a - b").unwrap();
     assert_eq!(graph.canonical_latex().unwrap(), "a - b");
+}
+
+#[test]
+fn unknown_wrapped_words_are_rejected_not_spelled() {
+    for (input, name) in [
+        (r"\mathrm{abs}(x)", "mathrm{abs}"),
+        (r"\operatorname{arcsin} x", "operatorname{arcsin}"),
+        (r"\operatorname x", "operatorname"),
+    ] {
+        match inkcommons_math::latex::parse(input) {
+            Err(inkcommons_math::latex::ParseError::UnknownCommand { name: got, at }) => {
+                assert_eq!((got.as_str(), at), (name, 0), "{input}")
+            }
+            other => panic!("{input}: {other:?}"),
+        }
+    }
+    assert!(inkcommons_math::latex::parse(r#"\char"2200"#).is_err());
 }

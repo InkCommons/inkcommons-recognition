@@ -143,6 +143,30 @@ fn command(name: &str, at: usize) -> Result<Tok, ParseError> {
         "prime" => "'",
         "varepsilon" => "\\epsilon",
         "varphi" => "\\phi",
+        // Spellings of the formula editor and other input tools.
+        "lvert" | "rvert" => "|",
+        "longrightarrow" => "\\to",
+        "leqslant" => "\\leq",
+        "geqslant" => "\\geq",
+        "cdotp" | "centerdot" => "\\cdot",
+        "exponentialE" => "e",
+        "imaginaryI" => "i",
+        "differentialD" => "d",
+        "omicron" => "o",
+        // Greek capitals drawn like Latin ones are Latin capitals.
+        "Alpha" => "A",
+        "Beta" => "B",
+        "Epsilon" => "E",
+        "Zeta" => "Z",
+        "Eta" => "H",
+        "Iota" => "I",
+        "Kappa" => "K",
+        "Mu" => "M",
+        "Nu" => "N",
+        "Omicron" => "O",
+        "Rho" => "P",
+        "Tau" => "T",
+        "Chi" => "X",
         _ => {
             let token = format!("\\{name}");
             return Symbol::from_latex(&token)
@@ -197,7 +221,28 @@ fn tokenize(source: &str) -> Result<Vec<(Tok, Range<usize>)>, ParseError> {
                         None => return Err(ParseError::UnknownCommand { name, at }),
                     }
                 }
-                command(&name, at)?
+                match name.as_str() {
+                    "char" => char_code(&mut chars, at, &mut end)?,
+                    "mathrm" | "mathit" | "operatorname" => match wrapped(source, end) {
+                        Wrapped::Function(symbol, close) => {
+                            while chars.peek().is_some_and(|&(i, _)| i < close) {
+                                chars.next();
+                            }
+                            end = close;
+                            Tok::Sym(symbol)
+                        }
+                        // `\mathrm{d}`: the group that follows is read and spliced.
+                        Wrapped::Splice if name != "operatorname" => Tok::Ignore,
+                        Wrapped::Splice => return Err(ParseError::UnknownCommand { name, at }),
+                        Wrapped::Word(word) => {
+                            return Err(ParseError::UnknownCommand {
+                                name: format!("{name}{{{word}}}"),
+                                at,
+                            })
+                        }
+                    },
+                    _ => command(&name, at)?,
+                }
             }
             c => match Symbol::from_char(c) {
                 Some(s) if s.is("\\sqrt") => Tok::Sqrt,
@@ -211,6 +256,83 @@ fn tokenize(source: &str) -> Result<Vec<(Tok, Range<usize>)>, ParseError> {
         }
     }
     Ok(tokens)
+}
+
+/// `\char"0391` or `\char913`: the character with that code point.
+fn char_code(
+    chars: &mut core::iter::Peekable<core::str::CharIndices<'_>>,
+    at: usize,
+    end: &mut usize,
+) -> Result<Tok, ParseError> {
+    let hex = chars.peek().is_some_and(|&(_, c)| c == '"');
+    if hex {
+        chars.next();
+    }
+    let mut digits = String::new();
+    while let Some(&(i, c)) = chars.peek() {
+        if !(if hex {
+            c.is_ascii_hexdigit()
+        } else {
+            c.is_ascii_digit()
+        }) {
+            break;
+        }
+        digits.push(c);
+        *end = i + 1;
+        chars.next();
+    }
+    let code = u32::from_str_radix(&digits, if hex { 16 } else { 10 }).ok();
+    let character = code
+        .and_then(char::from_u32)
+        .ok_or(ParseError::UnknownCommand {
+            name: "char".to_string(),
+            at,
+        })?;
+    match Symbol::from_char(character) {
+        Some(s) if s.is("\\sqrt") => Ok(Tok::Sqrt),
+        Some(s) => Ok(Tok::Sym(s)),
+        None => Err(ParseError::UnsupportedCharacter { character, at }),
+    }
+}
+
+/// What follows `\mathrm`, `\mathit` or `\operatorname`.
+enum Wrapped {
+    /// A braced function name, `\operatorname{sin}`, and the byte after `}`.
+    Function(Symbol, usize),
+    /// No word of two letters or more: `\mathrm{d}`, `\mathrm A`.
+    Splice,
+    /// Any other word, `\mathrm{abs}`: rejected, not read as letters.
+    Word(String),
+}
+
+fn wrapped(source: &str, start: usize) -> Wrapped {
+    let rest = &source[start..];
+    let open = rest.len() - rest.trim_start().len();
+    let Some(inner) = rest[open..].strip_prefix('{') else {
+        return Wrapped::Splice;
+    };
+    let Some(close) = inner.find('}') else {
+        return Wrapped::Splice;
+    };
+    let word = inner[..close].trim();
+    if word.len() >= 2 && word.bytes().all(|b| b.is_ascii_alphabetic()) {
+        let function = Symbol::from_latex(&format!("\\{word}"))
+            .filter(|s| s.class() == crate::SymbolClass::Function || s.is("\\lim"));
+        return match function {
+            Some(symbol) => Wrapped::Function(symbol, start + open + 1 + close + 1),
+            None => Wrapped::Word(word.to_string()),
+        };
+    }
+    // `\mathrm{\Delta}` keeps its command; only plain words are names.
+    let plain_word = !word.contains('\\')
+        && word
+            .as_bytes()
+            .windows(2)
+            .any(|w| w[0].is_ascii_alphabetic() && w[1].is_ascii_alphabetic());
+    if plain_word {
+        return Wrapped::Word(word.to_string());
+    }
+    Wrapped::Splice
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
