@@ -101,6 +101,23 @@ character:
 | `−` (U+2212), en dash (U+2013) | `-` |
 | `± × ÷ · ⋅ ≈ ∞ ∑ ∏ ∫` | `\pm \times \div \cdot \cdot \approx \infty \sum \prod \int` |
 | Greek letters of the table, as characters | their command |
+| `\lvert`, `\rvert` | `\|` |
+| `\longrightarrow` | `\to` |
+| `\leqslant`, `\geqslant` | `\leq`, `\geq` |
+| `\cdotp`, `\centerdot` | `\cdot` |
+| `\exponentialE`, `\imaginaryI`, `\differentialD` | `e`, `i`, `d` |
+| `\Alpha \Beta \Epsilon \Zeta \Eta \Iota \Kappa \Mu \Nu \Omicron \Rho \Tau \Chi` and the characters `Α Β Ε Ζ Η Ι Κ Μ Ν Ο Ρ Τ Χ` | the Latin capital drawn the same: `A B E Z H I K M N O P T X` |
+| `\omicron`, `ο` | `o` |
+| `\char"0391`, `\char913` | the character with that code point, then as above |
+| `\operatorname{sin}`, `\mathrm{ln}`, `\mathit{exp}` | the function symbol `\sin`, `\ln`, `\exp` (also `\lim`) |
+| `\mathrm{d}`, `\mathit x`, `\mathrm{\Delta}` | the content, read as usual: `d`, `x`, `\Delta` |
+
+Greek capitals that look like Latin ones are not separate symbols: ink
+cannot tell them apart, so they read as Latin capitals. The formula editor's
+on-screen maths keyboard writes them as `\char"0391` and so on, and its
+differential d as `\mathrm{d}`. `\mathrm`, `\mathit` and `\operatorname`
+around any other word, `\mathrm{abs}` or `\operatorname{arcsin}`, are
+rejected rather than read as separate letters.
 
 Rules:
 
