@@ -141,8 +141,10 @@
   <p class="replay-controls">
     <span class="replay-settings"></span>
     <label><input type="checkbox" id="viewer-order"> <span data-i18n="strokeOrder">stroke order</span></label>
+    <label id="viewer-boxes-label" hidden><input type="checkbox" id="viewer-boxes" checked> <span data-i18n="lineBoxes">line boxes</span></label>
     <span id="viewer-untimed" class="untimed" data-i18n="untimed" hidden></span>
   </p>
+  <div id="viewer-lines" hidden></div>
   <p class="muted" data-i18n="spaceHelp">Space: play or pause.</p>
   <table id="viewer-strokes">
     <thead><tr><th data-i18n="stroke">Stroke</th><th data-i18n="start">Start</th><th data-i18n="duration">Duration</th>
