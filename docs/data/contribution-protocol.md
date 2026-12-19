@@ -242,6 +242,10 @@ format, so older capture files stay valid.
     (`separator` rows of `inkrec score`, `separator_*` rows of
     `inkrec score-math`, see [evaluation.md](../evaluation.md)).
 
+  `lang` is the language of the page when the run started, so decimals
+  follow it; the prompt list's language (`list` or the manifest
+  `language`) only selects the prompts and the decoding languages. A
+  French list run on an English page therefore records `"lang": "en"`.
   For words and numbers, `lang` is optional and the reference text keeps
   the comma or the point it was written with, whatever `lang` says. The
   prompt pool rule (which prompts follow the page language) is in

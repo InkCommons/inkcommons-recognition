@@ -479,22 +479,16 @@ fn maths_captures_keep_only_publishable_confirmed_formulas_split_by_prompt_list(
 #[test]
 fn multiline_captures_go_to_valid_and_test_by_prompt_split_never_train() {
     let out = output("multiline-capture");
-    // The register entry is a candidate: real captures are refused until
-    // the maintainer approves it.
-    for id in [
-        "inkcommons-volunteer-multiline",
+    // Only an approved entry converts: an unregistered id is refused.
+    let err = run(
+        "multiline-capture",
         "unregistered-volunteer-multiline",
-    ] {
-        let err = run(
-            "multiline-capture",
-            id,
-            "tests/data/multiline-capture",
-            &out,
-            &[],
-        )
-        .unwrap_err();
-        assert!(err.contains("not approved"), "{err}");
-    }
+        "tests/data/multiline-capture",
+        &out,
+        &[],
+    )
+    .unwrap_err();
+    assert!(err.contains("not approved"), "{err}");
     assert!(!out.exists());
     run(
         "multiline-capture",

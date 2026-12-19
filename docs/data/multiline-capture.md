@@ -166,8 +166,9 @@ routes each sample only to the split of its prompt.
 
 `inkcorpus convert --format multiline-capture` reads a directory of capture
 ZIPs, or of extracted ZIPs (a directory with `manifest.json`). The register
-entry `inkcommons-volunteer-multiline` in `data/datasets.toml` is a
-candidate: the converter refuses to run until the maintainer approves it.
+entry `inkcommons-volunteer-multiline` in `data/datasets.toml` was approved
+by the maintainer on 2026-12-19 for evaluation only; an unapproved id is
+refused.
 It checks every field above:
 
 - the prompt list name, version and SHA-256 against this repository's list;
