@@ -193,7 +193,7 @@ fn main_inner() -> Result<ExitCode, String> {
             let l = inkcommons_inbox::store::open(&ctx, &id)?;
             if registry::test_list(&l.capture) && !args.read_test_once {
                 return Err(format!(
-                    "{id} is a final maths test list (math-v1, math-v3), read once only for the \
+                    "{id} is a final test list (math-v1, math-v3, or multi-line test prompts), read once only for the \
                      final report: pass --read-test-once to make that one reading"
                 ));
             }

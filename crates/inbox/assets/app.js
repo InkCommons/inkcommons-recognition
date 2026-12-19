@@ -62,7 +62,7 @@ const strings = {
     'im-finger': 'finger', 'im-stylus-screen': 'stylus on screen', 'im-pen-tablet': 'pen tablet',
     'im-mouse': 'mouse', 'im-trackpad': 'trackpad', 'im-other': 'other',
     latexCode: 'LaTeX code', tokens: 'tokens', notRendered: 'not rendered: shown as code',
-    testListBlocked: 'Final test list (math-v1, math-v3): read once only, for the final report, by the training ' +
+    testListBlocked: 'Final test list (math-v1, math-v3, or multi-line test prompts): read once only, for the final report, by the training ' +
       'agent. Never analysed from this page; only the ink and the references are shown.',
     capturedAt: 'Captured', receivedAt: 'Received', decisionAt: 'Decision', analysedAt: 'Analysed',
     reservedTest: 'reserved for the test', assumedUtc: 'stored without offset, read as UTC',
@@ -132,7 +132,7 @@ const strings = {
     'im-finger': 'doigt', 'im-stylus-screen': 'stylet sur écran', 'im-pen-tablet': 'tablette graphique',
     'im-mouse': 'souris', 'im-trackpad': 'pavé tactile', 'im-other': 'autre',
     latexCode: 'Code LaTeX', tokens: 'jetons', notRendered: 'non rendue : affichée en code',
-    testListBlocked: 'Liste de test finale (math-v1, math-v3) : lue une seule fois, pour le rapport final, par ' +
+    testListBlocked: 'Liste de test finale (math-v1, math-v3, ou consignes multi-lignes de test) : lue une seule fois, pour le rapport final, par ' +
       'l’agent d’entraînement. Jamais analysée depuis cette page ; seules l’encre et les références s’affichent.',
     capturedAt: 'Capturé le', receivedAt: 'Reçu le', decisionAt: 'Décision', analysedAt: 'Analysé le',
     reservedTest: 'réservé au test', assumedUtc: 'stocké sans décalage horaire, lu comme UTC',
@@ -645,6 +645,22 @@ try {
 } catch { /* keep the defaults */ }
 if (!SPEEDS.includes(replay.speed)) replay.speed = 1;
 
+// Stroke width factor for pressure: the ink's own pressure range (5th to
+// 95th percentile, so a tablet that never passes 0.7 still spans it) maps
+// to ±40 % around the base width. A missing value, or ink whose pressure
+// barely varies, draws at the base width.
+const PRESSURE_SPAN = 0.4;
+function pressureScale(ink) {
+  const values = ink.strokes.flat().map(p => p[3]).filter(v => typeof v === 'number' && v > 0).sort((a, b) => a - b);
+  if (values.length < 2) return () => 1;
+  const lo = values[Math.floor(values.length * 0.05)];
+  const hi = values[Math.min(values.length - 1, Math.floor(values.length * 0.95))];
+  if (hi - lo < 0.05) return () => 1;
+  return v => (typeof v === 'number' && v > 0
+    ? 1 + PRESSURE_SPAN * Math.max(-1, Math.min(1, (2 * (v - lo)) / (hi - lo) - 1))
+    : 1);
+}
+
 // Times of every point, the start and end of every stroke and the pen-up gap
 // before it. Without times, the pen moves at a uniform speed along the path.
 function timeline(ink, compress) {
@@ -696,6 +712,30 @@ function svgEl(tag, attrs = {}) {
 
 const num = v => (Number.isFinite(v) ? v : 0);
 
+// Display boxes of segmentation lines (top to bottom): each line's bounds
+// padded by `pad`, except that where two neighbouring boxes overlap
+// vertically (and side by side), both stop at the middle of the overlap.
+function displayBoxes(lines, pad) {
+  const boxes = lines.map(line => {
+    const b = line?.box;
+    if (!Array.isArray(b) || b.length !== 4 || !b.every(Number.isFinite)) return null;
+    const [x0, y0, x1, y1] = b.map(num);
+    return [x0 - pad, y0 - pad, x1 + pad, y1 + pad];
+  });
+  for (let i = 0; i + 1 < boxes.length; i++) {
+    const a = boxes[i];
+    const c = boxes[i + 1];
+    if (!a || !c) continue;
+    const sideBySide = a[0] < c[2] && c[0] < a[2];
+    if (!sideBySide || a[3] <= c[1]) continue;
+    const mid = (a[3] + c[1]) / 2;
+    if (mid <= a[1] || mid >= c[3]) continue; // nested or reversed: leave as is
+    a[3] = mid;
+    c[1] = mid;
+  }
+  return boxes;
+}
+
 class Player {
   constructor(ink, label) {
     this.ink = ink;
@@ -724,19 +764,20 @@ class Player {
     this.withPressure = replay.pressure && this.ink.pressure;
     this.svg.replaceChildren();
     const width = num(this.ink.width);
+    const scale = this.withPressure ? pressureScale(this.ink) : () => 1;
     this.parts = this.line.strokes.map((s, i) => {
       const part = { stroke: s, shown: -2 };
       if (s.pts.length === 1) {
-        part.dot = svgEl('circle', { cx: num(s.pts[0][0]), cy: num(s.pts[0][1]), r: width, fill: 'currentColor', stroke: 'none' });
+        part.dot = svgEl('circle', { cx: num(s.pts[0][0]), cy: num(s.pts[0][1]), r: width * 0.6, fill: 'currentColor', stroke: 'none' });
         this.svg.append(part.dot);
       } else if (this.withPressure) {
         part.group = svgEl('g');
         part.lines = s.pts.slice(1).map((p, j) => {
           const q = s.pts[j];
-          const pressure = ((q[3] ?? 0.5) + (p[3] ?? 0.5)) / 2;
+          const factor = (scale(q[3]) + scale(p[3])) / 2;
           const line = svgEl('line', {
             x1: num(q[0]), y1: num(q[1]), x2: num(p[0]), y2: num(p[1]),
-            'stroke-width': (width * (0.35 + 1.3 * pressure)).toFixed(2),
+            'stroke-width': (width * factor).toFixed(3),
           });
           part.group.append(line);
           return line;
@@ -761,24 +802,41 @@ class Player {
     });
     this.numbers.setAttribute('display', this.order ? 'inline' : 'none');
     this.svg.append(this.numbers);
-    // Line boxes of the segmentation, numbered top to bottom.
+    // Line boxes of the segmentation, numbered top to bottom. Each box is its
+    // line's own stroke bounds; where neighbours overlap (descenders over the
+    // next line's ascenders), the shared band is split at its middle, so a
+    // stroke is never inside two boxes' bands. Neighbours alternate colour and
+    // dash. Labels sit in a left gutter outside the ink, vertically centred
+    // on their box, on a small background.
     this.boxGroup = svgEl('g', { class: 'line-boxes' });
     this.boxRects = [];
-    this.lines.forEach((line, i) => {
-      const b = line?.box;
-      if (!Array.isArray(b) || b.length !== 4) return;
-      const [x0, y0, x1, y1] = b.map(num);
-      const pad = size * 0.01;
+    const [vx, vy, vw, vh] = this.ink.viewBox.map(num);
+    const xh = num(this.ink.x_height) || size * 0.03;
+    const font = Math.max(xh * 1.1, size * 0.022);
+    const gutter = this.lines.length ? font * 2.4 : 0;
+    this.svg.setAttribute('viewBox', [vx - gutter, vy, vw + gutter, vh].map(v => v.toFixed(1)).join(' '));
+    const boxes = displayBoxes(this.lines, xh * 0.15);
+    boxes.forEach((b, i) => {
+      if (!b) return;
+      const [x0, y0, x1, y1] = b;
+      const alt = i % 2 === 1;
       const rect = svgEl('rect', {
-        class: 'line-box', x: x0 - pad, y: y0 - pad, width: x1 - x0 + 2 * pad, height: y1 - y0 + 2 * pad,
-        'stroke-width': width / 2, 'stroke-dasharray': `${width * 2} ${width}`,
+        class: `line-box${alt ? ' alt' : ''}`, x: x0, y: y0, width: x1 - x0, height: y1 - y0,
+        'stroke-width': width / 2,
+        'stroke-dasharray': alt ? `${width * 0.6} ${width * 1.2}` : `${width * 2.5} ${width * 1.2}`,
       });
       rect.dataset.line = String(i);
       this.boxRects.push(rect);
       this.boxGroup.append(rect);
-      const label = svgEl('text', { class: 'line-label', x: x0 - pad, y: y0 - 2 * pad, stroke: 'none',
-        'font-size': (size * 0.04).toFixed(1) });
-      label.textContent = `${t('lineShort')}${i + 1}`;
+      const label = svgEl('g', { class: `line-label${alt ? ' alt' : ''}` });
+      const cx = vx - gutter / 2;
+      const cy = (y0 + y1) / 2;
+      label.append(svgEl('rect', { class: 'line-label-bg', x: cx - font * 1.05, y: cy - font * 0.7,
+        width: font * 2.1, height: font * 1.4, rx: font * 0.25, stroke: 'none' }));
+      const text = svgEl('text', { x: cx, y: cy, 'text-anchor': 'middle', 'dominant-baseline': 'central',
+        stroke: 'none', 'font-size': font.toFixed(1) });
+      text.textContent = `${t('lineShort')}${i + 1}`;
+      label.append(text);
       this.boxGroup.append(label);
     });
     this.boxGroup.setAttribute('display', this.boxesShown ? 'inline' : 'none');
@@ -1090,7 +1148,7 @@ function viewerLines(p, shown) {
   for (let i = 0; i < rows; i++) {
     const row = body.insertRow();
     row.tabIndex = 0;
-    row.append(el('th', `${t('lineShort')}${i + 1}`));
+    row.append(el('th', `${t('lineShort')}${i + 1}`, i % 2 === 1 ? 'alt' : null));
     const expected = models.map(([, r]) => r.lines?.[i]?.reference).find(x => typeof x === 'string');
     cell(row, expected ?? DASH, expected === undefined ? 'muted' : null);
     for (const [, r] of models) {
