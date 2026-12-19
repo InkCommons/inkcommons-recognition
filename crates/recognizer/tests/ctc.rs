@@ -688,3 +688,49 @@ fn writer_accepts_up_to_256_classes() {
     }
     assert!(WriterAdapter::new(&wide_model(257), 7).is_err());
 }
+
+#[test]
+fn augmented_reading_pools_variants_and_keeps_spans_valid() {
+    use inkcommons_recognizer::Augment;
+    let model = CtcRecognizer::from_bytes(&weights(|_| {}), ALPHABET).unwrap();
+    let ink = Ink {
+        strokes: vec![
+            Stroke {
+                points: vec![Point::new(0., 0.), Point::new(1., 1.), Point::new(2., 0.)],
+            },
+            Stroke {
+                points: vec![Point::new(3., 0.), Point::new(4., 1.)],
+            },
+        ],
+    };
+    let options = Options {
+        max_candidates: 2,
+        ..Options::default()
+    };
+    let beam = BeamOptions {
+        width: 4,
+        ..Default::default()
+    };
+    let plain = model.recognize_with_beam(&ink, &options, beam).unwrap();
+    // No variant: the plain reading, unchanged.
+    let same = model
+        .recognize_augmented(&ink, &options, beam, &[], 4)
+        .unwrap();
+    assert_eq!(same, plain);
+    let tta = model
+        .recognize_augmented(&ink, &options, beam, &Augment::DEFAULT, 4)
+        .unwrap();
+    tta.validate_for(&ink).unwrap();
+    assert!(!tta.candidates.is_empty() && tta.candidates.len() <= 2);
+    // This model reads every variant alike, so the best text is unchanged.
+    assert_eq!(tta.best().unwrap().text, plain.best().unwrap().text);
+    let none = Options {
+        max_candidates: 0,
+        ..options.clone()
+    };
+    assert!(model
+        .recognize_augmented(&ink, &none, beam, &Augment::DEFAULT, 4)
+        .unwrap()
+        .candidates
+        .is_empty());
+}

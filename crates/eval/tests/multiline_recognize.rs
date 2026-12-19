@@ -111,6 +111,12 @@ fn the_test_split_needs_an_explicit_flag() {
     // A model option without a model is refused.
     let (ok, _, stderr) = inkrec(&dir, &dir.join("out2"), &["--beam", "4"]);
     assert!(!ok && stderr.contains("--model"), "{stderr}");
+    let (ok, _, stderr) = inkrec(&dir, &dir.join("out2"), &["--tta", "default"]);
+    assert!(!ok && stderr.contains("--model"), "{stderr}");
+    let (ok, _, stderr) = inkrec(&dir, &dir.join("out2"), &["--tta", "skew:1"]);
+    assert!(!ok && stderr.contains("stretch"), "{stderr}");
+    let (ok, _, stderr) = inkrec(&dir, &dir.join("out2"), &["--tta-pool", "0"]);
+    assert!(!ok && stderr.contains("--tta-pool"), "{stderr}");
     fs::remove_dir_all(&dir).unwrap();
 }
 

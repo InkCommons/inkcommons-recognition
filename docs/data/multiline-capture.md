@@ -242,6 +242,10 @@ cargo run --release -p inkcommons-eval -- multiline-recognize \
   written sample has `strokeLines`. Free prompts have no assignment.
 - `inkrec score-lines out/refs.tsv out/hyps.tsv --per-sample` gives the
   per-sample scores.
+- `--tta default` (or `--tta stretch:F,shear:F,...`, with `--tta-pool N`)
+  reads each line with test-time augmentation, as `inkrec batch --tta`
+  ([evaluation](../evaluation.md#open-lexicon-and-test-time-augmentation)):
+  about five times slower. `run.json` then records `tta` and `tta_pool`.
 
 ## Scoring
 
