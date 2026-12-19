@@ -1,0 +1,63 @@
+{
+  "confirmation": "formula",
+  "kind": "math",
+  "language": "und",
+  "prompts": {
+    "list": "inkcommons-math-prompts",
+    "sha256": "69050d79a7da7d2913399f1e08d2f0646aaaf27abf47857d4d584dd6462e6a5e",
+    "version": 2
+  },
+  "samples": [
+    {
+      "confirmed": true,
+      "endedAt": "2026-12-19T09:00:02.513Z",
+      "file": "formula-0001.inkml",
+      "guides": {
+        "baselineY": 107.7,
+        "lineHeight": 153.85,
+        "unit": "CSS px",
+        "xHeight": 40
+      },
+      "id": "formula-0001",
+      "latex": "3 ^ { 4 } = 8 1",
+      "pointerTypes": [
+        "pen",
+        "pen",
+        "pen",
+        "pen",
+        "pen",
+        "pen",
+        "pen"
+      ],
+      "prompt": "d13",
+      "startedAt": "2026-12-19T09:00:00.000Z"
+    },
+    {
+      "confirmed": true,
+      "endedAt": "2026-12-19T09:01:03.436Z",
+      "file": "formula-0002.inkml",
+      "guides": {
+        "baselineY": 107.7,
+        "lineHeight": 153.85,
+        "unit": "CSS px",
+        "xHeight": 40
+      },
+      "id": "formula-0002",
+      "latex": "a = \\frac { \\Delta v } { \\Delta t }",
+      "pointerTypes": [
+        "pen",
+        "pen",
+        "pen",
+        "pen",
+        "pen",
+        "pen",
+        "pen",
+        "pen",
+        "pen"
+      ],
+      "prompt": "d37",
+      "startedAt": "2026-12-19T09:01:00.000Z"
+    }
+  ],
+  "version": 1
+}

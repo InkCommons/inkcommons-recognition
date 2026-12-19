@@ -282,7 +282,7 @@ pub fn convert(inputs: &mut Inputs, out: &Path, source: Value) -> Result<usize> 
     let mut counts = Counts::default();
     let mut samples = Vec::new();
     let mut keys = BTreeSet::new();
-    for files in sessions(inputs)? {
+    for files in sessions(inputs, "multiline")? {
         let manifest = files.get("manifest.json").ok_or("manifest.json missing")?;
         if !keys.insert(hash(manifest)) {
             return Err("the same capture session is in the input twice".into());

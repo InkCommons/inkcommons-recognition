@@ -1,0 +1,151 @@
+{
+  "version": 2,
+  "list": "fr",
+  "language": "fr",
+  "draw": {
+    "pool": "inkcommons-text-prompts",
+    "version": 2,
+    "sha256": "561757a4a1d8dfee921abaaac823cefccc3fe30a7cf95bda82ef7a3db48f434e",
+    "category": "numbers",
+    "seed": 303,
+    "count": 3,
+    "ids": [
+      "n004",
+      "n015",
+      "n009"
+    ]
+  },
+  "run": {
+    "at": "2026-12-19T10:05:00.000Z",
+    "set": "numbers",
+    "count": 3,
+    "skipped": 0,
+    "exact": 2,
+    "cer": 0.1,
+    "threshold": {
+      "exact": 0.7,
+      "cer": 0.1
+    },
+    "low": false,
+    "categories": {
+      "numbers": {
+        "count": 3,
+        "exact": 2,
+        "cer": 0.1
+      }
+    }
+  },
+  "samples": [
+    {
+      "id": "word-0001",
+      "file": "word-0001.inkml",
+      "prompt": "42",
+      "corrected": false,
+      "pointerTypes": [
+        "touch"
+      ],
+      "pressure": {
+        "min": 1,
+        "max": 1
+      },
+      "lang": "fr",
+      "startedAt": "2026-12-19T10:04:10.250Z",
+      "endedAt": "2026-12-19T10:04:10.282Z",
+      "promptId": "n004",
+      "category": "numbers",
+      "outputType": "number",
+      "reading": {
+        "text": "42",
+        "errors": 0,
+        "cer": 0,
+        "model": {
+          "id": "InkCommons/inkcommons-recognition-preview",
+          "revision": "9bb76c002674b0dd09ab7f14e42d3b50bf4daeca"
+        },
+        "outputType": "number",
+        "decoding": {
+          "languages": [
+            "fr"
+          ],
+          "maxCandidates": 4,
+          "outputType": "number",
+          "languageModel": null
+        }
+      }
+    },
+    {
+      "id": "word-0002",
+      "file": "word-0002.inkml",
+      "prompt": "3,14",
+      "corrected": false,
+      "pointerTypes": [
+        "touch"
+      ],
+      "pressure": {
+        "min": 1,
+        "max": 1
+      },
+      "lang": "fr",
+      "startedAt": "2026-12-19T10:04:11.250Z",
+      "endedAt": "2026-12-19T10:04:11.282Z",
+      "promptId": "n015",
+      "category": "numbers",
+      "outputType": "number",
+      "reading": {
+        "text": "3,14",
+        "errors": 0,
+        "cer": 0,
+        "model": {
+          "id": "InkCommons/inkcommons-recognition-preview",
+          "revision": "9bb76c002674b0dd09ab7f14e42d3b50bf4daeca"
+        },
+        "outputType": "number",
+        "decoding": {
+          "languages": [
+            "fr"
+          ],
+          "maxCandidates": 4,
+          "outputType": "number",
+          "languageModel": null
+        }
+      }
+    },
+    {
+      "id": "word-0003",
+      "file": "word-0003.inkml",
+      "prompt": "2026",
+      "corrected": false,
+      "pointerTypes": [
+        "touch"
+      ],
+      "pressure": {
+        "min": 1,
+        "max": 1
+      },
+      "lang": "fr",
+      "startedAt": "2026-12-19T10:04:12.250Z",
+      "endedAt": "2026-12-19T10:04:12.282Z",
+      "promptId": "n009",
+      "category": "numbers",
+      "outputType": "number",
+      "reading": {
+        "text": "2025",
+        "errors": 1,
+        "cer": 0.25,
+        "model": {
+          "id": "InkCommons/inkcommons-recognition-preview",
+          "revision": "9bb76c002674b0dd09ab7f14e42d3b50bf4daeca"
+        },
+        "outputType": "number",
+        "decoding": {
+          "languages": [
+            "fr"
+          ],
+          "maxCandidates": 4,
+          "outputType": "number",
+          "languageModel": null
+        }
+      }
+    }
+  ]
+}
