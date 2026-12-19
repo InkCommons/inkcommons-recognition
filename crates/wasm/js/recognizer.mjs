@@ -176,6 +176,24 @@ export async function createRecognizer(wasm, { weights, alphabet, lexicon, lm, m
 
     return {
         ...batch(api.recognize, () => 0, true),
+        /**
+         * Split the ink into text lines, top to bottom, and read each line
+         * with the same options: `{ version, lines: [{ strokes, box, slope,
+         * result }], text }`, where `strokes` are page stroke indices,
+         * `box` is `[minX, minY, maxX, maxY]` and `text` joins the best
+         * reading of each line with "\n". One line reads like `recognize`.
+         */
+        async recognizeMultiline(strokes, options = {}) {
+            const { signal } = options;
+            signal?.throwIfAborted();
+            const settings = sessionOptions(options);
+            const flat = flatten(strokes);
+            const reply = call(api.recognize_multiline, 0,
+                { ink: { flat: { ...channels(flat), offsets: numbers(flat.offsets) } }, ...settings });
+            for (const line of reply.lines) tagged(line.result, settings.outputType);
+            signal?.throwIfAborted();
+            return reply;
+        },
         async rebuildAdapter(samples, {
             seed = 1729, epochs = 1, learningRate = 0.003, holdout,
             returnAdapter = false, onProgress, signal,

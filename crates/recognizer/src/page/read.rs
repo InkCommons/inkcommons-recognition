@@ -36,7 +36,7 @@ fn select(ink: &Ink, map: &[u32]) -> Ink {
     }
 }
 
-fn project(
+pub(crate) fn project(
     mut result: Recognition,
     local: &Ink,
     map: &[u32],

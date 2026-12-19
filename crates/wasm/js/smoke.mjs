@@ -48,6 +48,22 @@ for (const [markOrder, expected] of [['off', marks.off], ['strokes', marks.defau
 }
 delta = Math.max(delta, compare(await reader.recognize(late), marks.default));
 assert.notDeepEqual(marks.off, marks.default);
+
+// Multi-line: one line reads as recognize; two stacked copies give two lines
+// with page stroke indices, and the text joins them with a newline.
+const single = await reader.recognizeMultiline(late);
+assert.equal(single.version, 1);
+assert.equal(single.lines.length, 1);
+assert.deepEqual(single.lines[0].strokes, late.map((_, i) => i));
+assert.deepEqual(single.lines[0].result, await reader.recognize(late));
+const ys = late.flat().map(p => p.y);
+const lower = late.map(s => s.map(p => ({ x: p.x, y: p.y + 3 * (Math.max(...ys) - Math.min(...ys)) })));
+const two = await reader.recognizeMultiline([...late, ...lower]);
+assert.deepEqual(two.lines.map(l => l.strokes), [late.map((_, i) => i), lower.map((_, i) => late.length + i)]);
+assert.ok(two.lines[0].box[3] < two.lines[1].box[1]);
+assert.equal(two.text, two.lines.map(l => l.result.candidates[0]?.text ?? '').join('\n'));
+assert.equal(two.lines[1].result.candidates[0].text, single.lines[0].result.candidates[0].text);
+await assert.rejects(reader.recognizeMultiline(late, { signal: AbortSignal.abort() }), { name: 'AbortError' });
 await assert.rejects(reader.recognize(late, { markOrder: 'on' }), /markOrder/);
 await assert.rejects(reader.recognize(strokes, { signal: AbortSignal.abort() }), { name: 'AbortError' });
 await assert.rejects(reader.recognize(strokes, { languages: ['es'] }), /language/);
