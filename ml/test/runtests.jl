@@ -522,3 +522,108 @@ end
     @test sum(last, WEIGHTS) ≈ 1
 end
 end
+
+module M29Tests
+using Test
+include("../scripts/m29.jl")
+
+@testset "M2.9 twins of twins and unchanged prompts" begin
+    entry(id, dir) = Entry(id, joinpath(dir, "train/fr/00000/$id.inkml"), "fr", "ronde")
+    corpus(dir, config; counts = 1) = (; dir, manifest = Dict("config" => config, "texts_sha256" => "t",
+        "hands" => Dict("ronde" => "train"), "counts" => counts, "samples" => 1),
+        groups = Dict(s => (s == "train" ? [entry(1, dir)] : Entry[]) for s in ("train", "valid", "test")))
+    plain = corpus("/a", Dict("seed" => 42, "robustness" => Dict()))
+    @test check_twin_of(plain, corpus("/b", Dict("seed" => 42, "robustness" => Dict(), "delayed" => Dict())), "delayed")
+    # No [delayed], another section changed, or another sample count.
+    @test_throws ErrorException check_twin_of(plain, corpus("/b", Dict("seed" => 42, "robustness" => Dict())), "delayed")
+    @test_throws ErrorException check_twin_of(plain, corpus("/b", Dict("seed" => 42, "delayed" => Dict())), "delayed")
+    @test_throws ErrorException check_twin_of(plain, corpus("/b", Dict("seed" => 42, "robustness" => Dict(),
+                                                                      "delayed" => Dict()); counts = 2), "delayed")
+    features = zeros(Float32, 3, 4)
+    a = [Sample(1, "été", features, Int[]), Sample(2, "45", features, Int[])]
+    @test check_same_truth(a, [Sample(9, "été", features, Int[]), Sample(10, "45", features, Int[])])
+    @test_throws ErrorException check_same_truth(a, [Sample(9, "ete", features, Int[]), Sample(10, "45", features, Int[])])
+    @test_throws ErrorException check_same_truth(a, a[1:1])
+    @test M29_ARMS == ["control", "delayed", "start"] && sum(M29_ORDERS) == 1 / 2
+end
+end
+
+module M29SelectTests
+using Test
+include("../scripts/m29_select.jl")
+
+# Synthetic validation rows, per model; values are char edits out of 1000
+# (first: wrong leading characters out of 1000 samples; capitals: read out of 100).
+function fixture(; new = Dict(), digits = Dict(), accents = Dict(), first = Dict(), capitals = Dict(),
+                 robust = Dict(), native = Dict())
+    rows = Dict{Tuple,Tuple{Int,Int}}()
+    pick(d, m, arm, default) = get(d, m, get(d, arm, default))
+    for arm in [ARMS; "baseline"], s in SEEDS
+        m = "$arm/$s"
+        n = pick(new, m, arm, 200)
+        for lang in ("fr", "en"), mode in ("strokes", "off")
+            rows[(m, "tablet", "native", mode, lang)] = (pick(native, m, arm, 15), 1000)
+            rows[(m, "tablet", "letter", mode, lang)] = (8, 1000)
+            rows[(m, "special", "native", mode, lang)] = (60, 1000)
+            rows[(m, "capitals", "special", "native", mode, lang)] = (pick(capitals, m, arm, 90), 100)
+            for v in M28_VARIANTS
+                rows[(m, "robust", v, mode, lang)] = (pick(robust, m, arm, 150), 1000)
+            end
+        end
+        for mode in ("strokes", "off")
+            rows[(m, "plucoll", "native", mode, "en")] = (190, 1000)
+        end
+        rows[(m, "numeric", "all", "all")] = (20, 1000)
+        for lang in ("fr", "en")
+            for (set, order) in NEW_VIEWS
+                value = set == "digits" ? pick(digits, m, arm, n) : set == "accents" ? pick(accents, m, arm, n) : n
+                rows[(m, "m29", set, order, lang)] = (value, 1000)
+            end
+            rows[(m, "capitals", "accents", "native", MODE, lang)] = (pick(capitals, m, arm, 90), 100)
+        end
+        rows[(m, "first", "numeric")] = (pick(first, m, arm, 30), 1000)
+        rows[(m, "first", "digits")] = (pick(first, m, arm, 30), 1000)
+    end
+    return rows
+end
+
+@testset "M2.9 decision rule" begin
+    none = choose(fixture())
+    @test isnothing(none.arm) && !none.arm_gates["delayed"]["new_vs_baseline"]
+    # 2 points better than M2.8 and 1.5 points better than the control.
+    good = choose(fixture(new = Dict("delayed" => 180, "control" => 195)))
+    @test good.arm == "delayed" && good.seed == "7" && good.new_cer["delayed"] == 0.18
+    # Exactly at the thresholds (1.0 and 0.5 point) still passes; one edit short fails.
+    @test choose(fixture(new = Dict("delayed" => 190, "control" => 195))).arm == "delayed"
+    @test isnothing(choose(fixture(new = Dict("delayed" => 191, "control" => 196))).arm)
+    @test isnothing(choose(fixture(new = Dict("delayed" => 186, "control" => 190))).arm)
+    # Both pass: the lower score wins.
+    both = choose(fixture(new = Dict("delayed" => 180, "start" => 175, "control" => 195)))
+    @test both.arm == "start" && both.eligible == ["delayed", "start"]
+    # The digit bars must improve by themselves.
+    flat = choose(fixture(new = Dict("delayed" => 170, "control" => 195), digits = Dict("delayed" => 192)))
+    @test isnothing(flat.arm) && !flat.arm_gates["delayed"]["digits"]
+    # Accents, accented capitals and the leading character must not get worse.
+    @test !choose(fixture(new = Dict("delayed" => 180, "control" => 195),
+                          accents = Dict("delayed" => 201))).arm_gates["delayed"]["accents"]
+    @test !choose(fixture(new = Dict("delayed" => 180, "control" => 195),
+                          capitals = Dict("delayed" => 88))).arm_gates["delayed"]["capitals"]
+    @test choose(fixture(new = Dict("delayed" => 180, "control" => 195),
+                         capitals = Dict("delayed" => 89), first = Dict("delayed" => 35))).arm == "delayed"
+    lead = choose(fixture(new = Dict("delayed" => 180, "start" => 180, "control" => 195),
+                          first = Dict("delayed" => 36, "start" => 10)))
+    @test lead.arm == "start" && !lead.arm_gates["delayed"]["leading"] && lead.leading["start"] == 0.01
+    # M2.8 sets: 0.2 point allowed, not more.
+    @test choose(fixture(new = Dict("delayed" => 180, "control" => 195),
+                         robust = Dict("delayed" => 152))).arm == "delayed"
+    @test isnothing(choose(fixture(new = Dict("delayed" => 180, "control" => 195),
+                                   robust = Dict("delayed" => 153))).arm)
+    # One bad seed can be outweighed in the pool but is never the choice.
+    one = choose(fixture(new = Dict("delayed" => 180, "control" => 195, "delayed/7" => 160),
+                         native = Dict("delayed/7" => 20, "delayed/17" => 13)))
+    @test one.arm == "delayed" && one.seed == "17" && !one.seed_gates["delayed"]["7"]["prose_fr"]
+    # The control is never chosen.
+    @test isnothing(choose(fixture(new = Dict("control" => 150))).arm)
+    @test sum(last, WEIGHTS) ≈ 1
+end
+end
