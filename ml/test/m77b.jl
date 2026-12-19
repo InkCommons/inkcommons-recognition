@@ -159,3 +159,58 @@ end
     end
 end
 end
+
+module M77dSelectTests
+using Test
+include("../scripts/m77d_select.jl")
+
+function fake(dir, view, groups; online, offline, fused, oracles)
+    mkpath(joinpath(dir, "4", view))
+    rows = ["group\tsystem\tsamples\tchar_errors\tchars\tcer\tword_errors\twords\twer\texact\ttop4\toracle"]
+    for g in groups, (system, errors, oracle) in zip(("online", "offline", "fused"),
+                                                     (online, offline, fused), oracles)
+        push!(rows, "$g\t$system\t100\t$errors\t1000\t0\t0\t0\t0\t0\t0\t$oracle")
+    end
+    write(joinpath(dir, "4", view, "score.tsv"), join(rows, "\n") * "\n\ngroup\tcategory\n")
+end
+
+function seed(dir; union, fused, synth_fused = 20, plucoll_offline = 384)
+    fake(dir, "plucoll", ["valid/en"]; online = 182, offline = plucoll_offline, fused,
+         oracles = (49, 12, union))
+    for view in ("tablet", "letter", "special")
+        fake(dir, view, ["valid/fr", "valid/en"]; online = 20, offline = 120, fused = synth_fused,
+             oracles = (80, 60, 82))
+    end
+    write(joinpath(dir, "grid-4.tsv"), "lambda\tlm_weight\tweighted_cer\n" *
+          "selected\tlambda=0.5\tlm_weight=0.2\tweighted_cer=0.084\n")
+end
+
+@testset "M7.7d three-seed acceptance" begin
+    mktempdir() do root
+        # G1 fails on every seed (reported only), G2a and G2b hold on each.
+        for s in SEEDS
+            seed(joinpath(root, s); union = 52, fused = 156)
+        end
+        r = decide(root)
+        @test r.accept && r.decision == "test"
+        @test all(!r.per_seed[s].G1_reported for s in SEEDS)
+        @test r.mean_plucoll.fused_cer ≈ 15.6
+        # One seed misses G2b on PluColl (only -0.4 point): stop, even though
+        # the mean over seeds would still pass.
+        rm(joinpath(root, "27"); recursive = true)
+        seed(joinpath(root, "27"); union = 52, fused = 178)
+        r = decide(root)
+        @test !r.per_seed["27"].g2b && r.per_seed["27"].g2a
+        @test r.mean_plucoll.fused_cer <= r.mean_plucoll.online_cer - 0.5
+        @test !r.accept && r.decision == "stop"
+        # G2a alone is no longer enough (it was in M7.7b).
+        rm(joinpath(root, "27"); recursive = true)
+        seed(joinpath(root, "27"); union = 52, fused = 182)
+        @test decide(root).decision == "stop"
+        # A synthetic view worse by more than 0.1 point fails G2b.
+        rm(joinpath(root, "17"); recursive = true)
+        seed(joinpath(root, "17"); union = 52, fused = 156, synth_fused = 22)
+        @test !decide(root).per_seed["17"].g2b
+    end
+end
+end
