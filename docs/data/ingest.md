@@ -50,7 +50,10 @@ For each ZIP:
      Evaluate page's `math-eval-v1` to `eval-extra`, never test or dev), the
      licence, uses and input method, each formula's canonical LaTeX against the list, `refs.tsv`, the
      InkML annotations of every confirmed formula, and each optional
-     `pressure` (against the ink of confirmed formulas) and `guides`.
+     `pressure` (against the ink of confirmed formulas), `guides` and
+     `reading` (the Evaluate page's maths reading: token errors, token error
+     rate and exact recomputed from the LaTeX tokens, model, decoding with
+     `latexPrior`). CONSENT.md then counts the readings and exact ones.
    - **Duplicates:** the SHA-256 of the ZIP is compared with every
      `SHA256SUMS` under `captures/` and the quarantine, and with the log.
 3. **Classify it.**

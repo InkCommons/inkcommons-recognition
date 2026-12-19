@@ -222,6 +222,16 @@ fn consent(c: &Capture, zip: &str, sum: &str, date: &str, user: &str, status: &s
         ),
     };
     lines.push(samples);
+    // Maths readings by the Evaluate page's model, when it recorded them.
+    let read: Vec<(u64, f64)> = c.samples.iter().filter_map(|s| s.reading).collect();
+    if c.kind == Kind::Math && !read.is_empty() {
+        lines.push(format!(
+            "- Model readings: {} of {} formulas, {} exact (LaTeX tokens).",
+            read.len(),
+            c.samples.len(),
+            read.iter().filter(|r| r.0 == 0).count()
+        ));
+    }
     lines.push(format!(
         "- Licence: {}. publishable = {}.",
         if c.licence {

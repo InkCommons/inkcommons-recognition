@@ -2,7 +2,7 @@
 //! (manifest v1 and v2, `crates/wasm/js/collection.mjs`) and the maths
 //! capture (`docs/data/math-capture.md`). The InkML goes through the
 //! repository's parser; nothing in the archive is executed or followed.
-use inkcommons_eval::math_prompts;
+use inkcommons_eval::{math_prompts, math_reading};
 use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
@@ -46,7 +46,8 @@ pub struct Sample {
     pub text: String,
     pub confirmed: bool,
     pub strokes: usize,
-    /// Edit distance and CER of the evaluate page's reading, if any.
+    /// Edit distance and error rate of the evaluate page's reading, if any:
+    /// characters and CER for words, LaTeX tokens and token error rate for maths.
     pub reading: Option<(u64, f64)>,
 }
 
@@ -864,6 +865,7 @@ fn math(files: &BTreeMap<String, Vec<u8>>, m: &Map<String, Value>) -> Check<Capt
                     "pointerTypes",
                     "pressure",
                     "guides",
+                    "reading",
                 ],
             ) && s["id"] == id.as_str()
                 && s["file"] == file.as_str()
@@ -887,6 +889,12 @@ fn math(files: &BTreeMap<String, Vec<u8>>, m: &Map<String, Value>) -> Check<Capt
         )?;
         let pointers = pointer_types(s).map_err(|e| format!("{id}: {e}"))?;
         guides(s).map_err(|e| format!("{id}: {e}"))?;
+        // Optional: what the maths model read (Evaluate page), checked
+        // against the formula's own tokens.
+        let reading = match s.get("reading") {
+            Some(r) => Some(math_reading::check(r, latex).map_err(|e| format!("{id}: {e}"))?),
+            None => None,
+        };
         let confirmed = s["confirmed"] == true;
         // As the corpus loader: only confirmed formulas are read.
         let strokes = if confirmed {
@@ -912,7 +920,7 @@ fn math(files: &BTreeMap<String, Vec<u8>>, m: &Map<String, Value>) -> Check<Capt
             text: latex.into(),
             confirmed,
             strokes,
-            reading: None,
+            reading,
         });
     }
     Ok(Capture {

@@ -145,6 +145,31 @@ line box and `baselineY` the baseline's Y. The writer can change the guide
 size on the page; ink is never rescaled, so the field only records where the
 guides were. The loader checks its form and copies it to the corpus index;
 captures without it read as before.
+`reading` (optional) is what the maths model read, written by the site's
+Evaluate page (list `inkcommons-math-eval-prompts`) and never by the capture
+page. It mirrors the word manifest's `reading`
+([input method and readings](contribution-protocol.md#input-method-and-readings)),
+with LaTeX tokens instead of text:
+
+```json
+"reading": {
+  "latex": "x ^ { 3 } + 1", "errors": 1, "ter": 0.142857, "exact": false,
+  "model": { "id": "InkCommons/inkcommons-recognition-preview", "revision": "28e3724d979ec36786a3932243dabdf2bb0dfc29" },
+  "outputType": "formula",
+  "decoding": { "maxCandidates": 5, "latexPrior": false, "priorWeight": null }
+}
+```
+
+`latex` is the best reading as canonical LaTeX tokens (NFC, one space
+between tokens, empty when nothing was read). `errors` is the token edit
+distance to the sample's `latex`, `ter` that distance over the number of
+truth tokens and `exact` whether it is 0; intake and the loader recompute
+all three. `model` is the Hub repository and commit of the maths model, or
+`local`. `decoding` follows the word rule (at most 16 identifier keys, each
+null, a boolean, a number, a short string or a short list) and must hold
+`latexPrior`, whether the LaTeX prior (M8.11c) rescored the reading; the page
+adds `priorWeight` when it is on. The rule is `inkcommons_eval::math_reading`.
+Manifests without it, the version 1 format so far, stay valid.
 `input` is the input method the writer confirmed before export, with the
 page's guess, as in the word capture
 ([input method and readings](contribution-protocol.md#input-method-and-readings)):
@@ -182,8 +207,8 @@ manifest.json     dataset approval, prompt list hash, split rule, counts,
                   exclusions, input and index hashes
 LICENSE           CC BY 4.0 notice
 test/index.jsonl  id, path, reference, prompt, latex (one per region),
-                  strokes, session, training, input, guides (when
-                  recorded)
+                  strokes, session, training, input, guides and
+                  reading (when recorded)
 test/<id>.inkml   ink with an inkcommons-math annotation: one region over
                   every stroke, truth null
 test/<id>.lg      layout-only reference label graph of the canonical LaTeX
