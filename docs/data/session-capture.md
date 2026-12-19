@@ -88,9 +88,10 @@ prompt or reading. Only the counts above remain.
   They convert the runs of their kind and skip the others. Each run counts
   as one capture session in the corpus manifest, and the same session given
   twice is refused.
-- inkinbox files each run as its own capture folder, linked by the session
-  id (next change). Until then it refuses a session ZIP as an unknown
-  capture kind.
+- inkinbox checks every run first, then files each run as its own capture
+  folder, with its single-run rules, linked by the session id
+  (`SESSION.json`; docs/data/ingest.md). inkinbox builds older than this
+  format refuse a session ZIP as an unknown capture kind.
 
 ## Fixture
 
