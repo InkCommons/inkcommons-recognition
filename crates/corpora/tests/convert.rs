@@ -378,6 +378,13 @@ fn maths_captures_keep_only_publishable_confirmed_formulas_split_by_prompt_list(
         .map(|r| (r["id"].as_u64().unwrap(), r["prompt"].as_str().unwrap()))
         .collect();
     assert_eq!(ids, [(4, "d13"), (5, "d37")]);
+    // The dev session records its input method; the older test sessions
+    // have none and convert as "unknown". Both are counted.
+    assert!(dev.iter().all(|r| r["input"] == "stylus-screen"));
+    assert_eq!(
+        manifest["input_methods"],
+        serde_json::json!({"stylus-screen": 2, "unknown": 3})
+    );
     assert_eq!(dev[1]["path"], "valid/00000005.inkml");
     let rows: Vec<Value> = read("test/index.jsonl")
         .lines()
@@ -385,6 +392,7 @@ fn maths_captures_keep_only_publishable_confirmed_formulas_split_by_prompt_list(
         .collect();
     let prompts: Vec<&str> = rows.iter().map(|r| r["prompt"].as_str().unwrap()).collect();
     assert_eq!(prompts, ["m04", "m24", "m36"]);
+    assert!(rows.iter().all(|r| r["input"] == "unknown"));
     assert_eq!(rows[2]["latex"][0], "E = m c ^ { 2 }");
     // Strokes are kept and the maths region covers them, without truth.
     let (doc, annotation) = inkcommons_inkml::math::read(&read("test/00000003.inkml")).unwrap();

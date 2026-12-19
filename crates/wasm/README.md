@@ -291,7 +291,8 @@ const zip = writeCaptureZip({ ...collection, samples });
 ```
 
 - `readCaptureZip(Blob | Uint8Array)` returns `{ list, language, device,
-  contributor, licenceAccepted, publishable, samples }`. Each sample has original InkML in `ink`, confirmed `text`,
+  input, contributor, licenceAccepted, publishable, run,
+  samples }`. Each sample has original InkML in `ink`, confirmed `text`,
   `language`, `prompt` and `pointerTypes`. To relabel, change `text` on
   a copy. To merge, review duplicates and conflicts as in ADR 0019.
   Group exports by list and device. `writeCaptureZip` returns a Blob,
@@ -315,6 +316,14 @@ const zip = writeCaptureZip({ ...collection, samples });
   with `licenceAccepted` and `publishable` false. `publishable(contributor,
   accepted)` and `licence` are exported for hosts. See
   [ADR 0025](../../docs/adr/0025-contributor-credit-and-uses.md#licence-in-the-capture-zip-manifest).
+- `input: { method, detail?, guessed }` records how the writer wrote, one
+  of `inputMethods` (`finger`, `stylus-screen`, `pen-tablet`, `mouse`,
+  `trackpad`, `other` with a short `detail`). ZIPs without it read as
+  `{ method: 'unknown' }`. Each sample may carry the evaluate
+  page's `reading` (text, `errors`, `cer`, model id and revision, output
+  type and decoding settings), and `run` summarises an evaluate run (date,
+  set, counts, exact matches, CER, threshold). All are optional and
+  described in the [contribution protocol](../../docs/data/contribution-protocol.md#input-method-and-readings).
   Writing without one uses those defaults. `inkmlDocument(strokes, truth, language)`
   returns one capture-profile document for pad strokes, with `truth`
   already escaped for XML.
