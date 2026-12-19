@@ -100,6 +100,9 @@ fn a_v1_words_zip_without_run_files_under_its_list() {
         serde_json::json!({"paper": "grid", "paperSize": 30.24}),
         serde_json::json!({"paper": "seyes", "paperSize": 30.24, "margin": 2}),
         serde_json::json!({"paper": "seyes", "margin": 0}),
+        serde_json::json!({"paper": "seyes", "paperSize": 30.24, "margin": 1, "ruling": "fr-seyes-2"}),
+        serde_json::json!({"paper": "lines", "paperSize": 40, "ruling": "de-lineatur-1"}),
+        serde_json::json!({"paper": "grid", "paperSize": 53, "ruling": "cn-tianzige-14"}),
     ] {
         let mut guides = serde_json::json!({"xHeight": 40, "lineHeight": 153.85, "baselineY": 107.7, "unit": "CSS px"});
         guides
@@ -370,6 +373,11 @@ fn inconsistent_manifests_are_rejected_with_reasons() {
         serde_json::json!({"paper": "seyes", "margin": "1"}),
         serde_json::json!({"paper": "grid", "paperSize": 30, "margin": 1}),
         serde_json::json!({"margin": 1}),
+        serde_json::json!({"paper": "lines", "ruling": "fr-seyes-9"}),
+        serde_json::json!({"paper": "none", "ruling": "fr-seyes-2"}),
+        serde_json::json!({"ruling": "fr-seyes-2"}),
+        serde_json::json!({"paper": "lines", "ruling": 1}),
+        serde_json::json!({"paper": "lines", "ruling": null}),
     ] {
         let mut m = words_manifest(true, true, true, true);
         let mut guides = serde_json::json!({"xHeight": 40, "lineHeight": 153.85, "baselineY": 107.7, "unit": "CSS px"});
