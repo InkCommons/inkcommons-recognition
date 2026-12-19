@@ -518,6 +518,10 @@ fn multiline_captures_go_to_valid_and_test_by_prompt_split_never_train() {
             .collect()
     };
     let (test, valid) = (rows("test"), rows("valid"));
+    // Each row names its split, taken from the prompt list: the capture's
+    // manifest has none.
+    assert!(test.iter().all(|r| r["split"] == "test"));
+    assert!(valid.iter().all(|r| r["split"] == "valid"));
     let prompts = |rows: &[Value]| -> Vec<String> {
         rows.iter()
             .map(|r| r["prompt"].as_str().unwrap().to_string())

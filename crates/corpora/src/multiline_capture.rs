@@ -303,10 +303,12 @@ pub fn convert(inputs: &mut Inputs, out: &Path, source: Value) -> Result<usize> 
 }
 
 /// One row of a split's index.jsonl. Optional fields only when recorded.
+/// `split` is the corpus split, from the prompt list (the capture's
+/// manifest carries none).
 fn index_row(s: &Sample, id: usize, name: &str) -> Value {
     let split = s.split;
     let mut row = json!({
-        "id": id, "path": format!("{split}/{name}.inkml"), "prompt": s.prompt,
+        "id": id, "path": format!("{split}/{name}.inkml"), "split": split, "prompt": s.prompt,
         "truth": s.truth, "lines": s.expected, "lang": s.lang,
         "paper": s.guides.as_ref().and_then(|g| g.get("paper")),
         "strokes": s.ink.strokes.len(), "session": s.session, "input": s.input,

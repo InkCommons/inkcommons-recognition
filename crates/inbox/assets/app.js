@@ -1499,6 +1499,8 @@ function card(data, s) {
   const written = sampleTimeNode(s);
   if (written) rows.push([t('writtenAt'), written]);
   if (s.output_type) rows.push([t('type'), s.output_type]);
+  // Multi-line: the split of the sample's prompt, from the prompt list.
+  if (s.split) rows.push([t('split'), s.split]);
   if (s.reading?.math) {
     const dd = formula(s.reading.math);
     dd.append(el('span', pct(s.reading.cer), 'muted'));
