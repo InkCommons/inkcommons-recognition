@@ -122,10 +122,6 @@ function evaluate(logits, y, classes; confusions = 20)
 end
 
 """
-Train with Adam on shuffled minibatches, keep the parameters with the best
-validation top-1, and stop after `patience` epochs without improvement.
-"""
-"""
     with_extra(train, o, split, classes, values)
 
 Training rows, followed by the rows of `split` in `o.extra_train` when set.
@@ -137,6 +133,10 @@ function with_extra(train, o, split, classes, values)
     return hcat(train[1], x), vcat(train[2], y)
 end
 
+"""
+Train with Adam on shuffled minibatches, keep the parameters with the best
+validation top-1, and stop after `patience` epochs without improvement.
+"""
 function train_symbols(train, valid, classes, o; log = println)
     (x, y), (vx, vy) = train, valid
     rng = Xoshiro(o.seed)
