@@ -232,11 +232,13 @@ version = "0.1.0"
 dependencies = [
  "inkcommons-eval",
  "inkcommons-inkml",
+ "inkcommons-recognizer",
  "serde",
  "serde_json",
  "sha2",
  "tiny_http",
  "toml",
+ "unicode-normalization",
 ]
 
 [[package]]

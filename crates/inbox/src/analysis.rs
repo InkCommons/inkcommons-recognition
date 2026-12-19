@@ -1,0 +1,845 @@
+//! Light, local analysis of a filed capture: the current models read every
+//! sample, and each reading is scored against the confirmed reference.
+//!
+//! - Words captures: the line models (M2.8, M2.9 by default) with the
+//!   decoder settings of the site (`crates/wasm/src/lib.rs`): per sample
+//!   output type, the language's character LM for `auto` and `text`, the
+//!   maths LM for `inline-math` and `alphanumeric`, marks in stroke order,
+//!   four candidates.
+//! - Maths captures: the maths stroke model (M8.11), up to five candidates,
+//!   on confirmed formulas only. Scored on canonical LaTeX tokens.
+//!
+//! The analysis runs in its own process (`inkinbox analyse ID`), started by
+//! the page at nice 19, with at most two threads. It writes
+//! `captures/<id>/analysis/status.json` while it runs and `results.json` at
+//! the end, both mode 600 in a mode 700 folder. Nothing leaves the machine.
+use crate::capture::Kind;
+use crate::ingest::Context;
+use crate::models::{self, Family, Verified};
+use crate::store::{self, Loaded};
+use crate::util;
+use inkcommons_recognizer::decode::{BeamOptions, LanguageModel, OutputType, SymbolLm};
+use inkcommons_recognizer::math_parse::{recognize_n_rescored, Rescoring};
+use inkcommons_recognizer::math_prior::LatexPrior;
+use inkcommons_recognizer::metrics::{edit_distance, normalize};
+use inkcommons_recognizer::symbol_mlp::{StrokeModel, SymbolMlp};
+use inkcommons_recognizer::{CtcRecognizer, Ink, Model, Options};
+use serde_json::{json, Map, Value};
+use std::collections::BTreeMap;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Stdio};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Mutex;
+use unicode_normalization::char::is_combining_mark;
+use unicode_normalization::UnicodeNormalization;
+
+pub const RESULTS_VERSION: u64 = 1;
+/// Candidates kept per reading.
+const LINE_CANDIDATES: usize = 4;
+const MATH_CANDIDATES: usize = 5;
+
+/// Analysis settings, from `[analysis]` in the configuration.
+#[derive(Clone, Debug)]
+pub struct Settings {
+    pub model_cache: Option<PathBuf>,
+    /// Worker threads, 1 or 2.
+    pub threads: usize,
+    pub line_models: Vec<String>,
+    pub math_model: String,
+    /// LaTeX token prior (M8.11c): maths captures are then read twice,
+    /// without and with n-best rescoring at `math_prior_weight`.
+    pub math_prior: Option<String>,
+    pub math_prior_weight: f32,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            model_cache: None,
+            threads: 2,
+            line_models: vec!["m2.8-preview".into(), "m2.9-preview".into()],
+            math_model: "m8.11-math-preview".into(),
+            math_prior: Some("m8.11c-math-prior".into()),
+            math_prior_weight: 0.25,
+        }
+    }
+}
+
+impl Settings {
+    /// Bundles used for a kind of capture.
+    pub fn tags(&self, kind: Kind) -> Vec<String> {
+        match kind {
+            Kind::Words => self.line_models.clone(),
+            Kind::Math => std::iter::once(self.math_model.clone())
+                .chain(self.math_prior.clone())
+                .collect(),
+        }
+    }
+
+    /// Label of the rescored maths reading.
+    pub fn prior_label(&self) -> Option<String> {
+        self.math_prior
+            .as_ref()
+            .map(|_| format!("{}+prior-{}", self.math_model, self.math_prior_weight))
+    }
+
+    /// Readings made for a kind of capture: one per line model, or the maths
+    /// model without and (with a prior) with rescoring.
+    pub fn labels(&self, kind: Kind) -> Vec<String> {
+        match kind {
+            Kind::Words => self.line_models.clone(),
+            Kind::Math => std::iter::once(self.math_model.clone())
+                .chain(self.prior_label())
+                .collect(),
+        }
+    }
+
+    /// Verify every bundle needed for a kind of capture.
+    pub fn bundles(&self, kind: Kind) -> Result<Vec<Verified>, String> {
+        let cache = self
+            .model_cache
+            .as_deref()
+            .ok_or("set [analysis] model_cache in the configuration")?;
+        self.tags(kind)
+            .iter()
+            .map(|t| {
+                let v = models::verify(cache, t)?;
+                let fits = match kind {
+                    Kind::Words => v.family == Family::Line,
+                    Kind::Math => matches!(v.family, Family::Math | Family::Prior),
+                };
+                if !fits {
+                    return Err(format!("{t} is not a {} model", kind.as_str()));
+                }
+                Ok(v)
+            })
+            .collect()
+    }
+}
+
+/// The analysis folder of a capture (`Loaded::analysis_dir`).
+pub fn dir(analysis_dir: &Path) -> PathBuf {
+    analysis_dir.to_path_buf()
+}
+
+fn status_path(capture_dir: &Path) -> PathBuf {
+    dir(capture_dir).join("status.json")
+}
+
+fn results_path(capture_dir: &Path) -> PathBuf {
+    dir(capture_dir).join("results.json")
+}
+
+fn read_json(path: &Path) -> Option<Value> {
+    serde_json::from_slice(&fs::read(path).ok()?).ok()
+}
+
+fn alive(pid: u64) -> bool {
+    pid > 0 && Path::new(&format!("/proc/{pid}")).exists()
+}
+
+/// The job's status: `none`, `queued`, `running`, `done` or `failed`. A
+/// running job whose process is gone is reported as failed.
+pub fn status(capture_dir: &Path) -> Value {
+    let Some(mut s) = read_json(&status_path(capture_dir)) else {
+        return json!({"state": "none"});
+    };
+    if matches!(s["state"].as_str(), Some("running" | "queued"))
+        && !alive(s["pid"].as_u64().unwrap_or(0))
+    {
+        s["state"] = json!("failed");
+        s["error"] = json!("the analysis process stopped");
+    }
+    if let Some(o) = s.as_object_mut() {
+        o.remove("pid");
+    }
+    s
+}
+
+/// Cached results, if any.
+pub fn results(capture_dir: &Path) -> Option<Value> {
+    read_json(&results_path(capture_dir))
+}
+
+fn write_status(capture_dir: &Path, value: &Value) -> Result<(), String> {
+    util::replace(&status_path(capture_dir), value.to_string().as_bytes())
+        .map_err(|e| e.to_string())
+}
+
+/// Start the analysis process for a capture. `command` is the program and
+/// its leading arguments; the capture id is appended. Refuses a second job
+/// on the same capture while one runs.
+pub fn start(capture_dir: &Path, id: &str, command: &[String]) -> Result<Child, String> {
+    let (program, args) = command.split_first().ok_or("analysis is not set up")?;
+    let d = dir(capture_dir);
+    util::private_dir(&d).map_err(|e| e.to_string())?;
+    let current = status(capture_dir);
+    if matches!(current["state"].as_str(), Some("running" | "queued")) {
+        return Err("an analysis of this capture is already running".into());
+    }
+    let log = d.join("job.log");
+    let _ = fs::remove_file(&log);
+    let out = fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&log)
+        .map_err(|e| e.to_string())?;
+    util::chmod(&log, 0o600).map_err(|e| e.to_string())?;
+    let err = out.try_clone().map_err(|e| e.to_string())?;
+    let (_, at) = util::now();
+    let child = Command::new(program)
+        .args(args)
+        .arg(id)
+        .stdin(Stdio::null())
+        .stdout(out)
+        .stderr(err)
+        .spawn()
+        .map_err(|e| format!("cannot start the analysis: {e}"))?;
+    write_status(
+        capture_dir,
+        &json!({"state": "queued", "pid": child.id(), "started": at, "done": 0, "total": 0}),
+    )?;
+    Ok(child)
+}
+
+// ---------------------------------------------------------------------------
+// Scoring and error categories.
+
+fn base(c: char) -> String {
+    c.to_string()
+        .nfd()
+        .filter(|m| !is_combining_mark(*m))
+        .collect()
+}
+
+fn has_mark(c: char) -> bool {
+    c.to_string().nfd().any(is_combining_mark)
+}
+
+/// Category of a substitution of reference `r` by `h`.
+fn substitution(r: char, h: char) -> &'static str {
+    if base(r) == base(h) {
+        if has_mark(r) && !has_mark(h) {
+            "accent_lost"
+        } else if !has_mark(r) && has_mark(h) {
+            "accent_added"
+        } else {
+            "accent_wrong"
+        }
+    } else if r.to_lowercase().eq(h.to_lowercase()) {
+        "case"
+    } else if base(r).to_lowercase() == base(h).to_lowercase() {
+        "case_and_accent"
+    } else if r.is_ascii_digit() || h.is_ascii_digit() {
+        "digit"
+    } else if r.is_alphabetic() && h.is_alphabetic() {
+        "letter"
+    } else if r.is_whitespace() || h.is_whitespace() {
+        "space"
+    } else {
+        "symbol"
+    }
+}
+
+fn class(c: char) -> &'static str {
+    if c.is_whitespace() {
+        "space"
+    } else if c.is_ascii_digit() {
+        "digit"
+    } else if c.is_alphabetic() {
+        "letter"
+    } else {
+        "symbol"
+    }
+}
+
+/// Character alignment of a reading with its reference: segments of the
+/// reading for the page, and counts by error category.
+pub fn align(reference: &str, hypothesis: &str) -> (Vec<Value>, BTreeMap<String, u64>) {
+    let r: Vec<char> = normalize(reference).chars().collect();
+    let h: Vec<char> = normalize(hypothesis).chars().collect();
+    let (n, m) = (r.len(), h.len());
+    let mut d = vec![vec![0usize; m + 1]; n + 1];
+    for (i, row) in d.iter_mut().enumerate() {
+        row[0] = i;
+    }
+    for (j, cell) in d[0].iter_mut().enumerate() {
+        *cell = j;
+    }
+    for i in 1..=n {
+        for j in 1..=m {
+            let sub = d[i - 1][j - 1] + usize::from(r[i - 1] != h[j - 1]);
+            d[i][j] = sub.min(d[i - 1][j] + 1).min(d[i][j - 1] + 1);
+        }
+    }
+    let mut ops = Vec::new();
+    let (mut i, mut j) = (n, m);
+    while i > 0 || j > 0 {
+        if i > 0 && j > 0 && d[i][j] == d[i - 1][j - 1] + usize::from(r[i - 1] != h[j - 1]) {
+            ops.push(if r[i - 1] == h[j - 1] {
+                ('=', Some(r[i - 1]), Some(h[j - 1]))
+            } else {
+                ('s', Some(r[i - 1]), Some(h[j - 1]))
+            });
+            i -= 1;
+            j -= 1;
+        } else if i > 0 && d[i][j] == d[i - 1][j] + 1 {
+            ops.push(('d', Some(r[i - 1]), None));
+            i -= 1;
+        } else {
+            ops.push(('i', None, Some(h[j - 1])));
+            j -= 1;
+        }
+    }
+    ops.reverse();
+    let mut counts: BTreeMap<String, u64> = BTreeMap::new();
+    let mut segments: Vec<Value> = Vec::new();
+    for (op, rc, hc) in ops {
+        let category = match (op, rc, hc) {
+            ('s', Some(a), Some(b)) => Some(substitution(a, b).to_string()),
+            ('d', Some(a), _) => Some(format!("missing_{}", class(a))),
+            ('i', _, Some(b)) => Some(format!("extra_{}", class(b))),
+            _ => None,
+        };
+        if let Some(c) = &category {
+            *counts.entry(c.clone()).or_default() += 1;
+        }
+        // Merge runs of correct characters.
+        if op == '=' {
+            if let Some(last) = segments.last_mut().filter(|s| s["op"] == "=") {
+                let text = format!("{}{}", last["h"].as_str().unwrap_or(""), hc.unwrap());
+                last["h"] = json!(text);
+                last["r"] = json!(text);
+                continue;
+            }
+        }
+        segments.push(json!({
+            "op": op.to_string(),
+            "r": rc.map(String::from),
+            "h": hc.map(String::from),
+            "category": category,
+        }));
+    }
+    (segments, counts)
+}
+
+/// LaTeX tokens: control words, single-character commands and characters,
+/// without spaces.
+pub fn latex_tokens(latex: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut chars = latex.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c.is_whitespace() {
+            continue;
+        }
+        if c == '\\' {
+            let mut t = String::from('\\');
+            while let Some(&n) = chars.peek().filter(|n| n.is_ascii_alphabetic()) {
+                t.push(n);
+                chars.next();
+            }
+            if t.len() == 1 {
+                if let Some(n) = chars.next() {
+                    t.push(n);
+                }
+            }
+            out.push(t);
+        } else {
+            out.push(c.to_string());
+        }
+    }
+    out
+}
+
+// ---------------------------------------------------------------------------
+// Readers.
+
+struct Line {
+    tag: &'static str,
+    model: CtcRecognizer,
+    lms: BTreeMap<&'static str, LanguageModel>,
+    math_lm: LanguageModel,
+}
+
+fn read_file(v: &Verified, file: &str) -> Result<Vec<u8>, String> {
+    fs::read(v.path(file)).map_err(|e| format!("{}/{file}: {e}", v.tag))
+}
+
+impl Line {
+    fn load(v: &Verified) -> Result<Self, String> {
+        let lm = |f: &str| -> Result<LanguageModel, String> {
+            LanguageModel::from_bytes(&read_file(v, f)?).map_err(|e| format!("{}/{f}: {e}", v.tag))
+        };
+        Ok(Self {
+            tag: v.tag,
+            model: CtcRecognizer::from_bytes(
+                &read_file(v, "model.safetensors")?,
+                &read_file(v, "model.alphabet.txt")?,
+            )
+            .map_err(|e| format!("{}: {e}", v.tag))?,
+            lms: [("fr", lm("lm/fr-4.lm")?), ("en", lm("lm/en-4.lm")?)]
+                .into_iter()
+                .collect(),
+            math_lm: lm("lm/math-5.lm")?,
+        })
+    }
+
+    /// The site's decoder (crates/wasm/src/lib.rs, Engine::beam) with its defaults.
+    fn read(&self, ink: &Ink, language: &str, output: OutputType) -> Result<Vec<Value>, String> {
+        let lm = self.lms.get(language).filter(|_| output.uses_words());
+        let math = matches!(output, OutputType::InlineMath | OutputType::Alphanumeric);
+        let mut beam = if lm.is_some() {
+            BeamOptions {
+                width: 4,
+                lm_order: 4,
+                lm_weight: 0.35,
+                word_bonus: 1.5,
+                char_bonus: 1.0,
+                ..Default::default()
+            }
+        } else if math {
+            BeamOptions {
+                lm_order: 5,
+                lm_weight: 0.35,
+                word_bonus: 0.0,
+                char_bonus: 0.5,
+                ..Default::default()
+            }
+        } else {
+            BeamOptions::default()
+        };
+        beam.lm = lm;
+        beam.output_type = output;
+        if math {
+            beam.symbol_lm = Some(SymbolLm {
+                lm: &self.math_lm,
+                order: beam.lm_order,
+                weight: beam.lm_weight,
+                word_bonus: beam.word_bonus,
+                char_bonus: beam.char_bonus,
+                numeric_class: false,
+            });
+        }
+        beam.validate()?;
+        let options = Options {
+            languages: vec![if lm.is_some() { language } else { "fr" }.to_string()],
+            max_candidates: LINE_CANDIDATES,
+            output_type: output,
+            ..Default::default()
+        };
+        let result = self
+            .model
+            .recognize_with_beam(ink, &options, beam)
+            .map_err(|e| format!("{}: {e:?}", self.tag))?;
+        Ok(result
+            .candidates
+            .iter()
+            .map(|c| json!({"text": c.text, "score": c.score}))
+            .collect())
+    }
+}
+
+struct MathReader {
+    model: StrokeModel,
+    id: Model,
+}
+
+impl MathReader {
+    fn load(v: &Verified) -> Result<Self, String> {
+        let mlp = |name: &str| -> Result<SymbolMlp, String> {
+            SymbolMlp::from_bytes(
+                &read_file(v, &format!("math/{name}.safetensors"))?,
+                &read_file(v, &format!("math/{name}.alphabet.txt"))?,
+            )
+            .map_err(|e| format!("{}: {name}: {e:?}", v.tag))
+        };
+        Ok(Self {
+            model: StrokeModel::new(mlp("pairs")?, mlp("context")?)
+                .map_err(|e| format!("{}: {e:?}", v.tag))?,
+            id: Model {
+                id: "inkcommons-math-stroke-model".into(),
+                version: v.tag.into(),
+            },
+        })
+    }
+
+    /// Read a formula, with n-best rescoring by `prior` if given (M8.11c).
+    fn read(&self, ink: &Ink, prior: Option<(&LatexPrior, f32)>) -> Result<Vec<Value>, String> {
+        let strokes: Vec<u32> = (0..ink.strokes.len() as u32).collect();
+        let rescoring = prior.map(|(prior, weight)| Rescoring { prior, weight });
+        let result = recognize_n_rescored(
+            &self.model,
+            ink,
+            &strokes,
+            &self.id,
+            MATH_CANDIDATES,
+            rescoring.as_ref(),
+        )
+        .map_err(|e| format!("{e:?}"))?;
+        Ok(result
+            .candidates
+            .iter()
+            .map(|c| json!({"text": c.latex, "score": c.score}))
+            .collect())
+    }
+}
+
+enum Reader<'a> {
+    Line(Box<Line>),
+    Math(&'a MathReader, Option<(&'a LatexPrior, f32)>),
+}
+
+/// Score one reading (n-best, best first) against the reference.
+pub fn score(kind: Kind, reference: &str, nbest: Vec<Value>) -> Value {
+    let top = nbest
+        .first()
+        .and_then(|c| c["text"].as_str())
+        .unwrap_or("")
+        .to_string();
+    let (errors, length, exact, in_nbest, segments, categories) = match kind {
+        Kind::Words => {
+            let r: Vec<char> = normalize(reference).chars().collect();
+            let h: Vec<char> = normalize(&top).chars().collect();
+            let (segments, categories) = align(reference, &top);
+            let found = nbest
+                .iter()
+                .position(|c| normalize(c["text"].as_str().unwrap_or("")) == normalize(reference));
+            (
+                edit_distance(&r, &h),
+                r.len(),
+                r == h,
+                found,
+                segments,
+                categories,
+            )
+        }
+        Kind::Math => {
+            let r = latex_tokens(reference);
+            let h = latex_tokens(&top);
+            let found = nbest
+                .iter()
+                .position(|c| latex_tokens(c["text"].as_str().unwrap_or("")) == r);
+            let errors = edit_distance(&r, &h);
+            let mut categories = BTreeMap::new();
+            if errors > 0 {
+                let (lr, lh) = (r.len(), h.len());
+                let missing = lr.saturating_sub(lh) as u64;
+                let extra = lh.saturating_sub(lr) as u64;
+                let subs = errors as u64 - missing - extra;
+                for (k, v) in [
+                    ("token_missing", missing),
+                    ("token_extra", extra),
+                    ("token_wrong", subs),
+                ] {
+                    if v > 0 {
+                        categories.insert(k.to_string(), v);
+                    }
+                }
+            }
+            (errors, r.len(), r == h, found, Vec::new(), categories)
+        }
+    };
+    json!({
+        "top": top,
+        "nbest": nbest,
+        "errors": errors,
+        "length": length,
+        "rate": if length == 0 { 0.0 } else { errors as f64 / length as f64 },
+        "exact": exact,
+        "in_nbest": in_nbest.map(|k| k + 1),
+        "segments": segments,
+        "categories": categories,
+    })
+}
+
+/// The reading type of a sample: its own `outputType`, else the one its
+/// stored reading used (older Evaluate ZIPs keep it in `reading.decoding`
+/// only), else `auto`.
+pub fn output_name(entry: Option<&Value>) -> &str {
+    entry
+        .and_then(|e| {
+            [
+                &e["outputType"],
+                &e["reading"]["outputType"],
+                &e["reading"]["decoding"]["outputType"],
+            ]
+            .into_iter()
+            .find_map(|v| v.as_str().filter(|t| OutputType::from_name(t).is_some()))
+        })
+        .unwrap_or("auto")
+}
+
+fn output_type(entry: Option<&Value>) -> OutputType {
+    OutputType::from_name(output_name(entry)).unwrap_or(OutputType::Auto)
+}
+
+/// Per model aggregates over scored samples.
+pub fn aggregate(samples: &Map<String, Value>, tags: &[String]) -> Value {
+    let mut out = Map::new();
+    for tag in tags {
+        let (mut n, mut exact, mut errors, mut length, mut found) = (0u64, 0u64, 0u64, 0u64, 0u64);
+        let mut categories: BTreeMap<String, u64> = BTreeMap::new();
+        let mut by_type: BTreeMap<String, (u64, u64, u64, u64)> = BTreeMap::new();
+        let mut failed = 0u64;
+        for s in samples.values() {
+            let r = &s["models"][tag.as_str()];
+            if r.is_null() {
+                continue;
+            }
+            if r.get("error").is_some() {
+                failed += 1;
+                continue;
+            }
+            n += 1;
+            let e = r["errors"].as_u64().unwrap_or(0);
+            let l = r["length"].as_u64().unwrap_or(0);
+            let x = u64::from(r["exact"] == true);
+            exact += x;
+            errors += e;
+            length += l;
+            found += u64::from(r["in_nbest"].is_u64());
+            for (k, v) in r["categories"].as_object().into_iter().flatten() {
+                *categories.entry(k.clone()).or_default() += v.as_u64().unwrap_or(0);
+            }
+            let t = by_type
+                .entry(s["output_type"].as_str().unwrap_or("auto").to_string())
+                .or_default();
+            t.0 += 1;
+            t.1 += x;
+            t.2 += e;
+            t.3 += l;
+        }
+        let rate = |e: u64, l: u64| if l == 0 { 0.0 } else { e as f64 / l as f64 };
+        out.insert(
+            tag.clone(),
+            json!({
+                "samples": n, "failed": failed, "exact": exact, "errors": errors, "length": length,
+                "rate": rate(errors, length), "in_nbest": found, "categories": categories,
+                "by_output_type": by_type.iter().map(|(k, (n, x, e, l))| (k.clone(),
+                    json!({"samples": n, "exact": x, "rate": rate(*e, *l)}))).collect::<Map<_, _>>(),
+            }),
+        );
+    }
+    Value::Object(out)
+}
+
+/// Run the analysis of one capture in this process. Used by `inkinbox analyse`.
+pub fn run(ctx: &Context, settings: &Settings, id: &str) -> Result<Value, String> {
+    let loaded = store::open(ctx, id)?;
+    let capture_dir = loaded.analysis_dir.clone();
+    util::private_dir(&dir(&capture_dir)).map_err(|e| e.to_string())?;
+    let (_, started) = util::now();
+    let pid = u64::from(std::process::id());
+    let fail = |e: String| {
+        let _ = write_status(
+            &capture_dir,
+            &json!({"state": "failed", "pid": pid, "started": started, "error": e}),
+        );
+        e
+    };
+    match analyse(&loaded, settings, &started, pid) {
+        Ok(v) => Ok(v),
+        Err(e) => Err(fail(e)),
+    }
+}
+
+fn analyse(l: &Loaded, settings: &Settings, started: &str, pid: u64) -> Result<Value, String> {
+    let kind = l.capture.kind;
+    let bundles = settings.bundles(kind)?;
+    let math = match bundles.iter().find(|v| v.family == Family::Math) {
+        Some(v) => Some(MathReader::load(v)?),
+        None => None,
+    };
+    let prior = match bundles.iter().find(|v| v.family == Family::Prior) {
+        Some(v) => {
+            let text = String::from_utf8(read_file(v, "math/latex-prior.tsv")?)
+                .map_err(|_| format!("{}: not UTF-8", v.tag))?;
+            Some(LatexPrior::from_text(&text).map_err(|e| format!("{}: {e}", v.tag))?)
+        }
+        None => None,
+    };
+    let mut readers: Vec<(String, Reader)> = Vec::new();
+    for v in &bundles {
+        if v.family == Family::Line {
+            readers.push((v.tag.to_string(), Reader::Line(Box::new(Line::load(v)?))));
+        }
+    }
+    if let Some(m) = &math {
+        readers.push((settings.math_model.clone(), Reader::Math(m, None)));
+        if let (Some(p), Some(label)) = (&prior, settings.prior_label()) {
+            readers.push((
+                label,
+                Reader::Math(m, Some((p, settings.math_prior_weight))),
+            ));
+        }
+    }
+    let tags: Vec<String> = readers.iter().map(|(t, _)| t.clone()).collect();
+    let samples: Vec<&crate::capture::Sample> =
+        l.capture.samples.iter().filter(|s| s.confirmed).collect();
+    let total = samples.len() * readers.len();
+    let done = AtomicUsize::new(0);
+    let status_lock = Mutex::new(());
+    let progress = |done: usize| {
+        let _guard = status_lock.lock();
+        let _ = write_status(
+            &l.analysis_dir,
+            &json!({"state": "running", "pid": pid, "started": started, "done": done, "total": total}),
+        );
+    };
+    progress(0);
+    let threads = settings.threads.clamp(1, 2);
+    let results: Mutex<Map<String, Value>> = Mutex::new(Map::new());
+    std::thread::scope(|scope| {
+        for worker in 0..threads {
+            let (samples, readers, done, results, progress) =
+                (&samples, &readers, &done, &results, &progress);
+            scope.spawn(move || {
+                for s in samples.iter().skip(worker).step_by(threads) {
+                    let entry = l.entry(&s.id);
+                    let output = output_type(entry);
+                    let mut per_model = Map::new();
+                    let ink = l.ink(&s.id);
+                    for (tag, reader) in readers {
+                        let reading = ink.clone().and_then(|ink| match reader {
+                            Reader::Line(r) => r.read(&ink, &l.capture.language, output),
+                            Reader::Math(r, prior) => r.read(&ink, *prior),
+                        });
+                        per_model.insert(
+                            tag.clone(),
+                            match reading {
+                                Ok(nbest) => score(kind, &s.text, nbest),
+                                Err(e) => json!({"error": e}),
+                            },
+                        );
+                        progress(done.fetch_add(1, Ordering::SeqCst) + 1);
+                    }
+                    let row = json!({
+                        "output_type": if kind == Kind::Math { "math" } else { output_name(entry) },
+                        "models": per_model,
+                    });
+                    results.lock().unwrap().insert(s.id.clone(), row);
+                }
+            });
+        }
+    });
+    let samples = results.into_inner().unwrap();
+    let (_, finished) = util::now();
+    let value = json!({
+        "version": RESULTS_VERSION,
+        "capture": l.id,
+        "zip_sha256": l.sha256,
+        "kind": kind.as_str(),
+        "started": started,
+        "finished": finished,
+        "threads": threads,
+        "models": bundles.iter().map(|v| json!({
+            "tag": v.tag, "revision": v.revision, "weights_sha256": v.weights_sha256(),
+        })).collect::<Vec<_>>(),
+        "readings": tags,
+        "prior_weight": if prior.is_some() { json!(settings.math_prior_weight) } else { Value::Null },
+        "metric": if kind == Kind::Math { "LaTeX token error rate" } else { "strict CER" },
+        "skipped_unconfirmed": l.capture.samples.len() - samples.len(),
+        "aggregates": aggregate(&samples, &tags),
+        "samples": samples,
+    });
+    util::replace(&results_path(&l.analysis_dir), value.to_string().as_bytes())
+        .map_err(|e| e.to_string())?;
+    write_status(
+        &l.analysis_dir,
+        &json!({"state": "done", "pid": pid, "started": started, "finished": finished,
+                "done": total, "total": total}),
+    )?;
+    Ok(value)
+}
+
+/// True if cached results were made from this ZIP with these models.
+pub fn current(results: &Value, l: &Loaded, settings: &Settings) -> bool {
+    let tags: Vec<&str> = results["models"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|m| m["tag"].as_str())
+        .collect();
+    let pins_match = results["models"].as_array().into_iter().flatten().all(|m| {
+        models::pinned(m["tag"].as_str().unwrap_or(""))
+            .and_then(|p| {
+                p.files
+                    .iter()
+                    .find(|(f, _)| f.ends_with(".safetensors") || f.ends_with(".tsv"))
+            })
+            .is_some_and(|(_, s)| m["weights_sha256"] == *s)
+    });
+    let readings: Vec<&str> = results["readings"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .collect();
+    results["zip_sha256"] == l.sha256.as_str()
+        && pins_match
+        && tags == settings.tags(l.capture.kind)
+        && readings == settings.labels(l.capture.kind)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn alignment_names_accent_case_and_missing_characters() {
+        let (segments, counts) = align("été", "ete");
+        assert_eq!(counts["accent_lost"], 2);
+        assert_eq!(segments.len(), 3);
+        let (_, counts) = align("Chat", "chat");
+        assert_eq!(counts["case"], 1);
+        let (_, counts) = align("chats", "chat");
+        assert_eq!(counts["missing_letter"], 1);
+        let (_, counts) = align("x+1", "x+7");
+        assert_eq!(counts["digit"], 1);
+        let (_, counts) = align("ab", "abc");
+        assert_eq!(counts["extra_letter"], 1);
+        let (segments, counts) = align("abc", "abc");
+        assert!(counts.is_empty());
+        assert_eq!(segments.len(), 1);
+        assert_eq!(segments[0]["h"], "abc");
+        let (_, counts) = align("É", "e");
+        assert_eq!(counts["case_and_accent"], 1);
+    }
+
+    #[test]
+    fn latex_tokens_split_commands_and_characters() {
+        assert_eq!(
+            latex_tokens(r"\frac{a}{2} \leq \{x\}"),
+            vec![r"\frac", "{", "a", "}", "{", "2", "}", r"\leq", r"\{", "x", r"\}"]
+        );
+    }
+
+    #[test]
+    fn scores_count_exact_and_nbest_rank() {
+        let nbest = vec![
+            json!({"text": "ete", "score": 0.6}),
+            json!({"text": "été", "score": 0.3}),
+        ];
+        let s = score(Kind::Words, "été", nbest);
+        assert_eq!(s["exact"], false);
+        assert_eq!(s["errors"], 2);
+        assert_eq!(s["in_nbest"], 2);
+        let m = score(
+            Kind::Math,
+            "x^{2}",
+            vec![json!({"text": "x^{2}", "score": 1.0})],
+        );
+        assert_eq!(m["exact"], true);
+        assert_eq!(m["rate"], 0.0);
+        let mut samples = Map::new();
+        samples.insert(
+            "word-0001".into(),
+            json!({"output_type": "text", "models": {"a": s}}),
+        );
+        let agg = aggregate(&samples, &["a".to_string()]);
+        assert_eq!(agg["a"]["samples"], 1);
+        assert_eq!(agg["a"]["categories"]["accent_lost"], 2);
+        assert_eq!(agg["a"]["by_output_type"]["text"]["exact"], 0);
+    }
+}

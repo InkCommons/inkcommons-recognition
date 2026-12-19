@@ -1,0 +1,346 @@
+//! The routing registry: the maintainer's decisions on filed captures, kept
+//! in `$INKCOMMONS_PRIVATE/registry.toml` (mode 600). It is append-only: each
+//! decision is a `[[decision]]` table with its time and author, and the
+//! current route of a sample is the last decision naming it. Training and
+//! evaluation kits read it through [`effective`] or `inkinbox registry list`.
+//! Format: docs/data/registry.md.
+use crate::capture::Kind;
+use crate::store::{self, Loaded};
+use crate::util;
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+use std::fs;
+use std::path::Path;
+
+pub const FILE: &str = "registry.toml";
+pub const VERSION: u32 = 1;
+pub const SPLITS: [&str; 3] = ["eval-private", "test", "dev"];
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Route {
+    /// Private evaluation set, in `split`.
+    Eval,
+    /// Pool of the next training run (training happens elsewhere, later).
+    Train,
+    /// Bad sample: wrong prompt, accidental stroke. Neither eval nor train.
+    Exclude,
+    /// Undo: no route.
+    Clear,
+}
+
+impl Route {
+    pub fn parse(s: &str) -> Option<Self> {
+        match s {
+            "eval" => Some(Self::Eval),
+            "train" => Some(Self::Train),
+            "exclude" => Some(Self::Exclude),
+            "clear" => Some(Self::Clear),
+            _ => None,
+        }
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Eval => "eval",
+            Self::Train => "train",
+            Self::Exclude => "exclude",
+            Self::Clear => "clear",
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Decision {
+    /// UTC time, `YYYY-MM-DDTHH:MM:SSZ`.
+    pub at: String,
+    /// Who decided: the proxy user, `token`, or `<login> (cli)`.
+    pub by: String,
+    /// Capture id: the folder under `captures/`.
+    pub capture: String,
+    /// SHA-256 of the capture ZIP, so a decision never applies to other bytes.
+    pub zip_sha256: String,
+    /// `words` or `math`.
+    pub kind: String,
+    pub route: Route,
+    /// Evaluation split, for `eval` only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub split: Option<String>,
+    /// Samples the decision applies to.
+    pub samples: Vec<String>,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub note: String,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Registry {
+    pub version: u32,
+    #[serde(default, rename = "decision")]
+    pub decisions: Vec<Decision>,
+}
+
+/// Current route of one sample.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Current {
+    pub route: Route,
+    pub split: Option<String>,
+    pub at: String,
+    pub by: String,
+}
+
+pub fn path(private_root: &Path) -> std::path::PathBuf {
+    private_root.join(FILE)
+}
+
+pub fn load(private_root: &Path) -> Result<Registry, String> {
+    let p = path(private_root);
+    let text = match fs::read_to_string(&p) {
+        Ok(t) => t,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            return Ok(Registry {
+                version: VERSION,
+                decisions: Vec::new(),
+            })
+        }
+        Err(e) => return Err(format!("{FILE}: {e}")),
+    };
+    let r: Registry = toml::from_str(&text).map_err(|e| format!("{FILE}: {e}"))?;
+    if r.version != VERSION {
+        return Err(format!("{FILE}: unsupported version {}", r.version));
+    }
+    Ok(r)
+}
+
+fn save(private_root: &Path, r: &Registry) -> Result<(), String> {
+    let body = toml::to_string(r).map_err(|e| e.to_string())?;
+    let text = format!(
+        "# Routing registry of inkinbox. Private: never in a repository or on the Hub.\n\
+         # Append-only; the last decision naming a sample wins. Format: docs/data/registry.md\n{body}"
+    );
+    util::replace(&path(private_root), text.as_bytes()).map_err(|e| e.to_string())
+}
+
+/// Current route of every sample, by capture id and ZIP SHA-256, then sample.
+pub fn effective(r: &Registry) -> BTreeMap<(String, String), BTreeMap<String, Current>> {
+    let mut out: BTreeMap<(String, String), BTreeMap<String, Current>> = BTreeMap::new();
+    for d in &r.decisions {
+        let samples = out
+            .entry((d.capture.clone(), d.zip_sha256.clone()))
+            .or_default();
+        for s in &d.samples {
+            if d.route == Route::Clear {
+                samples.remove(s);
+            } else {
+                samples.insert(
+                    s.clone(),
+                    Current {
+                        route: d.route,
+                        split: d.split.clone(),
+                        at: d.at.clone(),
+                        by: d.by.clone(),
+                    },
+                );
+            }
+        }
+    }
+    out
+}
+
+/// Current routes of one capture's samples.
+pub fn routes(r: &Registry, l: &Loaded) -> BTreeMap<String, Current> {
+    effective(r)
+        .remove(&(l.id.clone(), l.sha256.clone()))
+        .unwrap_or_default()
+}
+
+/// The reserved split a maths capture's prompt list belongs to: lists 1 and
+/// 3 are test, list 2 dev. Such captures never go to training.
+pub fn reserved(c: &crate::capture::Capture) -> Option<&'static str> {
+    match (c.kind, c.split) {
+        (Kind::Math, Some("test")) => Some("test"),
+        (Kind::Math, Some("valid")) => Some("dev"),
+        _ => None,
+    }
+}
+
+/// Evaluation splits a capture may go to. Maths prompt lists fix it: test,
+/// dev, or `eval-private` for the Evaluate page's list (`eval-extra`,
+/// prompts disjoint from test and dev).
+pub fn eval_splits(c: &crate::capture::Capture) -> Vec<&'static str> {
+    match (reserved(c), c.kind, c.split) {
+        (Some(r), _, _) => vec![r],
+        (None, Kind::Math, Some(_)) => vec!["eval-private"],
+        _ => SPLITS.to_vec(),
+    }
+}
+
+/// A routing request, as checked against the capture.
+#[derive(Clone, Debug)]
+pub struct Request {
+    pub route: Route,
+    pub split: Option<String>,
+    /// None: every sample of the capture.
+    pub samples: Option<Vec<String>>,
+    /// Required for the `test` split: the maintainer saw the warning.
+    pub confirm_test: bool,
+    pub note: String,
+}
+
+/// Check a request against the contributor's uses and the reserved splits.
+/// Returns the samples it applies to.
+pub fn check(r: &Registry, l: &Loaded, req: &Request) -> Result<Vec<String>, String> {
+    let c = &l.capture;
+    let all = l.sample_ids();
+    let samples = match &req.samples {
+        None => all.clone(),
+        Some(list) => {
+            if list.is_empty() || list.len() > all.len() {
+                return Err("choose at least one sample".into());
+            }
+            for s in list {
+                if !store::valid_sample(s) || !all.contains(s) {
+                    return Err("unknown sample".into());
+                }
+            }
+            let mut list = list.clone();
+            list.sort();
+            list.dedup();
+            list
+        }
+    };
+    if req.note.chars().count() > 200 || req.note.chars().any(char::is_control) {
+        return Err("the note must be one line of at most 200 characters".into());
+    }
+    if req.route != Route::Eval && req.split.is_some() {
+        return Err("a split applies to eval only".into());
+    }
+    match req.route {
+        Route::Eval => {
+            if !c.evaluation {
+                return Err("the contributor did not allow evaluation".into());
+            }
+            let split = req
+                .split
+                .as_deref()
+                .ok_or("choose the evaluation split explicitly")?;
+            if !SPLITS.contains(&split) {
+                return Err("unknown split".into());
+            }
+            if split == "test" && !req.confirm_test {
+                return Err(
+                    "the test split is read once only: confirm the warning to use it".into(),
+                );
+            }
+            let splits = eval_splits(c);
+            if !splits.contains(&split) {
+                return Err(format!(
+                    "this maths capture's prompt list fixes its split: {}",
+                    splits.join(" or ")
+                ));
+            }
+        }
+        Route::Train => {
+            if !c.training {
+                return Err("the contributor did not allow training".into());
+            }
+            if reserved(c).is_some() {
+                return Err(
+                    "this maths capture uses a reserved test or dev prompt list: not for training"
+                        .into(),
+                );
+            }
+            let current = routes(r, l);
+            if samples.iter().any(|s| {
+                current.get(s).is_some_and(|cur| {
+                    cur.route == Route::Eval && cur.split.as_deref() != Some("eval-private")
+                })
+            }) {
+                return Err(
+                    "some samples are in a reserved test or dev split: clear them first".into(),
+                );
+            }
+        }
+        Route::Exclude | Route::Clear => {}
+    }
+    Ok(samples)
+}
+
+/// Check and record a decision. Returns the decision written.
+pub fn decide(
+    private_root: &Path,
+    l: &Loaded,
+    req: &Request,
+    by: &str,
+) -> Result<Decision, String> {
+    let mut r = load(private_root)?;
+    let samples = check(&r, l, req)?;
+    let (_, at) = util::now();
+    let d = Decision {
+        at,
+        by: by.to_string(),
+        capture: l.id.clone(),
+        zip_sha256: l.sha256.clone(),
+        kind: l.capture.kind.as_str().to_string(),
+        route: req.route,
+        split: if req.route == Route::Eval {
+            req.split.clone()
+        } else {
+            None
+        },
+        samples,
+        note: req.note.clone(),
+    };
+    r.decisions.push(d.clone());
+    save(private_root, &r)?;
+    Ok(d)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn decision(route: Route, split: Option<&str>, samples: &[&str]) -> Decision {
+        Decision {
+            at: "2026-12-19T12:00:00Z".into(),
+            by: "scelles".into(),
+            capture: "c".into(),
+            zip_sha256: "0".repeat(64),
+            kind: "words".into(),
+            route,
+            split: split.map(String::from),
+            samples: samples.iter().map(|s| s.to_string()).collect(),
+            note: String::new(),
+        }
+    }
+
+    #[test]
+    fn last_decision_wins_and_clear_removes() {
+        let r = Registry {
+            version: 1,
+            decisions: vec![
+                decision(Route::Train, None, &["word-0001", "word-0002"]),
+                decision(Route::Exclude, None, &["word-0002"]),
+                decision(Route::Clear, None, &["word-0001"]),
+            ],
+        };
+        let e = effective(&r);
+        let samples = &e[&("c".to_string(), "0".repeat(64))];
+        assert_eq!(samples.len(), 1);
+        assert_eq!(samples["word-0002"].route, Route::Exclude);
+    }
+
+    #[test]
+    fn toml_round_trip_keeps_every_field() {
+        let r = Registry {
+            version: 1,
+            decisions: vec![decision(Route::Eval, Some("eval-private"), &["word-0001"])],
+        };
+        let text = toml::to_string(&r).unwrap();
+        assert!(text.contains("[[decision]]"), "{text}");
+        let back: Registry = toml::from_str(&text).unwrap();
+        assert_eq!(back.decisions, r.decisions);
+        assert!(toml::from_str::<Registry>("version = 1\n[[decision]]\nfoo = 1\n").is_err());
+    }
+}

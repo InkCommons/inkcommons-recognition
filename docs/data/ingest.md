@@ -4,12 +4,18 @@ Contributions arrive as ZIPs exported from the capture, evaluation and maths
 pages ([collection by e-mail](contribution-protocol.md#collection-by-e-mail)).
 `inkinbox` lets the maintainer file them without an assistant: a command
 line tool, `inkinbox ingest`, and the same checks behind a small private
-upload page, `inkinbox serve`. Both live in [`crates/inbox`](../../crates/inbox).
+upload page, `inkinbox serve`. The page also lists the filed captures, shows
+their ink, runs the current models on them locally and routes samples to a
+private evaluation set or the next training pool
+([below](#captures-analysis-and-routing)). Both live in
+[`crates/inbox`](../../crates/inbox).
 
 Everything stays on the maintainer's machine. The service has no HTTP client,
 makes no outbound connection and sends no telemetry. It writes only under the
 private root and, for maths, under the ignored `data/raw/` and
-`data/generated/` of a configured recognition checkout.
+`data/generated/` of a configured recognition checkout. Only the separate
+command `inkinbox models fetch` downloads, and only the pinned model files
+of the analysis, never anything private.
 
 ## How it works
 
@@ -120,6 +126,10 @@ path or hostname: they go in this file only.
 private_root = "/path/to/private"                # or $INKCOMMONS_PRIVATE
 recognition_checkout = "/path/to/inkcommons-recognition"   # optional, maths only
 rebuild_math = true                              # default
+# Capture ids or folders under captures/ holding the maintainer's own ink:
+# evaluation and training allowed privately, never published. Top-level key,
+# so before the first [table].
+own_captures = []
 
 [serve]
 bind = "127.0.0.1"           # default; one LAN or gateway address is possible
@@ -134,6 +144,14 @@ public_origin = ""           # for example "https://inkcommons.intra.example.org
 max_upload_mib = 64
 recent = 20
 logout_url = ""              # optional sign-out link of the proxy, see below
+
+[analysis]
+model_cache = "/path/to/model-cache"   # pinned model bundles; unset: no analysis
+threads = 2                  # default; 1 or 2, more is refused
+line_models = ["m2.8-preview", "m2.9-preview"]   # default, words captures
+math_model = "m8.11-math-preview"                # default, maths captures
+math_prior = "m8.11c-math-prior"                 # default; "" for none
+math_prior_weight = 0.25                         # default, the M8.11c choice
 ```
 
 **Token.** `inkinbox token` (or the first `inkinbox serve`) writes 32 random
@@ -231,11 +249,133 @@ systemctl --user enable --now inkinbox.service
 journalctl --user -u inkinbox.service
 ```
 
+## Captures, analysis and routing
+
+After sign-in the page has two views: **Intake** (upload and recent
+ingests) and **Captures**. A folder in the recent list links to its
+capture.
+
+### Captures list and capture page
+
+**Captures** lists everything under `captures/`, newest folder first,
+20 per page. A capture is named by an id, never by a path: the folder
+name, followed by `~<key>` when the folder holds several captures (the stem
+of each ZIP, or `extracted` for capture files extracted in the folder by
+hand before `inkinbox`). Folders with only loose InkML are listed as not
+readable. The server never opens a name taken from a request: it lists the
+folder and picks the matching source. Symbolic links are not followed, a
+ZIP listed in `SHA256SUMS` must still match it, and every capture is
+checked again with the intake rules before anything in it is shown.
+
+The capture page shows:
+
+- **metadata**: type, list and set (or prompt list and split), licence,
+  uses (and whether it is the maintainer's own ink), input method and the
+  page's guess, device, language, guides (samples with guides, x-height
+  range), pressure range, counts (samples, confirmed, strokes), reading
+  types, the Evaluate run and whether the SHA-256 was verified;
+- **samples**, 24 per page: the ink rendered as SVG, the prompt, the
+  reference when it differs, the reading type, the reading stored in the
+  manifest (`reading`, and `adaptedReading` if present) with its CER, the
+  current route and the analysis.
+
+The ink comes from `api/ink`, an authenticated endpoint that returns one
+SVG per sample, built from the parsed ink only (numbers, no text from the
+file). The page shows it through `blob:` URLs, so no ink is ever reachable
+without the token.
+
+| Endpoint | Method | Purpose |
+| --- | --- | --- |
+| `api/captures?page=N` | GET | the list |
+| `api/capture?id=ID&page=N` | GET | metadata, a page of samples, routes, analysis summary |
+| `api/ink?id=ID&sample=word-0001` | GET | one sample's ink as `image/svg+xml` |
+| `api/analysis?id=ID` | GET | analysis progress and aggregates |
+| `api/analyse?id=ID[&confirm_test=1]` | POST | start an analysis |
+| `api/route` | POST | record a routing decision (JSON body) |
+
+All of them need the same authentication as the upload; the two POSTs also
+need the CSRF token and this site's `Origin`. Responses never contain a
+filesystem path or a contributor's name.
+
+### Analysis
+
+**Analyse** runs the current models on the capture, on this machine:
+
+- **words captures**: the line models of `line_models` (M2.8 and M2.9 by
+  default) with the site's decoder and defaults (`crates/wasm`): each
+  sample's reading type (from the sample, else from its stored reading),
+  the language's character LM for `auto` and `text`, the maths LM for
+  `inline-math` and `alphanumeric`, beam 16 for `number`, marks in stroke
+  order, four candidates;
+- **maths captures**: `math_model` (M8.11) on confirmed formulas, five
+  candidates, compared on canonical LaTeX tokens. With `math_prior` (the
+  M8.11c LaTeX token prior), every formula is read twice: without the prior,
+  and with n-best rescoring at `math_prior_weight` (reported as
+  `m8.11-math-preview+prior-0.25`).
+
+Per sample and model: the top reading with its n-best, strict CER (token
+error rate for maths), exact or not, the rank of the reference in the
+n-best, and the errors by category (wrong letter or digit, accent lost or
+added, case, missing or extra character, wrong, missing or extra token).
+The page marks the wrong characters of each reading. Per model: samples,
+exact, CER, references found in the n-best, the same by reading type, and
+error counts by category.
+
+The analysis runs as a separate process, `inkinbox analyse ID`, started
+with `nice -n 19` and at most two worker threads. The page polls its
+progress. Results are cached next to the capture, in
+`captures/<folder>/analysis/<key>/` (mode 700): `status.json`,
+`results.json` and `job.log` (mode 600). They record the ZIP's SHA-256 and
+the models' pinned hashes; the page flags results made with other models
+or bytes. One analysis per capture runs at a time. A capture that is, or
+holds samples routed to, a test split needs an explicit confirmation,
+because a test split is read once only.
+
+**Models.** The bundles are pinned in `crates/inbox/src/models.rs`: Hub
+repository `InkCommons/inkcommons-recognition-preview`, a revision (the
+commit of the tag) and the SHA-256 of every file. They live in
+`model_cache`, one folder per tag. The service itself never downloads:
+
+```sh
+inkinbox models status                        # ready or missing, per bundle
+inkinbox models fetch                         # the configured models, with curl, from the pinned revision
+inkinbox models fetch m2.8-preview            # one bundle
+inkinbox models import m2.9-preview /path/to/model.safetensors /path/to/lm/*.lm ...
+```
+
+`fetch` keeps a file only if its SHA-256 is the pinned one. `import` copies
+local files into a bundle, each where its SHA-256 is pinned, whatever its
+name. Every analysis checks the hashes again before loading. A bundle
+pinned without a revision (none at present) can only be imported.
+
+### Routing
+
+Per capture or per selected samples, the maintainer can:
+
+- **Evaluate**: add to a private evaluation set, choosing the split
+  explicitly: `eval-private`, or the reserved `test` or `dev`. The test
+  split is read once only; the page warns and the server requires the
+  confirmation.
+- **Mark for training**: add to the pool of the next training run. Nothing
+  is trained here.
+- **Exclude** a bad sample (wrong prompt, accidental stroke), or **clear**
+  a route.
+
+The page greys out what the contributor did not allow and the server
+refuses it: training needs *training* in `contributor.uses`, evaluation
+needs *evaluation*. Maths captures on a test list (`math-v1`, `math-v3`) or
+the dev list (`math-v2`) can only go to that split and never to training;
+captures of the Evaluate page's list (`math-eval-v1`, intake split
+`eval-extra`) go to `eval-private` only. Decisions go
+to the private registry `$INKCOMMONS_PRIVATE/registry.toml`, with time,
+author and history; its format and the command that reads it are in
+[registry.md](registry.md).
+
 ## Security limits
 
 - One request at a time, on one thread. A slow client holds the service
   until it finishes; the proxy in front should buffer uploads and time out
-  idle clients.
+  idle clients. Analyses run in their own processes and do not block it.
 - No TLS: the reverse proxy terminates HTTPS. Without a proxy, use
   loopback, or a trusted LAN in token mode, knowing the token then crosses
   the network in clear.

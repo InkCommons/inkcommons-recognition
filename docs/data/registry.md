@@ -1,0 +1,88 @@
+# Routing registry (`registry.toml`)
+
+The maintainer routes filed captures from the private page of
+[`inkinbox`](ingest.md#captures-analysis-and-routing): a sample goes to a
+private evaluation set, to the pool of the next training run, or is
+excluded. The decisions are kept in one private file,
+`$INKCOMMONS_PRIVATE/registry.toml` (mode 600). It never goes into a
+repository, to the Hugging Face Hub or to any other service. Training and
+evaluation kits read it on the maintainer's machine.
+
+"Train" means *marked for the next training run*. Nothing is trained on the
+machine that runs `inkinbox`; a run happens elsewhere, later, after the
+maintainer's go, and copies only what its own kit allows.
+
+## Format
+
+TOML, version 1. The file is append-only: every decision is a new
+`[[decision]]` table, oldest first, so the file is also the history.
+
+```toml
+# Routing registry of inkinbox. Private: never in a repository or on the Hub.
+version = 1
+
+[[decision]]
+at = "2026-12-19T14:02:11Z"        # UTC
+by = "maintainer"                  # proxy user, "token", or "<login> (cli)"
+capture = "2026-12-19-words-symbols"   # capture id, see below
+zip_sha256 = "…64 hex digits…"     # the bytes the decision applies to
+kind = "words"                     # words or math
+route = "eval"                     # eval, train, exclude or clear
+split = "eval-private"             # eval only: eval-private, test or dev
+samples = ["word-0001", "word-0002"]
+note = "first symbols run"         # optional, one line, at most 200 characters
+```
+
+- **Capture id.** The folder under `captures/`, followed by `~<key>` when
+  the folder holds several captures: the stem of a ZIP, or `extracted` for
+  capture files extracted in the folder itself. No path is ever stored.
+- **`zip_sha256`.** SHA-256 of the capture ZIP; for extracted files, of the
+  name, length and bytes of each capture file in name order (lengths as
+  little-endian `u64`). A decision applies only to those bytes: a changed
+  capture has no route.
+- **Current route of a sample.** The last decision that names it, for the
+  same capture id and `zip_sha256`. `clear` removes the route. A whole
+  capture decision lists every sample explicitly.
+- **One route per sample.** A sample is either in an evaluation split, in
+  the training pool or excluded, never two of them, so evaluation samples
+  never leak into training.
+
+## Rules enforced by the page
+
+The page and the server check every decision against the capture:
+
+| Route | Allowed when |
+| --- | --- |
+| `eval` | the contributor ticked *evaluation* (`contributor.uses.evaluation`); the split is given explicitly |
+| `train` | the contributor ticked *training*; not for maths captures on a test or dev prompt list; not for samples currently in the `test` or `dev` split (clear them first) |
+| `exclude`, `clear` | always |
+
+- **Splits.** `eval-private` is the everyday private evaluation set. `test`
+  and `dev` are the reserved splits. **A test split is read once only**,
+  for a final report: the page shows a warning and the server refuses
+  `test` without the explicit confirmation. Analysing a capture that holds
+  test samples asks for the same confirmation.
+- **Maths prompt lists are splits.** A maths capture on list `math-v1` or
+  `math-v3` is test data and one on `math-v2` dev data (see
+  [math-capture.md](math-capture.md)): its only evaluation split is `test`
+  or `dev` respectively, and it is never marked for training. A capture of
+  the Evaluate page's list `math-eval-v1` (intake split `eval-extra`,
+  prompts disjoint from test and dev) goes to `eval-private` only, and to
+  training if the contributor allowed it.
+- **The maintainer's own ink.** Captures listed in `own_captures` in the
+  configuration ([ingest.md](ingest.md#configuration)) count as allowing
+  evaluation and training, privately. They are never published.
+
+## Reading it
+
+```sh
+inkinbox registry list                  # one JSON line per routed sample
+inkinbox registry list --route train    # the next training pool
+inkinbox registry list --route eval     # every private evaluation sample, with its split
+```
+
+Each line has `capture`, `zip_sha256`, `sample`, `route`, `split`, `at` and
+`by`. A kit resolves the capture id to its folder under
+`$INKCOMMONS_PRIVATE/captures/`, checks `zip_sha256`, and reads the sample
+`<sample>.inkml` from the ZIP. From Rust, `inkcommons_inbox::registry::load`
+and `effective` give the same view.

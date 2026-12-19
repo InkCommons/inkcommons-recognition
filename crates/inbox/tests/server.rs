@@ -436,3 +436,487 @@ fn the_page_works_at_the_root_and_under_a_prefix() {
         200
     );
 }
+
+// ---------------------------------------------------------------------------
+// Captures, ink, analysis and routing.
+
+/// A server over a private root that already holds filed captures.
+fn start_filed(
+    name: &str,
+    zips: &[Vec<u8>],
+    tweak: impl FnOnce(&mut App),
+) -> (Running, Vec<String>) {
+    let ctx = context(name);
+    let mut ids = Vec::new();
+    for zip in zips {
+        let report = inkcommons_inbox::ingest::ingest_bytes(&ctx, zip, "capture.zip", "test");
+        let dest = report["destination"]
+            .as_str()
+            .unwrap_or_default()
+            .to_string();
+        ids.push(dest.trim_start_matches("captures/").to_string());
+    }
+    let root = ctx.private_root.clone();
+    let mut app = App::new(Serve::default(), ctx, TOKEN.into()).unwrap();
+    tweak(&mut app);
+    let csrf = app.csrf.clone();
+    let server = server::bind("127.0.0.1:0".parse().unwrap()).unwrap();
+    let addr = server.server_addr().to_ip().unwrap();
+    let s = server.clone();
+    let thread = std::thread::spawn(move || server::run(&s, &app));
+    (
+        Running {
+            addr,
+            server,
+            thread: Some(thread),
+            csrf,
+            root,
+        },
+        ids,
+    )
+}
+
+fn get(r: &Running, path: &str) -> Reply {
+    request(r, "GET", path, &proxied(&[]), b"")
+}
+
+fn route_post(r: &Running, body: &serde_json::Value) -> Reply {
+    let origin = format!("http://{}", r.addr);
+    let bytes = body.to_string();
+    request(
+        r,
+        "POST",
+        "/api/route",
+        &proxied(&[
+            ("Content-Type", "application/json"),
+            ("Origin", &origin),
+            ("X-CSRF-Token", &r.csrf),
+        ]),
+        bytes.as_bytes(),
+    )
+}
+
+#[test]
+fn capture_endpoints_need_authentication() {
+    let (r, ids) = start_filed("srv-cap-auth", &[words_zip(true, true, true, true)], |_| {});
+    let id = &ids[0];
+    for path in [
+        "/api/captures".to_string(),
+        format!("/api/capture?id={id}"),
+        format!("/api/ink?id={id}&sample=word-0001"),
+        format!("/api/analysis?id={id}"),
+    ] {
+        let anonymous = request(&r, "GET", &path, &[], b"");
+        assert_eq!(anonymous.status, 401, "{path}");
+        let no_token = request(&r, "GET", &path, &[("Remote-User", "maintainer")], b"");
+        assert_eq!(no_token.status, 401, "{path}");
+        assert!(!anonymous.body.contains("word-0001") && !anonymous.body.contains("été"));
+    }
+    // State-changing endpoints also need the CSRF token and this origin.
+    let origin = format!("http://{}", r.addr);
+    let no_csrf = request(
+        &r,
+        "POST",
+        &format!("/api/analyse?id={id}"),
+        &proxied(&[("Origin", &origin)]),
+        b"",
+    );
+    assert_eq!(no_csrf.status, 403);
+    let body = serde_json::json!({"id": id, "route": "exclude"}).to_string();
+    let cross = request(
+        &r,
+        "POST",
+        "/api/route",
+        &proxied(&[
+            ("Content-Type", "application/json"),
+            ("Origin", "https://evil.example"),
+            ("X-CSRF-Token", &r.csrf),
+        ]),
+        body.as_bytes(),
+    );
+    assert_eq!(cross.status, 403);
+    assert!(!r.root.join("registry.toml").exists());
+}
+
+#[test]
+fn captures_are_listed_and_shown_without_paths() {
+    let (r, ids) = start_filed(
+        "srv-cap-show",
+        &[words_zip(true, true, true, true), math_v2_zip()],
+        |_| {},
+    );
+    let list = get(&r, "/api/captures");
+    assert_eq!(list.status, 200, "{}", list.body);
+    let rows = list.json()["captures"].as_array().unwrap().clone();
+    assert_eq!(rows.len(), 2);
+    let root = r.root.to_string_lossy().into_owned();
+    assert!(!list.body.contains(&root));
+
+    let detail = get(&r, &format!("/api/capture?id={}", ids[0]));
+    assert_eq!(detail.status, 200, "{}", detail.body);
+    assert!(!detail.body.contains(&root) && !detail.body.contains("Test Writer"));
+    let d = detail.json();
+    assert_eq!(d["meta"]["kind"], "words");
+    assert_eq!(d["meta"]["licence"], "CC-BY-4.0");
+    assert_eq!(d["meta"]["uses"]["training"], true);
+    assert_eq!(d["meta"]["input"]["method"], "stylus-screen");
+    assert_eq!(d["meta"]["counts"]["samples"], 2);
+    assert_eq!(d["samples"][0]["prompt"], "été");
+    assert_eq!(d["samples"][1]["reference"], "chats");
+    assert_eq!(d["samples"][1]["reading"]["text"], "chal");
+    assert_eq!(d["analysis"]["status"]["state"], "none");
+
+    let ink = get(&r, &format!("/api/ink?id={}&sample=word-0001", ids[0]));
+    assert_eq!(ink.status, 200);
+    assert!(ink.headers.contains("image/svg+xml"));
+    assert!(ink.body.starts_with("<svg") && ink.body.matches("<polyline").count() == 2);
+
+    let math = get(&r, &format!("/api/ink?id={}&sample=formula-0001", ids[1]));
+    assert_eq!(math.status, 200, "{}", math.body);
+}
+
+#[test]
+fn path_traversal_and_unknown_names_are_refused() {
+    let (r, ids) = start_filed(
+        "srv-cap-trav",
+        &[words_zip(true, true, true, false)],
+        |_| {},
+    );
+    let id = &ids[0];
+    // A file next to the private root that must never be reachable.
+    std::fs::write(r.root.join("secret.txt"), "secret").unwrap();
+    for bad in [
+        "..",
+        "../secret.txt",
+        "%2e%2e",
+        "%2e%2e%2fsecret.txt",
+        "a/b",
+        "..%2f..%2fetc%2fpasswd",
+        "%2fetc%2fpasswd",
+        ".hidden",
+        "x~..",
+        "x~..%2f..",
+    ] {
+        let reply = get(&r, &format!("/api/capture?id={bad}"));
+        assert_eq!(reply.status, 400, "{bad}: {}", reply.body);
+        assert!(!reply.body.contains("secret"));
+    }
+    assert_eq!(get(&r, "/api/capture?id=2020-01-01-nothing").status, 404);
+    for bad in [
+        "..%2fmanifest",
+        "manifest",
+        "word-0001.inkml",
+        "refs",
+        "word-0009",
+        "word-1",
+    ] {
+        let reply = get(&r, &format!("/api/ink?id={id}&sample={bad}"));
+        assert!(
+            reply.status == 400 || reply.status == 404,
+            "{bad}: {}",
+            reply.status
+        );
+        assert!(!reply.body.contains("<svg"));
+    }
+    // A symbolic link under captures/ is not followed.
+    std::os::unix::fs::symlink(
+        r.root.join("captures").join(id),
+        r.root.join("captures/linked"),
+    )
+    .unwrap();
+    assert_eq!(get(&r, "/api/capture?id=linked").status, 404);
+    // A capture whose ZIP changed is not shown.
+    let dir = r.root.join("captures").join(id);
+    let mut bytes = std::fs::read(dir.join("capture.zip")).unwrap();
+    let last = bytes.len() - 1;
+    bytes[last] ^= 1;
+    std::fs::write(dir.join("capture.zip"), bytes).unwrap();
+    let changed = get(&r, &format!("/api/capture?id={id}"));
+    // The page may still hold the checked copy in memory; a new server re-reads it.
+    drop(r);
+    let ctx = {
+        let mut c = inkcommons_inbox::ingest::Context::new(changed_root(&dir));
+        c.date = Some("2026-01-02".into());
+        c
+    };
+    let err = inkcommons_inbox::store::open(&ctx, id).err().unwrap();
+    assert!(err.contains("SHA-256"), "{err}");
+    assert!(changed.status == 200 || changed.status == 422);
+}
+
+fn changed_root(capture_dir: &std::path::Path) -> std::path::PathBuf {
+    capture_dir
+        .parent()
+        .unwrap()
+        .parent()
+        .unwrap()
+        .to_path_buf()
+}
+
+#[test]
+fn routing_respects_contributor_uses_and_splits() {
+    // Evaluation only: no training.
+    let (r, ids) = start_filed(
+        "srv-route-uses",
+        &[words_zip(true, false, true, true)],
+        |_| {},
+    );
+    let id = &ids[0];
+    let detail = get(&r, &format!("/api/capture?id={id}")).json();
+    assert_eq!(detail["allowed"]["train"], false);
+    assert_eq!(detail["allowed"]["eval"], true);
+    let train = route_post(&r, &serde_json::json!({"id": id, "route": "train"}));
+    assert_eq!(train.status, 403, "{}", train.body);
+    assert!(train.body.contains("did not allow training"));
+    assert!(!r.root.join("registry.toml").exists());
+    // The split must be explicit, known, and test needs the confirmation.
+    let no_split = route_post(&r, &serde_json::json!({"id": id, "route": "eval"}));
+    assert_eq!(no_split.status, 400);
+    let unknown = route_post(
+        &r,
+        &serde_json::json!({"id": id, "route": "eval", "split": "train"}),
+    );
+    assert_eq!(unknown.status, 400);
+    let test = route_post(
+        &r,
+        &serde_json::json!({"id": id, "route": "eval", "split": "test"}),
+    );
+    assert_eq!(test.status, 400);
+    assert!(test.body.contains("read once"));
+    let unknown_sample = route_post(
+        &r,
+        &serde_json::json!({"id": id, "route": "exclude", "samples": ["word-0009"]}),
+    );
+    assert_eq!(unknown_sample.status, 400);
+    let extra_field = route_post(
+        &r,
+        &serde_json::json!({"id": id, "route": "exclude", "path": "/etc"}),
+    );
+    assert_eq!(extra_field.status, 400);
+    assert!(!r.root.join("registry.toml").exists());
+
+    let ok = route_post(
+        &r,
+        &serde_json::json!({"id": id, "route": "eval", "split": "eval-private", "samples": ["word-0002"]}),
+    );
+    assert_eq!(ok.status, 200, "{}", ok.body);
+    let ok = route_post(
+        &r,
+        &serde_json::json!({"id": id, "route": "exclude", "samples": ["word-0001"], "note": "stray stroke"}),
+    );
+    assert_eq!(ok.status, 200, "{}", ok.body);
+    let path = r.root.join("registry.toml");
+    assert_eq!(inkcommons_inbox::util::mode(&path).unwrap(), 0o600);
+    let detail = get(&r, &format!("/api/capture?id={id}")).json();
+    assert_eq!(detail["samples"][0]["route"]["route"], "exclude");
+    assert_eq!(detail["samples"][1]["route"]["split"], "eval-private");
+
+    // Round trip: the file reads back with its history and authors.
+    let reg = inkcommons_inbox::registry::load(&r.root).unwrap();
+    assert_eq!(reg.decisions.len(), 2);
+    assert_eq!(reg.decisions[0].by, "maintainer");
+    assert_eq!(reg.decisions[1].note, "stray stroke");
+    let text = std::fs::read_to_string(&path).unwrap();
+    assert!(text.contains("[[decision]]") && text.contains("zip_sha256"));
+    let effective = inkcommons_inbox::registry::effective(&reg);
+    assert_eq!(effective.values().next().unwrap().len(), 2);
+
+    // Training allowed: train, then the test split blocks training until cleared.
+    let (r, ids) = start_filed(
+        "srv-route-train",
+        &[words_zip(true, true, true, false)],
+        |_| {},
+    );
+    let id = &ids[0];
+    let ok = route_post(&r, &serde_json::json!({"id": id, "route": "train"}));
+    assert_eq!(ok.status, 200, "{}", ok.body);
+    assert_eq!(
+        ok.json()["decision"]["samples"].as_array().unwrap().len(),
+        2
+    );
+    let test = route_post(
+        &r,
+        &serde_json::json!({"id": id, "route": "eval", "split": "test", "confirm_test": true,
+                            "samples": ["word-0001"]}),
+    );
+    assert_eq!(test.status, 200, "{}", test.body);
+    let back = route_post(
+        &r,
+        &serde_json::json!({"id": id, "route": "train", "samples": ["word-0001"]}),
+    );
+    assert_eq!(back.status, 403, "{}", back.body);
+    let detail = get(&r, &format!("/api/capture?id={id}")).json();
+    assert_eq!(detail["reads_test"], true);
+}
+
+#[test]
+fn maths_prompt_lists_fix_the_split_and_forbid_training() {
+    let (r, ids) = start_filed("srv-route-math", &[math_v2_zip()], |_| {});
+    let id = &ids[0];
+    let detail = get(&r, &format!("/api/capture?id={id}")).json();
+    assert_eq!(detail["allowed"]["splits"], serde_json::json!(["dev"]));
+    let wrong = route_post(
+        &r,
+        &serde_json::json!({"id": id, "route": "eval", "split": "eval-private"}),
+    );
+    assert_eq!(wrong.status, 400, "{}", wrong.body);
+    let train = route_post(&r, &serde_json::json!({"id": id, "route": "train"}));
+    assert_eq!(train.status, 403, "{}", train.body);
+    let ok = route_post(
+        &r,
+        &serde_json::json!({"id": id, "route": "eval", "split": "dev"}),
+    );
+    assert_eq!(ok.status, 200, "{}", ok.body);
+}
+
+#[test]
+fn analysis_needs_models_and_refuses_a_second_job() {
+    let zip = words_zip(true, true, true, false);
+    let origin_of = |r: &Running| format!("http://{}", r.addr);
+    let analyse = |r: &Running, id: &str| {
+        let origin = origin_of(r);
+        request(
+            r,
+            "POST",
+            &format!("/api/analyse?id={id}"),
+            &proxied(&[("Origin", &origin), ("X-CSRF-Token", &r.csrf)]),
+            b"",
+        )
+    };
+    // No command: analyses are off.
+    let (r, ids) = start_filed("srv-analyse-off", std::slice::from_ref(&zip), |_| {});
+    assert_eq!(analyse(&r, &ids[0]).status, 503);
+    // A command but no model cache.
+    let (r, ids) = start_filed("srv-analyse-nomodel", std::slice::from_ref(&zip), |app| {
+        app.analyse_command = vec!["true".into()];
+    });
+    let reply = analyse(&r, &ids[0]);
+    assert_eq!(reply.status, 409);
+    assert!(reply.body.contains("model_cache"), "{}", reply.body);
+    let status = get(&r, &format!("/api/analysis?id={}", ids[0])).json();
+    assert_eq!(status["ready"], false);
+    assert_eq!(status["status"]["state"], "none");
+}
+
+#[test]
+fn a_running_analysis_blocks_a_second_one() {
+    let (r, ids) = start_filed(
+        "srv-analyse-twice",
+        &[words_zip(true, true, true, false)],
+        |_| {},
+    );
+    let ctx = {
+        let mut c = inkcommons_inbox::ingest::Context::new(r.root.clone());
+        c.date = Some("2026-01-02".into());
+        c
+    };
+    let loaded = inkcommons_inbox::store::open(&ctx, &ids[0]).unwrap();
+    let dir = loaded.analysis_dir.clone();
+    // A job that lives a few seconds.
+    let mut first =
+        inkcommons_inbox::analysis::start(&dir, &ids[0], &["sleep".into(), "3".into()]).unwrap();
+    let state = inkcommons_inbox::analysis::status(&dir);
+    assert_eq!(state["state"], "queued");
+    assert!(state.get("pid").is_none());
+    let second = inkcommons_inbox::analysis::start(&dir, &ids[0], &["true".into()]);
+    assert!(second.unwrap_err().contains("already running"));
+    assert_eq!(inkcommons_inbox::util::mode(&dir).unwrap(), 0o700);
+    assert_eq!(
+        inkcommons_inbox::util::mode(&dir.join("status.json")).unwrap(),
+        0o600
+    );
+    first.kill().unwrap();
+    first.wait().unwrap();
+    // The process is gone without writing a result: reported as failed.
+    assert_eq!(inkcommons_inbox::analysis::status(&dir)["state"], "failed");
+}
+
+#[test]
+fn hand_filed_folders_are_read_by_zip_or_extracted_files() {
+    let ctx = {
+        let mut c = context("store-legacy");
+        c.own_captures = vec!["2026-01-01-mine".into()];
+        c
+    };
+    let caps = ctx.captures();
+    // Two ZIPs in one folder, one listed in SHA256SUMS.
+    let two = caps.join("2026-01-01-two");
+    std::fs::create_dir_all(&two).unwrap();
+    let a = words_zip(true, false, true, true);
+    let b = words_zip(true, true, true, false);
+    std::fs::write(two.join("a.zip"), &a).unwrap();
+    std::fs::write(two.join("b.zip"), &b).unwrap();
+    use sha2::Digest;
+    std::fs::write(
+        two.join("SHA256SUMS"),
+        format!("{:x}  a.zip\n", sha2::Sha256::digest(&a)),
+    )
+    .unwrap();
+    // A v1 capture extracted by hand: the maintainer's own ink.
+    let mine = caps.join("2026-01-01-mine");
+    std::fs::create_dir_all(&mine).unwrap();
+    let files =
+        inkcommons_inbox::zip::read(&words_zip(false, false, false, false), &ctx.limits).unwrap();
+    let mut manifest: serde_json::Value = serde_json::from_slice(&files["manifest.json"]).unwrap();
+    manifest["version"] = 1.into();
+    for k in ["contributor", "publishable", "input"] {
+        manifest.as_object_mut().unwrap().remove(k);
+    }
+    for (name, bytes) in &files {
+        let bytes = if name == "manifest.json" {
+            serde_json::to_vec(&manifest).unwrap()
+        } else {
+            bytes.clone()
+        };
+        std::fs::write(mine.join(name), bytes).unwrap();
+    }
+    std::fs::write(mine.join("notes.txt"), "ignored").unwrap();
+    // Loose ink only: listed, not readable.
+    let loose = caps.join("2026-01-01-loose");
+    std::fs::create_dir_all(&loose).unwrap();
+    std::fs::write(loose.join("x.inkml"), "<ink/>").unwrap();
+
+    let rows = inkcommons_inbox::store::list(&ctx);
+    let ids: Vec<&str> = rows.iter().filter_map(|r| r["id"].as_str()).collect();
+    assert_eq!(
+        ids,
+        [
+            "2026-01-01-two~a",
+            "2026-01-01-two~b",
+            "2026-01-01-mine",
+            "2026-01-01-loose"
+        ]
+    );
+    assert_eq!(rows[3]["readable"], false);
+    let la = inkcommons_inbox::store::open(&ctx, "2026-01-01-two~a").unwrap();
+    assert!(la.verified && !la.capture.training);
+    let lb = inkcommons_inbox::store::open(&ctx, "2026-01-01-two~b").unwrap();
+    assert!(!lb.verified && lb.capture.training);
+    assert_ne!(la.analysis_dir, lb.analysis_dir);
+    assert!(inkcommons_inbox::store::open(&ctx, "2026-01-01-two").is_err());
+    assert!(inkcommons_inbox::store::open(&ctx, "2026-01-01-two~c").is_err());
+    let m = inkcommons_inbox::store::open(&ctx, "2026-01-01-mine").unwrap();
+    assert!(m.own && m.capture.evaluation && m.capture.training && !m.capture.publishable);
+    assert!(inkcommons_inbox::store::open(&ctx, "2026-01-01-loose").is_err());
+}
+
+#[test]
+fn the_evaluate_maths_list_goes_to_eval_private_only() {
+    let (r, ids) = start_filed("srv-route-math-eval", &[math_eval_zip()], |_| {});
+    let id = &ids[0];
+    let detail = get(&r, &format!("/api/capture?id={id}")).json();
+    assert_eq!(
+        detail["allowed"]["splits"],
+        serde_json::json!(["eval-private"])
+    );
+    let test = route_post(
+        &r,
+        &serde_json::json!({"id": id, "route": "eval", "split": "test", "confirm_test": true}),
+    );
+    assert_eq!(test.status, 400, "{}", test.body);
+    let ok = route_post(
+        &r,
+        &serde_json::json!({"id": id, "route": "eval", "split": "eval-private"}),
+    );
+    assert_eq!(ok.status, 200, "{}", ok.body);
+}

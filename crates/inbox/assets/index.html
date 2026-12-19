@@ -52,6 +52,64 @@
       <tbody></tbody>
     </table>
   </section>
+  <nav id="views" hidden>
+    <a href="#/" data-i18n="intake">Intake</a>
+    <a href="#/captures" data-i18n="captures">Captures</a>
+  </nav>
+  <section id="list" hidden>
+    <h2 data-i18n="captures">Captures</h2>
+    <table id="capture-list">
+      <thead><tr><th data-i18n="capture">Capture</th><th data-i18n="kind">Kind</th><th data-i18n="set">Set</th>
+        <th data-i18n="samples">Samples</th><th data-i18n="uses">Uses</th><th data-i18n="input">Input</th>
+        <th data-i18n="analysed">Analysed</th></tr></thead>
+      <tbody></tbody>
+    </table>
+    <p class="pager" id="list-pager"></p>
+  </section>
+  <section id="detail" hidden>
+    <p><a href="#/captures" data-i18n="back">← Captures</a></p>
+    <h2 id="detail-title"></h2>
+    <p id="detail-error" class="error" role="alert"></p>
+    <dl id="meta"></dl>
+    <h3 data-i18n="analysis">Analysis</h3>
+    <div id="analysis">
+      <button type="button" id="analyse" data-i18n="analyse">Analyse</button>
+      <progress id="progress" max="1" value="0" hidden></progress>
+      <span id="analysis-state"></span>
+      <table id="aggregates" hidden>
+        <thead><tr><th data-i18n="model">Model</th><th data-i18n="samples">Samples</th><th data-i18n="exact">Exact</th>
+          <th id="metric-head">CER</th><th data-i18n="inNbest">In n-best</th><th data-i18n="byType">By reading type</th>
+          <th data-i18n="errorTypes">Error types</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+    <h3 data-i18n="routing">Routing</h3>
+    <div id="routing">
+      <p id="route-counts"></p>
+      <p id="route-rules"></p>
+      <p>
+        <label><span data-i18n="applyTo">Apply to</span>
+          <select id="route-scope">
+            <option value="selected" data-i18n="selectedSamples">selected samples</option>
+            <option value="all" data-i18n="allSamples">the whole capture</option>
+          </select></label>
+        <label><span data-i18n="split">Split</span>
+          <select id="route-split"><option value="" data-i18n="chooseSplit">choose…</option></select></label>
+        <label><span data-i18n="note">Note</span> <input id="route-note" maxlength="200" size="24"></label>
+      </p>
+      <p class="actions">
+        <button type="button" data-route="eval" data-i18n="routeEval">Evaluate</button>
+        <button type="button" data-route="train" data-i18n="routeTrain">Mark for training</button>
+        <button type="button" data-route="exclude" data-i18n="routeExclude">Exclude</button>
+        <button type="button" data-route="clear" data-i18n="routeClear">Clear route</button>
+        <button type="button" id="select-page" data-i18n="selectPage">Select this page</button>
+        <span id="route-result" role="status"></span>
+      </p>
+    </div>
+    <p class="pager" id="sample-pager"></p>
+    <div id="grid"></div>
+    <p class="pager" id="sample-pager-bottom"></p>
+  </section>
 </main>
 <footer><p data-i18n="privacy">Private service. Nothing leaves this machine. Publication of any ink needs a separate explicit go.</p></footer>
 </body>

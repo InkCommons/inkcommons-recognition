@@ -31,6 +31,9 @@ pub struct Context {
     pub limits: Limits,
     /// Fixed date for tests; today (UTC) otherwise.
     pub date: Option<String>,
+    /// Capture ids (or folders) of the maintainer's own ink: private
+    /// evaluation and training allowed, never published (`own_captures`).
+    pub own_captures: Vec<String>,
 }
 
 impl Context {
@@ -41,6 +44,7 @@ impl Context {
             rebuild_math: true,
             limits: Limits::default(),
             date: None,
+            own_captures: Vec::new(),
         }
     }
 
@@ -317,7 +321,7 @@ pub fn ingest_file(ctx: &Context, path: &Path, original: &str, user: &str) -> Va
     ingest_bytes(ctx, &bytes, original, user)
 }
 
-fn read_limited(path: &Path, max: u64) -> Result<Vec<u8>, String> {
+pub fn read_limited(path: &Path, max: u64) -> Result<Vec<u8>, String> {
     let file = fs::File::open(path).map_err(|e| format!("cannot read the file: {e}"))?;
     let len = file.metadata().map_err(|e| e.to_string())?.len();
     if len > max {
