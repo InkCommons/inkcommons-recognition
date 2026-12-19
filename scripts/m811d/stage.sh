@@ -28,9 +28,9 @@ mkdir "$stage"
 stage=$(cd "$stage" && pwd)
 mkdir -p "$stage/repo" "$stage/features/synthetic" "$stage/features/real"
 git -C "$here" archive HEAD | tar -x -C "$stage/repo"
-# Training reads features only: drop the committed synthetic test fixtures
-# too, so that the stage holds no ink file at all.
-find "$stage/repo" -name '*.inkml' -delete
+# Training reads features only: drop the committed test fixtures (ink files
+# and capture zips) too, so that the stage holds no ink at all.
+find "$stage/repo" \( -name '*.inkml' -o -name '*.zip' \) -delete
 # Synthetic: every split (the trainer logs valid and test metrics).
 cp "$synthetic"/manifest.json "$synthetic"/{train,valid,test}.* "$stage/features/synthetic/"
 cp "$real"/train.* "$stage/features/real/"
