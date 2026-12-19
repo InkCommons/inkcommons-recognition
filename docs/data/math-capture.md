@@ -165,7 +165,7 @@ with LaTeX tokens instead of text:
 ```json
 "reading": {
   "latex": "x ^ { 3 } + 1", "errors": 1, "ter": 0.142857, "exact": false,
-  "model": { "id": "InkCommons/inkcommons-recognition-preview", "revision": "28e3724d979ec36786a3932243dabdf2bb0dfc29" },
+  "model": { "id": "InkCommons/inkcommons-recognition-preview", "revision": "965393b16ddd5ee1591a12df9d3378c16bbe3893" },
   "outputType": "formula",
   "decoding": { "maxCandidates": 5, "latexPrior": false, "priorWeight": null }
 }

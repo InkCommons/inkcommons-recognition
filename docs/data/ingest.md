@@ -156,7 +156,7 @@ logout_url = ""              # optional sign-out link of the proxy, see below
 model_cache = "/path/to/model-cache"   # pinned model bundles; unset: no analysis
 threads = 2                  # default; 1 or 2, more is refused
 line_models = ["m2.8-preview", "m2.9-preview"]   # default, words captures
-math_model = "m8.11-math-preview"                # default, maths captures
+math_model = "m8.11d-math-preview"               # default, maths captures
 math_prior = "m8.11c-math-prior"                 # default; "" for none
 math_prior_weight = 0.25                         # default, the M8.11c choice
 ```
@@ -462,11 +462,11 @@ refuses it unless given `--read-test-once` for that one reading.
   the language's character LM for `auto` and `text`, the maths LM for
   `inline-math` and `alphanumeric`, beam 16 for `number`, marks in stroke
   order, four candidates;
-- **maths captures**: `math_model` (M8.11) on confirmed formulas, five
+- **maths captures**: `math_model` (M8.11d) on confirmed formulas, five
   candidates, compared on canonical LaTeX tokens. With `math_prior` (the
   M8.11c LaTeX token prior), every formula is read twice: without the prior,
   and with n-best rescoring at `math_prior_weight` (reported as
-  `m8.11-math-preview+prior-0.25`).
+  `m8.11d-math-preview+prior-0.25`).
 
 Per sample and model: the top reading with its n-best, strict CER (token
 error rate for maths), exact or not, the rank of the reference in the

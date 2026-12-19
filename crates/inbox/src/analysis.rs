@@ -60,7 +60,7 @@ impl Default for Settings {
             model_cache: None,
             threads: 2,
             line_models: vec!["m2.8-preview".into(), "m2.9-preview".into()],
-            math_model: "m8.11-math-preview".into(),
+            math_model: "m8.11d-math-preview".into(),
             math_prior: Some("m8.11c-math-prior".into()),
             math_prior_weight: 0.25,
         }
