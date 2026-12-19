@@ -105,9 +105,9 @@ footer { margin: 3rem 0 1rem; color: var(--muted); font-size: .85rem; }
 .badge { color: var(--ok); font-size: .85rem; }
 .pager { margin: .8rem 0; }
 .pager a, .pager span { margin: 0 .3rem; }
-dl#meta { display: grid; grid-template-columns: max-content 1fr; gap: .1rem 1rem; font-size: .9rem; }
-dl#meta dt { font-weight: 600; }
-dl#meta dd { margin: 0; }
+dl#meta, dl#dates { display: grid; grid-template-columns: max-content 1fr; gap: .1rem 1rem; font-size: .9rem; }
+dl#meta dt, dl#dates dt { font-weight: 600; }
+dl#meta dd, dl#dates dd { margin: 0; }
 #routing label { margin-right: 1rem; }
 #routing .actions button { margin: .2rem .3rem .2rem 0; }
 progress { vertical-align: middle; width: 12rem; margin: 0 .5rem; accent-color: var(--link); }
@@ -170,3 +170,7 @@ math { font-family: "STIX Two Math", math; color: var(--fg); }
 .formula details.latex summary { cursor: pointer; color: var(--muted); font-size: .8rem; }
 .formula details.latex code { overflow-wrap: anywhere; }
 .blocked { color: var(--warn); }
+dl#dates { margin-bottom: .6rem; padding-bottom: .4rem; border-bottom: 1px solid var(--border); }
+td.date { white-space: nowrap; }
+th[data-sort] a { color: inherit; text-decoration: none; }
+th[data-sort][aria-sort="ascending"] a, th[data-sort][aria-sort="descending"] a { text-decoration: underline; }

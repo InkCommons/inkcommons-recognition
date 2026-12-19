@@ -12,7 +12,7 @@ const strings = {
     loginHelp: 'Paste the upload token. It stays in this tab only.', token: 'Token', signIn: 'Sign in',
     upload: 'Upload capture ZIPs or InkML files', drop: 'Drop ZIPs or .inkml files here, or', choose: 'choose files', file: 'File',
     status: 'Status', samples: 'Samples', reasons: 'Reasons', destination: 'Folder', recent: 'Recent ingests',
-    at: 'Time (UTC)', kind: 'Kind', uses: 'Uses', input: 'Input', by: 'By',
+    at: 'Time', kind: 'Kind', uses: 'Uses', input: 'Input', by: 'By',
     privacy: 'Private service. Nothing leaves this machine. Publication of any ink needs a separate explicit go.',
     accepted: 'accepted', quarantined: 'quarantined', rejected: 'rejected', sending: 'sending…',
     signedIn: 'Signed in as', badToken: 'Sign-in failed', none: 'none', evaluation: 'evaluation',
@@ -64,13 +64,17 @@ const strings = {
     latexCode: 'LaTeX code', tokens: 'tokens', notRendered: 'not rendered: shown as code',
     testListBlocked: 'Final test list (math-v1, math-v3): read once only, for the final report, by the training ' +
       'agent. Never analysed from this page; only the ink and the references are shown.',
+    capturedAt: 'Captured', receivedAt: 'Received', decisionAt: 'Decision', analysedAt: 'Analysed',
+    reservedTest: 'reserved for the test', assumedUtc: 'stored without offset, read as UTC',
+    capturedRun: 'end of the Evaluate run', capturedFile: 'export time in the file name',
+    dates: 'Dates', sortBy: 'Sort by this date',
   },
   fr: {
     other: 'English', title: 'Réception InkCommons', login: 'Connexion',
     loginHelp: 'Collez le jeton d’envoi. Il reste dans cet onglet seulement.', token: 'Jeton', signIn: 'Se connecter',
     upload: 'Envoyer des ZIP de capture ou des fichiers InkML', drop: 'Déposez des ZIP ou des .inkml ici, ou', choose: 'choisissez des fichiers',
     file: 'Fichier', status: 'État', samples: 'Échantillons', reasons: 'Motifs', destination: 'Dossier',
-    recent: 'Réceptions récentes', at: 'Heure (UTC)', kind: 'Type', uses: 'Usages', input: 'Saisie', by: 'Par',
+    recent: 'Réceptions récentes', at: 'Heure', kind: 'Type', uses: 'Usages', input: 'Saisie', by: 'Par',
     privacy: 'Service privé. Rien ne quitte cette machine. Toute publication d’encre demande un accord explicite à part.',
     accepted: 'accepté', quarantined: 'en quarantaine', rejected: 'refusé', sending: 'envoi…',
     signedIn: 'Connecté en tant que', badToken: 'Échec de connexion', none: 'aucun', evaluation: 'évaluation',
@@ -126,6 +130,10 @@ const strings = {
     latexCode: 'Code LaTeX', tokens: 'jetons', notRendered: 'non rendue : affichée en code',
     testListBlocked: 'Liste de test finale (math-v1, math-v3) : lue une seule fois, pour le rapport final, par ' +
       'l’agent d’entraînement. Jamais analysée depuis cette page ; seules l’encre et les références s’affichent.',
+    capturedAt: 'Capturé le', receivedAt: 'Reçu le', decisionAt: 'Décision', analysedAt: 'Analysé le',
+    reservedTest: 'réservé au test', assumedUtc: 'stocké sans décalage horaire, lu comme UTC',
+    capturedRun: 'fin de la session Évaluer', capturedFile: 'heure d’export dans le nom du fichier',
+    dates: 'Dates', sortBy: 'Trier sur cette date',
   },
 };
 
@@ -255,16 +263,19 @@ function parseHash() {
   const hash = location.hash.replace(/^#/, '') || '/';
   const [path, query = ''] = hash.split('?');
   const params = new URLSearchParams(query);
-  return { path, page: Math.max(1, parseInt(params.get('page') || '1', 10) || 1) };
+  return {
+    path, page: Math.max(1, parseInt(params.get('page') || '1', 10) || 1),
+    sort: params.get('sort') || 'received', order: params.get('order') === 'asc' ? 'asc' : 'desc',
+  };
 }
 
 async function route() {
   if (!signedIn) return;
   stopPolling();
-  const { path, page } = parseHash();
+  const { path, page, sort, order } = parseHash();
   if (path === '/captures') {
     show('list');
-    await captureList(page).catch(e => { $('list-pager').textContent = e.message; });
+    await captureList(page, sort, order).catch(e => { $('list-pager').textContent = e.message; });
   } else if (path.startsWith('/capture/')) {
     show('detail');
     await capturePage(decodeURIComponent(path.slice('/capture/'.length)), page);
@@ -304,7 +315,7 @@ async function recent() {
   body.replaceChildren();
   for (const e of data.entries) {
     const row = body.insertRow();
-    cell(row, (e.at || '').replace('T', ' ').replace('Z', ''));
+    cell(row, '', 'date').append(timeNode(e.at ? { at: e.at } : null) ?? dash());
     cell(row, t(e.status), e.status);
     cell(row, e.kind);
     cell(row, e.samples);
@@ -478,10 +489,81 @@ async function send(all) {
 }
 
 // ---------------------------------------------------------------------------
+// Dates. The server sends UTC (`…Z`); the page shows the browser's local
+// time with an absolute date, and keeps the UTC value in <time datetime>
+// and the title. Unknown dates show "—", never a guess.
+
+const DASH = '—';
+const dateFormat = () => new Intl.DateTimeFormat(lang === 'fr' ? 'fr-FR' : 'en-GB',
+  { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+const dayFormat = () => new Intl.DateTimeFormat('en-CA', { year: 'numeric', month: '2-digit', day: '2-digit' });
+
+// A <time> for {at, assumed_utc}, or null when the value is missing or unreadable.
+function timeNode(v, note) {
+  const d = v?.at ? new Date(v.at) : null;
+  if (!d || Number.isNaN(d.getTime())) return null;
+  const e = el('time', dateFormat().format(d));
+  e.dateTime = v.at;
+  e.title = [v.at, v.assumed_utc ? t('assumedUtc') : null, note].filter(Boolean).join(' — ');
+  return e;
+}
+
+function dash() {
+  return el('span', DASH, 'muted');
+}
+
+// Writing time: one date, or a range when first and last fall on different local days.
+function capturedNode(c) {
+  const note = c ? t(c.basis === 'run' ? 'capturedRun' : 'capturedFile') : null;
+  const last = timeNode(c?.last, note);
+  if (!last) return dash();
+  const first = timeNode(c.first, note);
+  if (!first || dayFormat().format(new Date(c.first.at)) === dayFormat().format(new Date(c.last.at))) return last;
+  const span = el('span');
+  span.append(first, ' – ', last);
+  return span;
+}
+
+function decisionNode(d) {
+  const at = timeNode(d);
+  if (!at) return dash();
+  const span = el('span', `${d.route}${d.split ? ` (${d.split})` : ''} · `);
+  span.append(at);
+  return span;
+}
+
+function analysedNode(a) {
+  if (a?.reserved === 'test') return el('span', t('reservedTest'), 'blocked');
+  return timeNode(a) ?? dash();
+}
+
+const DATE_COLUMNS = [
+  ['captured', 'capturedAt', d => capturedNode(d?.captured)],
+  ['received', 'receivedAt', d => timeNode(d?.received) ?? dash()],
+  ['decision', 'decisionAt', d => decisionNode(d?.decision)],
+  ['analysed', 'analysedAt', d => analysedNode(d?.analysed)],
+];
+
+function dateRows(dates) {
+  return DATE_COLUMNS.map(([, label, node]) => [label, node(dates)]);
+}
+
+// ---------------------------------------------------------------------------
 // Captures list.
 
-async function captureList(page) {
-  const data = await api(`api/captures?page=${page}`, { headers: headers() });
+async function captureList(page, sort = 'received', order = 'desc') {
+  const data = await api(`api/captures?page=${page}&sort=${encodeURIComponent(sort)}&order=${encodeURIComponent(order)}`,
+    { headers: headers() });
+  const listHref = (s, o, p) => `#/captures?sort=${s}&order=${o}&page=${p}`;
+  for (const th of $('capture-list').querySelectorAll('th[data-sort]')) {
+    const key = th.dataset.sort;
+    const active = key === data.sort;
+    th.setAttribute('aria-sort', active ? (data.order === 'asc' ? 'ascending' : 'descending') : 'none');
+    const a = el('a', `${t(th.dataset.i18n)}${active ? (data.order === 'asc' ? ' ▲' : ' ▼') : ''}`);
+    a.href = listHref(key, active && data.order === 'desc' ? 'asc' : 'desc', 1);
+    a.title = t('sortBy');
+    th.replaceChildren(a);
+  }
   const body = $('capture-list').tBodies[0];
   body.replaceChildren();
   for (const c of data.captures) {
@@ -500,9 +582,9 @@ async function captureList(page) {
     cell(row, c.samples ?? '');
     cell(row, uses(c.uses));
     cell(row, c.input ?? '');
-    cell(row, c.readable ? (c.analysed ? t('yes') : t('no')) : '');
+    for (const [, , node] of DATE_COLUMNS) cell(row, '', 'date').append(node(c.dates));
   }
-  pager($('list-pager'), data.page, data.pages, p => `#/captures?page=${p}`);
+  pager($('list-pager'), data.page, data.pages, p => listHref(data.sort, data.order, p));
 }
 
 // ---------------------------------------------------------------------------
@@ -1050,7 +1132,9 @@ function dl(target, rows) {
   target.replaceChildren();
   for (const [k, v] of rows) {
     if (v === undefined || v === null || v === '') continue;
-    target.append(el('dt', t(k)), el('dd', v));
+    const dd = el('dd');
+    dd.append(v);
+    target.append(el('dt', t(k)), dd);
   }
 }
 
@@ -1335,6 +1419,8 @@ async function capturePage(id, page) {
     return;
   }
   current = data;
+  dl($('dates'), dateRows(data.dates));
+  dl($('dates'), dateRows(data.dates));
   dl($('meta'), metaRows(data.meta));
   if (renderAnalysis(data.analysis, data)) startPolling(id);
   // Routing rules and splits.

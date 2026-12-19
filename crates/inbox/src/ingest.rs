@@ -670,7 +670,8 @@ pub fn recent(ctx: &Context, limit: usize) -> Value {
         .take(limit)
         .map(|e| {
             json!({
-                "at": e["at"], "status": e["status"], "kind": e["kind"], "file": e["file"],
+                "at": e["at"].as_str().and_then(crate::dates::parse).map(|u| u.at),
+                "status": e["status"], "kind": e["kind"], "file": e["file"],
                 "destination": e["destination"], "samples": e["samples"], "uses": e["uses"],
                 "input": e["input"], "uploaded_by": e["uploaded_by"], "reasons": e["reasons"],
                 "run": e["run"],

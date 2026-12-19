@@ -293,11 +293,15 @@ fn uses(c: &Capture) -> Value {
     json!({"evaluation": c.evaluation, "training": c.training})
 }
 
-/// Every capture under `captures/`, newest folder first, with what the
-/// intake log says about it. Folders without a capture `inkinbox` can read
-/// are listed with `readable: false`.
-pub fn list(ctx: &Context) -> Vec<Value> {
-    let log: BTreeMap<String, Value> = ingest::read_log(ctx)
+/// Every capture under `captures/`, with what the intake log says about it
+/// and its key dates (`dates::of`), sorted on a date column (`dates::SORTS`;
+/// unknown dates last). Folders without a capture `inkinbox` can read are
+/// listed with `readable: false`.
+pub fn list(ctx: &Context, sort: &str, descending: bool) -> Vec<Value> {
+    let entries = ingest::read_log(ctx);
+    let received = crate::dates::received_index(&entries);
+    let registry = crate::registry::load(&ctx.private_root).unwrap_or_default();
+    let log: BTreeMap<String, Value> = entries
         .into_iter()
         .filter(|e| e["status"] == "accepted")
         .filter_map(|e| Some((e["sha256"].as_str()?.to_string(), e)))
@@ -314,11 +318,16 @@ pub fn list(ctx: &Context) -> Vec<Value> {
     for (folder, dir) in folders {
         let all = sources(&dir);
         if all.is_empty() {
-            rows.push(json!({"id": folder, "readable": false}));
+            rows.push(json!({"id": folder, "readable": false, "dates": {}}));
             continue;
         }
         for source in &all {
             let id = id_of(&folder, source, all.len());
+            let opened = open(ctx, &id);
+            let dates = opened
+                .as_ref()
+                .map(|l| crate::dates::of(l, &received, &registry))
+                .unwrap_or_else(|_| json!({}));
             let analysed = dir
                 .join("analysis")
                 .join(source.key())
@@ -330,32 +339,36 @@ pub fn list(ctx: &Context) -> Vec<Value> {
                 } => log.get(sum),
                 _ => None,
             };
-            if let Source::Raw { .. } = source {
-                rows.push(match open(ctx, &id) {
-                    Ok(l) => json!({
-                        "id": id, "readable": true, "kind": l.capture.kind.as_str(),
-                        "set": "raw InkML", "samples": 1, "uses": uses(&l.capture),
-                        "input": l.capture.input, "analysed": analysed, "own": l.own,
-                        "raw": true, "lines": l.manifest["lines"],
+            let own = ctx.own_captures.iter().any(|o| *o == id || *o == folder);
+            let mut row = match (source, &opened) {
+                (Source::Raw { .. }, Ok(l)) => json!({
+                    "id": id, "readable": true, "kind": l.capture.kind.as_str(),
+                    "set": "raw InkML", "samples": 1, "uses": uses(&l.capture),
+                    "input": l.capture.input, "analysed": analysed, "own": l.own,
+                    "raw": true, "lines": l.manifest["lines"],
+                }),
+                (Source::Raw { .. }, Err(_)) => json!({"id": id, "readable": false}),
+                (_, _) => match logged {
+                    Some(e) => json!({
+                        "id": id, "readable": true, "kind": e["kind"], "set": e["set"],
+                        "list": e["list"], "samples": e["samples"], "uses": e["uses"],
+                        "input": e["input"], "analysed": analysed, "own": own,
                     }),
-                    Err(_) => json!({"id": id, "readable": false}),
-                });
-                continue;
-            }
-            rows.push(match logged {
-                Some(e) => json!({
-                    "id": id, "readable": true, "kind": e["kind"], "set": e["set"],
-                    "list": e["list"], "samples": e["samples"], "uses": e["uses"],
-                    "input": e["input"], "at": e["at"], "analysed": analysed,
-                    "own": ctx.own_captures.iter().any(|o| *o == id || *o == folder),
-                }),
-                None => json!({
-                    "id": id, "readable": true, "analysed": analysed, "legacy": true,
-                    "own": ctx.own_captures.iter().any(|o| *o == id || *o == folder),
-                }),
-            });
+                    None => json!({
+                        "id": id, "readable": true, "analysed": analysed, "legacy": true, "own": own,
+                    }),
+                },
+            };
+            row["dates"] = dates;
+            rows.push(row);
         }
     }
+    let column = if crate::dates::SORTS.contains(&sort) {
+        sort
+    } else {
+        "received"
+    };
+    crate::dates::sort(&mut rows, column, descending);
     rows
 }
 

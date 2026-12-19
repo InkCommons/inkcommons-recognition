@@ -920,7 +920,7 @@ fn hand_filed_folders_are_read_by_zip_or_extracted_files() {
     std::fs::create_dir_all(&loose).unwrap();
     std::fs::write(loose.join("x.inkml"), "<ink/>").unwrap();
 
-    let rows = inkcommons_inbox::store::list(&ctx);
+    let rows = inkcommons_inbox::store::list(&ctx, "received", true);
     let ids: Vec<&str> = rows.iter().filter_map(|r| r["id"].as_str()).collect();
     assert_eq!(
         ids,
@@ -1473,4 +1473,167 @@ fn final_test_lists_are_never_analysed_from_the_page() {
     let d = get(&r, &format!("/api/capture?id={}", ids[0])).json();
     assert!(d["analysis"]["blocked"].is_null());
     assert_eq!(d["analysis"]["enabled"], true);
+}
+
+// ---------------------------------------------------------------------------
+// Key dates.
+
+fn ats(v: &Value, out: &mut Vec<String>) {
+    match v {
+        Value::Object(m) => {
+            for (k, x) in m {
+                match (k.as_str(), x) {
+                    ("at", Value::String(s)) => out.push(s.clone()),
+                    _ => ats(x, out),
+                }
+            }
+        }
+        Value::Array(a) => a.iter().for_each(|x| ats(x, out)),
+        _ => {}
+    }
+}
+
+#[test]
+fn capture_dates_are_stored_in_utc_and_sorted() {
+    let (r, ids) = start_filed(
+        "srv-dates",
+        &[
+            words_zip(true, true, true, true),
+            math_v2_zip(),
+            math_v1_zip(),
+        ],
+        |_| {},
+    );
+    let (words, v2, v1) = (&ids[0], &ids[1], &ids[2]);
+    // Stored by inkinbox: the intake log and a routing decision, UTC with Z.
+    let log = r.root.join("ingest").join("log.jsonl");
+    let text = std::fs::read_to_string(&log).unwrap();
+    assert_eq!(text.lines().count(), 3);
+    for line in text.lines() {
+        let e: Value = serde_json::from_str(line).unwrap();
+        let at = e["at"].as_str().unwrap();
+        assert!(at.len() == 20 && at.ends_with('Z'), "{at}");
+    }
+    assert_eq!(
+        route_post(&r, &json!({"id": words, "route": "exclude"})).status,
+        200
+    );
+    let registry = std::fs::read_to_string(r.root.join("registry.toml")).unwrap();
+    let decided: Vec<&str> = registry
+        .lines()
+        .filter(|l| l.starts_with("at = "))
+        .collect();
+    assert_eq!(decided.len(), 1);
+    assert!(decided[0].ends_with("Z\""), "{}", decided[0]);
+
+    // Legacy values are read tolerantly and never rewritten: an offset is
+    // converted, a value without offset is read as UTC and flagged.
+    let legacy = text
+        .lines()
+        .enumerate()
+        .map(|(i, line)| {
+            let mut e: Value = serde_json::from_str(line).unwrap();
+            e["at"] = json!(
+                [
+                    "2026-12-18T10:00:00Z",
+                    "2026-12-19T09:30:00+01:00",
+                    "2026-12-17T12:00:00"
+                ][i]
+            );
+            e.to_string() + "\n"
+        })
+        .collect::<String>();
+    std::fs::write(&log, &legacy).unwrap();
+    let ctx = inkcommons_inbox::ingest::Context::new(r.root.clone());
+    let lv2 = inkcommons_inbox::store::open(&ctx, v2).unwrap();
+    std::fs::create_dir_all(&lv2.analysis_dir).unwrap();
+    std::fs::write(
+        lv2.analysis_dir.join("results.json"),
+        json!({"zip_sha256": lv2.sha256, "finished": "2026-12-19T20:00:00Z", "samples": {}})
+            .to_string(),
+    )
+    .unwrap();
+    // Results next to a final test list do not count as an analysis.
+    let lv1 = inkcommons_inbox::store::open(&ctx, v1).unwrap();
+    std::fs::create_dir_all(&lv1.analysis_dir).unwrap();
+    std::fs::write(
+        lv1.analysis_dir.join("results.json"),
+        json!({"zip_sha256": lv1.sha256, "finished": "2026-12-19T21:00:00Z", "samples": {}})
+            .to_string(),
+    )
+    .unwrap();
+
+    let list = get(&r, "/api/captures").json();
+    assert_eq!(
+        (list["sort"].as_str(), list["order"].as_str()),
+        (Some("received"), Some("desc"))
+    );
+    let rows = list["captures"].as_array().unwrap();
+    let order: Vec<&str> = rows.iter().map(|c| c["id"].as_str().unwrap()).collect();
+    assert_eq!(
+        order,
+        [v2.as_str(), words.as_str(), v1.as_str()],
+        "newest received first"
+    );
+    let by_id = |id: &str| rows.iter().find(|c| c["id"] == id).unwrap()["dates"].clone();
+    let dw = by_id(words);
+    assert_eq!(dw["received"], json!({"at": "2026-12-18T10:00:00Z"}));
+    assert_eq!(dw["captured"]["last"]["at"], "2026-01-02T03:04:05.678Z");
+    assert_eq!(dw["captured"]["basis"], "run");
+    assert_eq!(dw["decision"]["route"], "exclude");
+    assert_eq!(dw["analysed"], Value::Null);
+    let d2 = by_id(v2);
+    assert_eq!(d2["received"], json!({"at": "2026-12-19T08:30:00Z"}));
+    assert_eq!(
+        d2["captured"],
+        Value::Null,
+        "capture pages record no writing time"
+    );
+    assert_eq!(d2["decision"], Value::Null);
+    assert_eq!(d2["analysed"]["at"], "2026-12-19T20:00:00Z");
+    let d1 = by_id(v1);
+    assert_eq!(
+        d1["received"],
+        json!({"at": "2026-12-17T12:00:00Z", "assumed_utc": true})
+    );
+    assert_eq!(d1["analysed"], json!({"reserved": "test"}));
+    let mut all = Vec::new();
+    ats(&list, &mut all);
+    assert_eq!(all.len(), 6);
+    assert!(all.iter().all(|a| a.ends_with('Z')), "{all:?}");
+    // The legacy file is left as it was.
+    assert_eq!(std::fs::read_to_string(&log).unwrap(), legacy);
+
+    // Any date column, either way; unknown dates last.
+    let ids_of = |path: &str| -> Vec<String> {
+        get(&r, path).json()["captures"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|c| c["id"].as_str().unwrap().to_string())
+            .collect()
+    };
+    assert_eq!(
+        ids_of("/api/captures?sort=received&order=asc"),
+        [v1.as_str(), words.as_str(), v2.as_str()]
+    );
+    assert_eq!(ids_of("/api/captures?sort=decision")[0], *words);
+    assert_eq!(ids_of("/api/captures?sort=analysed&order=asc")[0], *v2);
+    assert_eq!(ids_of("/api/captures?sort=captured")[0], *words);
+    assert_eq!(
+        get(&r, "/api/captures?sort=nonsense").json()["sort"],
+        "received"
+    );
+
+    // The capture page carries the same dates.
+    let page = get(&r, &format!("/api/capture?id={words}")).json();
+    assert_eq!(page["dates"], dw);
+
+    // The page shows local time and keeps the UTC value in <time datetime>.
+    let js = get(&r, "/app.js").body;
+    assert!(js.contains("el('time', dateFormat().format(d))") && js.contains("e.dateTime = v.at"));
+    assert!(
+        !js.contains("timeZone"),
+        "dates are shown in the browser's time zone"
+    );
 }
