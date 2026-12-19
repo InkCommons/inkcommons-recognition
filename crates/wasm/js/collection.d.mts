@@ -38,8 +38,18 @@ export interface CaptureCollection {
     device: 'unspecified' | 'phone' | 'tablet' | 'computer';
     /** A v1 ZIP has none and reads as a personal export: anonymous, no uses. */
     contributor: CaptureContributor;
+    /** The writer licensed the ink under CC BY 4.0. False when the manifest has no licence. */
+    licenceAccepted: boolean;
+    /** CC BY 4.0 accepted and evaluation allowed. A ZIP without a licence is not publishable. */
+    publishable: boolean;
     samples: CaptureSample[];
 }
+
+/** The licence a writer can grant on their own contribution. */
+export const licence: { id: 'CC-BY-4.0'; url: 'https://creativecommons.org/licenses/by/4.0/legalcode.en' };
+
+/** Publishable only with CC BY 4.0 accepted and evaluation allowed. */
+export function publishable(contributor: { uses?: { evaluation?: boolean } } | undefined, accepted: boolean): boolean;
 
 export function readCaptureZip(file: Blob | Uint8Array): Promise<CaptureCollection>;
 
@@ -51,6 +61,8 @@ export function writeCaptureZip(collection: {
     contributor?:
         | { version?: 1; credit: 'anonymous'; uses: ContributorUses }
         | { version?: 1; credit: 'named'; name: string; uses: ContributorUses };
+    /** Writes `licence` (CC BY 4.0, accepted) when true. Default false: no licence, not publishable. */
+    licenceAccepted?: boolean;
     samples: readonly (CaptureSample | { text: string; prompt?: string; strokes: readonly PadStroke[] })[];
 }): Blob;
 

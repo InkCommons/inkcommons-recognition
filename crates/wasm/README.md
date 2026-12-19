@@ -291,7 +291,7 @@ const zip = writeCaptureZip({ ...collection, samples });
 ```
 
 - `readCaptureZip(Blob | Uint8Array)` returns `{ list, language, device,
-  contributor, samples }`. Each sample has original InkML in `ink`, confirmed `text`,
+  contributor, licenceAccepted, publishable, samples }`. Each sample has original InkML in `ink`, confirmed `text`,
   `language`, `prompt` and `pointerTypes`. To relabel, change `text` on
   a copy. To merge, review duplicates and conflicts as in ADR 0019.
   Group exports by list and device. `writeCaptureZip` returns a Blob,
@@ -308,6 +308,13 @@ const zip = writeCaptureZip({ ...collection, samples });
   The writer normalises the name to NFC and rejects control or format
   characters, extra spaces and names over 64 characters. Version 1 ZIPs
   have no contributor and read as personal exports: anonymous, no uses.
+- `licenceAccepted: true` records the writer's CC BY 4.0 licence as
+  `licence` in the manifest, and `publishable` is true when evaluation is
+  also allowed. The default writes no licence and `publishable: false`.
+  ZIPs without a licence, including version 2 ZIPs written before it, read
+  with `licenceAccepted` and `publishable` false. `publishable(contributor,
+  accepted)` and `licence` are exported for hosts. See
+  [ADR 0025](../../docs/adr/0025-contributor-credit-and-uses.md#licence-in-the-capture-zip-manifest).
   Writing without one uses those defaults. `inkmlDocument(strokes, truth, language)`
   returns one capture-profile document for pad strokes, with `truth`
   already escaped for XML.

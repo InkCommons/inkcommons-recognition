@@ -117,6 +117,34 @@ moves to manifest version 2 with a required `contributor` object:
   merge ZIPs, such as the adaptation page, fall back to these defaults
   rather than combine choices. This is the most restrictive setting.
 
+### Licence in the capture ZIP manifest
+
+Maintainer decision of 2026-12-19. A licence the writer ticks must be
+recorded, so word captures carry it as the maths capture does
+([math-capture.md](../data/math-capture.md#consent-licence-and-confirmation)).
+Version 2 gains two optional keys, written after `contributor`:
+
+```json
+"licence": { "id": "CC-BY-4.0", "url": "https://creativecommons.org/licenses/by/4.0/legalcode.en", "accepted": true },
+"publishable": true
+```
+
+- `licence` is present only when the writer ticked the CC BY 4.0 box.
+  `id` and `url` are exactly those above. A reader treats
+  `"accepted": false` like no licence.
+- `publishable` is `true` exactly when the licence is accepted and
+  `uses.evaluation` is `true`. Writers always write it. A reader rejects a
+  value that does not match, and a `licence` without `publishable`.
+- A ZIP without `licence`, including every personal export, every export
+  from the adaptation page and every version 2 ZIP written before this
+  change, is **not publishable**. Version 1 has neither key.
+- The version stays 2: the keys are optional, the reader still accepts
+  ZIPs without them, and an older reader that rejects unknown keys only
+  rejects a licensed ZIP, never drops the licence silently.
+- The capture page asks for the licence whenever a use is ticked: no
+  contribution leaves the page without it. Publishable still only means
+  "may be published later", after the review steps of M1.5.
+
 ## Consequences
 
 The volunteer can be credited without giving a real name, and training

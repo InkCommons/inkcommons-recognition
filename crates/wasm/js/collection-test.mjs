@@ -35,14 +35,16 @@ const captureV1 = Buffer.from(
 
 const personal = { version: 1, credit: 'anonymous', uses: { evaluation: false, training: false } };
 
-export async function testCollection({ readCaptureZip, writeCaptureZip, inkmlDocument }, reader) {
+export async function testCollection({ readCaptureZip, writeCaptureZip, inkmlDocument, licence }, reader) {
     const file = writeCaptureZip(capture);
     assert.equal(file.type, 'application/zip');
     const bytes = new Uint8Array(await file.arrayBuffer());
-    // Manifest v2 (ADR 0025). The v1 bytes matched the site's capture/export.js at d89eb2c.
-    assert.equal(createHash('sha256').update(bytes).digest('hex'), '2fd7e9f35c7220c43e383233670bbe1587bd7588d211cea2fcc67d46e1f45277');
+    // Manifest v2 (ADR 0025) with publishable: false. The v1 bytes matched the site's capture/export.js at d89eb2c.
+    assert.equal(createHash('sha256').update(bytes).digest('hex'), '01f597b436db111dc54de575a208fa06b12e397ce2ef0209b5525e58f87110d5');
     const collection = await readCaptureZip(file);
     assert.deepEqual(collection.contributor, personal);
+    assert.equal(collection.licenceAccepted, false);
+    assert.equal(collection.publishable, false);
     assert.equal(inkmlDocument(capture.samples[0].strokes, 'été', 'fr'), collection.samples[0].ink);
     const [first, second] = collection.samples;
     assert.equal(collection.language, 'fr');
@@ -70,6 +72,7 @@ export async function testCollection({ readCaptureZip, writeCaptureZip, inkmlDoc
     }
     await assert.rejects(readCaptureZip(bytes.subarray(1)));
     await testContributor({ readCaptureZip, writeCaptureZip }, collection);
+    await testLicence({ readCaptureZip, writeCaptureZip, licence }, collection);
     for (const index of [8, 14, 30, 75, bytes.length - 30, bytes.length - 7]) {
         const bad = bytes.slice();
         bad[index] ^= 1;
@@ -89,7 +92,11 @@ async function testContributor({ readCaptureZip, writeCaptureZip }, collection) 
     assert.equal((await manifestOf(old.contributor)).version, 2);
 
     const manifest = await manifestOf(undefined);
-    assert.deepEqual(Object.keys(manifest), ['version', 'list', 'language', 'device', 'units', 'contributor', 'samples']);
+    assert.deepEqual(Object.keys(manifest), ['version', 'list', 'language', 'device', 'units', 'contributor', 'publishable',
+        'samples']);
+    assert.equal(manifest.publishable, false);
+    assert.equal(old.licenceAccepted, false);
+    assert.equal(old.publishable, false);
     assert.deepEqual(manifest.contributor, personal);
 
     for (const uses of [{ evaluation: false, training: false }, { evaluation: true, training: false },
@@ -139,6 +146,69 @@ async function testContributor({ readCaptureZip, writeCaptureZip }, collection) 
     }
     const named = await rewrite(m => { m.contributor = { version: 1, credit: 'named', name: 'Zoé', uses: m.contributor.uses }; });
     assert.equal((await readCaptureZip(named)).contributor.name, 'Zoé');
+}
+
+// CC BY 4.0 for word captures, written as in the maths capture. Optional:
+// v2 ZIPs written before it, and every personal export, are not publishable.
+async function testLicence({ readCaptureZip, writeCaptureZip, licence }, collection) {
+    const cc = { id: 'CC-BY-4.0', url: 'https://creativecommons.org/licenses/by/4.0/legalcode.en' };
+    assert.deepEqual(licence, cc);
+    const evaluation = { credit: 'anonymous', uses: { evaluation: true, training: true } };
+    const manifestOf = async options => JSON.parse((await unpack(writeCaptureZip({ ...collection, ...options })))
+        .get('manifest.json'));
+
+    const contribution = await manifestOf({ contributor: evaluation, licenceAccepted: true });
+    assert.deepEqual(Object.keys(contribution), ['version', 'list', 'language', 'device', 'units', 'contributor',
+        'licence', 'publishable', 'samples']);
+    assert.equal(contribution.version, 2);
+    assert.deepEqual(contribution.licence, { ...cc, accepted: true });
+    assert.equal(contribution.publishable, true);
+    const read = await readCaptureZip(writeCaptureZip({ ...collection, contributor: evaluation, licenceAccepted: true }));
+    assert.equal(read.licenceAccepted, true);
+    assert.equal(read.publishable, true);
+    // Rewriting a read collection keeps its licence.
+    assert.equal((await manifestOf({ ...read })).publishable, true);
+
+    // Licence without evaluation: recorded, not publishable. Uses without licence: no licence, not publishable.
+    const licensed = await manifestOf({ licenceAccepted: true });
+    assert.deepEqual(licensed.licence, { ...cc, accepted: true });
+    assert.equal(licensed.publishable, false);
+    const unlicensed = await manifestOf({ contributor: evaluation });
+    assert.equal('licence' in unlicensed, false);
+    assert.equal(unlicensed.publishable, false);
+    for (const licenceAccepted of ['yes', 1, null]) {
+        assert.throws(() => writeCaptureZip({ ...collection, licenceAccepted }), /licence/);
+    }
+
+    const rewrite = async (options, edit) => {
+        const files = await unpack(writeCaptureZip({ ...collection, ...options }));
+        const manifest = JSON.parse(files.get('manifest.json'));
+        edit(manifest);
+        files.set('manifest.json', JSON.stringify(manifest, null, 2) + '\n');
+        return storeZip([...files]);
+    };
+    // A v2 ZIP written before the field still reads, as not publishable.
+    const before = await readCaptureZip(await rewrite({ contributor: evaluation }, m => { delete m.publishable; }));
+    assert.deepEqual([before.licenceAccepted, before.publishable, before.contributor.uses.evaluation], [false, false, true]);
+    // A licence the writer did not accept is the same as none.
+    const declined = await readCaptureZip(await rewrite({ contributor: evaluation, licenceAccepted: true },
+        m => { m.licence.accepted = false; m.publishable = false; }));
+    assert.deepEqual([declined.licenceAccepted, declined.publishable], [false, false]);
+    const contribute = { contributor: evaluation, licenceAccepted: true };
+    for (const [options, edit] of [
+        [contribute, m => { m.publishable = false; }],
+        [contribute, m => { delete m.publishable; }],
+        [contribute, m => { m.licence.id = 'CC-BY-NC-4.0'; }],
+        [contribute, m => { m.licence.url = 'https://example.org/'; }],
+        [contribute, m => { m.licence.accepted = 'yes'; }],
+        [contribute, m => { m.licence.scope = 'all'; }],
+        [contribute, m => { m.licence = 'CC-BY-4.0'; }],
+        [{ contributor: evaluation }, m => { m.publishable = true; }],
+        [{ contributor: evaluation }, m => { m.publishable = 'no'; }],
+        [{}, m => { m.version = 1; delete m.contributor; }],
+    ]) {
+        await assert.rejects(readCaptureZip(await rewrite(options, edit)), /invalid capture/, edit.toString());
+    }
 }
 
 // Minimal store-only ZIP helpers for crafting manifests in tests.

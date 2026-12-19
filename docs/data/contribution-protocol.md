@@ -124,14 +124,24 @@ subject to the legal review above.
   `contributor` object of its ZIP manifest. Intake rejects ZIPs without
   evaluation, moves any name to the register and keeps a manifest without
   it.
+- **Licence in capture files.** The CC BY 4.0 grant proposed above is an
+  explicit, unticked box on the capture and evaluation pages, required as
+  soon as a use is ticked. The manifest records it as
+  `"licence": { "id": "CC-BY-4.0", "url": "…", "accepted": true }` with
+  `"publishable": true` when evaluation is also allowed
+  ([ADR 0025](../adr/0025-contributor-credit-and-uses.md#licence-in-the-capture-zip-manifest)).
+  Treat a ZIP without `licence`, or with `publishable` false, as **not
+  publishable**: intake rejects it as a contribution, whatever its uses
+  say. Personal and adaptation exports never carry a licence.
 
 ## Maths formulas (M8.14)
 
 The maths mode of the capture page follows this protocol with three
 differences, described in [math-capture.md](math-capture.md): prompts come
-from the fixed formula list `data/prompts/math-v1.toml`, the CC BY 4.0 grant
-is an explicit, unticked box that must be ticked together with evaluation
-for a session to count, and the writer confirms each formula as written.
+from the fixed formula list `data/prompts/math-v1.toml`, its manifest always
+writes `licence`, with `accepted` false when the box is unticked, and the
+writer confirms each formula as written. As for words, a session counts
+only with the CC BY 4.0 box and evaluation both ticked.
 Its register entry is `inkcommons-volunteer-math`, and its first set is a
 test set only.
 
