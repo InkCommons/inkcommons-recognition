@@ -77,6 +77,15 @@ For each ZIP:
      split of its prompt: `test` for a test prompt, `valid` (registry `dev`)
      for a dev prompt. The capture's split is `test` when any sample is on a
      test prompt.
+   - **Held-out line** ([line-heldout-capture.md](line-heldout-capture.md)):
+     manifest v1, kind `line`, prompt list name, version and SHA-256 against
+     `data/prompts/line-heldout-v1.toml`, the session `split` (every sample's
+     prompt has it), the licence, uses and input method, each sample's
+     `text`, `category` and `outputType` against its prompt, `lang`,
+     `refs.tsv`, the InkML annotations of every confirmed sample, and each
+     optional `pressure`, `guides`, `startedAt` and `endedAt`. The capture's
+     split is `valid` (registry `dev`) or `test`. No corpus is fed: these
+     captures stay private.
    - **Duplicates:** the SHA-256 of the ZIP is compared with every
      `SHA256SUMS` under `captures/` and the quarantine, and with the log.
 3. **Classify it.**
@@ -90,9 +99,9 @@ For each ZIP:
 4. **File it.** An accepted ZIP is copied, unchanged and never over an
    existing file, to a new folder
    `$INKCOMMONS_PRIVATE/captures/<date>-<kind>-<set>[-n]/` (mode 700, files
-   600): `<date>` is the UTC date, `<kind>` `words`, `math` or `multiline`, `<set>` the
+   600): `<date>` is the UTC date, `<kind>` `words`, `math`, `multiline` or `line`, `<set>` the
    evaluate run's set (`words`, `numbers`), else the word list (`fr`, `en`,
-   `custom`), `v1`/`v2` for maths, or `v1` for multi-line captures; `-2`, `-3`… if the folder exists. Next
+   `custom`), `v1`/`v2` for maths, `v1` for multi-line captures, or `heldout-v1` for held-out line captures; `-2`, `-3`… if the folder exists. Next
    to it: `SHA256SUMS` and a generated `CONSENT.md` with the writer's credit
    as in the manifest (a named credit stays in this private note only), the
    licence, the uses, the input method and the page's guess, the run summary

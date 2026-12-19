@@ -238,3 +238,54 @@ pub fn multiline_dev_only_zip() -> Vec<u8> {
         ("manifest.json", m.as_bytes()),
     ])
 }
+
+/// Held-out line capture built from the synthetic multi-line ink, one sample
+/// per prompt id (all of one split), each ink re-annotated with its prompt.
+/// `training`: the contributor's training tick.
+pub fn line_zip(split: &str, prompts: &[&str], training: bool) -> Vec<u8> {
+    use inkcommons_eval::line_prompts;
+    use sha2::{Digest, Sha256};
+    let list = line_prompts::repository();
+    let ml = zip::read(&multiline_fr_zip(), &Default::default()).unwrap();
+    let ml_manifest: Value = serde_json::from_slice(&ml["manifest.json"]).unwrap();
+    let ink = String::from_utf8(ml["lines-0003.inkml"].clone()).unwrap();
+    let ml_sample = &ml_manifest["samples"][2];
+    let mut samples = Vec::new();
+    let mut refs = String::new();
+    let mut files: Vec<(String, Vec<u8>)> = Vec::new();
+    for (i, id) in prompts.iter().enumerate() {
+        let p = list.get(id).unwrap();
+        let name = format!("line-{:04}", i + 1);
+        let doc = ink
+            .replace(
+                "<annotation type=\"truth\">Le vent souffle sur la colline et les feuilles dansent autour de la petite maison blanche.</annotation>",
+                &format!("<annotation type=\"truth\">{}</annotation>", p.text.replace('<', "&lt;").replace('>', "&gt;")),
+            )
+            .replace("inkcommons-multiline-capture", "inkcommons-line-heldout-capture")
+            .replace("<annotation type=\"prompt\">p08</annotation>", &format!("<annotation type=\"prompt\">{id}</annotation>"));
+        files.push((format!("{name}.inkml"), doc.into_bytes()));
+        refs.push_str(&format!("{name}\t{id}\t{}\n", p.text));
+        samples.push(json!({
+            "id": name, "file": format!("{name}.inkml"), "prompt": id, "text": p.text,
+            "category": p.category, "outputType": p.output_type.name(), "lang": "fr",
+            "confirmed": true, "pointerTypes": ml_sample["pointerTypes"], "guides": ml_sample["guides"],
+        }));
+    }
+    let mut m = ml_manifest.clone();
+    m["kind"] = json!("line");
+    m["split"] = json!(split);
+    m["prompts"] = json!({
+        "list": line_prompts::LIST_ID, "version": list.version,
+        "sha256": format!("{:x}", Sha256::digest(line_prompts::LIST)),
+    });
+    m["contributor"]["uses"]["training"] = Value::Bool(training);
+    m["samples"] = json!(samples);
+    let m = serde_json::to_string_pretty(&m).unwrap() + "\n";
+    let mut entries: Vec<(&str, &[u8])> = files
+        .iter()
+        .map(|(n, b)| (n.as_str(), b.as_slice()))
+        .collect();
+    entries.push(("refs.tsv", refs.as_bytes()));
+    entries.push(("manifest.json", m.as_bytes()));
+    zip::write(&entries)
+}

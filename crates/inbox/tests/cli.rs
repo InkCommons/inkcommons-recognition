@@ -194,3 +194,38 @@ fn multiline_captures_go_to_the_split_of_each_prompt_never_to_training() {
     assert!(!ok && err.contains("--read-test-once"), "{err}");
     let _ = std::fs::remove_dir_all(&root);
 }
+
+#[test]
+fn held_out_line_captures_never_go_to_training() {
+    let root = private_root("line");
+    let cfg = config(&root);
+    let dev = file(&root, &line_zip("dev", &["h01", "h49"], true));
+    let test = file(&root, &line_zip("test", &["h09"], true));
+    let route = |id: &str, extra: &[&str]| {
+        let mut args = vec!["registry", "route", id];
+        args.extend_from_slice(extra);
+        inkinbox(&cfg, &args)
+    };
+    // Never training, even with the contributor's tick.
+    for id in [&dev, &test] {
+        let (ok, _, err) = route(id, &["--route", "train"]);
+        assert!(!ok && err.contains("reserved"), "{err}");
+    }
+    // The capture's split fixes the evaluation split.
+    let (ok, _, err) = route(
+        &dev,
+        &["--route", "eval", "--split", "test", "--confirm-test"],
+    );
+    assert!(!ok && err.contains("fixes its split"), "{err}");
+    let (ok, _, err) = route(&dev, &["--route", "eval", "--split", "dev"]);
+    assert!(ok, "{err}");
+    let (ok, _, err) = route(
+        &test,
+        &["--route", "eval", "--split", "test", "--confirm-test"],
+    );
+    assert!(ok, "{err}");
+    // Test prompts are never analysed from the page without the flag.
+    let (ok, _, err) = inkinbox(&cfg, &["analyse", &test]);
+    assert!(!ok && err.contains("--read-test-once"), "{err}");
+    let _ = std::fs::remove_dir_all(&root);
+}

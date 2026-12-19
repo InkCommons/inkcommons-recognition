@@ -71,7 +71,7 @@ impl Settings {
     /// Bundles used for a kind of capture.
     pub fn tags(&self, kind: Kind) -> Vec<String> {
         match kind {
-            Kind::Words | Kind::Multiline => self.line_models.clone(),
+            Kind::Words | Kind::Multiline | Kind::Line => self.line_models.clone(),
             Kind::Math => std::iter::once(self.math_model.clone())
                 .chain(self.math_prior.clone())
                 .collect(),
@@ -89,7 +89,7 @@ impl Settings {
     /// model without and (with a prior) with rescoring.
     pub fn labels(&self, kind: Kind) -> Vec<String> {
         match kind {
-            Kind::Words | Kind::Multiline => self.line_models.clone(),
+            Kind::Words | Kind::Multiline | Kind::Line => self.line_models.clone(),
             Kind::Math => std::iter::once(self.math_model.clone())
                 .chain(self.prior_label())
                 .collect(),
@@ -107,7 +107,7 @@ impl Settings {
             .map(|t| {
                 let v = models::verify(cache, t)?;
                 let fits = match kind {
-                    Kind::Words | Kind::Multiline => v.family == Family::Line,
+                    Kind::Words | Kind::Multiline | Kind::Line => v.family == Family::Line,
                     Kind::Math => matches!(v.family, Family::Math | Family::Prior),
                 };
                 if !fits {
@@ -499,7 +499,7 @@ pub fn score(kind: Kind, reference: &str, nbest: Vec<Value>) -> Value {
         .unwrap_or("")
         .to_string();
     let (errors, length, exact, in_nbest, segments, categories) = match kind {
-        Kind::Words | Kind::Multiline => {
+        Kind::Words | Kind::Multiline | Kind::Line => {
             let r: Vec<char> = normalize(reference).chars().collect();
             let h: Vec<char> = normalize(&top).chars().collect();
             let (segments, categories) = align(reference, &top);

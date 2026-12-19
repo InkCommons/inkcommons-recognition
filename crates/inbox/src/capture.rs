@@ -3,7 +3,8 @@
 //! capture (`docs/data/math-capture.md`). The InkML goes through the
 //! repository's parser; nothing in the archive is executed or followed.
 use inkcommons_eval::{
-    capture_times, decimals, math_prompts, math_reading, multiline_prompts, multiline_score,
+    capture_times, decimals, line_prompts, math_prompts, math_reading, multiline_prompts,
+    multiline_score,
 };
 use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
@@ -29,6 +30,7 @@ pub enum Kind {
     Words,
     Math,
     Multiline,
+    Line,
 }
 
 impl Kind {
@@ -37,6 +39,7 @@ impl Kind {
             Kind::Words => "words",
             Kind::Math => "math",
             Kind::Multiline => "multiline",
+            Kind::Line => "line",
         }
     }
 }
@@ -719,9 +722,9 @@ fn words(files: &BTreeMap<String, Vec<u8>>, m: &Map<String, Value>) -> Check<Cap
         "drawn prompts",
     )?;
     ensure(
-        files
-            .keys()
-            .all(|f| !f.starts_with("formula-") && !f.starts_with("lines-")),
+        files.keys().all(|f| {
+            !f.starts_with("formula-") && !f.starts_with("lines-") && !f.starts_with("line-")
+        }),
         "maths or multi-line files in a words ZIP",
     )?;
     let refs: Vec<&str> = text(files, "refs.tsv")?.split('\n').collect();
@@ -898,9 +901,9 @@ fn math(files: &BTreeMap<String, Vec<u8>>, m: &Map<String, Value>) -> Check<Capt
         "sample count does not match the files",
     )?;
     ensure(
-        files
-            .keys()
-            .all(|f| !f.starts_with("word-") && !f.starts_with("lines-")),
+        files.keys().all(|f| {
+            !f.starts_with("word-") && !f.starts_with("lines-") && !f.starts_with("line-")
+        }),
         "word or multi-line files in a maths ZIP",
     )?;
     let refs: Vec<&str> = text(files, "refs.tsv")?.lines().collect();
@@ -1072,10 +1075,10 @@ fn multiline(files: &BTreeMap<String, Vec<u8>>, m: &Map<String, Value>) -> Check
         "sample count does not match the files",
     )?;
     ensure(
-        files
-            .keys()
-            .all(|f| !f.starts_with("word-") && !f.starts_with("formula-")),
-        "word or maths files in a multi-line ZIP",
+        files.keys().all(|f| {
+            !f.starts_with("word-") && !f.starts_with("formula-") && !f.starts_with("line-")
+        }),
+        "word, maths or line files in a multi-line ZIP",
     )?;
     let refs: Vec<&str> = text(files, "refs.tsv")?.lines().collect();
     ensure(refs.len() == entries.len(), "refs.tsv lines")?;
@@ -1214,6 +1217,185 @@ fn multiline(files: &BTreeMap<String, Vec<u8>>, m: &Map<String, Value>) -> Check
     })
 }
 
+/// The held-out line capture (`docs/data/line-heldout-capture.md`): one line
+/// per sample from the held-out line list, all prompts of one split. The
+/// capture's `split` is `valid` for dev prompts and `test` for test prompts.
+fn line(files: &BTreeMap<String, Vec<u8>>, m: &Map<String, Value>) -> Check<Capture> {
+    let manifest = Value::Object(m.clone());
+    ensure(
+        keys(
+            &manifest,
+            &[
+                "version",
+                "kind",
+                "prompts",
+                "split",
+                "language",
+                "device",
+                "input",
+                "units",
+                "contributor",
+                "licence",
+                "publishable",
+                "confirmation",
+                "samples",
+            ],
+        ) && m["version"] == 1
+            && m["confirmation"] == "sample",
+        "held-out line manifest version or fields",
+    )?;
+    let language = m["language"]
+        .as_str()
+        .filter(|l| *l == line_prompts::LANGUAGE)
+        .ok_or("language")?;
+    let split = m["split"]
+        .as_str()
+        .filter(|s| line_prompts::SPLITS.contains(s))
+        .ok_or("split")?;
+    let device = m
+        .get("device")
+        .and_then(Value::as_str)
+        .filter(|d| matches!(*d, "unspecified" | "computer" | "phone" | "tablet"))
+        .ok_or("device")?;
+    let list = line_prompts::repository();
+    let prompts = &m["prompts"];
+    ensure(
+        keys(prompts, &["list", "version", "sha256"])
+            && prompts["list"] == line_prompts::LIST_ID
+            && prompts["version"] == list.version,
+        "prompt list name or version",
+    )?;
+    let digest = format!("{:x}", Sha256::digest(line_prompts::LIST));
+    ensure(
+        prompts["sha256"] == digest.as_str(),
+        "prompt list sha256 differs from this repository's list",
+    )?;
+    units(m)?;
+    ensure(has(m, "contributor"), "contributor")?;
+    let (credit, name, evaluation, training) = contributor(m)?;
+    let licence = licence(m, evaluation, true)?;
+    let (input, guessed) = input(m)?;
+    let entries = m["samples"].as_array().ok_or("samples")?;
+    ensure(
+        !entries.is_empty() && entries.len() + 2 == files.len(),
+        "sample count does not match the files",
+    )?;
+    ensure(
+        files.keys().all(|f| {
+            f == "manifest.json"
+                || f == "refs.tsv"
+                || (f.starts_with("line-") && f.ends_with(".inkml"))
+        }),
+        "unexpected files in a held-out line ZIP",
+    )?;
+    let refs: Vec<&str> = text(files, "refs.tsv")?.lines().collect();
+    ensure(refs.len() == entries.len(), "refs.tsv lines")?;
+    let mut pressure = None;
+    let mut samples = Vec::new();
+    for (i, s) in entries.iter().enumerate() {
+        let id = format!("line-{:04}", i + 1);
+        let file = format!("{id}.inkml");
+        ensure(
+            keys(
+                s,
+                &[
+                    "id",
+                    "file",
+                    "prompt",
+                    "text",
+                    "category",
+                    "outputType",
+                    "lang",
+                    "confirmed",
+                    "pointerTypes",
+                    "pressure",
+                    "guides",
+                    "startedAt",
+                    "endedAt",
+                ],
+            ) && s["id"] == id.as_str()
+                && s["file"] == file.as_str()
+                && s["confirmed"].is_boolean(),
+            &format!("sample {}", i + 1),
+        )?;
+        let prompt_id = s["prompt"]
+            .as_str()
+            .ok_or_else(|| format!("{id}: prompt"))?;
+        let prompt = list
+            .get(prompt_id)
+            .ok_or_else(|| format!("{id}: prompt {prompt_id:?} is not in the list"))?;
+        ensure(
+            prompt.split == split,
+            &format!("{id}: prompt {prompt_id} is not a {split} prompt"),
+        )?;
+        ensure(
+            s["lang"] == language,
+            &format!("{id}: lang differs from the session language"),
+        )?;
+        ensure(
+            s["text"] == prompt.text.as_str()
+                && s["category"] == prompt.category.as_str()
+                && s["outputType"] == prompt.output_type.name(),
+            &format!("{id}: text, category or outputType differs from the prompt"),
+        )?;
+        ensure(
+            refs[i] == format!("{id}\t{prompt_id}\t{}", prompt.text),
+            &format!("{id}: refs.tsv"),
+        )?;
+        let pointers = pointer_types(s).map_err(|e| format!("{id}: {e}"))?;
+        guides(s).map_err(|e| format!("{id}: {e}"))?;
+        let times = capture_times::sample(s).map_err(|e| format!("{id}: {e}"))?;
+        let confirmed = s["confirmed"] == true;
+        let strokes = if confirmed {
+            ink(
+                files,
+                &file,
+                &[
+                    ("truth", &prompt.text),
+                    ("source", "inkcommons-line-heldout-capture"),
+                    ("language", language),
+                    ("prompt", prompt_id),
+                ],
+                s,
+                times.as_ref().map(|t| t.0.as_str()),
+                pointers,
+                &mut pressure,
+            )?
+        } else {
+            sample_pressure(s, None).map_err(|e| format!("{id}: {e}"))?;
+            pointers
+        };
+        samples.push(Sample {
+            id,
+            prompt: prompt_id.into(),
+            text: prompt.text.clone(),
+            confirmed,
+            strokes,
+            reading: None,
+            split: Some(if split == "test" { "test" } else { "valid" }),
+        });
+    }
+    Ok(Capture {
+        kind: Kind::Line,
+        manifest_version: 1,
+        list: format!("line-heldout-v{}", list.version),
+        language: language.into(),
+        device: device.into(),
+        input,
+        guessed,
+        credit,
+        name,
+        evaluation,
+        training,
+        licence,
+        publishable: licence && evaluation,
+        samples,
+        run: None,
+        pressure,
+        split: Some(if split == "test" { "test" } else { "valid" }),
+    })
+}
+
 /// Check a capture read from a ZIP.
 pub fn parse(files: &BTreeMap<String, Vec<u8>>) -> Check<Capture> {
     let manifest: Value = serde_json::from_str(text(files, "manifest.json")?)
@@ -1224,6 +1406,7 @@ pub fn parse(files: &BTreeMap<String, Vec<u8>>) -> Check<Capture> {
         match m["kind"].as_str() {
             Some("math") => math(files, m),
             Some("multiline") => multiline(files, m),
+            Some("line") => line(files, m),
             _ => Err("unknown capture kind".into()),
         }
     } else {
