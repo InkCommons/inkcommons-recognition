@@ -7,6 +7,7 @@ mod images;
 mod math;
 mod numeric;
 mod prompts;
+mod realism;
 mod robust;
 mod special;
 

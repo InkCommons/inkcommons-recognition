@@ -9,11 +9,13 @@ using LinearAlgebra: BLAS
 using Random: AbstractRNG, Xoshiro, randperm
 
 const SYMBOLS_USAGE = """
-symbols.jl --features DIR --out NEW_DIR [--epochs 40] [--batch-size 256] [--hidden 256]
+symbols.jl --features DIR --out NEW_DIR [--extra-train DIR] [--epochs 40] [--batch-size 256] [--hidden 256]
            [--seed 7] [--threads 1] [--patience 6] [--rate 0.001]
 symbols.jl evaluate --model FILE --features DIR --out NEW_FILE [--split test]
 DIR comes from inkrec math-symbols. Training uses train, early stopping valid,
-and the report test. evaluate scores a saved model on one split of any
+and the report test. --extra-train adds the train split of a second feature
+directory with the same classes (M8.11: real Detexify symbols) to training
+only. evaluate scores a saved model on one split of any
 feature directory with the same classes, for example real ink.
 """
 
@@ -25,8 +27,9 @@ function symbol_options(args)
     length(flags) * 2 == length(args) || error("duplicate argument")
     features = pop!(flags, "--features", nothing)
     out = pop!(flags, "--out", nothing)
+    extra_train = pop!(flags, "--extra-train", nothing)
     number(T, key, default) = parse(T, pop!(flags, key, default))
-    o = (; features, out, epochs = number(Int, "--epochs", "40"),
+    o = (; features, out, extra_train, epochs = number(Int, "--epochs", "40"),
          batch = number(Int, "--batch-size", "256"), hidden = number(Int, "--hidden", "256"),
          seed = number(UInt64, "--seed", "7"), threads = number(Int, "--threads", "1"),
          patience = number(Int, "--patience", "6"), rate = number(Float32, "--rate", "0.001"))
@@ -122,6 +125,18 @@ end
 Train with Adam on shuffled minibatches, keep the parameters with the best
 validation top-1, and stop after `patience` epochs without improvement.
 """
+"""
+    with_extra(train, o, split, classes, values)
+
+Training rows, followed by the rows of `split` in `o.extra_train` when set.
+The class weights then count both sources.
+"""
+function with_extra(train, o, split, classes, values)
+    isnothing(o.extra_train) && return train
+    x, y = load_split(o.extra_train, split, classes, values)
+    return hcat(train[1], x), vcat(train[2], y)
+end
+
 function train_symbols(train, valid, classes, o; log = println)
     (x, y), (vx, vy) = train, valid
     rng = Xoshiro(o.seed)
@@ -241,6 +256,7 @@ function symbols_main(args)
     values = manifest["values"]
     mkdir(o.out)
     data = Dict(s => load_split(o.features, s, classes, values) for s in ("train", "valid", "test"))
+    data["train"] = with_extra(data["train"], o, "train", classes, values)
     started = time()
     run = train_symbols(data["train"], data["valid"], classes, o)
     seconds = time() - started
@@ -256,6 +272,9 @@ function symbols_main(args)
         flux = string(pkgversion(Flux)), features = o.features,
         features_manifest_sha256 = digest(manifest_path),
         features_sha256 = manifest["sha256"], engine_commit = manifest["engine_commit"],
+        extra_train_manifest_sha256 = isnothing(o.extra_train) ? nothing :
+            digest(joinpath(o.extra_train, "manifest.json")),
+        train_rows = length(data["train"][2]),
         counts = manifest["counts"], best_epoch = run.best_epoch, history = run.history,
         training_seconds = seconds, model_sha256 = digest(model_path))))
     t = metrics["test"]
