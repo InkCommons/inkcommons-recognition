@@ -50,6 +50,8 @@ pub struct Session {
     pub id: String,
     /// Whole runs the writer removed before export (nothing of them is kept).
     pub removed_runs: u64,
+    /// Samples the writer removed, those of removed runs included.
+    pub removed_samples: u64,
     pub runs: Vec<Run>,
 }
 
@@ -191,6 +193,7 @@ pub fn expand(files: &BTreeMap<String, Vec<u8>>) -> Result<Session, String> {
     Ok(Session {
         id,
         removed_runs,
+        removed_samples,
         runs: out,
     })
 }
@@ -238,7 +241,7 @@ mod tests {
         );
         let s = expand(&files).unwrap();
         assert_eq!(s.id, "0123456789abcdef");
-        assert_eq!(s.removed_runs, 1);
+        assert_eq!((s.removed_runs, s.removed_samples), (1, 3));
         assert_eq!(s.runs.len(), 2);
         assert_eq!((s.runs[0].kind.as_str(), s.runs[0].removed), ("words", 2));
         assert_eq!(s.runs[1].kind, "math");
