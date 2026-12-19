@@ -4,7 +4,10 @@
 use crate::{sha256, CliResult as Result};
 use inkcommons_eval::math::{compare, compare_layout};
 use inkcommons_math::{lg, Edge, GraphSymbol, LabelGraph, Symbol};
-use inkcommons_recognizer::math_parse::{best_graph, candidate_graph, recognize_n};
+use inkcommons_recognizer::math_parse::{
+    best_graph, candidate_graph, recognize_n_rescored, Rescoring,
+};
+use inkcommons_recognizer::math_prior::LatexPrior;
 use inkcommons_recognizer::symbol_mlp::{StrokeModel, SymbolMlp};
 use inkcommons_recognizer::{Ink, Model};
 use serde_json::{json, Value};
@@ -25,6 +28,8 @@ fn load(dir: &Path, name: &str) -> Result<SymbolMlp> {
 /// reference is among the first `k` candidates, for each `k`. With `list`,
 /// only the rows whose prompt belongs to that prompt list version are read:
 /// in the volunteer maths corpus, lists 1 and 3 share the `test` split.
+/// With `prior`, a LaTeX prior file and its weight, readings are rescored
+/// (M8.11c, [`Rescoring`]).
 #[allow(clippy::too_many_arguments)]
 pub fn run(
     pairs: &Path,
@@ -35,6 +40,7 @@ pub fn run(
     candidates: usize,
     score: bool,
     list: Option<u32>,
+    prior: Option<(&Path, f32)>,
 ) -> Result<()> {
     if !matches!(split, "train" | "valid" | "test") {
         return Err("split must be train, valid or test".into());
@@ -49,6 +55,18 @@ pub fn run(
         id: "inkcommons-math-stroke-model".into(),
         version: "m8.9-local".into(),
     };
+    let loaded = match prior {
+        Some((path, weight)) => Some((
+            LatexPrior::from_text(&fs::read_to_string(path)?)?,
+            weight,
+            sha256(&fs::read(path)?),
+        )),
+        None => None,
+    };
+    let rescoring = loaded.as_ref().map(|(prior, weight, _)| Rescoring {
+        prior,
+        weight: *weight,
+    });
     let index = fs::read_to_string(root.join(split).join("index.jsonl"))?;
     fs::create_dir(out)?;
     fs::create_dir(out.join("references"))?;
@@ -123,8 +141,15 @@ pub fn run(
                 }
             };
             let started = Instant::now();
-            let result = recognize_n(&model, &doc.ink, &region.strokes, &id, candidates)
-                .map_err(|e| format!("{path}: line {l}: {e}"))?;
+            let result = recognize_n_rescored(
+                &model,
+                &doc.ink,
+                &region.strokes,
+                &id,
+                candidates,
+                rescoring.as_ref(),
+            )
+            .map_err(|e| format!("{path}: line {l}: {e}"))?;
             let elapsed = started.elapsed().as_secs_f64();
             seconds += elapsed;
             slowest = slowest.max(elapsed);
@@ -169,6 +194,7 @@ pub fn run(
     };
     let run = json!({
         "inkrec": env!("CARGO_PKG_VERSION"), "corpus": root, "split": split, "list": list,
+        "prior_sha256": loaded.as_ref().map(|l| l.2.clone()), "prior_weight": loaded.as_ref().map(|l| l.1),
         "index_sha256": sha256(index.as_bytes()), "pairs_sha256": digest(pairs, "pairs")?,
         "context_sha256": digest(context, "context")?, "lines": lines,
         "seconds": seconds, "slowest_seconds": slowest, "candidates": candidates,

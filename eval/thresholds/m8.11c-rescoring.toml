@@ -1,0 +1,46 @@
+# M8.11c: n-best rescoring of maths readings with a LaTeX token prior.
+#
+# Rules, committed before the rescoring is read on the real dev set. No
+# model is trained. The weight is chosen on the real dev set (prompt list
+# v2) only. The real test sets are not read: list v1 was read once in M8.11
+# and is spent; list v3 is read only with M8.11b, after the maintainer has
+# captured it and asks for it. The maintainer's private demo sample is used
+# for diagnosis only, never for this choice.
+#
+# Driver: scripts/m8.11c.sh (prior, dev, guard, select).
+
+[model]
+# The published m8.11-math-preview (M8.11 arm A, seed 7), unchanged.
+pairs_sha256 = "a4c94cee3672e9d768202de88d7a187dcdce8eb6d59caee8ab685374fd83c835"
+context_sha256 = "11b595ce2f779653f398550ef9be3ef8fc01a90273a6402e58bc802c6964fe8a"
+
+[prior]
+# Interpolated trigram over canonical LaTeX tokens (crates/recognizer/src/math_prior.rs,
+# lambdas 0.6, 0.3, 0.1), built by `inkrec math-prior` from the canonical LaTeX
+# lines of the train split of math-v1 (synthetic, MIT; 29,674 lines). The
+# valid split of math-v1 shares no formula with it (content split).
+corpus = "math-v1:train"
+sha256 = "8ef33c4a25c53f2e814130323d3a52198dbd597af9a6c2fca18e134bbcac4dd6"
+# Candidates: the readings of recognize_n plus up to 32 combinations of label
+# changes of the best reading (3 labels per symbol, floor 0.01), constants
+# COMBINATIONS, COMBINED_LABELS and COMBINED_FLOOR of math_parse.rs.
+
+[selection]
+# Every weight is read end to end on the real dev set
+# (inkcommons-volunteer-math `valid`, list v2, 40 formulas, --candidates 5).
+# Weight 0 is the current decoder (no prior, no combinations).
+weights = [0.0, 0.25, 0.5, 1.0, 2.0, 4.0]
+# Order: more formulas within two errors, then higher symbol recall, then
+# more exact formulas, then the smaller weight.
+# Guard: the chosen weight must keep the synthetic validation exact rate
+# (math-v1 valid, hand anglaise) within 1.0 point of weight 0; otherwise the
+# next weight in the order is checked.
+v1_max_drop_points = 1.0
+
+[acceptance]
+# The chosen weight is proposed as the decoder default only if, on dev, it
+# reads at least 2 more formulas within two errors than weight 0, or the
+# same number with a symbol recall at least 2 points higher. Otherwise the
+# report says so and the option stays off.
+dev_within2_gain_min = 2
+dev_symbol_recall_gain_min_points = 2.0
