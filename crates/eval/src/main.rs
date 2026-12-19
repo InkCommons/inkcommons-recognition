@@ -10,10 +10,12 @@
 //! inkrec math-recognize pairs_dir context_dir corpus split out [--candidates N] [--list V] [--prior FILE WEIGHT] [--score]
 //! inkrec math-prompts data/prompts/math-v1.toml out.js
 //! inkrec text-prompts data/prompts/text-v2 out.js
+//! inkrec multiline-prompts data/prompts/multiline-v1.toml out.js
 //! inkrec math-regions pairs_dir context_dir corpus split [--truth-lines] [--out summary.json] [--misses misses.tsv]
 //! inkrec batch model.safetensors corpus valid out [--mark-order off|strokes|split] [--school-order | --letter-order] [--output-type TYPE] [--numeric-log-prob LOGP] [--symbol-lm prose:DIR|FILE ORDER WEIGHT WORD_BONUS CHAR_BONUS class|plain] [--beam WIDTH [--lm DIR ORDER WEIGHT WORD_BONUS [CHAR_BONUS] | --lexicon DIR COST]]
 //! inkrec score references.tsv hypotheses.tsv [--per-sample]
 //! inkrec score-marks references.tsv hypotheses.tsv
+//! inkrec score-lines refs.tsv hypotheses.tsv [--per-sample]
 //! inkrec score-classes references.tsv hypotheses.tsv
 //! inkrec score-first references.tsv hypotheses.tsv
 //! inkrec mark-audit corpus split [--school-order | --letter-order]
@@ -148,6 +150,7 @@ fn main() -> ExitCode {
         },
         ["math-prompts", list, out] => math_prompts(list, out),
         ["text-prompts", dir, out] => text_prompts(dir, out),
+        ["multiline-prompts", list, out] => multiline_prompts(list, out),
         ["math-regions", pairs, context, root, split, ref flags @ ..] => {
             let mut truth_lines = false;
             let mut out = None;
@@ -204,6 +207,8 @@ fn main() -> ExitCode {
         }
         ["score", references, hypotheses] => score(references, hypotheses, false),
         ["score", references, hypotheses, "--per-sample"] => score(references, hypotheses, true),
+        ["score-lines", references, hypotheses] => score_lines(references, hypotheses, false),
+        ["score-lines", references, hypotheses, "--per-sample"] => score_lines(references, hypotheses, true),
         ["score-marks", references, hypotheses] => score_marks(references, hypotheses),
         ["score-classes", references, hypotheses] => score_classes(references, hypotheses),
         ["score-first", references, hypotheses] => score_first(references, hypotheses),
@@ -319,6 +324,103 @@ fn math_prompts(list: &str, out: &str) -> Result<(), String> {
         .map_err(|errors| format!("{list}:\n{}", errors.join("\n")))?;
     std::fs::write(out, module).map_err(|e| format!("{out}: {e}"))?;
     println!("{out}");
+    Ok(())
+}
+
+/// Check the multi-line prompt list and write the site copy.
+fn multiline_prompts(list: &str, out: &str) -> Result<(), String> {
+    let bytes = std::fs::read(list).map_err(|e| format!("{list}: {e}"))?;
+    let text = String::from_utf8(bytes.clone()).map_err(|e| format!("{list}: {e}"))?;
+    let module = inkcommons_eval::multiline_prompts::site_module(&text, &sha256(&bytes))
+        .map_err(|errors| format!("{list}:\n{}", errors.join("\n")))?;
+    std::fs::write(out, module).map_err(|e| format!("{out}: {e}"))?;
+    println!("{out}");
+    Ok(())
+}
+
+/// Multi-line readings against the multi-line prompts
+/// (docs/data/multiline-capture.md). References are the capture's
+/// `refs.tsv`, `id<TAB>prompt<TAB>truth`, hypotheses `id<TAB>reading`, both
+/// with line breaks escaped as `\n`. A missing hypothesis reads as empty.
+fn score_lines(references: &str, hypotheses: &str, per_sample: bool) -> Result<(), String> {
+    use inkcommons_eval::multiline_prompts::{repository, unescape};
+    use inkcommons_eval::multiline_score::{score, Summary};
+    let prompts = repository();
+    let readings = table(hypotheses)?;
+    let mut summary = Summary::default();
+    let mut missing = 0;
+    if per_sample {
+        println!("id\tprompt\texpected\tfound\tline_cer\tcer_breaks\tcer_no_breaks");
+    }
+    for (id, row) in table(references)? {
+        let (prompt, truth) = row
+            .split_once('\t')
+            .ok_or_else(|| format!("{references}: {id}: expected id<TAB>prompt<TAB>truth"))?;
+        let entry = prompts
+            .get(prompt)
+            .ok_or_else(|| format!("{references}: {id}: unknown prompt {prompt}"))?;
+        let truth = unescape(truth).map_err(|e| format!("{references}: {id}: {e}"))?;
+        if truth != entry.truth() {
+            return Err(format!(
+                "{references}: {id}: the truth is not the text of prompt {prompt}"
+            ));
+        }
+        let reading = match readings.get(&id) {
+            Some(h) => unescape(h).map_err(|e| format!("{hypotheses}: {id}: {e}"))?,
+            None => {
+                missing += 1;
+                String::new()
+            }
+        };
+        let sample = score(&truth, entry.free, &reading);
+        if per_sample {
+            let mut lines = inkcommons_eval::metrics::Tally::default();
+            sample.lines.iter().for_each(|t| lines.add(*t));
+            let expected = sample
+                .expected
+                .map_or("free".to_string(), |n| n.to_string());
+            let line_cer = if entry.free {
+                "-".to_string()
+            } else {
+                format!("{:.4}", lines.rate())
+            };
+            println!(
+                "{id}\t{prompt}\t{expected}\t{}\t{line_cer}\t{:.4}\t{:.4}",
+                sample.found,
+                sample.with_breaks.rate(),
+                sample.without_breaks.rate()
+            );
+        }
+        summary.add(&sample);
+    }
+    let s = &summary;
+    println!("samples\t{}", s.samples);
+    println!("missing\t{missing}");
+    println!(
+        "line_count_exact\t{}\t{}\t{:.4}",
+        s.count_exact,
+        s.counted,
+        s.count_exact as f64 / s.counted.max(1) as f64
+    );
+    println!("lines_found\t{}\t{}", s.lines_found, s.lines_expected);
+    println!(
+        "line_cer\t{}\t{}\t{:.4}",
+        s.lines.errors,
+        s.lines.reference,
+        s.lines.rate()
+    );
+    println!(
+        "cer_breaks\t{}\t{}\t{:.4}",
+        s.with_breaks.errors,
+        s.with_breaks.reference,
+        s.with_breaks.rate()
+    );
+    println!(
+        "cer_no_breaks\t{}\t{}\t{:.4}",
+        s.without_breaks.errors,
+        s.without_breaks.reference,
+        s.without_breaks.rate()
+    );
     Ok(())
 }
 
