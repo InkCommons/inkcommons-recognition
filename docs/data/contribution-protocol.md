@@ -173,6 +173,17 @@ format, so older capture files stay valid.
   samples, each carrying a reading. Readings are recognition annotations:
   intake stores them separately from the ink (step 5 below) and they never
   change the reference text.
+- **Pressure range.** Each sample records `"pressure": { "min", "max" }`, the
+  lowest and highest value of its F channel, next to `pointerTypes`. Equal
+  values mean the device reported no pressure or a constant one. With
+  `pointerTypes` of `mouse` and a pen input method, that tells a pen reaching
+  the browser as a mouse (tablet driver in mouse or relative mode) from real
+  mouse input. Readers check it against the ink; older files have none.
+- **Drawn prompts.** Runs drawn from the text prompt pools record the
+  pool, its hash, the seed and the drawn prompt ids in `draw`, and each
+  sample its prompt id, category and reading type
+  ([text-prompts.md](text-prompts.md)). The prompts were written by the
+  project (CC0 1.0) and every character is in the model alphabet.
 - **Metadata kept.** Input method, guess and readings go into the restricted
   submission record and, for maths, the converted corpus index (`input`
   column) and manifest (`input_methods` counts). They are used to report

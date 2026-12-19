@@ -9,6 +9,7 @@
 //! inkrec math-pairs corpus out
 //! inkrec math-recognize pairs_dir context_dir corpus split out [--candidates N] [--score]
 //! inkrec math-prompts data/prompts/math-v1.toml out.js
+//! inkrec text-prompts data/prompts/text-v2 out.js
 //! inkrec math-regions pairs_dir context_dir corpus split [--truth-lines] [--out summary.json] [--misses misses.tsv]
 //! inkrec batch model.safetensors corpus valid out [--mark-order off|strokes|split] [--school-order | --letter-order] [--output-type TYPE] [--numeric-log-prob LOGP] [--symbol-lm prose:DIR|FILE ORDER WEIGHT WORD_BONUS CHAR_BONUS class|plain] [--beam WIDTH [--lm DIR ORDER WEIGHT WORD_BONUS [CHAR_BONUS] | --lexicon DIR COST]]
 //! inkrec score references.tsv hypotheses.tsv [--per-sample]
@@ -113,6 +114,7 @@ fn main() -> ExitCode {
             })
         }
         ["math-prompts", list, out] => math_prompts(list, out),
+        ["text-prompts", dir, out] => text_prompts(dir, out),
         ["math-regions", pairs, context, root, split, ref flags @ ..] => {
             let mut truth_lines = false;
             let mut out = None;
@@ -251,6 +253,38 @@ fn math_prompts(list: &str, out: &str) -> Result<(), String> {
     let module = inkcommons_eval::math_prompts::site_module(&text, &sha256(&bytes))
         .map_err(|errors| format!("{list}:\n{}", errors.join("\n")))?;
     std::fs::write(out, module).map_err(|e| format!("{out}: {e}"))?;
+    println!("{out}");
+    Ok(())
+}
+
+/// Check the text prompt pools and write the site copy of the offered prompts.
+fn text_prompts(dir: &str, out: &str) -> Result<(), String> {
+    use inkcommons_eval::text_prompts::{self as pools, CATEGORIES, FUTURE};
+    let read = |name: &str| {
+        let path = format!("{dir}/{name}");
+        std::fs::read_to_string(&path).map_err(|e| format!("{path}: {e}"))
+    };
+    let names: Vec<&str> = CATEGORIES
+        .iter()
+        .chain([&FUTURE])
+        .map(|(c, _)| *c)
+        .collect();
+    let texts = names
+        .iter()
+        .map(|n| read(&format!("{n}.toml")))
+        .collect::<Result<Vec<_>, _>>()?;
+    let sources: Vec<(&str, &str)> = names
+        .iter()
+        .copied()
+        .zip(texts.iter().map(String::as_str))
+        .collect();
+    let pool = pools::parse(&sources, &read("alphabet.txt")?)
+        .map_err(|errors| format!("{dir}:\n{}", errors.join("\n")))?;
+    std::fs::write(out, pools::site_module(&pool)).map_err(|e| format!("{out}: {e}"))?;
+    for ((category, lang), count) in pools::counts(&pool) {
+        println!("{category} {lang}: {count}");
+    }
+    println!("future: {}", pool.future.len());
     println!("{out}");
     Ok(())
 }

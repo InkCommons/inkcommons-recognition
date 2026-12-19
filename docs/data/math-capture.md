@@ -97,11 +97,14 @@ in the dialect of the word capture (ADR 0019):
   "confirmation": "formula",
   "samples": [
     { "id": "formula-0001", "file": "formula-0001.inkml", "prompt": "m04",
-      "latex": "x ^ { 2 } - 5 x + 6 = 0", "confirmed": true, "pointerTypes": ["pen"] }
+      "latex": "x ^ { 2 } - 5 x + 6 = 0", "confirmed": true, "pointerTypes": ["pen"],
+      "pressure": { "min": 0.12, "max": 0.71 } }
   ]
 }
 ```
 
+`pressure` (optional) is the lowest and highest pressure of the sample's
+ink; the loader checks it against the InkML when present.
 `input` is the input method the writer confirmed before export, with the
 page's guess, as in the word capture
 ([input method and readings](contribution-protocol.md#input-method-and-readings)):

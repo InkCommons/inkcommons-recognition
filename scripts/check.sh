@@ -40,6 +40,10 @@ for register in data/texts-numeric.toml data/texts-numeric-eval.toml; do
   cargo run --quiet --locked -p inkcommons-eval -- check-texts "$register"
 done
 
+step "Text prompt pools"
+# Every offered prompt fits the model alphabet and its reading type.
+cargo run --quiet --locked -p inkcommons-eval -- text-prompts data/prompts/text-v2 "$(mktemp)" >/dev/null
+
 step "Synthetic corpus smoke test"
 mkdir -p data/generated
 synth_dir=$(mktemp -d data/generated/check.XXXXXXXX)

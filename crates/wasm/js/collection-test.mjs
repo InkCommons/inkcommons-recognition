@@ -40,7 +40,7 @@ export async function testCollection({ readCaptureZip, writeCaptureZip, inkmlDoc
     assert.equal(file.type, 'application/zip');
     const bytes = new Uint8Array(await file.arrayBuffer());
     // Manifest v2 (ADR 0025) with publishable: false. The v1 bytes matched the site's capture/export.js at d89eb2c.
-    assert.equal(createHash('sha256').update(bytes).digest('hex'), '01f597b436db111dc54de575a208fa06b12e397ce2ef0209b5525e58f87110d5');
+    assert.equal(createHash('sha256').update(bytes).digest('hex'), 'd0b6da925a5ec70119abe459f745ad47f3f4b89d9135673812c5c9b916b38695');
     const collection = await readCaptureZip(file);
     assert.deepEqual(collection.contributor, personal);
     assert.equal(collection.licenceAccepted, false);
@@ -48,6 +48,9 @@ export async function testCollection({ readCaptureZip, writeCaptureZip, inkmlDoc
     assert.deepEqual(collection.input, { method: 'unknown' });
     assert.equal(collection.run, null);
     assert.ok(collection.samples.every(s => !('reading' in s)));
+    // Captures before the prompt pools carry no draw.
+    assert.equal(collection.draw, null);
+    assert.ok(collection.samples.every(s => !('promptId' in s) && !('category' in s)));
     assert.equal(collection.publishable, false);
     assert.equal(inkmlDocument(capture.samples[0].strokes, 'été', 'fr'), collection.samples[0].ink);
     const [first, second] = collection.samples;
@@ -55,6 +58,7 @@ export async function testCollection({ readCaptureZip, writeCaptureZip, inkmlDoc
     assert.equal(collection.device, 'phone');
     assert.deepEqual(first.pointerTypes, ['pen', 'touch']);
     assert.ok(first.ink.includes('<trace xml:id="t0">-1.5 1 0 0.25, 2 4 2.5 0</trace>'));
+    await testPressure({ readCaptureZip, writeCaptureZip }, collection, file);
     assert.ok(first.ink.includes('<trace xml:id="t1">3 -4 5 0.5</trace>'));
     assert.equal(second.prompt, 'très');
     assert.equal(second.text, capture.samples[1].text);
@@ -79,6 +83,7 @@ export async function testCollection({ readCaptureZip, writeCaptureZip, inkmlDoc
     await testLicence({ readCaptureZip, writeCaptureZip, licence }, collection);
     await testInput({ readCaptureZip, writeCaptureZip, inputMethods }, collection);
     await testReadings({ readCaptureZip, writeCaptureZip }, collection);
+    await testDraw({ readCaptureZip, writeCaptureZip }, collection);
     for (const index of [8, 14, 30, 75, bytes.length - 30, bytes.length - 7]) {
         const bad = bytes.slice();
         bad[index] ^= 1;
@@ -274,7 +279,7 @@ async function testReadings({ readCaptureZip, writeCaptureZip }, collection) {
     assert.deepEqual(Object.keys(manifest), ['version', 'list', 'language', 'device', 'units', 'contributor',
         'publishable', 'run', 'samples']);
     assert.deepEqual(manifest.run, run);
-    assert.deepEqual(Object.keys(manifest.samples[0]), ['id', 'file', 'prompt', 'corrected', 'pointerTypes', 'reading']);
+    assert.deepEqual(Object.keys(manifest.samples[0]), ['id', 'file', 'prompt', 'corrected', 'pointerTypes', 'pressure', 'reading']);
     assert.deepEqual(manifest.samples[1].reading, reading('cœur', 2, 0.125));
     const read = await readCaptureZip(zip);
     assert.deepEqual(read.run, run);
@@ -299,6 +304,90 @@ async function testReadings({ readCaptureZip, writeCaptureZip }, collection) {
     edited.samples[0].baseReading = 'x';
     files.set('manifest.json', JSON.stringify(edited, null, 2) + '\n');
     await assert.rejects(readCaptureZip(storeZip([...files])), /invalid capture sample fields/);
+}
+
+// Per-sample pressure range, derived from the F channel: equal values flag a
+// pen reaching the browser as a mouse. Old ZIPs without it still read.
+async function testPressure({ readCaptureZip, writeCaptureZip }, collection, file) {
+    const files = await unpack(file);
+    const manifest = JSON.parse(files.get('manifest.json'));
+    const ranges = manifest.samples.map(s => s.pressure);
+    assert.deepEqual(collection.samples.map(s => s.pressure), ranges);
+    for (const [i, sample] of collection.samples.entries()) {
+        const f = [...sample.ink.matchAll(/<trace xml:id="t\d+">([^<]*)<\/trace>/g)]
+            .flatMap(m => m[1].split(', ').map(p => Number(p.split(' ')[3])));
+        assert.deepEqual(ranges[i], { min: Math.min(...f), max: Math.max(...f) });
+    }
+    // Constant pressure, as from a mouse or a pen in mouse mode: min equals max.
+    const flat = writeCaptureZip({ list: 'en', samples: [{ text: 'hi', strokes: [{ pointerType: 'mouse',
+        points: [{ x: 0, y: 0, t: 0, pressure: 0.5 }, { x: 3, y: 4, t: 8, pressure: 0.5 }] }] }] });
+    assert.deepEqual((await readCaptureZip(flat)).samples[0].pressure, { min: 0.5, max: 0.5 });
+    // A manifest that contradicts the ink is rejected; one without the field reads.
+    for (const [edit, valid] of [[s => { s.pressure = { min: 0, max: 0.9 }; }, false],
+        [s => { s.pressure = { min: 0, max: 0.25, mean: 0.1 }; }, false], [s => { delete s.pressure; }, true]]) {
+        const copy = structuredClone(manifest);
+        edit(copy.samples[0]);
+        files.set('manifest.json', JSON.stringify(copy, null, 2) + '\n');
+        const read = readCaptureZip(storeZip([...files]));
+        if (valid) assert.deepEqual((await read).samples[0].pressure, ranges[0]);
+        else await assert.rejects(read, /pressure|sample fields/);
+    }
+}
+
+// A run drawn from the prompt pools: draw, per-sample prompt ids, categories
+// and reading types, and a per-category breakdown in the run summary.
+async function testDraw({ readCaptureZip, writeCaptureZip }, collection) {
+    const draw = { pool: 'inkcommons-text-prompts', version: 2, sha256: 'a'.repeat(64), category: 'mixed',
+        seed: 1729, count: 3, ids: ['w014', 'l001', 'n003'] };
+    const model = { id: 'InkCommons/inkcommons-recognition-preview', revision: 'local' };
+    const drawn = [{ promptId: 'w014', category: 'words', outputType: 'text' },
+        { promptId: 'n003', category: 'numbers', outputType: 'number' }];
+    const samples = collection.samples.map((s, i) => ({ ...s, ...drawn[i],
+        reading: { text: s.text, errors: 0, cer: 0, model, outputType: drawn[i].outputType, decoding: {} } }));
+    const run = { at: '2026-12-19T10:20:30.400Z', set: 'mixed', count: 2, skipped: 1, exact: 2, cer: 0,
+        threshold: { exact: 0.7, cer: 0.1 }, low: false,
+        categories: { words: { count: 1, exact: 1, cer: 0 }, numbers: { count: 1, exact: 1, cer: 0 } } };
+    const zip = writeCaptureZip({ ...collection, draw, samples, run });
+    const manifest = JSON.parse((await unpack(zip)).get('manifest.json'));
+    assert.deepEqual(Object.keys(manifest), ['version', 'list', 'language', 'device', 'draw', 'units', 'contributor',
+        'publishable', 'run', 'samples']);
+    assert.deepEqual(manifest.draw, draw);
+    assert.deepEqual(Object.keys(manifest.samples[1]), ['id', 'file', 'prompt', 'corrected', 'pointerTypes', 'pressure',
+        'promptId', 'category', 'outputType', 'reading']);
+    assert.deepEqual(Object.keys(manifest.run.categories), ['words', 'numbers']);
+    const read = await readCaptureZip(zip);
+    assert.deepEqual(read.draw, draw);
+    assert.deepEqual(read.run, run);
+    assert.deepEqual(read.samples.map(s => [s.promptId, s.category, s.outputType]),
+        drawn.map(d => [d.promptId, d.category, d.outputType]));
+    // Rewriting keeps them. A draw without per-sample ids is allowed (personal exports of old samples).
+    assert.deepEqual(JSON.parse((await unpack(writeCaptureZip({ ...read }))).get('manifest.json')).draw, draw);
+    writeCaptureZip({ ...collection, draw });
+    for (const bad of [{ category: 'poems' }, { seed: -1 }, { seed: 2 ** 32 }, { count: 2 }, { ids: ['w014', 'w014', 'x'] },
+        { sha256: 'abc' }, { pool: 'Pool!' }, { extra: 1 }]) {
+        assert.throws(() => writeCaptureZip({ ...collection, draw: { ...draw, ...bad }, samples }), /draw/, JSON.stringify(bad));
+    }
+    const one = (sample, extra = {}) => writeCaptureZip({ ...collection, draw: { ...draw, ...extra }, samples: [sample] });
+    for (const bad of [{ promptId: 'w999' }, { category: 'poems' }, { outputType: 'formula' }, { outputType: 'number' }]) {
+        assert.throws(() => one({ ...samples[0], ...bad }), /drawn prompt/, JSON.stringify(bad));
+    }
+    const { promptId, ...partial } = samples[0];
+    assert.throws(() => one(partial), /drawn prompt/);
+    assert.throws(() => one(samples[1], { category: 'words' }), /drawn prompt/);
+    assert.throws(() => writeCaptureZip({ ...collection, samples }), /drawn prompt/, 'prompt ids need a draw');
+    assert.throws(() => writeCaptureZip({ ...collection, draw, samples: [samples[0], { ...samples[1], promptId: 'w014', category: 'words', outputType: 'text', reading: { ...samples[1].reading, outputType: 'text' } }] }), /drawn prompts/);
+    for (const bad of [{ words: { count: 2, exact: 1, cer: 0 }, numbers: { count: 1, exact: 1, cer: 0 } },
+        { words: { count: 1, exact: 1, cer: 0 } }, { words: { count: 1, exact: 2, cer: 0 }, numbers: { count: 1, exact: 1, cer: 0 } }]) {
+        assert.throws(() => writeCaptureZip({ ...collection, draw, samples, run: { ...run, categories: bad } }), /run categories/);
+    }
+    // A version 1 manifest can't carry a draw.
+    const files = await unpack(zip);
+    const v1 = JSON.parse(files.get('manifest.json'));
+    v1.version = 1;
+    for (const k of ['contributor', 'publishable', 'run']) delete v1[k];
+    for (const sample of v1.samples) delete sample.reading;
+    files.set('manifest.json', JSON.stringify(v1, null, 2) + '\n');
+    await assert.rejects(readCaptureZip(storeZip([...files])), /invalid capture manifest/);
 }
 
 // Minimal store-only ZIP helpers for crafting manifests in tests.
