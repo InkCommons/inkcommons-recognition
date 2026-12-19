@@ -1,8 +1,8 @@
 #!/usr/bin/env -S julia --project=ml
-# M8.12: choose the winning arm and seed from validation results only, with
-# the rules of eval/thresholds/m8.12-targeted.toml.
+# M8.11b: choose the winning arm and seed from validation results only, with
+# the rules of eval/thresholds/m8.11b-targeted.toml.
 #
-#   julia --project=ml ml/scripts/m8_12_select.jl RULES WORK OUT.json
+#   julia --project=ml ml/scripts/m8_11b_select.jl RULES WORK OUT.json
 #
 # WORK/<arm>/<seed>/eval/ holds v1, v2, v5 (synthetic validation) and v4
 # (real dev set, list v2), each with scores.tsv from `inkrec score-math`.
@@ -67,13 +67,13 @@ function select(rules_path, work)
                 v1 = w.v1_exact >= 100acc["v1_exact_min"],
                 v5 = w.v5_exact - b.v5_exact >= acc["v5_exact_gain_min_points"],
                 v4_within2 = !acc["v4_within2_not_below_baseline"] || w.v4.within2 >= b.v4.within2)
-    return (; rule = "V2, V5 and real dev V4 (eval/thresholds/m8.12-targeted.toml)",
+    return (; rule = "V2, V5 and real dev V4 (eval/thresholds/m8.11b-targeted.toml)",
             v1_floor = floor, eligible = sort(eligible), close = sort(close), winner,
             seed = parse(Int, seed), accepted, all_accepted = all(values(accepted)), arms = summary)
 end
 
 function main(args)
-    length(args) == 3 || error("usage: m8_12_select.jl RULES WORK OUT.json")
+    length(args) == 3 || error("usage: m8_11b_select.jl RULES WORK OUT.json")
     result = select(args[1], args[2])
     write(args[3], JSON.json(result, 2))
     r(x) = round(x; digits = 2)

@@ -1,17 +1,18 @@
-# M8.12: targeted synthetic ink for the remaining M8.11 errors.
+# M8.11b: targeted synthetic ink for the remaining M8.11 errors.
 #
 # Rules and acceptance thresholds, committed before any training of the arms
 # below. Every choice (arm, seed, checkpoint, threshold) is made on
 # validation data only: synthetic validation corpora and the real dev set
 # (prompt list v2). The real test sets are held out:
-# - list v1 (M8.11 test, read once in M8.11) is not read again in M8.12;
+# - list v1 (M8.11 test, read once in M8.11) is not read again in M8.11b;
 # - list v3 (data/prompts/math-v3.toml, a new capture by the maintainer) is
-#   the final test of M8.12, read exactly once, at the end, with the winner
-#   and the M8.11 preview, by `scripts/m8.12.sh test` (`--list 3`).
+#   the final test of M8.11b, read exactly once, at the end, with the winner
+#   and the M8.11 preview, by `scripts/m8.11b.sh test` (`--list 3`).
 # Nothing is trained, tuned, selected or thresholded on either test list.
 #
-# Driver: scripts/m8.12.sh (corpora, train, validate, dev, select, test).
-# Selection: ml/scripts/m8_12_select.jl, which applies the rules of this file
+# Driver: scripts/m8.11b.sh (inputs, baseline, validate, dev, select, test);
+# corpora and training run on a remote host with scripts/m811b/.
+# Selection: ml/scripts/m8_11b_select.jl, which applies the rules of this file
 # to the validation results and writes the winner.
 
 [targets]
@@ -28,20 +29,20 @@
 # Synthetic training corpora (inksynth math, 10,000 pages each, seed 42,
 # split seed 1729). Each arm changes math-realism.toml (M8.11 arm A) in one
 # documented way; nothing else differs.
-o_corpus = "data/synth/math-m812-o.toml"      # O: operator and function templates weighted 3 (derivative and statistics 2)
-s_corpus = "data/synth/math-m812-s.toml"      # S: stroke_gap [0, 0.6] (M8.11 [0, 0.35]), stroke_shift 0.2 (0.12)
-d_corpus = "data/synth/math-m812-d.toml"      # D: baseline_wander 0.08 (new, 0 in M8.11)
-osd_corpus = "data/synth/math-m812-osd.toml"  # OSD: O, S and D together
+o_corpus = "data/synth/math-m811b-o.toml"      # O: operator and function templates weighted 3 (derivative and statistics 2)
+s_corpus = "data/synth/math-m811b-s.toml"      # S: stroke_gap [0, 0.6] (M8.11 [0, 0.35]), stroke_shift 0.2 (0.12)
+d_corpus = "data/synth/math-m811b-d.toml"      # D: baseline_wander 0.08 (new, 0 in M8.11)
+osd_corpus = "data/synth/math-m811b-osd.toml"  # OSD: O, S and D together
 # No Detexify and no real ink in training: every arm is synthetic only (MIT),
 # like the M8.11 preview.
 
 [arms]
 # Pair model features / context model features.
 baseline = { pairs = "math-realism-v1", context = "math-realism-v1" }  # the M8.11 arm A models, not retrained
-o = { pairs = "math-m812-o-v1", context = "math-m812-o-v1" }
-s = { pairs = "math-m812-s-v1", context = "math-m812-s-v1" }
-d = { pairs = "math-m812-d-v1", context = "math-m812-d-v1" }
-osd = { pairs = "math-m812-osd-v1", context = "math-m812-osd-v1" }
+o = { pairs = "math-m811b-o-v1", context = "math-m811b-o-v1" }
+s = { pairs = "math-m811b-s-v1", context = "math-m811b-s-v1" }
+d = { pairs = "math-m811b-d-v1", context = "math-m811b-d-v1" }
+osd = { pairs = "math-m811b-osd-v1", context = "math-m811b-osd-v1" }
 
 [training]
 # Same model and loop as M8.8 and M8.11 (symbol-mlp-v1, two hidden layers of
@@ -58,7 +59,7 @@ context = { epochs = 40, patience = 6, batch_size = 256, rate = 0.001, hidden = 
 # Every arm and seed is read end to end (math-recognize --candidates 5) on:
 synthetic = "math-v1:valid"                  # V1, hand anglaise, engine layout (guard)
 realism = "math-realism-valid-v1:valid"      # V2, the frozen M8.11 realism validation
-targeted = "math-m812-valid-v1:valid"        # V5, data/synth/math-m812-valid.toml
+targeted = "math-m811b-valid-v1:valid"        # V5, data/synth/math-m811b-valid.toml
 # V5 weights the targeted templates and draws wider stroke gaps and a
 # stronger baseline wander than any arm, with another seed (812). Its valid
 # pages share no formula with any training page (content split, split_seed

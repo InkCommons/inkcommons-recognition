@@ -1,7 +1,7 @@
-# inksynth math, M8.12 arm O: math-realism.toml (M8.11 arm A) plus large
-# operators and function names drawn three times as often.
+# inksynth math, M8.11b arm D: math-realism.toml (M8.11 arm A) plus a
+# baseline that wanders from symbol to symbol.
 # Same seed, split seed and page count. Frozen before any training (see
-# eval/thresholds/m8.12-targeted.toml).
+# eval/thresholds/m8.11b-targeted.toml).
 samples = 10000
 shard_size = 250
 seed = 42
@@ -14,9 +14,6 @@ split_seed = 1729
 max_depth = 4          # per line: nesting of scripts, fractions and roots
 max_symbols = 48       # per line, including fraction bars and root signs
 script_scale = [0.55, 0.9]
-# M8.12: large operators and function names (sums, integrals, limits, sin,
-# log...) three times as often as the other templates.
-template_weights = { integral = 3.0, sums = 3.0, limits = 3.0, trigonometry = 3.0, logarithms = 3.0, derivative = 2.0, statistics = 2.0 }
 
 # Lines are written one under the other, from the left margin.
 [page]
@@ -64,3 +61,4 @@ symbol_rotation_deg = 8.0
 stroke_scale = 0.12             # per-stroke affine noise
 stroke_rotation_deg = 8.0
 elastic = 0.06                  # smooth displacement field per symbol
+baseline_wander = 0.08          # M8.11b: random walk of the baseline, per symbol

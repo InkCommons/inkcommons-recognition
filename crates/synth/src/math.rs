@@ -53,7 +53,7 @@ pub struct FormulaConfig {
     pub max_symbols: usize,
     /// Size of scripts and limits relative to their base.
     pub script_scale: Bounds,
-    /// M8.12: relative weight of each template (see `formula.rs`); templates
+    /// M8.11b: relative weight of each template (see `formula.rs`); templates
     /// not listed weigh 1. Absent (the default) draws templates uniformly,
     /// as before, so earlier corpora are unchanged.
     #[serde(default, skip_serializing_if = "Option::is_none")]

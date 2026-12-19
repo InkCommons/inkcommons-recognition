@@ -197,7 +197,7 @@ of the lines and `script_scale` widened to [0.55, 0.9]: a training corpus.
 `math-realism-valid.toml` (seed 811) has realism on every line, with wider
 bounds; only its valid split (hand `anglaise`) is used, for selection.
 
-## Targeted variations (M8.12)
+## Targeted variations (M8.11b)
 
 Two optional settings aim at the errors left by M8.11
 ([M8.11 report](../../eval/reports/m8.11-real-gap.md)). Both default to
@@ -213,14 +213,14 @@ nothing, so earlier configs write the same pages and ink, byte for byte:
   that many median symbol sizes: each symbol moves as a whole with its
   scripts, so long lines wander up and down as a real line does.
 
-The arms of M8.12 ([rules](../../eval/thresholds/m8.12-targeted.toml)) each
-change `math-realism.toml` in one way: `math-m812-o.toml` (operator and
-function templates three times as often), `math-m812-s.toml` (wider gaps
-inside two-stroke symbols, `stroke_gap` [0, 0.6]), `math-m812-d.toml`
-(`baseline_wander` 0.08) and `math-m812-osd.toml` (all three).
-`math-m812-valid.toml` (seed 812) weights the same templates and draws wider
+The arms of M8.11b ([rules](../../eval/thresholds/m8.11b-targeted.toml)) each
+change `math-realism.toml` in one way: `math-m811b-o.toml` (operator and
+function templates three times as often), `math-m811b-s.toml` (wider gaps
+inside two-stroke symbols, `stroke_gap` [0, 0.6]), `math-m811b-d.toml`
+(`baseline_wander` 0.08) and `math-m811b-osd.toml` (all three).
+`math-m811b-valid.toml` (seed 812) weights the same templates and draws wider
 gaps and a stronger wander than any arm; only its valid split is used, for
-selection. `scripts/m8.12.sh corpora` writes them all.
+selection. The M8.11b remote run (`scripts/m811b/`) writes them.
 
 ## Isolated symbols
 

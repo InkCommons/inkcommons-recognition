@@ -1,6 +1,6 @@
 //! Maths prompts for volunteer contributions (M8.14): the lists in
 //! `data/prompts/math-v1.toml` (M8.11 test set), `math-v2.toml` (dev set) and
-//! `math-v3.toml` (M8.12 test set), their
+//! `math-v3.toml` (M8.11b test set), their
 //! checks and the copy used by the capture
 //! page of the website. See `docs/data/math-capture.md`.
 
@@ -16,7 +16,7 @@ pub const LIST: &str = include_str!("../../../data/prompts/math-v1.toml");
 /// List version 2, the dev set: new formulas, none of them in version 1.
 pub const LIST_V2: &str = include_str!("../../../data/prompts/math-v2.toml");
 
-/// List version 3, the M8.12 test set: new formulas, none of them in versions
+/// List version 3, the M8.11b test set: new formulas, none of them in versions
 /// 1 and 2.
 pub const LIST_V3: &str = include_str!("../../../data/prompts/math-v3.toml");
 

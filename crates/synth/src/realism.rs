@@ -51,7 +51,7 @@ pub struct Realism {
     pub stroke_rotation_deg: f64,
     /// Amplitude of a smooth displacement field per symbol.
     pub elastic: f64,
-    /// M8.12: step of a vertical random walk of the baseline from one
+    /// M8.11b: step of a vertical random walk of the baseline from one
     /// symbol to the next, in writing order, so long lines wander up and down
     /// with everything written on them. 0 (the default) draws nothing, so
     /// earlier corpora are unchanged.

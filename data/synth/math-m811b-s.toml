@@ -1,13 +1,10 @@
-# inksynth math, M8.12 targeted validation (V5). Only its valid split (hand
-# anglaise, pages split by content as in math.toml) is used, to choose
-# between arms. It weights the M8.11 failures: large operators and function
-# names, wide gaps inside two-stroke symbols and a wandering baseline. Other
-# seed than every training corpus and wider bounds than any arm, so that it
-# does not reward one exact training distribution. Frozen before any
-# training (see eval/thresholds/m8.12-targeted.toml).
+# inksynth math, M8.11b arm S: math-realism.toml (M8.11 arm A) plus wider gaps
+# and offsets between the strokes of one symbol.
+# Same seed, split seed and page count. Frozen before any training (see
+# eval/thresholds/m8.11b-targeted.toml).
 samples = 10000
 shard_size = 250
-seed = 812
+seed = 42
 writers_per_hand = 8
 # Hands: shuffle FrenchHand::ALL, first 8 train, ninth valid, last test, as for
 # text. Pages: split by a hash of the canonical LaTeX of their lines. Keep this fixed.
@@ -16,8 +13,7 @@ split_seed = 1729
 [formula]
 max_depth = 4          # per line: nesting of scripts, fractions and roots
 max_symbols = 48       # per line, including fraction bars and root signs
-script_scale = [0.5, 0.95]
-template_weights = { integral = 4.0, sums = 4.0, limits = 4.0, trigonometry = 4.0, logarithms = 4.0, derivative = 2.0, statistics = 2.0, factorials = 2.0 }
+script_scale = [0.55, 0.9]
 
 # Lines are written one under the other, from the left margin.
 [page]
@@ -48,19 +44,20 @@ rate_hz = [75.0, 180.0]
 time_warp = [-0.3, 0.3]
 drop_probability = [0.0, 0.05]
 
+# Per line, after layout and before the page augmentation. Lengths are in
+# median symbol sizes (longer box side) of the line.
 [realism]
-probability = 1.0
-stroke_gap = [0.1, 0.8]
-stroke_shift = 0.25
-symbol_shift = [0.08, 0.15]
-baseline_slope = 0.8
-baseline_curve = 0.5
-script_scale = [0.7, 1.4]
-script_shift = 0.2
-symbol_scale = 0.18
-symbol_shear = 0.25
-symbol_rotation_deg = 10.0
-stroke_scale = 0.15
+probability = 0.8               # the other lines keep the engine's layout
+stroke_gap = [0.0, 0.6]         # M8.11b: wider gaps inside two-stroke symbols (M8.11: [0.0, 0.35])
+stroke_shift = 0.2              # random offset of each stroke of a multi-stroke symbol
+symbol_shift = [0.06, 0.12]     # random offset of each symbol, x then y
+baseline_slope = 0.6            # height change across the line
+baseline_curve = 0.4            # bow at the middle of the line
+script_scale = [0.75, 1.3]      # extra scale of scripts and limits about their base side
+script_shift = 0.15             # scripts move towards or away from their base
+symbol_scale = 0.15             # per-symbol affine noise
+symbol_shear = 0.2
+symbol_rotation_deg = 8.0
+stroke_scale = 0.12             # per-stroke affine noise
 stroke_rotation_deg = 8.0
-elastic = 0.08
-baseline_wander = 0.12
+elastic = 0.06                  # smooth displacement field per symbol

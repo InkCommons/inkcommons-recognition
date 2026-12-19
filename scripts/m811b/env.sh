@@ -1,4 +1,4 @@
-# M8.12 remote training: source from <workdir>/repo. Keeps every cache and
+# M8.11b remote training: source from <workdir>/repo. Keeps every cache and
 # temporary file inside the work directory. Any Julia 1.10+ on the PATH (see
 # README.md for a Nix shell).
 set -euo pipefail
