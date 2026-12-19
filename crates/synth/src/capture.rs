@@ -13,7 +13,7 @@ use sha2::{Digest, Sha256};
 use std::fs;
 use std::path::PathBuf;
 
-const USAGE: &str = "inksynth math-capture --out NEW_DIR --prompts m01,m02 [--seed N] [--hand NAME] [--no-licence] [--no-evaluation] [--list 1|2]";
+const USAGE: &str = "inksynth math-capture --out NEW_DIR --prompts m01,m02 [--seed N] [--hand NAME] [--no-licence] [--no-evaluation] [--list 1|2] [--input METHOD]";
 
 /// CSS pixels per engine unit, close to a formula written on a phone.
 const SCALE: f64 = 40.0;
@@ -71,6 +71,7 @@ fn document(traces: &[String], latex: &str, prompt: &str) -> String {
 pub fn main(mut args: impl Iterator<Item = String>) -> Result<()> {
     let (mut out, mut ids, mut seed, mut hand) = (None, None, 7u64, FrenchHand::Connected);
     let (mut licence, mut evaluation, mut version) = (true, true, 1u32);
+    let mut input = None;
     while let Some(flag) = args.next() {
         let mut value = || args.next().ok_or(USAGE);
         match flag.as_str() {
@@ -88,6 +89,8 @@ pub fn main(mut args: impl Iterator<Item = String>) -> Result<()> {
             "--no-licence" => licence = false,
             "--no-evaluation" => evaluation = false,
             "--list" => version = value()?.parse()?,
+            // A confirmed input method, as the page writes it, guessed right.
+            "--input" => input = Some(value()?),
             _ => return Err(USAGE.into()),
         }
     }
@@ -131,7 +134,7 @@ pub fn main(mut args: impl Iterator<Item = String>) -> Result<()> {
             "confirmed": true, "pointerTypes": vec!["pen"; traces.len()],
         }));
     }
-    let manifest = json!({
+    let mut manifest = json!({
         "version": 1,
         "kind": "math",
         "prompts": {"list": LIST_ID, "version": list.version,
@@ -149,6 +152,13 @@ pub fn main(mut args: impl Iterator<Item = String>) -> Result<()> {
         "confirmation": "formula",
         "samples": samples,
     });
+    if let Some(method) = input {
+        let mut value = json!({"method": method, "guessed": method});
+        if method == "other" {
+            value["detail"] = json!("synthetic");
+        }
+        manifest["input"] = value;
+    }
     fs::write(out.join("refs.tsv"), refs)?;
     fs::write(
         out.join("manifest.json"),

@@ -13,6 +13,41 @@ export interface CaptureSample {
     pointerTypes: PointerType[];
     language: Language;
     excluded?: boolean;
+    /** The evaluate page's reading of this sample, if any. */
+    reading?: CaptureReading;
+}
+
+/** How the writer wrote (M1.5). `detail`, a short free text without personal or brand information, goes with `other` only. */
+export type InputMethod = 'finger' | 'stylus-screen' | 'pen-tablet' | 'mouse' | 'trackpad' | 'other';
+export const inputMethods: readonly InputMethod[];
+export type CaptureInput =
+    | { method: Exclude<InputMethod, 'other'>; guessed: InputMethod }
+    | { method: 'other'; detail: string; guessed: InputMethod };
+
+/** A model reading recorded by the evaluate page, to compare runs across model versions. */
+export interface CaptureReading {
+    text: string;
+    /** Edit distance to the reference, in code points after NFC. */
+    errors: number;
+    /** errors divided by the reference length. */
+    cer: number;
+    /** Hub repository and commit, or "local" for a local bundle. */
+    model: { id: string; revision: string };
+    outputType: 'auto' | 'text' | 'number' | 'alphanumeric' | 'inline-math';
+    /** Decoding settings as passed to the recogniser, plus the language model file. */
+    decoding: Record<string, number | boolean | string | string[] | null>;
+}
+
+/** Summary of an evaluate run. `count` is the number of samples, each with a reading. */
+export interface CaptureRun {
+    at: string;
+    set: string;
+    count: number;
+    skipped: number;
+    exact: number;
+    cer: number;
+    threshold: { exact: number; cer: number };
+    low: boolean;
 }
 
 /**
@@ -38,6 +73,9 @@ export interface CaptureCollection {
     device: 'unspecified' | 'phone' | 'tablet' | 'computer';
     /** A v1 ZIP has none and reads as a personal export: anonymous, no uses. */
     contributor: CaptureContributor;
+    /** `{ method: 'unknown' }` for ZIPs written before the input method. */
+    input: CaptureInput | { method: 'unknown' };
+    run: CaptureRun | null;
     /** The writer licensed the ink under CC BY 4.0. False when the manifest has no licence. */
     licenceAccepted: boolean;
     /** CC BY 4.0 accepted and evaluation allowed. A ZIP without a licence is not publishable. */
@@ -63,6 +101,10 @@ export function writeCaptureZip(collection: {
         | { version?: 1; credit: 'named'; name: string; uses: ContributorUses };
     /** Writes `licence` (CC BY 4.0, accepted) when true. Default false: no licence, not publishable. */
     licenceAccepted?: boolean;
+    /** Omitted, null or `{ method: 'unknown' }` writes no input. */
+    input?: CaptureInput | { method: 'unknown' } | null;
+    /** Needs a reading on every sample. */
+    run?: CaptureRun | null;
     samples: readonly (CaptureSample | { text: string; prompt?: string; strokes: readonly PadStroke[] })[];
 }): Blob;
 

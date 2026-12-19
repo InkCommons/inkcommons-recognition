@@ -9,6 +9,10 @@
     "version": 1
   },
   "device": "tablet",
+  "input": {
+    "guessed": "stylus-screen",
+    "method": "stylus-screen"
+  },
   "kind": "math",
   "language": "und",
   "licence": {

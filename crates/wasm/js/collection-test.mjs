@@ -35,7 +35,7 @@ const captureV1 = Buffer.from(
 
 const personal = { version: 1, credit: 'anonymous', uses: { evaluation: false, training: false } };
 
-export async function testCollection({ readCaptureZip, writeCaptureZip, inkmlDocument, licence }, reader) {
+export async function testCollection({ readCaptureZip, writeCaptureZip, inkmlDocument, licence, inputMethods }, reader) {
     const file = writeCaptureZip(capture);
     assert.equal(file.type, 'application/zip');
     const bytes = new Uint8Array(await file.arrayBuffer());
@@ -44,6 +44,10 @@ export async function testCollection({ readCaptureZip, writeCaptureZip, inkmlDoc
     const collection = await readCaptureZip(file);
     assert.deepEqual(collection.contributor, personal);
     assert.equal(collection.licenceAccepted, false);
+    // Without the optional input and run: method unknown.
+    assert.deepEqual(collection.input, { method: 'unknown' });
+    assert.equal(collection.run, null);
+    assert.ok(collection.samples.every(s => !('reading' in s)));
     assert.equal(collection.publishable, false);
     assert.equal(inkmlDocument(capture.samples[0].strokes, 'été', 'fr'), collection.samples[0].ink);
     const [first, second] = collection.samples;
@@ -73,6 +77,8 @@ export async function testCollection({ readCaptureZip, writeCaptureZip, inkmlDoc
     await assert.rejects(readCaptureZip(bytes.subarray(1)));
     await testContributor({ readCaptureZip, writeCaptureZip }, collection);
     await testLicence({ readCaptureZip, writeCaptureZip, licence }, collection);
+    await testInput({ readCaptureZip, writeCaptureZip, inputMethods }, collection);
+    await testReadings({ readCaptureZip, writeCaptureZip }, collection);
     for (const index of [8, 14, 30, 75, bytes.length - 30, bytes.length - 7]) {
         const bad = bytes.slice();
         bad[index] ^= 1;
@@ -209,6 +215,90 @@ async function testLicence({ readCaptureZip, writeCaptureZip, licence }, collect
     ]) {
         await assert.rejects(readCaptureZip(await rewrite(options, edit)), /invalid capture/, edit.toString());
     }
+}
+
+// The writer's input method (M1.5): optional, enum checked. No device model.
+async function testInput({ readCaptureZip, writeCaptureZip, inputMethods }, collection) {
+    assert.deepEqual(inputMethods, ['finger', 'stylus-screen', 'pen-tablet', 'mouse', 'trackpad', 'other']);
+    const manifestOf = async options => JSON.parse((await unpack(writeCaptureZip({ ...collection, ...options })))
+        .get('manifest.json'));
+    const input = { method: 'pen-tablet', guessed: 'stylus-screen' };
+    const written = await manifestOf({ input });
+    assert.deepEqual(Object.keys(written), ['version', 'list', 'language', 'device', 'input', 'units',
+        'contributor', 'publishable', 'samples']);
+    assert.equal(written.version, 2);
+    assert.deepEqual(written.input, input);
+    const read = await readCaptureZip(writeCaptureZip({ ...collection, input }));
+    assert.deepEqual(read.input, input);
+    assert.equal('deviceModel' in read, false);
+    // A read collection writes its input again; an old one ("unknown") writes none.
+    assert.deepEqual((await manifestOf({ ...read })).input, input);
+    assert.equal('input' in (await manifestOf({ input: { method: 'unknown' } })), false);
+    for (const method of inputMethods.filter(m => m !== 'other')) {
+        assert.deepEqual((await manifestOf({ input: { method, guessed: 'mouse' } })).input, { method, guessed: 'mouse' });
+    }
+    const other = await manifestOf({ input: { method: 'other', detail: ' Voice  control ', guessed: 'finger' } });
+    assert.deepEqual(other.input, { method: 'other', detail: 'Voice control', guessed: 'finger' });
+    for (const bad of [{ method: 'pen', guessed: 'mouse' }, { method: 'mouse' }, { method: 'mouse', guessed: 'pen' },
+        { method: 'other', guessed: 'mouse' }, { method: 'other', detail: '', guessed: 'mouse' },
+        { method: 'mouse', detail: 'x', guessed: 'mouse' }, { method: 'mouse', guessed: 'mouse', extra: 1 },
+        { method: 'other', detail: 'x'.repeat(65), guessed: 'mouse' }, 'mouse']) {
+        assert.throws(() => writeCaptureZip({ ...collection, input: bad }), /input/, JSON.stringify(bad));
+    }
+    // No device model field: it would invite brand names.
+    assert.equal('deviceModel' in (await manifestOf({ deviceModel: 'x' })), false);
+    const rewrite = async edit => {
+        const files = await unpack(writeCaptureZip({ ...collection, input }));
+        const manifest = JSON.parse(files.get('manifest.json'));
+        edit(manifest);
+        files.set('manifest.json', JSON.stringify(manifest, null, 2) + '\n');
+        return storeZip([...files]);
+    };
+    for (const edit of [m => { m.input.method = 'unknown'; }, m => { m.input.guessed = 'pen'; }, m => { delete m.input.guessed; },
+        m => { m.input.detail = 'x'; }, m => { m.deviceModel = 'x'; }, m => { m.version = 1; delete m.contributor; delete m.publishable; }]) {
+        await assert.rejects(readCaptureZip(await rewrite(edit)), /invalid capture/, edit.toString());
+    }
+}
+
+// The evaluate page's readings per sample and the summary of its run.
+async function testReadings({ readCaptureZip, writeCaptureZip }, collection) {
+    const model = { id: 'InkCommons/inkcommons-recognition-preview', revision: '9bb76c002674b0dd09ab7f14e42d3b50bf4daeca' };
+    const decoding = { languages: ['fr'], maxCandidates: 4, beamWidth: 4, lmOrder: 4, lmWeight: 0.35, wordBonus: 1.5,
+        charBonus: 1, outputType: 'text', languageModel: 'lm/fr-4.lm' };
+    const reading = (text, errors, cer) => ({ text, errors, cer, model, outputType: 'text', decoding });
+    const samples = collection.samples.map((s, i) => ({ ...s, reading: i ? reading('cœur', 2, 0.125) : reading('été', 0, 0) }));
+    const run = { at: '2026-12-19T10:20:30.400Z', set: 'words', count: 2, skipped: 1, exact: 1, cer: 0.1,
+        threshold: { exact: 0.7, cer: 0.1 }, low: true };
+    const zip = writeCaptureZip({ ...collection, samples, run });
+    const manifest = JSON.parse((await unpack(zip)).get('manifest.json'));
+    assert.deepEqual(Object.keys(manifest), ['version', 'list', 'language', 'device', 'units', 'contributor',
+        'publishable', 'run', 'samples']);
+    assert.deepEqual(manifest.run, run);
+    assert.deepEqual(Object.keys(manifest.samples[0]), ['id', 'file', 'prompt', 'corrected', 'pointerTypes', 'reading']);
+    assert.deepEqual(manifest.samples[1].reading, reading('cœur', 2, 0.125));
+    const read = await readCaptureZip(zip);
+    assert.deepEqual(read.run, run);
+    assert.deepEqual(read.samples.map(s => s.reading.text), ['été', 'cœur']);
+    // Rewriting keeps the readings. A run needs a reading for every sample.
+    assert.deepEqual(JSON.parse((await unpack(writeCaptureZip({ ...read }))).get('manifest.json')).run, run);
+    assert.throws(() => writeCaptureZip({ ...collection, run }), /run/);
+    assert.throws(() => writeCaptureZip({ ...collection, samples: samples.slice(1), run }), /run/);
+    for (const bad of [{ text: 'a\tb' }, { errors: -1 }, { errors: 1.5 }, { cer: NaN }, { model: { id: 'x', revision: 'main' } },
+        { model: { id: 'a/b', revision: 'abc' } }, { outputType: 'formula' }, { decoding: { 'bad key': 1 } },
+        { decoding: { nested: { a: 1 } } }, { extra: true }]) {
+        const one = [{ ...samples[0], reading: { ...samples[0].reading, ...bad } }];
+        assert.throws(() => writeCaptureZip({ ...collection, samples: one }), /reading|decoding/, JSON.stringify(bad));
+    }
+    for (const bad of [{ at: '2026-12-19 10:20' }, { count: 3 }, { exact: 3 }, { set: 'Words!' }, { low: 'yes' },
+        { threshold: { exact: 2, cer: 0.1 } }, { extra: 1 }]) {
+        assert.throws(() => writeCaptureZip({ ...collection, samples, run: { ...run, ...bad } }), /run/, JSON.stringify(bad));
+    }
+    // Readers reject unknown sample fields; local readings stay out of the ZIP.
+    const files = await unpack(zip);
+    const edited = JSON.parse(files.get('manifest.json'));
+    edited.samples[0].baseReading = 'x';
+    files.set('manifest.json', JSON.stringify(edited, null, 2) + '\n');
+    await assert.rejects(readCaptureZip(storeZip([...files])), /invalid capture sample fields/);
 }
 
 // Minimal store-only ZIP helpers for crafting manifests in tests.
