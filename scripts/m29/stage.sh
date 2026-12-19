@@ -27,6 +27,8 @@ stage=$(cd "$stage" && pwd)
 git clone --quiet --no-hardlinks "$here" "$stage/repo"
 git -C "$stage/repo" checkout --quiet --detach "$commit"
 git -C "$stage/repo" remote remove origin
+# The Julia environment tested locally (Manifest.toml is not committed).
+cp "$here/ml/Manifest.toml" "$stage/repo/ml/Manifest.toml"
 g=data/generated
 copy() { # source destination-relative-to-repo [split whose ink is kept]...
   # The ink of the other splits is never copied; every index is.

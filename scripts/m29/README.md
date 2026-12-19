@@ -68,9 +68,13 @@ nice -n 19 setsid scripts/m29/run.sh >> ../run.log 2>&1 < /dev/null &
 - **Build:** `run.sh` builds `inkrec` and the preprocessing library
   (`cargo -j4`), then deletes the Rust intermediates and the Cargo
   registry.
-- **Julia packages:** the run's own Julia depot comes first, and the
-  owner's `~/.julia` is stacked after it, read-only. Packages already
-  there are not downloaded again.
+- **Toolchains:** `julia` and `rustc` on `PATH` are juliaup and rustup
+  shims. `env.sh` resolves the real binaries with the owner's settings
+  before it moves `HOME` into the work directory.
+- **Julia packages:** the run uses its own Julia depot, not the owner's.
+  `stage.sh` copies `ml/Manifest.toml` from the tested local environment
+  (the file is not committed), so the run gets the same package
+  versions.
 - **Training and scoring:** nine single-threaded training processes
   (seeds 7, 17, 27 × arms control, delayed, start). They start a minute
   apart, and each waits for 9 GB of available memory. Then at most 8
