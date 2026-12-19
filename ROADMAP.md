@@ -136,7 +136,7 @@ Recognise handwriting that exists only as images: photos, scans, PDFs. See [ADR 
 | M7.7 | Online + offline fusion: render captured ink, union of N-best, log-linear rescoring; oracle and tuned gains on real and synthetic ink. [Report](eval/reports/m7.7-online-offline-fusion.md) | here `crates/`, `eval/` | M2.6b, M7.4 | review |
 | M7.7b | Offline pilot for fusion: `strip-ctc-v2` dilated CNN trained on clean renders of the online model's own ink, one seed, gates G1 and G2 frozen before scoring. [Report](eval/reports/m7.7b-offline-pilot.md) | here `ml/`, `crates/`, `eval/` | M7.7, M2.7b | review |
 | M7.7c | Second offline pilot: more weight on real ink, selection on real-word validation loss, gates G1 and G2 unchanged and re-frozen before training. [Report](eval/reports/m7.7c-offline-pilot.md) | here `ml/`, `crates/`, `eval/` | M7.7b | review |
-| M7.7d | Online + offline fusion, three seeds of the M7.7c recipe: G1 reported only, G2a and G2b required on each seed, rule frozen before training. [Report](eval/reports/m7.7d-offline-fusion-seeds.md) | here `ml/`, `scripts/`, `eval/` | M7.7c | review |
+| M7.7d | Online + offline fusion, three seeds of the M7.7c recipe: G1 reported only, G2a and G2b required on each seed, rule frozen before training. Stopped by the pre-registered rule (seed 27 misses G2a); fusion not shipped. [Report](eval/reports/m7.7d-offline-fusion-seeds.md) | here `ml/`, `scripts/`, `eval/` | M7.7c | review |
 
 ### M8 · Mathematics
 
