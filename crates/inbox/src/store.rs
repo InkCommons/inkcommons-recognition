@@ -418,7 +418,8 @@ pub fn sample(l: &Loaded, s: &capture::Sample) -> Value {
 
 /// The ink of a sample as a standalone SVG: one polyline per stroke, in a
 /// view box around the ink. Only numbers from the parsed ink reach it.
-pub fn svg(ink: &Ink) -> String {
+/// The padded view box `[x, y, width, height]` of the ink and its stroke width.
+fn frame(ink: &Ink) -> ([f32; 4], f32) {
     let points = ink.strokes.iter().flat_map(|s| &s.points);
     let (mut x0, mut y0, mut x1, mut y1) = (f32::MAX, f32::MAX, f32::MIN, f32::MIN);
     for p in points {
@@ -435,14 +436,20 @@ pub fn svg(ink: &Ink) -> String {
     let size = (x1 - x0).max(y1 - y0).max(1.0);
     let pad = size * 0.06;
     let width = size / 90.0 + 1.0;
+    (
+        [x0 - pad, y0 - pad, x1 - x0 + 2.0 * pad, y1 - y0 + 2.0 * pad],
+        width,
+    )
+}
+
+/// The ink as SVG. Strokes use `currentColor`, so the page sets the ink
+/// colour from its theme; there is no colour in the markup.
+pub fn svg(ink: &Ink) -> String {
+    let ([x, y, w, h], width) = frame(ink);
     let mut out = format!(
-        "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"{:.1} {:.1} {:.1} {:.1}\" \
-         fill=\"none\" stroke=\"#1a1a2e\" stroke-width=\"{width:.2}\" stroke-linecap=\"round\" \
-         stroke-linejoin=\"round\">",
-        x0 - pad,
-        y0 - pad,
-        x1 - x0 + 2.0 * pad,
-        y1 - y0 + 2.0 * pad
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"{x:.1} {y:.1} {w:.1} {h:.1}\" \
+         fill=\"none\" stroke=\"currentColor\" stroke-width=\"{width:.2}\" stroke-linecap=\"round\" \
+         stroke-linejoin=\"round\">"
     );
     for stroke in &ink.strokes {
         let pts: Vec<String> = stroke
@@ -454,7 +461,7 @@ pub fn svg(ink: &Ink) -> String {
         match pts.len() {
             0 => {}
             1 => out.push_str(&format!(
-                "<circle cx=\"{}\" r=\"{:.2}\" fill=\"#1a1a2e\"/>",
+                "<circle cx=\"{}\" r=\"{:.2}\" fill=\"currentColor\" stroke=\"none\"/>",
                 pts[0].replacen(',', "\" cy=\"", 1),
                 width
             )),
@@ -463,6 +470,56 @@ pub fn svg(ink: &Ink) -> String {
     }
     out.push_str("</svg>");
     out
+}
+
+/// The ink as JSON for the page to draw and replay: the view box, the stroke
+/// width and every stroke as `[x, y, t, p]` points in pen order. `t` is in
+/// milliseconds from the first timed point and `p` the pressure from 0 to 1;
+/// each is null when the trace has no such channel. `timed` is true only when
+/// every point has a time.
+pub fn ink_json(ink: &Ink) -> serde_json::Value {
+    let (view_box, width) = frame(ink);
+    let t0 = ink
+        .strokes
+        .iter()
+        .flat_map(|s| &s.points)
+        .filter_map(|p| p.t.filter(|t| t.is_finite()))
+        .fold(f32::MAX, f32::min);
+    let round = |v: f32| (v * 10.0).round() / 10.0;
+    let mut timed = true;
+    let mut pressure = false;
+    let strokes: Vec<serde_json::Value> = ink
+        .strokes
+        .iter()
+        .map(|s| {
+            let points: Vec<serde_json::Value> = s
+                .points
+                .iter()
+                .filter(|p| p.x.is_finite() && p.y.is_finite())
+                .map(|p| {
+                    let t = p.t.filter(|t| t.is_finite()).map(|t| round(t - t0));
+                    let f = p
+                        .pressure
+                        .filter(|f| f.is_finite())
+                        .map(|f| f.clamp(0.0, 1.0));
+                    timed &= t.is_some();
+                    pressure |= f.is_some_and(|f| f > 0.0);
+                    serde_json::json!([round(p.x), round(p.y), t, f])
+                })
+                .collect();
+            serde_json::Value::Array(points)
+        })
+        .collect();
+    let any = strokes
+        .iter()
+        .any(|s| s.as_array().is_some_and(|a| !a.is_empty()));
+    serde_json::json!({
+        "viewBox": view_box.map(round),
+        "width": (width * 100.0).round() / 100.0,
+        "timed": timed && any,
+        "pressure": pressure,
+        "strokes": strokes,
+    })
 }
 
 /// True for a words capture.
@@ -520,5 +577,48 @@ mod tests {
         assert_eq!(s.matches("<circle").count(), 1);
         assert!(s.starts_with("<svg") && s.ends_with("</svg>"));
         assert!(svg(&Ink::default()).contains("viewBox"));
+        assert!(s.contains("currentColor"));
+        assert!(!s.contains('#'), "no colour literal in the ink: {s}");
+    }
+
+    #[test]
+    fn json_keeps_order_time_and_pressure() {
+        let p = |x, y, t, f| Point {
+            x,
+            y,
+            t,
+            pressure: f,
+        };
+        let ink = Ink {
+            strokes: vec![
+                Stroke {
+                    points: vec![
+                        p(0.0, 0.0, Some(1000.0), Some(0.5)),
+                        p(10.0, 5.0, Some(1016.0), Some(0.7)),
+                    ],
+                },
+                Stroke {
+                    points: vec![p(3.0, 3.0, Some(1400.0), None)],
+                },
+            ],
+        };
+        let j = ink_json(&ink);
+        assert_eq!(j["timed"], true);
+        assert_eq!(j["pressure"], true);
+        assert_eq!(j["strokes"][0][0], serde_json::json!([0.0, 0.0, 0.0, 0.5]));
+        assert_eq!(j["strokes"][0][1][2], 16.0);
+        assert_eq!(j["strokes"][1][0][2], 400.0);
+        assert!(j["strokes"][1][0][3].is_null());
+
+        let untimed = Ink {
+            strokes: vec![Stroke {
+                points: vec![p(0.0, 0.0, None, None), p(1.0, 1.0, None, None)],
+            }],
+        };
+        let j = ink_json(&untimed);
+        assert_eq!(j["timed"], false);
+        assert_eq!(j["pressure"], false);
+        assert!(j["strokes"][0][1][2].is_null());
+        assert_eq!(ink_json(&Ink::default())["timed"], false);
     }
 }

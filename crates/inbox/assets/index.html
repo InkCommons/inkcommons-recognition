@@ -7,7 +7,7 @@
 <base href="{{BASE}}">
 <title>InkCommons intake</title>
 <link rel="stylesheet" href="app.css">
-<script src="app.js" defer></script>
+<script src="app.js"></script>
 </head>
 <body>
 <header>
@@ -15,6 +15,12 @@
   <nav>
     <button type="button" id="forget" data-i18n="forget" hidden>Forget token</button>
     <a id="logout" href="{{LOGOUT}}" data-i18n="signOut" hidden>Sign out</a>
+    <label class="theme"><span data-i18n="theme">Theme</span>
+      <select id="theme">
+        <option value="auto" data-i18n="themeAuto">Auto</option>
+        <option value="light" data-i18n="themeLight">Light</option>
+        <option value="dark" data-i18n="themeDark">Dark</option>
+      </select></label>
     <button type="button" id="lang" data-i18n="other">Français</button>
   </nav>
 </header>
@@ -107,10 +113,39 @@
       </p>
     </div>
     <p class="pager" id="sample-pager"></p>
+    <p class="replay-bar" id="replay-bar">
+      <button type="button" id="replay-all" data-i18n="replayAll">Replay all</button>
+      <label><input type="checkbox" id="replay-sequence"> <span data-i18n="inSequence">in sequence</span></label>
+      <span class="replay-settings"></span>
+    </p>
     <div id="grid"></div>
     <p class="pager" id="sample-pager-bottom"></p>
   </section>
 </main>
+<dialog id="viewer" aria-labelledby="viewer-title">
+  <header>
+    <h2 id="viewer-title"></h2>
+    <button type="button" id="viewer-close" data-i18n="close">Close</button>
+  </header>
+  <div id="viewer-ink" class="ink large"></div>
+  <p class="replay-controls">
+    <button type="button" id="viewer-play" data-i18n="replay">Replay</button>
+    <button type="button" id="viewer-restart" data-i18n="restart">Restart</button>
+    <input type="range" id="viewer-scrub" min="0" max="1" step="1" value="1">
+    <span id="viewer-time" class="muted"></span>
+  </p>
+  <p class="replay-controls">
+    <span class="replay-settings"></span>
+    <label><input type="checkbox" id="viewer-order"> <span data-i18n="strokeOrder">stroke order</span></label>
+    <span id="viewer-untimed" class="untimed" data-i18n="untimed" hidden></span>
+  </p>
+  <p class="muted" data-i18n="spaceHelp">Space: play or pause.</p>
+  <table id="viewer-strokes">
+    <thead><tr><th data-i18n="stroke">Stroke</th><th data-i18n="start">Start</th><th data-i18n="duration">Duration</th>
+      <th data-i18n="points">Points</th><th data-i18n="gapBefore">Pen up before</th></tr></thead>
+    <tbody></tbody>
+  </table>
+</dialog>
 <footer><p data-i18n="privacy">Private service. Nothing leaves this machine. Publication of any ink needs a separate explicit go.</p></footer>
 </body>
 </html>

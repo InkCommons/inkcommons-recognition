@@ -153,7 +153,7 @@ fn reply(status: u16, content_type: &str, body: Vec<u8>) -> Reply {
         .with_header(h(
             "Content-Security-Policy",
             "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; \
-             img-src 'self' blob:; base-uri 'self'; form-action 'none'; frame-ancestors 'none'",
+             img-src 'self'; base-uri 'self'; form-action 'none'; frame-ancestors 'none'",
         ))
 }
 
@@ -483,6 +483,11 @@ fn ink(app: &App, url: &str) -> Reply {
         return error(404, "no such sample");
     }
     match l.ink(&sample) {
+        Ok(ink) if query(url, "format") == "json" => reply(
+            200,
+            "application/json",
+            store::ink_json(&ink).to_string().into_bytes(),
+        ),
         Ok(ink) => reply(200, "image/svg+xml", store::svg(&ink).into_bytes()),
         Err(e) => error(422, &e),
     }
