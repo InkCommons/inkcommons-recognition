@@ -145,6 +145,12 @@ line box and `baselineY` the baseline's Y. The writer can change the guide
 size on the page; ink is never rescaled, so the field only records where the
 guides were. The loader checks its form and copies it to the corpus index;
 captures without it read as before.
+It may also record the paper shown behind the pad: `paper` (`"none"`,
+`"baseline"`, `"lines"`, `"grid"` or `"seyes"`), `paperSize` (spacing of the
+drawn ruling in CSS px, 0.001 to 10000, only with a paper other than
+`"none"`) and `margin` (Seyès margin in main squares from the left edge,
+integer 0 to 3, only with `"seyes"`). All three are optional; the loader
+checks them and copies them with the rest of `guides`.
 `reading` (optional) is what the maths model read, written by the site's
 Evaluate page (list `inkcommons-math-eval-prompts`) and never by the capture
 page. It mirrors the word manifest's `reading`

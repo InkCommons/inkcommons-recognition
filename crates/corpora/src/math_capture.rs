@@ -342,7 +342,9 @@ fn reading(sample: &Value, latex: &str) -> Result<Option<Value>> {
 
 /// The optional `guides` of a sample: the pad's x-height, line height and
 /// baseline Y in ink coordinates (CSS px), as the page drew them when the
-/// formula was written. Older captures have none. Kept for normalisation and
+/// formula was written, and optionally the paper shown behind the pad:
+/// `paper`, `paperSize` (only with a paper other than `none`) and `margin`
+/// (only with `seyes`). Older captures have none. Kept for normalisation and
 /// analysis; the ink itself is never rescaled.
 fn guides(sample: &Value) -> Result<Option<Value>> {
     let Some(guides) = sample.get("guides") else {
@@ -357,13 +359,38 @@ fn guides(sample: &Value) -> Result<Option<Value>> {
         number("xHeight", 1e-3, 1e4),
         number("lineHeight", 1e-3, 1e4),
     );
+    let paper = guides.get("paper");
+    let ruled = paper.is_some_and(|p| p != "none");
+    let paper_ok = paper.is_none_or(|p| {
+        ["none", "baseline", "lines", "grid", "seyes"]
+            .iter()
+            .any(|k| p == *k)
+    });
+    let size_ok =
+        guides.get("paperSize").is_none() || (ruled && number("paperSize", 1e-3, 1e4).is_some());
+    let margin_ok = guides.get("margin").is_none()
+        || (paper.is_some_and(|p| p == "seyes")
+            && guides["margin"].as_u64().is_some_and(|m| m <= 3));
     check(
         guides.as_object().is_some_and(|o| {
-            o.keys()
-                .all(|k| matches!(k.as_str(), "xHeight" | "lineHeight" | "baselineY" | "unit"))
+            o.keys().all(|k| {
+                matches!(
+                    k.as_str(),
+                    "xHeight"
+                        | "lineHeight"
+                        | "baselineY"
+                        | "unit"
+                        | "paper"
+                        | "paperSize"
+                        | "margin"
+                )
+            })
         }) && guides["unit"] == "CSS px"
             && x_height.zip(line_height).is_some_and(|(x, l)| x <= l)
-            && number("baselineY", -1e6, 1e6).is_some(),
+            && number("baselineY", -1e6, 1e6).is_some()
+            && paper_ok
+            && size_ok
+            && margin_ok,
         "guides",
     )?;
     Ok(Some(guides.clone()))
@@ -671,6 +698,44 @@ mod tests {
             assert!(err.to_string().contains("guides"), "{bad}");
         }
         assert!(guides(&json!({"guides": [40, 153]})).is_err());
+        // The optional paper behind the pad: kept as written when valid.
+        let with = |paper: Value| {
+            let mut g = good.clone();
+            g.as_object_mut()
+                .unwrap()
+                .extend(paper.as_object().unwrap().clone());
+            g
+        };
+        for paper in [
+            json!({"paper": "none"}),
+            json!({"paper": "baseline", "paperSize": 40}),
+            json!({"paper": "lines", "paperSize": 40}),
+            json!({"paper": "grid", "paperSize": 30.24}),
+            json!({"paper": "seyes", "paperSize": 30.24, "margin": 2}),
+            json!({"paper": "seyes", "margin": 0}),
+        ] {
+            let g = with(paper);
+            assert_eq!(guides(&json!({ "guides": g })).unwrap(), Some(g.clone()));
+        }
+        for paper in [
+            json!({"paper": "dots"}),
+            json!({"paper": 1}),
+            json!({"paper": null}),
+            json!({"paper": "grid", "paperSize": 0}),
+            json!({"paper": "grid", "paperSize": "30"}),
+            json!({"paper": "grid", "paperSize": 2e4}),
+            json!({"paper": "none", "paperSize": 30}),
+            json!({"paperSize": 30}),
+            json!({"paper": "seyes", "margin": 4}),
+            json!({"paper": "seyes", "margin": -1}),
+            json!({"paper": "seyes", "margin": 1.5}),
+            json!({"paper": "seyes", "margin": "1"}),
+            json!({"paper": "grid", "paperSize": 30, "margin": 1}),
+            json!({"margin": 1}),
+        ] {
+            let err = guides(&json!({ "guides": with(paper.clone()) })).unwrap_err();
+            assert!(err.to_string().contains("guides"), "{paper}");
+        }
     }
 
     #[test]

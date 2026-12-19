@@ -366,11 +366,27 @@ function validateXml(ink, language, pointerTypes) {
 // the guide size; the ink is never rescaled, so this lets normalisation and
 // analysis compare ink with the guides it was written on. Optional: older
 // ZIPs have none and readers must not need it.
+// The paper shown behind the pad is optional too: `paper` (none, baseline,
+// writing lines, grid or Seyès ruling), `paperSize` (the spacing of the drawn
+// ruling in CSS px, only with a paper other than none) and `margin` (the
+// Seyès margin in main squares from the left edge, only with Seyès). Kept
+// when present, never added when absent.
 function guidesFor(value) {
-    check(keys(value, ['xHeight', 'lineHeight', 'baselineY', 'unit']) && value.unit === 'CSS px' &&
+    const papers = ['none', 'baseline', 'lines', 'grid', 'seyes'];
+    const paper = value?.paper;
+    const ruled = paper !== undefined && paper !== 'none';
+    check(keys(value, ['xHeight', 'lineHeight', 'baselineY', 'unit', 'paper', 'paperSize', 'margin']) &&
+        value.unit === 'CSS px' &&
         finite(value.xHeight, 1e-3, 1e4) && finite(value.lineHeight, 1e-3, 1e4) &&
-        value.xHeight <= value.lineHeight && finite(value.baselineY, -1e6, 1e6), 'guides');
-    return { xHeight: value.xHeight, lineHeight: value.lineHeight, baselineY: value.baselineY, unit: 'CSS px' };
+        value.xHeight <= value.lineHeight && finite(value.baselineY, -1e6, 1e6) &&
+        (paper === undefined || papers.includes(paper)) &&
+        (value.paperSize === undefined || (ruled && finite(value.paperSize, 1e-3, 1e4))) &&
+        (value.margin === undefined || (paper === 'seyes' && Number.isInteger(value.margin) &&
+            value.margin >= 0 && value.margin <= 3)), 'guides');
+    return { xHeight: value.xHeight, lineHeight: value.lineHeight, baselineY: value.baselineY, unit: 'CSS px',
+        ...(paper === undefined ? {} : { paper }),
+        ...(value.paperSize === undefined ? {} : { paperSize: value.paperSize }),
+        ...(value.margin === undefined ? {} : { margin: value.margin }) };
 }
 
 // Lowest and highest pressure (F channel) of a sample while writing. Points

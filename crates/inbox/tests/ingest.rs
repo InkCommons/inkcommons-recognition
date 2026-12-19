@@ -92,6 +92,24 @@ fn a_v1_words_zip_without_run_files_under_its_list() {
     m["samples"][0]["guides"] = serde_json::json!({"xHeight": 40, "lineHeight": 153.85, "baselineY": 107.7, "unit": "CSS px"});
     let r = ingest_bytes(&ctx, &words_zip_from(&m), "a.zip", "bob");
     assert_eq!(r["status"], "accepted", "{r}");
+    // So is the optional paper shown behind the pad, in each allowed form.
+    for paper in [
+        serde_json::json!({"paper": "none"}),
+        serde_json::json!({"paper": "baseline", "paperSize": 40}),
+        serde_json::json!({"paper": "lines", "paperSize": 40}),
+        serde_json::json!({"paper": "grid", "paperSize": 30.24}),
+        serde_json::json!({"paper": "seyes", "paperSize": 30.24, "margin": 2}),
+        serde_json::json!({"paper": "seyes", "margin": 0}),
+    ] {
+        let mut guides = serde_json::json!({"xHeight": 40, "lineHeight": 153.85, "baselineY": 107.7, "unit": "CSS px"});
+        guides
+            .as_object_mut()
+            .unwrap()
+            .extend(paper.as_object().unwrap().clone());
+        m["samples"][0]["guides"] = guides;
+        let r = ingest_bytes(&ctx, &words_zip_from(&m), "a.zip", "bob");
+        assert_eq!(r["status"], "accepted", "{paper}: {r}");
+    }
 }
 
 #[test]
@@ -335,6 +353,34 @@ fn inconsistent_manifests_are_rejected_with_reasons() {
         let r = ingest_bytes(&ctx, &words_zip_from(&m), "x.zip", "u");
         assert_eq!(r["status"], "rejected", "{why}");
         assert!(reasons(&r).contains(why), "{why}: {r}");
+    }
+    // The optional paper behind the pad: wrong values, types and combinations.
+    for paper in [
+        serde_json::json!({"paper": "dots"}),
+        serde_json::json!({"paper": 1}),
+        serde_json::json!({"paper": null}),
+        serde_json::json!({"paper": "grid", "paperSize": 0}),
+        serde_json::json!({"paper": "grid", "paperSize": "30"}),
+        serde_json::json!({"paper": "grid", "paperSize": 2e4}),
+        serde_json::json!({"paper": "none", "paperSize": 30}),
+        serde_json::json!({"paperSize": 30}),
+        serde_json::json!({"paper": "seyes", "margin": 4}),
+        serde_json::json!({"paper": "seyes", "margin": -1}),
+        serde_json::json!({"paper": "seyes", "margin": 1.5}),
+        serde_json::json!({"paper": "seyes", "margin": "1"}),
+        serde_json::json!({"paper": "grid", "paperSize": 30, "margin": 1}),
+        serde_json::json!({"margin": 1}),
+    ] {
+        let mut m = words_manifest(true, true, true, true);
+        let mut guides = serde_json::json!({"xHeight": 40, "lineHeight": 153.85, "baselineY": 107.7, "unit": "CSS px"});
+        guides
+            .as_object_mut()
+            .unwrap()
+            .extend(paper.as_object().unwrap().clone());
+        m["samples"][0]["guides"] = guides;
+        let r = ingest_bytes(&ctx, &words_zip_from(&m), "x.zip", "u");
+        assert_eq!(r["status"], "rejected", "{paper}");
+        assert!(reasons(&r).contains("guides"), "{paper}: {r}");
     }
     // A maths manifest whose prompt list hash is not this repository's.
     let mut files = zip::read(&math_v2_zip(), &Default::default()).unwrap();

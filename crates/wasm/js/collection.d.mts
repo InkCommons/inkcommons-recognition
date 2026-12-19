@@ -37,7 +37,20 @@ export interface CaptureGuides {
     lineHeight: number;
     baselineY: number;
     unit: 'CSS px';
+    /** The paper shown behind the pad. Absent in older ZIPs. */
+    paper?: CapturePaper;
+    /**
+     * Spacing of the drawn ruling in CSS px (1e-3 to 1e4): the lowercase height
+     * for baseline and lines, one square for grid, one main 8 mm interline for
+     * Seyès. Only with a `paper` other than `none`.
+     */
+    paperSize?: number;
+    /** Seyès margin in main squares from the left edge, integer 0 to 3. Only with `paper: 'seyes'`. */
+    margin?: 0 | 1 | 2 | 3;
 }
+
+/** The site's Paper control: none, baseline, writing lines (baseline and x-height line), grid, Seyès ruling. */
+export type CapturePaper = 'none' | 'baseline' | 'lines' | 'grid' | 'seyes';
 
 /** Categories of the text prompt pools (data/prompts/text-v2 in InkCommons Recognition). */
 export type PromptCategory = 'letters' | 'words' | 'sentences' | 'numbers' | 'symbols';

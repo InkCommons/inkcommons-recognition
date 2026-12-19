@@ -207,6 +207,15 @@ format, so older capture files stay valid.
   may use the field; recognition normalises from the ink and does not need
   it. Optional: older files have none, and readers ignore it if they do not
   use it.
+  The guides may also record the paper shown behind the pad, with three
+  optional keys: `paper`, one of `"none"`, `"baseline"`, `"lines"` (writing
+  lines: baseline and x-height line), `"grid"` or `"seyes"` (Seyès ruling);
+  `paperSize`, the spacing of the drawn ruling in CSS px (from 0.001 to
+  10000: the lowercase height for baseline and lines, one square for grid,
+  one main 8 mm interline for Seyès), only with a `paper` other than
+  `"none"`; and `margin`, the Seyès margin in main squares from the left
+  edge (integer 0 to 3), only with `"seyes"`. Writers keep these keys when
+  present and never add them; files without them read as before.
 - **Drawn prompts.** Runs drawn from the text prompt pools record the
   pool, its hash, the seed and the drawn prompt ids in `draw`, and each
   sample its prompt id, category and reading type
