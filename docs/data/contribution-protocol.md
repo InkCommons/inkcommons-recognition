@@ -201,9 +201,19 @@ format, so older capture files stay valid.
   (x-height, from 16 to 96 CSS px; the line height follows with fixed
   ratios). Each sample may record the guides it was written on,
   `"guides": { "xHeight", "lineHeight", "baselineY", "unit": "CSS px" }`, in
-  the ink's own coordinates: `xHeight` from the baseline to the dashed
-  midline, `lineHeight` the pad's line box, `baselineY` the baseline's Y.
-  Ink is never rescaled when the guides change. Normalisation and analysis
+  exactly the frame of the ink's X and Y: `xHeight` the lowercase height the
+  paper rules (from the baseline to the dashed midline for writing lines,
+  one square for grid, one interline, a quarter of `paperSize`, for
+  Seyès), `lineHeight` one writing line of the pad, `baselineY` the first
+  writing line's baseline, a line of the paper (main lines at
+  `baselineY + k · paperSize`, a Seyès margin at `margin · paperSize` from
+  the left). Ink is never rescaled when the guides change.
+  Site exports made before 2026-12-19 (site PR #87) recorded `xHeight` as
+  `lineHeight / 3.846`, which followed the pad's height and was too large,
+  up to 2.7 times, when the pad was taller than its ruling (full screen).
+  For those, readers take the x-height from `paperSize` when present
+  (`paperSize`, or `paperSize / 4` for `"seyes"`); `baselineY`,
+  `lineHeight`, `paperSize` and the ink are right as recorded. Normalisation and analysis
   may use the field; recognition normalises from the ink and does not need
   it. Optional: older files have none, and readers ignore it if they do not
   use it.
