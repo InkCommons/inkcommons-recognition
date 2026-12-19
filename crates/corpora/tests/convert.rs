@@ -338,10 +338,10 @@ fn detexify_rejects_text_options_and_a_symbol_list_that_disagrees() {
 #[test]
 fn maths_captures_keep_only_publishable_confirmed_formulas_all_in_test() {
     let out = output("math-capture");
-    // The register entry is pending approval: no conversion yet.
+    // Only an approved entry converts: an unregistered id is refused.
     let err = run(
         "math-capture",
-        "inkcommons-volunteer-math",
+        "unregistered-volunteer-math",
         "tests/data/math-capture",
         &out,
         &[],
