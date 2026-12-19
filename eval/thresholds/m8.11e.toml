@@ -1,0 +1,183 @@
+# M8.11e: maths coverage run (named functions, integrals with bounds, Greek
+# letters, capitals in fractions).
+#
+# Rules, committed before any training of the arms below and before list 4
+# (data/prompts/math-v4.toml) is read. Every choice (arm, seed, prior weight,
+# decoding) is made on dev data only: the real dev set list 2 (40 formulas,
+# split `valid`, `--list 2`) and the dev half of list 4 (u01 to u20, split
+# `valid`, `--list 4`), read together as the combined dev set D (60
+# formulas); the decoding arms are decided on the list 4 dev half alone. The
+# test half of list 4 (u21 to u60, split `test`) is the final test, read
+# exactly once, after the checkpoint and the decoding are frozen and on the
+# maintainer's signal. Lists 1 and 3 are spent and never read. Nothing is
+# trained, tuned, selected or thresholded on a test list.
+#
+# Driver: scripts/m8.11e.sh; remote training: scripts/m811e/; selection:
+# ml/scripts/m8_11e_select.jl.
+
+[engine]
+# Synthetic ink comes from inkcommons-cursive main at this commit, the newest
+# merged main when this rule was committed. It includes the formula layout
+# calibrated on handwritten formulas (60cc5a8: spacing, script size and
+# height, fraction bars on the maths axis, taller integrals, digits and
+# capitals of one height, x as two arcs), centred fractions and the
+# superscript fix (6cc067b), and integral bounds anchored on the foot and
+# hook of the sign, a leaning integral sign, clearance under radicals and a
+# tighter d x (6d74a21), and empty groups laid out as empty boxes instead
+# of errors (1831a5c), and plain capitals kept in acronyms and units in
+# text (4a22591). M8.11 to M8.11d used d594bb49, before any of it:
+# their synthetic formulas were laid out unlike handwriting, one cause of
+# the errors this run targets.
+cursive_commit = "4a2259126aa885604786e127d58437106a3b314b"
+
+[synthetic]
+# data/synth/math-m811e.toml: the M8.11 arm A writers, augmentation and
+# realism, with grammar inksynth-math-2 (crates/synth/src/formula.rs): the 20
+# templates of grammar 1 plus integrals with bounds and their differential,
+# named functions, Greek quantities, capitals in fractions and conditions
+# (\neq, \delta, \epsilon), weighted 3, so that 15 of 35 template weights are
+# new. Every line that is a formula of maths lists 1 to 4 is left out
+# (tests: crates/synth/src/formula.rs). Half of the pages write every
+# function name letter by letter (`function_letters = 0.5`), each name still
+# one symbol of the truth. 10,000 pages, seed 8115, split as all synthetic
+# maths corpora (train 80 %, valid hand anglaise, test). MIT, no external
+# text. Generated with its pair features (`inkrec math-pairs`) on a host
+# that never receives private data (GEEKR9), synthetic data only.
+config = "data/synth/math-m811e.toml"
+pages = 10000
+seed = 8115
+grammar = "inksynth-math-2"
+
+[real]
+# The real training ink: two consented sessions of the Evaluate page's list
+# math-eval-v1 by the maintainer (pen tablet, CC BY 4.0, evaluation and
+# training both ticked, routed to training in the private registry):
+# session 1 (40 formulas, M8.11d's training ink) and session 2 (the same 40
+# prompts, a later sitting, so far read only once as a diagnostic). Private:
+# never in the repository or on the Hub, no formula, prompt or reading of
+# them in a commit. Their prompts share no formula with lists 1 to 4.
+sessions = ["math-eval-v1", "math-eval-v1-2"]
+formulas = 80
+# `inkrec math-align` with the M8.11d models (r05, seed 9) assigns every
+# stroke to a reference symbol; a formula with an implausible reference
+# relation is dropped. The report gives the aligned counts and mean label
+# probability, nothing else.
+aligner = "m8.11d-math-preview"
+# `inkrec math-augment`: the original and 49 light variants of each aligned
+# formula (bounds of crates/eval/src/math_train.rs, as M8.11d), seed 8115.
+copies = 50
+seed = 8115
+# Only pair features of the augmented corpus are staged on the training host
+# (WULFENIX), never ink; the remote copy is deleted and the deletion verified
+# after the run.
+
+[arms]
+# Baselines, not retrained, read with the M8.11c prior at 0.25 as published:
+#   m8.11c  the M8.11 arm A models, seed 7 (m8.11-math-preview);
+#   m8.11d  the M8.11d r05 models, seeds 7, 8 and 9 (seed 9 published as
+#           m8.11d-math-preview).
+# Trained arms fine-tune the M8.11d r05 model of the same seed on the M8.11e
+# synthetic features, with a share of the steps of each epoch drawn from the
+# real features (as M8.11d: round(share / (1 - share) x synthetic steps)
+# extra minibatches, drawn with replacement).
+baselines = ["m8.11c", "m8.11d"]
+n00 = { real_share = 0.0, note = "control: the new synthetic data alone" }
+n05 = { real_share = 0.05 }
+n15 = { real_share = 0.15 }
+
+[training]
+# ml/scripts/stroke_model.jl with --init (M8.11d r05 of the same seed), --mix
+# and --mix-share (the real features, the arm's share), --keep last. 9 pair
+# and 9 context models, all kept.
+seeds = [7, 8, 9]
+pairs = { epochs = 5, batch_size = 1024, rate = 0.0002, hidden = 256 }
+context = { epochs = 5, batch_size = 256, rate = 0.0002, hidden = 256 }
+
+[prior]
+# A new LaTeX token prior P2 for the trained arms: `inkrec math-prior
+# <M8.11e synthetic>,<math-v1> train OUT --exclude-held-out`, the train lines
+# of the M8.11e corpus and of the grammar 1 corpus of M8.11c, leaving out
+# every line that is a formula of lists 1 to 4. Built from our own
+# templates only (MIT); no outside formula corpus. Its SHA-256 is recorded
+# in selection.json before any dev reading.
+weights = [0.0, 0.15, 0.25, 0.4]
+selection_weight = 0.25     # used for steps 1 to 3 of [selection]
+
+[validation]
+# Every trained arm and seed and the m8.11d baseline (seeds 7, 8, 9) is read
+# end to end (math-recognize --candidates 5) on:
+synthetic_v1 = "math-v1:valid"            # V1, grammar 1, old engine, without a prior (guard)
+synthetic_v6 = "math-m811e:valid"         # V6, grammar 2, new engine, without a prior (reported)
+real_dev = ["inkcommons-volunteer-math:valid --list 2", "inkcommons-volunteer-math:valid --list 4"]
+# The dev writer is the writer of the real training ink: a gain on dev may be
+# adaptation to this writer, which the report says.
+
+[selection]
+# Scores per arm are means over its three seeds; D is read with P2 at 0.25
+# for trained arms and with the M8.11c prior at 0.25 for the baselines.
+# 1. Guard: an arm whose V1 exact rate is more than 2.0 points below the
+#    m8.11d baseline's is not eligible.
+v1_max_drop_points = 2.0
+# 2. Score on D: S = mean(within-2 rate, symbol recall, relation recall).
+# 3. Winner: the eligible arm with the highest S; within 1.0 point, the one
+#    with fewer changes wins (m8.11d < n00 < n05 < n15). The checkpoint is
+#    the winner's seed with the highest S on D.
+tie_points = 1.0
+# 4. Prior weight for the checkpoint: the weight of [prior] with the highest
+#    S on D; within 1.0 point of the best, 0.25 if it is among them, else the
+#    one closest to 0.25.
+# 5. Decoding arms (pre-registered from the exploration of 2026-12-19, which
+#    found them on list 2, so they are decided on the list 4 dev half only,
+#    20 formulas), with the chosen prior and weight:
+#      single  the checkpoint alone            fusion  --fuse-nbest over the
+#                                                      3 seeds of the winner arm
+#      structure off                           structure 0.5 (--structure 0.5)
+#    The default is single with structure off. Another of the four is chosen
+#    only if it reads at least 1 more formula within two errors on the list 4
+#    dev half than the default and its S there is not lower; among those,
+#    the highest S. Fusion costs about 836 KB of weights per seed in the
+#    WebAssembly module and about 3 times the reading time; the report
+#    states it next to the gain.
+decoding_min_gain_formulas = 1
+structure_penalty = 0.5
+
+[categories]
+# Category token recall on the list 4 dev half, from the canonical LaTeX of
+# each reference and top reading (latex.tsv): for each category, the sum
+# over formulas of min(count in reading, count in reference) of its tokens,
+# divided by their count in the references. Categories:
+#   functions  \sin \cos \tan \ln \log \exp
+#   integrals  \int
+#   greek      the Greek letters of vocabulary v1
+#   capitals   capital letters inside the numerator or denominator of \frac
+functions = ["\\sin", "\\cos", "\\tan", "\\ln", "\\log", "\\exp"]
+integrals = ["\\int"]
+
+[acceptance]
+# The winner (step 5's configuration) is proposed as a new model only if,
+# against the m8.11d baseline (means over seeds on D, the chosen seed for
+# the categories):
+v1_exact_min = 0.90
+d_within2_gain_min_points = 5.0           # three formulas of 60
+d_symbol_recall_gain_min_points = 3.0
+functions_recall_gain_min_points = 10.0   # list 4 dev half
+integrals_recall_gain_min_points = 10.0   # list 4 dev half
+greek_recall_max_drop_points = 5.0
+capitals_recall_max_drop_points = 5.0
+# A gain is attributed to the real ink only if the winner, when n05 or n15,
+# also beats n00 by at least one formula within two errors on D (1.7
+# points); this decides the wording of the report, not the model.
+real_over_control_min_points = 1.7
+# If the winner is the baseline, or misses one of these, the report says so
+# and m8.11d-math-preview stays. Publishing any checkpoint needs the
+# maintainer's explicit go.
+#
+# Final test, the test half of list 4 (40 formulas), read once with the
+# frozen configuration, M8.11d (r05 seed 9, M8.11c prior 0.25) and M8.11c,
+# only after the maintainer has captured it and asks for it. An improvement
+# is claimed only if the winner reads at least 4 more formulas within two
+# errors than M8.11d and its symbol recall is at least 5 points higher; the
+# four category recalls are reported for both.
+test_within2_gain_min = 4
+test_symbol_recall_gain_min_points = 5.0
+test_list = 4

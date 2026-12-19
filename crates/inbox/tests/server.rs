@@ -1628,7 +1628,7 @@ fn capture_dates_are_stored_in_utc_and_sorted() {
     assert_eq!(
         d2["captured"],
         json!({"first": {"at": "2026-12-19T09:00:00.000Z"},
-               "last": {"at": "2026-12-19T09:01:03.436Z"}, "basis": "samples"})
+               "last": {"at": "2026-12-19T09:01:03.506Z"}, "basis": "samples"})
     );
     // Older captures without them: unknown.
     assert_eq!(by_id(v1)["captured"], Value::Null);

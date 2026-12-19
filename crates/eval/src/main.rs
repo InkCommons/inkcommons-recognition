@@ -149,7 +149,8 @@ fn main() -> ExitCode {
                 .map_err(|e| format!("math-recognize: {e}"))
             })
         }
-        ["math-prior", root, split, out] => math_prior(root, split, out),
+        ["math-prior", root, split, out] => math_prior(root, split, out, false),
+        ["math-prior", root, split, out, "--exclude-held-out"] => math_prior(root, split, out, true),
         ["math-align", pairs, context, root, split, out] => math_train::align(
             pairs.as_ref(),
             context.as_ref(),
@@ -260,7 +261,7 @@ fn main() -> ExitCode {
              inkrec math-align <pairs-dir> <context-dir> <corpus> <split> <out>\n\
              inkrec math-augment <aligned-corpus> <out> <copies> <seed>\n\
              inkrec math-recognize <pairs_dir> <context_dir> <corpus> <split> <out> [--candidates N] [--list V] [--prior FILE WEIGHT]\n\
-             inkrec math-prior <corpus> <split> <out.tsv>\n\
+             inkrec math-prior <corpus[,corpus...]> <split> <out.tsv> [--exclude-held-out]\n\
              inkrec batch <model.safetensors> <corpus> <split> <out> \
              [--mark-order off|strokes|split] [--school-order | --letter-order] [--output-type TYPE] [--numeric-log-prob LOGP] [--symbol-lm prose:DIR|FILE ORDER WEIGHT WORD_BONUS CHAR_BONUS class|plain] [--beam WIDTH [--lm DIR ORDER WEIGHT WORD_BONUS [CHAR_BONUS] | --lexicon DIR COST]]\n\
              inkrec score <references.tsv> <hypotheses.tsv> [--per-sample]\n\
@@ -318,17 +319,42 @@ fn check_texts(path: &str, training_chars: bool) -> Result<(), String> {
 /// Check a maths prompt list and write the capture page's copy of it.
 /// M8.11c: a LaTeX token prior from the canonical LaTeX lines of one split
 /// of a synthetic maths corpus (index rows with a `latex` array).
-fn math_prior(root: &str, split: &str, out: &str) -> Result<(), String> {
-    let path = format!("{root}/{split}/index.jsonl");
-    let index = std::fs::read_to_string(&path).map_err(|e| format!("{path}: {e}"))?;
+/// Build the LaTeX prior from the lines of a split of one or more corpora
+/// (comma-separated roots). With `exclude_held_out`, lines that are a formula
+/// of a held-out maths prompt list (versions 1 to 4) are left out (M8.11e).
+fn math_prior(roots: &str, split: &str, out: &str, exclude_held_out: bool) -> Result<(), String> {
+    let held: std::collections::BTreeSet<String> = if exclude_held_out {
+        use inkcommons_eval::math_prompts;
+        (1..=4)
+            .filter_map(|v| math_prompts::list_in(math_prompts::LIST_ID, v))
+            .flat_map(|l| l.prompts)
+            .map(|p| p.canonical)
+            .collect()
+    } else {
+        Default::default()
+    };
     let mut lines = Vec::new();
-    for row in index.lines() {
-        let row: serde_json::Value =
-            serde_json::from_str(row).map_err(|e| format!("{path}: {e}"))?;
-        let latex = row["latex"]
-            .as_array()
-            .ok_or(format!("{path}: row without latex"))?;
-        lines.extend(latex.iter().filter_map(|l| l.as_str().map(str::to_string)));
+    let mut excluded = 0;
+    for root in roots.split(',') {
+        let path = format!("{root}/{split}/index.jsonl");
+        let index = std::fs::read_to_string(&path).map_err(|e| format!("{path}: {e}"))?;
+        for row in index.lines() {
+            let row: serde_json::Value =
+                serde_json::from_str(row).map_err(|e| format!("{path}: {e}"))?;
+            let latex = row["latex"]
+                .as_array()
+                .ok_or(format!("{path}: row without latex"))?;
+            for l in latex.iter().filter_map(|l| l.as_str()) {
+                if held.contains(l) {
+                    excluded += 1;
+                } else {
+                    lines.push(l.to_string());
+                }
+            }
+        }
+    }
+    if exclude_held_out {
+        println!("{excluded} held-out lines left out");
     }
     let prior =
         inkcommons_recognizer::math_prior::LatexPrior::build(lines.iter().map(String::as_str));

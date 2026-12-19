@@ -71,7 +71,7 @@ fn pages_are_reproducible_labelled_by_line_and_split_by_page_and_hand() {
     assert_eq!(manifest["grammar"], "inksynth-math-1");
     assert_eq!(
         manifest["engine_commit"],
-        "d594bb49aa94a91e0290432362c2fd064c145ea8"
+        "4a2259126aa885604786e127d58437106a3b314b"
     );
     assert!(corpus["LICENSE"].starts_with("MIT License"));
 
@@ -201,4 +201,65 @@ fn text_lines_belong_to_no_maths_region() {
         text_lines += texts;
     }
     assert!(with_text > 0 && text_lines > 0);
+}
+
+/// M8.11e: grammar 2, and function names written letter by letter on about
+/// half the pages, each name still one symbol of the truth owning all the
+/// strokes of its letters.
+#[test]
+fn grammar_two_pages_write_function_names_letter_by_letter_as_one_symbol() {
+    let base = Path::new("../../data/generated");
+    fs::create_dir_all(base).unwrap();
+    let dir = base.join(format!("test-math-m811e-{}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    let config = dir.join("m811e.toml");
+    fs::write(&config, include_str!("../../../data/synth/math-m811e.toml")).unwrap();
+    let out = dir.join("a");
+    assert!(run(&out, &config, "5"));
+    let corpus = files(&out);
+    fs::remove_dir_all(&dir).unwrap();
+    let manifest: Value = serde_json::from_str(&corpus["manifest.json"]).unwrap();
+    assert_eq!(manifest["grammar"], "inksynth-math-2");
+    let functions = [r"\sin", r"\cos", r"\tan", r"\ln", r"\log", r"\exp"];
+    // Strokes of each function symbol, on pages written letter by letter or not.
+    let (mut letters, mut joined) = (Vec::new(), Vec::new());
+    for (name, xml) in &corpus {
+        if !name.ends_with(".inkml") {
+            continue;
+        }
+        let (doc, annotation) = math::read(xml).unwrap();
+        let source: Value = serde_json::from_str(
+            doc.annotations
+                .iter()
+                .find(|(k, _)| k == "source")
+                .map(|(_, v)| v.as_str())
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(source["grammar"], "inksynth-math-2");
+        let by_letter = source["function_letters"].as_bool().unwrap();
+        for region in annotation.unwrap().regions {
+            let truth = region.truth.unwrap();
+            // Every stroke of the region belongs to exactly one symbol.
+            let owned: usize = truth.symbols.iter().map(|s| s.ink.len()).sum();
+            assert_eq!(owned, region.strokes.len(), "{name}");
+            LabelGraph::from_latex(&truth.latex).unwrap();
+            for s in &truth.symbols {
+                if functions.contains(&s.label.as_str()) {
+                    if by_letter { &mut letters } else { &mut joined }.push(s.ink.len());
+                }
+            }
+        }
+    }
+    assert!(
+        !letters.is_empty() && !joined.is_empty(),
+        "{letters:?} {joined:?}"
+    );
+    // A name written letter by letter has a stroke per letter at least.
+    assert!(letters.iter().all(|&n| n >= 2), "{letters:?}");
+    let mean = |v: &[usize]| v.iter().sum::<usize>() as f64 / v.len() as f64;
+    assert!(
+        mean(&letters) > mean(&joined) + 1.0,
+        "{letters:?} {joined:?}"
+    );
 }
