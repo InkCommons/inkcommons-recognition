@@ -73,6 +73,30 @@ const fromXml = await reader.recognizeInkML(
   and cannot be interrupted mid-call. Use a worker to keep editors responsive
   and discard stale results by input revision.
 
+## Multi-line ink
+
+The line model reads one line. `recognizeMultiline` first splits the ink
+into text lines with `lines::segment_lines` (Rust, no model), reads each
+line with the same options and joins the best readings with `\n`:
+
+```js
+const page = await reader.recognizeMultiline(strokes, { languages: ['fr'] });
+page.text;                     // "first line\nsecond line"
+for (const { strokes, box, slope, result } of page.lines) {
+    // strokes: page stroke indices, in capture order
+    // box: [minX, minY, maxX, maxY] of the line's ink; slope: dy/dx, y down
+    // result: a recognition result v1 whose spans index the page's strokes
+}
+```
+
+Lines go from top to bottom. Every stroke with points belongs to exactly
+one line; empty strokes to none. Delayed accents, dots, t-bars and
+apostrophes join the line of the letter under them, even when written after
+the next line. Ink with one line gives one line whose result equals
+`recognize`. `debug` and `onPartial` are not supported. The method and its
+measurements are in the [M5.2b report](../../eval/reports/m5.2b-multiline.md);
+`inkrec recognize … --multiline` prints the same lines natively.
+
 ## Decoding options
 
 Pass these options to any batch method on the reader or writer adapter,

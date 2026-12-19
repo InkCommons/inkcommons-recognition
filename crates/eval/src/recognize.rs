@@ -5,15 +5,20 @@
 //!     [--lm FILE WEIGHT WORD_BONUS CHAR_BONUS] [--mark-order off|strokes|split] [--order 0,2,3,1,4]
 //!     [--output-type TYPE] [--beam WIDTH]
 //!     [--symbol-lm FILE ORDER WEIGHT WORD_BONUS CHAR_BONUS class|plain]
+//!     [--multiline]
 //! ```
 //!
 //! The LM file is used at order four with beam width four, the M2.4d
 //! settings. `--order` recognises an explicit stroke permutation instead.
 //! `--output-type` constrains the reading (ADR 0026), `--beam` sets the
 //! width and `--symbol-lm` adds a character LM for types without words
-//! (ADR 0031).
+//! (ADR 0031). `--multiline` splits the ink into text lines first
+//! (`lines::segment_lines`), reads each line on its own and prints, per
+//! line, its strokes, box and candidates, then the best readings joined
+//! with newlines.
 use crate::CliResult as Result;
 use inkcommons_recognizer::decode::{BeamOptions, LanguageModel, OutputType, SymbolLm};
+use inkcommons_recognizer::lines::recognize_lines;
 use inkcommons_recognizer::marks::{delayed_marks, MarkOrder, StrokeOrder};
 use inkcommons_recognizer::{CtcRecognizer, Options};
 use std::fs;
@@ -34,6 +39,7 @@ pub fn run(weights: &str, inkml: &str, language: &str, flags: &[&str]) -> Result
     let mut width = 4;
     let mut symbol: Option<(LanguageModel, [&str; 5])> = None;
     let mut weights = (0.0, 0.0, 0.0);
+    let mut multiline = false;
     let mut rest = flags;
     while let [flag, tail @ ..] = rest {
         rest = match (*flag, tail) {
@@ -65,6 +71,10 @@ pub fn run(weights: &str, inkml: &str, language: &str, flags: &[&str]) -> Result
                 options.output_type = OutputType::from_name(name).ok_or(
                     "expected --output-type auto, text, number, alphanumeric or inline-math",
                 )?;
+                tail
+            }
+            ("--multiline", tail) => {
+                multiline = true;
                 tail
             }
             ("--beam", [value, tail @ ..]) => {
@@ -105,6 +115,24 @@ pub fn run(weights: &str, inkml: &str, language: &str, flags: &[&str]) -> Result
         char_bonus: weights.2,
         ..Default::default()
     };
+    if multiline {
+        let read = recognize_lines(&ink, |line| model.recognize_with_beam(line, &options, beam))?;
+        for (k, (line, result)) in read.lines.iter().zip(&read.results).enumerate() {
+            let strokes: Vec<String> = line.strokes.iter().map(u32::to_string).collect();
+            let [x0, y0, x1, y1] = line.bbox;
+            println!(
+                "line\t{}\tstrokes {}\tbox {x0:.1} {y0:.1} {x1:.1} {y1:.1}\tslope {:.3}",
+                k + 1,
+                strokes.join(","),
+                line.slope
+            );
+            for candidate in &result.candidates {
+                println!("{:.4}\t{}", candidate.score, candidate.text);
+            }
+        }
+        println!("text\t{}", read.text().replace('\n', "\\n"));
+        return Ok(());
+    }
     let order = delayed_marks(&ink, options.mark_order);
     let pieces: Vec<String> = order
         .pieces()

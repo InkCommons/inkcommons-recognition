@@ -1,6 +1,7 @@
 //! One recognizer per WebAssembly instance. See ../README.md for the ABI.
 use inkcommons_recognizer::debug::{DebugRun, RecognitionDebug};
 use inkcommons_recognizer::decode::{BeamOptions, LanguageModel, Lexicon, OutputType, SymbolLm};
+use inkcommons_recognizer::lines::recognize_lines;
 use inkcommons_recognizer::marks::MarkOrder;
 use inkcommons_recognizer::{
     CtcRecognizer, Error, IncrementalRecognizer, Ink, Options, Recognition,
@@ -218,6 +219,49 @@ impl Engine {
         let ink = input.ok_or("missing ink")?.ink()?;
         snapshot(reader.recognize_with_beam(&ink, &options, beam))
     }
+
+    /// Split the ink into text lines and read each line with the same
+    /// settings: `{ version, lines: [{ strokes, box, slope, result }], text }`.
+    fn recognize_multiline(&self, reader: &CtcRecognizer) -> Result<Vec<u8>, String> {
+        // Explicit fields: serde's flatten would add tens of kilobytes.
+        #[derive(serde::Serialize)]
+        struct LineReading<'a> {
+            strokes: &'a [u32],
+            #[serde(rename = "box")]
+            bbox: [f32; 4],
+            slope: f32,
+            result: &'a Recognition,
+        }
+        #[derive(serde::Serialize)]
+        struct Multiline<'a> {
+            version: u32,
+            lines: Vec<LineReading<'a>>,
+            text: String,
+        }
+        let (input, options, beam) = self.request()?;
+        let ink = input.ok_or("missing ink")?.ink()?;
+        let read = recognize_lines(&ink, |line| {
+            reader.recognize_with_beam(line, &options, beam)
+        })
+        .map_err(|e| e.to_string())?;
+        let lines = read
+            .lines
+            .iter()
+            .zip(&read.results)
+            .map(|(line, result)| LineReading {
+                strokes: &line.strokes,
+                bbox: line.bbox,
+                slope: line.slope,
+                result,
+            })
+            .collect();
+        serde_json::to_vec(&Multiline {
+            version: 1,
+            lines,
+            text: read.text(),
+        })
+        .map_err(|e| e.to_string())
+    }
 }
 
 // The immutable model and sidecars live for this instance. Sessions borrow
@@ -305,6 +349,11 @@ pub extern "C" fn load(weights: usize, alphabet: usize, lexicon: usize, math_lm:
 #[no_mangle]
 pub extern "C" fn recognize() -> u32 {
     reply(engine().and_then(|e| e.recognize(&e.model)))
+}
+
+#[no_mangle]
+pub extern "C" fn recognize_multiline() -> u32 {
+    reply(engine().and_then(|e| e.recognize_multiline(&e.model)))
 }
 
 #[no_mangle]
