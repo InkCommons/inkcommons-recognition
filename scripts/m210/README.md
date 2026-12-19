@@ -37,3 +37,23 @@ nice -n 19 setsid scripts/m210/run.sh >> ../run.log 2>&1 < /dev/null &
 `run.sh` builds the tools, generates the synthetic corpora, trains the 12 jobs
 of `jobs.tsv` (at most 5 at once) and scores the synthetic guard. To stop
 everything: `kill -TERM -- -$(awk '$1 == "pgid" {print $2}' ~/inkcommons-m210/pids)`.
+
+## Selection on the line-heldout dev (local only)
+
+Once the maintainer has written the dev (`?set=line-heldout`) and it is
+filed by inkinbox, on the maintainer's machine only:
+
+```bash
+r=~/inkcommons-private/runs/m2.10/read   # dirs/<name>: model, alphabet, lm/ (m2.9-preview LMs + fr.lex, en.lex)
+inkinbox read-lines DEV_ID $r/dev.jsonl base=$r/dirs/base f00-7=$r/dirs/f00-7 ...   # 13 models
+julia --project=ml ml/scripts/m2_10_select.jl $r/dev.jsonl ~/inkcommons-private/runs/m2.10/models/scores $r/selection.json
+```
+
+`read-lines` uses the site decoder and each prompt's output type, reads each
+line with the four decoding arms in one pass (plain; open lexicon `lm/LANG.lex`,
+penalty 5, text output only; TTA with the default stretches and shears, pool
+4; both), and writes private readings; `m2_10_select.jl` applies the rule
+(guard, category and numbers limits, ties to fewer changes) on plain
+decoding, then the [decoding] rule on the selected checkpoint, and writes
+aggregates only. The lexicons are the M2.4c `fr.lex` and `en.lex`. The test
+capture needs `--read-test-once`: one reading, on the maintainer's signal.

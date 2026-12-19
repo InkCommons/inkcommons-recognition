@@ -13,6 +13,9 @@ usage:
   inkinbox show-token [--config FILE]         print the upload token
   inkinbox analyse [--config FILE] [--read-test-once] ID   read a filed capture with the current models (run by the page at nice 19);
       a final maths test list (math-v1, math-v3, or math-v4 with test prompts) or a multi-line capture with test prompts needs --read-test-once: its one reading, for the final report
+  inkinbox read-lines [--config FILE] [--read-test-once] ID OUT NAME=DIR...   read a one-line capture with local line models
+      (model.safetensors, model.alphabet.txt, lm/ with fr.lex and en.lex), site decoder, each sample's output type,
+      decoding arms plain, lexicon, tta and lexicon_tta (M2.10); one private JSON line per reading in OUT (new, mode 600)
   inkinbox models status|fetch [TAG...] [--config FILE]   pinned model bundles in [analysis] model_cache
   inkinbox models import TAG FILE... [--config FILE]     reuse local copies, matched by SHA-256
   inkinbox registry list [--route eval|train|exclude] [--config FILE]   current routes, one JSON line per sample
@@ -180,6 +183,44 @@ fn main_inner() -> Result<ExitCode, String> {
                 path.display()
             );
             server::run(&listener, &app);
+            Ok(ExitCode::SUCCESS)
+        }
+        "read-lines" => {
+            let [id, out, models @ ..] = args.files.as_slice() else {
+                return Err(USAGE.into());
+            };
+            let models: Vec<(String, PathBuf)> = models
+                .iter()
+                .map(|m| {
+                    let m = m.to_string_lossy();
+                    m.split_once('=')
+                        .filter(|(n, d)| !n.is_empty() && !d.is_empty())
+                        .map(|(n, d)| (n.to_string(), PathBuf::from(d)))
+                        .ok_or_else(|| format!("expected NAME=DIR, got {m}"))
+                })
+                .collect::<Result<_, _>>()?;
+            if models.is_empty() || out.exists() {
+                return Err("give NAME=DIR models and a new output file".into());
+            }
+            let config = Config::load(&path)?;
+            let ctx = context(&config)?;
+            let id = id.to_string_lossy();
+            let l = inkcommons_inbox::store::open(&ctx, &id)?;
+            if registry::test_list(&l.capture) && !args.read_test_once {
+                return Err(format!(
+                    "{id} holds test prompts, read once only for the final report: pass --read-test-once"
+                ));
+            }
+            let rows = inkcommons_inbox::analysis::read_lines(&l, &models)?;
+            let text: String = rows.iter().map(|r| format!("{r}\n")).collect();
+            inkcommons_inbox::util::write_new(out, text.as_bytes()).map_err(|e| e.to_string())?;
+            // Counts only: the readings stay in the private output file.
+            println!(
+                "{} readings of {} models in {}",
+                rows.len(),
+                models.len(),
+                out.display()
+            );
             Ok(ExitCode::SUCCESS)
         }
         "analyse" => {
