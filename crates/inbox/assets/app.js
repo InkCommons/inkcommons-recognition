@@ -53,7 +53,8 @@ const strings = {
     expectedText: 'Expected text', prefilled: 'Prefilled from the file’s truth annotation. The demo writes ' +
       'the model’s reading there, not the truth: check and correct it.', noTruth: 'No truth annotation in the file.',
     typeText: 'text', typeNumber: 'numbers', typeFormula: 'formula (LaTeX)', lines: 'Lines',
-    singleLine: 'single line', multiLine: 'multi-line', myInk: 'it’s my ink (maintainer, private)',
+    singleLine: 'single line', multiLine: 'multi-line', session: 'Session', sessionRun: 'run',
+    sessionRemoved: 'removed before export', myInk: 'it’s my ink (maintainer, private)',
     allowEval: 'evaluation allowed', allowTrain: 'training allowed', ccby: 'CC BY 4.0 licence accepted',
     fileIt: 'File it', filed: 'Filed in', traces: 'traces', nPoints: 'points', timed: 'with time',
     untimedFile: 'no time channel', tooLarge: 'file too large', rawInkml: 'raw InkML (generated manifest)',
@@ -123,7 +124,8 @@ const strings = {
     expectedText: 'Texte attendu', prefilled: 'Prérempli depuis l’annotation « truth » du fichier. La démo y écrit ' +
       'la lecture du modèle, pas la vérité : relisez et corrigez.', noTruth: 'Pas d’annotation « truth » dans le fichier.',
     typeText: 'texte', typeNumber: 'nombres', typeFormula: 'formule (LaTeX)', lines: 'Lignes',
-    singleLine: 'une ligne', multiLine: 'plusieurs lignes', myInk: 'c’est mon encre (mainteneur, privée)',
+    singleLine: 'une ligne', multiLine: 'plusieurs lignes', session: 'Session', sessionRun: 'série',
+    sessionRemoved: 'retirés avant l’export', myInk: 'c’est mon encre (mainteneur, privée)',
     allowEval: 'évaluation permise', allowTrain: 'entraînement permis', ccby: 'licence CC BY 4.0 acceptée',
     fileIt: 'Classer', filed: 'Classé dans', traces: 'traits', nPoints: 'points', timed: 'avec le temps',
     untimedFile: 'pas de canal temps', tooLarge: 'fichier trop gros', rawInkml: 'InkML brut (manifeste généré)',
@@ -486,7 +488,11 @@ async function send(all) {
       status.className = r.status;
       samples.textContent = r.samples ?? '';
       reasons.textContent = (r.reasons || []).join('; ');
-      folder.append(folderLink(r.destination));
+      if (r.status === 'session') {
+        // A session ZIP: each run filed as its own capture, with its status.
+        reasons.textContent = r.runs.map(x => `${x.run} ${x.kind}: ${t(x.status)}`).join('; ');
+        for (const x of r.runs) folder.append(folderLink(x.destination), ' ');
+      } else folder.append(folderLink(r.destination));
     } catch (e) {
       status.textContent = t('rejected');
       status.className = 'rejected';
@@ -1342,6 +1348,9 @@ function metaRows(m) {
     ['readingTypes', Object.entries(m.output_types || {}).map(([k, v]) => `${k} ${v}`).join(', ')],
     ['run', run], ['source', [source, m.source === 'extracted' ? '' : verified].filter(Boolean).join(' · ')],
     ['lines', m.lines ? (m.lines === 'multi' ? t('multiLine') : t('singleLine')) : null],
+    // A run of a session ZIP: the session id, its place, samples removed by the writer.
+    ['session', m.session ? `${m.session.id} · ${t('sessionRun')} ${m.session.index}/${m.session.runs}` +
+      (m.session.removed ? ` · ${m.session.removed} ${t('sessionRemoved')}` : '') : null],
   ];
 }
 

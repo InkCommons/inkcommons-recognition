@@ -5,13 +5,15 @@
 //! ```text
 //! captures/<date>-<kind>-<set>[-n]/   accepted ZIP, SHA256SUMS, CONSENT.md (mode 700)
 //! ingest/quarantine/<date>-<kind>-<sha16>/   personal and unlicensed ZIPs, NOTE.md
-//! ingest/log.jsonl                    one line per ZIP: the report
+//! ingest/log.jsonl                    one line per ZIP: the report (a session
+//!                                     ZIP: one line per run, then one for the session)
 //! ingest/words-index.jsonl            accepted word samples, rebuilt after each words ZIP
 //! ingest/tmp/                         uploads before validation
 //! ```
 use crate::capture::{self, Capture, Kind};
 use crate::util;
 use crate::zip::{self, Limits};
+use inkcommons_eval::session_capture;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
@@ -372,7 +374,7 @@ pub(crate) fn finish(ctx: &Context, mut report: Value) -> Value {
 pub fn ingest_bytes(ctx: &Context, bytes: &[u8], original: &str, user: &str) -> Value {
     let name = stored_name(original);
     let sum = sha256(bytes);
-    let mut report = json!({"file": name, "sha256": sum, "uploaded_by": user, "reasons": []});
+    let report = json!({"file": name, "sha256": sum, "uploaded_by": user, "reasons": []});
     let reject = |mut report: Value, reasons: Vec<String>| {
         report["status"] = json!("rejected");
         report["reasons"] = json!(reasons);
@@ -391,29 +393,58 @@ pub fn ingest_bytes(ctx: &Context, bytes: &[u8], original: &str, user: &str) -> 
         Ok(f) => f,
         Err(e) => return reject(report, vec![e]),
     };
+    let session = files
+        .get("manifest.json")
+        .and_then(|m| serde_json::from_slice::<Value>(m).ok())
+        .is_some_and(|m| session_capture::is_session(&m));
+    if session {
+        return ingest_session(ctx, &files, report, &name, &sum, user);
+    }
     let capture = match capture::parse(&files) {
         Ok(c) => c,
         Err(e) => return reject(report, vec![format!("invalid capture: {e}")]),
     };
-    if let (Value::Object(r), Value::Object(s)) = (&mut report, summary(&capture)) {
+    let report = file_capture(ctx, report, &capture, bytes, &name, &sum, user, None);
+    if report["status"] == "rejected" {
+        return finish(ctx, report);
+    }
+    after_filing(ctx, finish(ctx, report), &capture)
+}
+
+/// File one valid capture: accepted or quarantined, with its consent note and,
+/// for a session run, its `SESSION.json`. Feeds the corpus of an accepted
+/// maths or multi-line capture. The report is not logged yet.
+#[allow(clippy::too_many_arguments)]
+fn file_capture(
+    ctx: &Context,
+    mut report: Value,
+    capture: &Capture,
+    bytes: &[u8],
+    name: &str,
+    sum: &str,
+    user: &str,
+    session: Option<&Value>,
+) -> Value {
+    if let (Value::Object(r), Value::Object(s)) = (&mut report, summary(capture)) {
         r.extend(s);
     }
     let (date, _) = ctx.today();
     let kind = capture.kind.as_str();
-    let filed = match classify(&capture) {
+    let filed = match classify(capture) {
         Ok(()) => {
             report["status"] = json!("accepted");
-            let base = format!("{date}-{kind}-{}", folder_set(&capture));
+            let base = format!("{date}-{kind}-{}", folder_set(capture));
             file(
                 &ctx.captures(),
                 &base,
-                &capture,
+                capture,
                 bytes,
-                &name,
-                &sum,
+                name,
+                sum,
                 &date,
                 user,
                 "accepted",
+                session,
             )
             .map(|f| format!("captures/{f}"))
         }
@@ -424,31 +455,40 @@ pub fn ingest_bytes(ctx: &Context, bytes: &[u8], original: &str, user: &str) -> 
             file(
                 &ctx.quarantine(),
                 &base,
-                &capture,
+                capture,
                 bytes,
-                &name,
-                &sum,
+                name,
+                sum,
                 &date,
                 user,
                 &format!("quarantined ({reason}); not ingested, the maintainer decides"),
+                session,
             )
             .map(|f| format!("ingest/quarantine/{f}"))
         }
     };
     match filed {
         Ok(folder) => report["destination"] = json!(folder),
-        Err(e) => return reject(report, vec![format!("could not file the ZIP: {e}")]),
+        Err(e) => {
+            report["status"] = json!("rejected");
+            report["reasons"] = json!([format!("could not file the ZIP: {e}")]);
+            return report;
+        }
     }
     if report["status"] == "accepted" {
         report["corpus"] = match capture.kind {
-            Kind::Math => feed_math(ctx, bytes, &sum),
-            Kind::Multiline => feed_multiline(ctx, bytes, &sum),
+            Kind::Math => feed_math(ctx, bytes, sum),
+            Kind::Multiline => feed_multiline(ctx, bytes, sum),
             // Held-out line captures stay private: no corpus.
             Kind::Line => Value::Null,
             Kind::Words => Value::Null,
         };
     }
-    let report = finish(ctx, report);
+    report
+}
+
+/// After a logged words capture: refresh the words index.
+fn after_filing(ctx: &Context, report: Value, capture: &Capture) -> Value {
     if report["status"] == "accepted" && capture.kind == Kind::Words {
         let mut report = report;
         report["corpus"] = match refresh_words_index(ctx) {
@@ -458,6 +498,102 @@ pub fn ingest_bytes(ctx: &Context, bytes: &[u8], original: &str, user: &str) -> 
         return report;
     }
     report
+}
+
+/// A session ZIP (docs/data/session-capture.md, ADR 0038): every run is
+/// checked first, as the single-run capture it stands for; one invalid run
+/// rejects the whole session and nothing is filed. Then each run is filed
+/// as its own capture, with its single-run rules (accepted, or quarantined
+/// as a personal or unlicensed export), named `session-<id>-run-NN.zip`, and
+/// linked to the session by `SESSION.json`. The log gets one line per run,
+/// then a session line (status `session`, not counted as a capture).
+fn ingest_session(
+    ctx: &Context,
+    files: &BTreeMap<String, Vec<u8>>,
+    mut report: Value,
+    name: &str,
+    sum: &str,
+    user: &str,
+) -> Value {
+    let reject = |mut report: Value, reason: String| {
+        report["status"] = json!("rejected");
+        report["reasons"] = json!([reason]);
+        finish(ctx, report)
+    };
+    report["kind"] = json!("session");
+    let session = match session_capture::expand(files) {
+        Ok(s) => s,
+        Err(e) => return reject(report, format!("invalid session capture: {e}")),
+    };
+    report["session"] = json!(session.id);
+    // Each run as the single-run ZIP it stands for, checked before filing any.
+    let known = known(ctx);
+    let mut runs = Vec::new();
+    for run in &session.runs {
+        let mut entries: Vec<(&str, &[u8])> = run
+            .files
+            .iter()
+            .filter(|(n, _)| n.ends_with(".inkml"))
+            .map(|(n, b)| (n.as_str(), b.as_slice()))
+            .collect();
+        for last in ["refs.tsv", "manifest.json"] {
+            if let Some(b) = run.files.get(last) {
+                entries.push((last, b.as_slice()));
+            }
+        }
+        let bytes = zip::write(&entries);
+        let capture = match capture::parse(&run.files) {
+            Ok(c) => c,
+            Err(e) => return reject(report, format!("{}: invalid capture: {e}", run.dir)),
+        };
+        let run_sum = sha256(&bytes);
+        if let Some(folder) = known.get(&run_sum) {
+            return reject(
+                report,
+                format!(
+                    "{}: duplicate: the same run is already in {folder}",
+                    run.dir
+                ),
+            );
+        }
+        runs.push((run, bytes, run_sum, capture));
+    }
+    let count = runs.len();
+    let mut filed = Vec::new();
+    for (i, (run, bytes, run_sum, capture)) in runs.into_iter().enumerate() {
+        let run_name = format!("session-{}-{}.zip", session.id, run.dir);
+        let link = json!({
+            "version": 1, "session": session.id, "run": run.dir, "index": i + 1, "runs": count,
+            "kind": run.kind, "removed": run.removed,
+            "source": {"file": name, "sha256": sum},
+        });
+        let run_report = json!({"file": run_name, "sha256": run_sum, "uploaded_by": user, "reasons": [],
+            "session": {"id": session.id, "run": run.dir, "index": i + 1, "runs": count}});
+        let run_report = file_capture(
+            ctx,
+            run_report,
+            &capture,
+            &bytes,
+            &run_name,
+            &run_sum,
+            user,
+            Some(&link),
+        );
+        let run_report = after_filing(ctx, finish(ctx, run_report), &capture);
+        filed.push(
+            json!({"run": run.dir, "kind": run.kind, "status": run_report["status"],
+            "destination": run_report["destination"], "reasons": run_report["reasons"]}),
+        );
+    }
+    report["status"] = json!("session");
+    report["runs"] = json!(filed);
+    report["removed"] = json!({"runs": session.removed_runs,
+        "samples": session.removed_samples});
+    // The first filed run: where a second upload of the same ZIP is pointed.
+    if let Some(first) = filed.iter().find_map(|r| r["destination"].as_str()) {
+        report["destination"] = json!(first);
+    }
+    finish(ctx, report)
 }
 
 /// Set part of the folder name: the run's set or the list (`fr`, `en`,
@@ -482,6 +618,7 @@ fn file(
     date: &str,
     user: &str,
     status: &str,
+    session: Option<&Value>,
 ) -> Result<String, String> {
     let (dir, folder) = new_folder(parent, base)?;
     let result = (|| -> std::io::Result<()> {
@@ -495,10 +632,22 @@ fn file(
         } else {
             "NOTE.md"
         };
-        util::write_new(
-            &dir.join(note),
-            consent(c, name, sum, date, user, status).as_bytes(),
-        )
+        let mut text = consent(c, name, sum, date, user, status);
+        if let Some(link) = session {
+            // A session run: which session, and the ZIP it came from.
+            text.push_str(&format!(
+                "\n- Session {}: run {} of {} ({}), from {} (SHA-256 {}); the writer removed {} sample(s) of this run before export.\n",
+                link["session"].as_str().unwrap_or(""),
+                link["index"],
+                link["runs"],
+                link["run"].as_str().unwrap_or(""),
+                link["source"]["file"].as_str().unwrap_or(""),
+                link["source"]["sha256"].as_str().unwrap_or(""),
+                link["removed"],
+            ));
+            util::write_new(&dir.join("SESSION.json"), format!("{link:#}\n").as_bytes())?;
+        }
+        util::write_new(&dir.join(note), text.as_bytes())
     })();
     match result {
         Ok(()) => Ok(folder),

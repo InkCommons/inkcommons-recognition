@@ -1414,6 +1414,9 @@ pub fn parse(files: &BTreeMap<String, Vec<u8>>) -> Check<Capture> {
     let manifest: Value = serde_json::from_str(text(files, "manifest.json")?)
         .map_err(|e| format!("manifest.json: {e}"))?;
     let m = manifest.as_object().ok_or("manifest is not an object")?;
+    if inkcommons_eval::session_capture::is_session(&manifest) {
+        return Err("a session capture: its runs are read one by one".into());
+    }
     files.get("refs.tsv").ok_or("refs.tsv missing")?;
     if m.get("kind").is_some() {
         match m["kind"].as_str() {

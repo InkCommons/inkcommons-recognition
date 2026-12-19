@@ -329,3 +329,51 @@ pub fn math_v4_zip(prompts: [&str; 3]) -> Vec<u8> {
         .collect();
     zip::write(&entries)
 }
+
+macro_rules! session_fixture {
+    ($file:literal) => {
+        (
+            $file,
+            include_bytes!(concat!(
+                "../../../corpora/tests/data/session-capture/",
+                $file
+            ))
+            .as_slice(),
+        )
+    };
+}
+
+/// The synthetic session of docs/data/session-capture.md: a words run, a
+/// maths run on list 2 (dev) and a multi-line run on p01, p08 (dev) and p09
+/// (test), its manifest edited by `edit`.
+pub fn session_zip_with(edit: impl FnOnce(&mut Value, &mut Value)) -> Vec<u8> {
+    let files = [
+        session_fixture!("run-01/word-0001.inkml"),
+        session_fixture!("run-01/word-0002.inkml"),
+        session_fixture!("run-01/word-0003.inkml"),
+        session_fixture!("run-01/refs.tsv"),
+        session_fixture!("run-02/formula-0001.inkml"),
+        session_fixture!("run-02/formula-0002.inkml"),
+        session_fixture!("run-02/refs.tsv"),
+        session_fixture!("run-03/lines-0001.inkml"),
+        session_fixture!("run-03/lines-0002.inkml"),
+        session_fixture!("run-03/lines-0003.inkml"),
+        session_fixture!("run-03/refs.tsv"),
+    ];
+    let mut session: Value = serde_json::from_slice(session_fixture!("manifest.json").1).unwrap();
+    let mut run3: Value =
+        serde_json::from_slice(session_fixture!("run-03/manifest.json").1).unwrap();
+    edit(&mut session, &mut run3);
+    let session = session.to_string();
+    let run3 = run3.to_string();
+    let mut all: Vec<(&str, &[u8])> = files.to_vec();
+    all.push(session_fixture!("run-01/manifest.json"));
+    all.push(session_fixture!("run-02/manifest.json"));
+    all.push(("run-03/manifest.json", run3.as_bytes()));
+    all.push(("manifest.json", session.as_bytes()));
+    zip::write(&all)
+}
+
+pub fn session_zip() -> Vec<u8> {
+    session_zip_with(|_, _| {})
+}

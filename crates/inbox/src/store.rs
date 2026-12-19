@@ -438,9 +438,24 @@ pub fn meta(l: &Loaded) -> Value {
             Source::Raw { derived: true, .. } => "raw-inkml-derived",
         },
         "lines": m.get("lines"),
+        // A session run (docs/data/session-capture.md): its session and place.
+        "session": session_link(&l.dir),
         "verified": l.verified,
         "own": l.own,
     })
+}
+
+/// The session a filed run belongs to (`SESSION.json`, written at ingest):
+/// id, run directory, its place and the run count. Null for other captures.
+fn session_link(dir: &Path) -> Value {
+    let Some(link) = fs::read(dir.join("SESSION.json"))
+        .ok()
+        .and_then(|b| serde_json::from_slice::<Value>(&b).ok())
+    else {
+        return Value::Null;
+    };
+    json!({"id": link["session"], "run": link["run"], "index": link["index"], "runs": link["runs"],
+        "removed": link["removed"]})
 }
 
 /// One sample for the page: prompt, reference, stored readings.

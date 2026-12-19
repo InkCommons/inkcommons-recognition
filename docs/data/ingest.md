@@ -138,6 +138,25 @@ For each ZIP:
    `named`, never the name), `input`, `guessed`, `run` (`count`, `exact`,
    `cer`), `pressure` (`min`, `max`), `destination`, `corpus`,
    `uploaded_by`, `sha256` and `at`.
+7. **Session ZIPs** (`"kind": "session"`, docs/data/session-capture.md,
+   ADR 0038).
+   - Every run is first checked as the single-run capture it stands for:
+     the session's shared keys are added to its manifest. One invalid run
+     rejects the whole session, and nothing is filed.
+   - Each run is then handled as that single-run ZIP, with its own rules:
+     accepted or quarantined, maths test lists read once, multi-line
+     evaluation only, corpus feed.
+   - Each run goes to its own folder, named `session-<id>-run-NN.zip`, with
+     `SESSION.json`. That file holds the session id, the run, its place
+     and the run count, the samples the writer removed from it, and the
+     uploaded ZIP's name and SHA-256. CONSENT.md (or NOTE.md) says the same
+     in a line.
+   - The log gets one report per run (with `session`: `id`, `run`, `index`,
+     `runs`), then a session report. That report has status `session`, the
+     `runs` with their status and destination, and `removed` (`runs`,
+     `samples`). It is not counted as a capture.
+   - Uploading the same session ZIP again is refused as a duplicate. The
+     capture page shows the session and the run's place in its metadata.
 
 ```text
 $INKCOMMONS_PRIVATE/

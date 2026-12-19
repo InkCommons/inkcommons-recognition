@@ -1684,3 +1684,18 @@ fn capture_dates_are_stored_in_utc_and_sorted() {
         "dates are shown in the browser's time zone"
     );
 }
+
+#[test]
+fn session_runs_show_their_session() {
+    let (srv, _) = start_filed("srv-session", &[session_zip()], |_| {});
+    let math = std::fs::read_dir(srv.root.join("captures"))
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .find(|n| n.contains("-math-"))
+        .unwrap();
+    let d = get(&srv, &format!("/api/capture?id={math}")).json();
+    assert_eq!(d["meta"]["kind"], "math");
+    assert_eq!(d["meta"]["session"]["id"], "5e55104cafe00001");
+    assert_eq!(d["meta"]["session"]["index"], 2);
+    assert_eq!(d["meta"]["session"]["runs"], 3);
+}

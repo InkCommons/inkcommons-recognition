@@ -959,3 +959,94 @@ fn list_four_captures_are_test_with_any_test_prompt_else_dev() {
     );
     assert_eq!(r["status"], "rejected", "{r}");
 }
+
+#[test]
+fn session_zips_file_each_run_as_its_own_capture_linked_by_the_session() {
+    let ctx = context("session");
+    let r = ingest_bytes(&ctx, &session_zip(), "inkcommons-session.zip", "alice");
+    assert_eq!(r["status"], "session", "{r}");
+    assert_eq!(r["session"], "5e55104cafe00001");
+    assert_eq!(r["removed"], json!({"runs": 1, "samples": 3}));
+    let runs = r["runs"].as_array().unwrap();
+    let kinds: Vec<&str> = runs.iter().map(|r| r["kind"].as_str().unwrap()).collect();
+    assert_eq!(kinds, ["words", "math", "multiline"]);
+    assert!(runs.iter().all(|r| r["status"] == "accepted"), "{r}");
+    // One line per run, then the session line; only the runs count as captures.
+    let log = read_log(&ctx);
+    assert_eq!(log.len(), 4);
+    assert_eq!(log[3]["status"], "session");
+    assert_eq!(log[1]["kind"], "math");
+    assert_eq!(log[1]["split"], "valid");
+    // The multi-line run keeps its rules: p09 is a test prompt.
+    assert_eq!(log[2]["kind"], "multiline");
+    assert_eq!(log[2]["split"], "test");
+    assert_eq!(log[2]["uses"]["training"], false);
+    assert_eq!(log[0]["session"]["index"], 1);
+    assert_eq!(recent(&ctx, 10)["samples_accepted"]["zips"]["accepted"], 3);
+    for (i, run) in runs.iter().enumerate() {
+        let dir = ctx.private_root.join(run["destination"].as_str().unwrap());
+        let link: Value =
+            serde_json::from_slice(&fs::read(dir.join("SESSION.json")).unwrap()).unwrap();
+        assert_eq!(link["session"], "5e55104cafe00001");
+        assert_eq!(link["index"], i + 1);
+        assert_eq!(link["runs"], 3);
+        assert_eq!(link["removed"], if i == 0 { 1 } else { 0 });
+        assert_eq!(link["source"]["sha256"], r["sha256"]);
+        let zip_name = format!("session-5e55104cafe00001-run-0{}.zip", i + 1);
+        assert!(dir.join(&zip_name).is_file(), "{zip_name}");
+        let consent = fs::read_to_string(dir.join("CONSENT.md")).unwrap();
+        assert!(
+            consent.contains(&format!("Session 5e55104cafe00001: run {} of 3", i + 1)),
+            "{consent}"
+        );
+    }
+    // The same session again is a duplicate; nothing more is filed.
+    let again = ingest_bytes(&ctx, &session_zip(), "again.zip", "alice");
+    assert_eq!(again["status"], "rejected");
+    assert!(reasons(&again).contains("duplicate"), "{again}");
+}
+
+#[test]
+fn a_session_is_checked_whole_before_any_run_is_filed() {
+    let ctx = context("session-bad");
+    // A run restating the licence, a run whose ink does not match its manifest.
+    type Edit = fn(&mut Value, &mut Value);
+    let cases: [(&str, Edit); 3] = [
+        ("belongs to the session manifest", |_, run| {
+            run["licence"] = json!({"id": "CC-BY-4.0"})
+        }),
+        ("run-03: invalid capture", |_, run| {
+            run["samples"][0]["text"] = json!("Autre texte.")
+        }),
+        ("invalid session", |s, _| {
+            s["runs"][2]["kind"] = json!("math")
+        }),
+    ];
+    for (why, edit) in cases {
+        let r = ingest_bytes(&ctx, &session_zip_with(edit), "s.zip", "alice");
+        assert_eq!(r["status"], "rejected", "{why}: {r}");
+        assert!(reasons(&r).contains(why), "{why}: {r}");
+    }
+    assert!(
+        fs::read_dir(ctx.private_root.join("captures")).map_or(true, |mut d| d.next().is_none())
+    );
+    // Without the licence, every run is a personal export: quarantined, per run.
+    let r = ingest_bytes(
+        &ctx,
+        &session_zip_with(|s, _| {
+            s["licence"]["accepted"] = json!(false);
+            s["publishable"] = json!(false);
+        }),
+        "s.zip",
+        "alice",
+    );
+    assert_eq!(r["status"], "session", "{r}");
+    assert!(
+        r["runs"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|run| run["status"] == "quarantined"),
+        "{r}"
+    );
+}

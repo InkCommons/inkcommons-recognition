@@ -51,8 +51,20 @@ fn traversal(name: &str) -> bool {
         || name.split('/').any(|part| part == ".." || part == ".")
 }
 
-/// File names a capture ZIP may hold.
+/// File names a capture ZIP may hold: a capture's own, or, in a session ZIP
+/// (docs/data/session-capture.md), a capture's own inside `run-NN/`.
 pub fn expected_name(name: &str) -> bool {
+    match name.split_once('/') {
+        Some((dir, file)) => {
+            dir.strip_prefix("run-")
+                .is_some_and(|n| n.len() == 2 && n.bytes().all(|b| b.is_ascii_digit()))
+                && capture_name(file)
+        }
+        None => capture_name(name),
+    }
+}
+
+fn capture_name(name: &str) -> bool {
     let numbered = |prefix: &str| {
         name.strip_prefix(prefix)
             .and_then(|s| s.strip_suffix(".inkml"))
