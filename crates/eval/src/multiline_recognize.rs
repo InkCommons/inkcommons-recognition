@@ -6,7 +6,7 @@
 //! ```text
 //! inkrec multiline-recognize corpus out [--split valid|test] [--allow-test]
 //!     [--model model.safetensors] [--beam WIDTH] [--lm LANG FILE WEIGHT WORD_BONUS CHAR_BONUS]...
-//!     [--score]
+//!     [--tta default|stretch:F,shear:F,... [--tta-pool N]] [--score]
 //! ```
 //!
 //! The split defaults to `valid` (the dev prompts). `test` is read once, on
@@ -51,6 +51,8 @@ pub fn run(corpus: &Path, out: &Path, flags: &[&str]) -> Result<()> {
     let mut width = 1;
     let mut lms = BTreeMap::<String, Lm>::new();
     let mut print = false;
+    let mut augment: Vec<inkcommons_recognizer::Augment> = Vec::new();
+    let mut pool = 4usize;
     let mut rest = flags;
     while let [flag, tail @ ..] = rest {
         rest = match (*flag, tail) {
@@ -87,6 +89,17 @@ pub fn run(corpus: &Path, out: &Path, flags: &[&str]) -> Result<()> {
                 print = true;
                 tail
             }
+            ("--tta", [spec, tail @ ..]) => {
+                augment = inkcommons_recognizer::Augment::parse_list(spec)?;
+                tail
+            }
+            ("--tta-pool", [n, tail @ ..]) => {
+                pool = n.parse()?;
+                if pool == 0 {
+                    return Err("expected --tta-pool N >= 1".into());
+                }
+                tail
+            }
             _ => return Err(format!("unexpected argument {flag}").into()),
         };
     }
@@ -103,8 +116,8 @@ pub fn run(corpus: &Path, out: &Path, flags: &[&str]) -> Result<()> {
     if width == 0 || (!lms.is_empty() && width < 2) {
         return Err("expected --beam WIDTH >= 2 with --lm".into());
     }
-    if weights.is_none() && (width > 1 || !lms.is_empty()) {
-        return Err("--beam and --lm need --model".into());
+    if weights.is_none() && (width > 1 || !lms.is_empty() || !augment.is_empty()) {
+        return Err("--beam, --lm and --tta need --model".into());
     }
     let manifest_bytes = fs::read(corpus.join("manifest.json"))?;
     let manifest: Value = serde_json::from_slice(&manifest_bytes)?;
@@ -182,7 +195,7 @@ pub fn run(corpus: &Path, out: &Path, flags: &[&str]) -> Result<()> {
                     ..Default::default()
                 };
                 let read = recognize_lines(&doc.ink, |line| {
-                    model.recognize_with_beam(line, &options, beam)
+                    model.recognize_augmented(line, &options, beam, &augment, pool)
                 })?;
                 let text = read.text();
                 (read.lines, Some(text))
@@ -257,6 +270,11 @@ pub fn run(corpus: &Path, out: &Path, flags: &[&str]) -> Result<()> {
             "weight": l.weights.0, "word_bonus": l.weights.1, "char_bonus": l.weights.2,
         }))).collect::<BTreeMap<_, _>>(),
     });
+    let mut run = run;
+    if !augment.is_empty() {
+        run["tta"] = json!(augment.iter().map(|a| format!("{a:?}")).collect::<Vec<_>>());
+        run["tta_pool"] = json!(pool);
+    }
     fs::write(
         out.join("run.json"),
         serde_json::to_string_pretty(&run)? + "\n",

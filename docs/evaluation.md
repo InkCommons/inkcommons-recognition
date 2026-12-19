@@ -174,6 +174,38 @@ per-sample native recognition time in nanoseconds in `timings.tsv`.
 See the [M2.4 comparison](../eval/reports/m2.4-decoding-lm.md) for the
 validation grid, frozen test procedure and latency measurements.
 
+### Open lexicon and test-time augmentation
+
+Two optional decoding options of `inkrec batch`, given before `--beam`.
+Both are off by default, and a run without them is unchanged, `run.json`
+included.
+
+```sh
+inkrec batch MODEL.safetensors CORPUS valid OUT --output-type text \
+  --open-lexicon models/m24 5 --tta default --beam 4 --lm models/m24 4 0.35 1.5 1.0
+```
+
+- `--open-lexicon DIR PENALTY` adds the word list `DIR/LANG.lex` next to
+  the LM: a word outside it costs `PENALTY` (nonnegative) in the beam, as
+  `--lexicon` does without an LM. It needs `--output-type text` and is
+  refused for every other type: on numbers, units and symbols it raises
+  the error rate. It cannot be combined with `--lexicon`. `run.json`
+  records `open_lexicon_penalty` and `open_lexicon_sha256`.
+- `--tta default` reads each line as written and under four variants
+  about the centroid of its points (horizontal stretch ×1.15 and ×0.87,
+  shear +0.15 and −0.15); `--tta stretch:F,shear:F,...` gives another
+  list. Each reading keeps `--tta-pool N` candidates (default 4). Every
+  text found is scored by its mean CTC log likelihood over all readings
+  plus the decoder's language terms, and the best one is returned, with
+  the spans of the reading that proposed it. It reads ink only, not
+  images. **Cost:** one encoding and one beam search per reading, so
+  about five times the time of a plain read with `default`. `run.json`
+  records `tta` and `tta_pool`.
+
+The library call is `CtcRecognizer::recognize_augmented` with
+`inkcommons_recognizer::Augment`. Dev results that motivated both options
+are in the exploration report of 2026-12-19 (pull request #225).
+
 ### Scoring a pair of files
 
 Run from the repository root with one reference and hypothesis file per test set.

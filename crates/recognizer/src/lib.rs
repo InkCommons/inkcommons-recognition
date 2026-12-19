@@ -36,7 +36,7 @@ pub mod v2;
 mod weights;
 
 pub use ctc::{
-    CtcRecognizer, IncrementalRecognizer, RebuildOptions, RebuildProgress, RebuildReport,
+    Augment, CtcRecognizer, IncrementalRecognizer, RebuildOptions, RebuildProgress, RebuildReport,
     WriterAdapter, WriterRebuild, WriterScore, WriterStep,
 };
 pub use ink::{Ink, Point, Stroke};
