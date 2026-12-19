@@ -7,7 +7,7 @@
 //! inkrec image-features corpus out
 //! inkrec math-symbols corpus out
 //! inkrec math-pairs corpus out
-//! inkrec math-recognize pairs_dir context_dir corpus split out [--candidates N] [--score]
+//! inkrec math-recognize pairs_dir context_dir corpus split out [--candidates N] [--list V] [--score]
 //! inkrec math-prompts data/prompts/math-v1.toml out.js
 //! inkrec text-prompts data/prompts/text-v2 out.js
 //! inkrec math-regions pairs_dir context_dir corpus split [--truth-lines] [--out summary.json] [--misses misses.tsv]
@@ -83,6 +83,7 @@ fn main() -> ExitCode {
         ["math-recognize", pairs, context, root, split, out, ref flags @ ..] => {
             let mut candidates = Ok(1);
             let mut score = false;
+            let mut list = None;
             let mut rest = flags;
             while let Some((&flag, tail)) = rest.split_first() {
                 match (flag, tail) {
@@ -94,8 +95,13 @@ fn main() -> ExitCode {
                         candidates = n.parse().map_err(|_| "invalid candidate count".to_string());
                         rest = tail;
                     }
+                    ("--list", [v, tail @ ..]) if v.parse::<u32>().is_ok() => {
+                        list = v.parse().ok();
+                        rest = tail;
+                    }
                     _ => {
-                        candidates = Err("expected --candidates N or --score".to_string());
+                        candidates =
+                            Err("expected --candidates N, --list V or --score".to_string());
                         break;
                     }
                 }
@@ -109,6 +115,7 @@ fn main() -> ExitCode {
                     out.as_ref(),
                     n,
                     score,
+                    list,
                 )
                 .map_err(|e| format!("math-recognize: {e}"))
             })
@@ -195,7 +202,7 @@ fn main() -> ExitCode {
              inkrec image-features <corpus> <out>\n\
              inkrec math-symbols <corpus> <out>\n\
              inkrec math-pairs <corpus> <out>\n\
-             inkrec math-recognize <pairs_dir> <context_dir> <corpus> <split> <out> [--candidates N]\n\
+             inkrec math-recognize <pairs_dir> <context_dir> <corpus> <split> <out> [--candidates N] [--list V]\n\
              inkrec batch <model.safetensors> <corpus> <split> <out> \
              [--mark-order off|strokes|split] [--school-order | --letter-order] [--output-type TYPE] [--numeric-log-prob LOGP] [--symbol-lm prose:DIR|FILE ORDER WEIGHT WORD_BONUS CHAR_BONUS class|plain] [--beam WIDTH [--lm DIR ORDER WEIGHT WORD_BONUS [CHAR_BONUS] | --lexicon DIR COST]]\n\
              inkrec score <references.tsv> <hypotheses.tsv> [--per-sample]\n\

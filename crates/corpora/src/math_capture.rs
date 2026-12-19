@@ -492,14 +492,14 @@ fn write(
             .push_str(&format!("{row}\n"));
         *prompts.entry(&f.prompt).or_default() += 1;
         *methods.entry(f.input).or_default() += 1;
-        versions.insert(if split == "test" { 1 } else { 2 });
+        versions.insert(math_prompts::version_of(&f.prompt).expect("checked prompt"));
     }
     for (split, index) in &indexes {
         fs::write(out.join(split).join("index.jsonl"), index)?;
     }
     fs::write(out.join("LICENSE"), NOTICE)?;
     let count = |split: &str| formulas.iter().filter(|f| f.split == split).count();
-    let lists: Vec<Value> = [1, 2]
+    let lists: Vec<Value> = [1, 2, 3]
         .into_iter()
         .map(|v| {
             let text = math_prompts::source(v).expect("known list");

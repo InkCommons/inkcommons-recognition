@@ -160,7 +160,9 @@ fn written_prompts_are_scored_by_layout() {
     .unwrap();
     fs::write(
         dir.join("corpus/test/index.jsonl"),
-        "{\"id\": 1, \"path\": \"test/00000001.inkml\", \"latex\": [\"x ^ { 2 }\"]}\n",
+        // Lists 1 and 3 share the test split; --list 3 reads only the second row.
+        "{\"id\": 2, \"path\": \"test/00000001.inkml\", \"prompt\": \"m01\", \"latex\": [\"x\"]}\n\
+         {\"id\": 1, \"path\": \"test/00000001.inkml\", \"prompt\": \"t01\", \"latex\": [\"x ^ { 2 }\"]}\n",
     )
     .unwrap();
     let classes: Vec<String> = Symbol::all().map(|s| s.latex().to_string()).collect();
@@ -184,16 +186,20 @@ fn written_prompts_are_scored_by_layout() {
         .args([dir.join("pairs"), dir.join("context"), dir.join("corpus")])
         .arg("test")
         .arg(dir.join("out"))
-        .args(["--score", "--candidates", "2"])
+        .args(["--score", "--candidates", "2", "--list", "3"])
         .output()
         .unwrap();
     let reference = fs::read_to_string(dir.join("out/references/00000001-0.lg"));
+    let skipped = dir.join("out/references/00000002-0.lg").exists();
+    let run = fs::read_to_string(dir.join("out/run.json"));
     fs::remove_dir_all(&dir).unwrap();
     assert!(
         output.status.success(),
         "{}",
         String::from_utf8_lossy(&output.stderr)
     );
+    assert!(!skipped, "the list 1 row is not read");
+    assert!(run.unwrap().contains("\"list\": 3"));
     let reference = lg::read(&reference.unwrap()).unwrap();
     assert_eq!(reference.canonical_latex().unwrap(), "x ^ { 2 }");
     assert!(reference.symbols.iter().all(|s| s.strokes.is_empty()));

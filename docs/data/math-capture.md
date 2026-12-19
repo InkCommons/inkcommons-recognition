@@ -33,6 +33,8 @@ cargo run --locked -p inkcommons-eval -- math-prompts data/prompts/math-v1.toml 
   ../inkcommons.github.io/recognition/capture/math-prompts.js
 cargo run --locked -p inkcommons-eval -- math-prompts data/prompts/math-v2.toml \
   ../inkcommons.github.io/recognition/capture/math-prompts-v2.js
+cargo run --locked -p inkcommons-eval -- math-prompts data/prompts/math-v3.toml \
+  ../inkcommons.github.io/recognition/capture/math-prompts-v3.js
 ```
 
 The module records the SHA-256 of the TOML source. Regenerate and commit it
@@ -46,6 +48,14 @@ tests), and none only renumbers a list 1 formula. Sessions written from list 1
 written from list 2 ("Set 2 (dev)") form the **dev** split, named `valid`
 as in the rest of this repository, for M8.11. The page offers Set 2 by
 default, and `?set=1` or `?set=2` selects a set in the address.
+
+**List 3, the M8.11b test.** [`math-v3.toml`](../../data/prompts/math-v3.toml)
+holds 40 more formulas, `t01` to `t40`, over the same topics in the same
+proportions as list 2, with no canonical form shared with lists 1 and 2.
+List 1 was read once, as the M8.11 test, and is not read again; list 3
+("Set 3 (test)") is the final test of M8.11b. Its sessions also go to the
+**test** split: `inkrec math-recognize ... test OUT --list 3` reads only the
+list 3 formulas of that split, and `scripts/m8.11b.sh test` reads them once.
 
 ## Consent, licence and confirmation
 

@@ -51,6 +51,16 @@ pub struct Realism {
     pub stroke_rotation_deg: f64,
     /// Amplitude of a smooth displacement field per symbol.
     pub elastic: f64,
+    /// M8.11b: step of a vertical random walk of the baseline from one
+    /// symbol to the next, in writing order, so long lines wander up and down
+    /// with everything written on them. 0 (the default) draws nothing, so
+    /// earlier corpora are unchanged.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub baseline_wander: f64,
+}
+
+fn is_zero(v: &f64) -> bool {
+    *v == 0.0
 }
 
 impl Realism {
@@ -72,6 +82,7 @@ impl Realism {
             || !amp(self.stroke_scale, 0.5)
             || !amp(self.stroke_rotation_deg, 45.0)
             || !amp(self.elastic, 0.5)
+            || !amp(self.baseline_wander, 0.5)
         {
             return Err("realism: probability within [0, 1], ordered bounds and amplitudes within their documented ranges".into());
         }
@@ -341,18 +352,24 @@ pub fn apply(points: &mut [PenPoint], graph: &LabelGraph, r: &Realism, rng: &mut
         }
     }
 
-    // 4. Symbol offsets, then a sloped and bowed baseline under each symbol.
+    // 4. Symbol offsets, then a sloped, bowed and wandering baseline under
+    // each symbol.
     let line = Box2::of(points.iter()).expect("points");
     let width = (line.x1 - line.x0).max(em);
     let slope = signed(r.baseline_slope, rng) * em;
     let curve = signed(r.baseline_curve, rng) * em;
+    let mut wander = 0.0;
     for s in 0..n {
         let Some(b) = of_symbol(points, s) else {
             continue;
         };
         let t = 2.0 * (b.cx() - line.x0) / width - 1.0;
         let dx = signed(r.symbol_shift[0], rng) * em;
-        let dy = signed(r.symbol_shift[1], rng) * em + slope * t / 2.0 + curve * (1.0 - t * t);
+        if r.baseline_wander > 0.0 {
+            wander += signed(r.baseline_wander, rng) * em;
+        }
+        let dy =
+            signed(r.symbol_shift[1], rng) * em + slope * t / 2.0 + curve * (1.0 - t * t) + wander;
         for p in points.iter_mut().filter(|p| p.letter as usize == s) {
             p.x += dx;
             p.y += dy;
@@ -392,6 +409,7 @@ mod tests {
             stroke_scale: 0.0,
             stroke_rotation_deg: 0.0,
             elastic: 0.0,
+            baseline_wander: 0.0,
         }
     }
 
@@ -458,5 +476,48 @@ mod tests {
             ..quiet()
         };
         assert!(bad.validate().is_err());
+    }
+
+    #[test]
+    fn the_baseline_wanders_symbol_by_symbol_and_moves_whole_symbols() {
+        let (clean, graph) = line();
+        let mut points = clean.clone();
+        let r = Realism {
+            baseline_wander: 0.2,
+            ..quiet()
+        };
+        assert!(apply(&mut points, &graph, &r, &mut Rng::with_seed(3)));
+        // Each symbol moves vertically as a whole, never horizontally.
+        let offsets: Vec<f64> = (0..3)
+            .map(|s| {
+                let moved: Vec<(f64, f64)> = points
+                    .iter()
+                    .zip(&clean)
+                    .filter(|(p, _)| p.letter == s)
+                    .map(|(p, q)| (p.x - q.x, p.y - q.y))
+                    .collect();
+                assert!(moved
+                    .iter()
+                    .all(|(dx, dy)| dx.abs() < 1e-12 && (dy - moved[0].1).abs() < 1e-12));
+                moved[0].1
+            })
+            .collect();
+        assert!(
+            offsets.windows(2).any(|w| (w[0] - w[1]).abs() > 1e-6),
+            "{offsets:?}"
+        );
+        // Zero, the default, draws nothing: the line is unchanged and the
+        // field is left out of manifests.
+        let mut quiet_points = clean.clone();
+        let mut rng = Rng::with_seed(3);
+        assert!(apply(&mut quiet_points, &graph, &quiet(), &mut rng));
+        assert_eq!(quiet_points, clean);
+        assert!(!serde_json::to_string(&quiet()).unwrap().contains("wander"));
+        assert!(Realism {
+            baseline_wander: 0.6,
+            ..quiet()
+        }
+        .validate()
+        .is_err());
     }
 }

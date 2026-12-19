@@ -53,6 +53,23 @@ pub struct FormulaConfig {
     pub max_symbols: usize,
     /// Size of scripts and limits relative to their base.
     pub script_scale: Bounds,
+    /// M8.11b: relative weight of each template (see `formula.rs`); templates
+    /// not listed weigh 1. Absent (the default) draws templates uniformly,
+    /// as before, so earlier corpora are unchanged.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub template_weights: Option<BTreeMap<String, f64>>,
+}
+
+impl FormulaConfig {
+    /// One weight per template, in sampling order, or `None` for uniform.
+    pub fn weights(&self) -> Option<Vec<f64>> {
+        let w = self.template_weights.as_ref()?;
+        Some(
+            formula::template_names()
+                .map(|name| w.get(name).copied().unwrap_or(1.0))
+                .collect(),
+        )
+    }
 }
 
 #[derive(Deserialize, Serialize)]
@@ -107,6 +124,22 @@ impl MathConfig {
                 "need positive counts, max_depth 1..=8, max_symbols 1..=512, script_scale within [0.4, 1], line_gap within [0, 4], indent within [0, 8], pause_ms within [0, 10000], ornate_capitals and text_lines within [0, 1] and unit_space within [0, 2]"
                     .into(),
             );
+        }
+        if let Some(w) = &f.template_weights {
+            if let Some(name) = w
+                .keys()
+                .find(|k| !formula::template_names().any(|t| t == *k))
+            {
+                return Err(format!("unknown template {name} in template_weights"));
+            }
+            let weights = f.weights().expect("present");
+            if weights.iter().any(|x| !(x.is_finite() && *x >= 0.0))
+                || weights.iter().sum::<f64>() <= 0.0
+            {
+                return Err(
+                    "template_weights must be finite, non-negative, with a positive sum".into(),
+                );
+            }
         }
         if let Some(r) = &self.realism {
             r.validate()?;
@@ -388,7 +421,7 @@ pub fn sample(
         max_depth: cfg.formula.max_depth,
         max_symbols: cfg.formula.max_symbols,
     };
-    let page = formula::sample(rng, limits);
+    let page = formula::sample(rng, limits, cfg.formula.weights().as_deref());
     let texts: Vec<String> = page.lines.iter().map(latex::canonical).collect();
     let split = split_of(&texts.join("\n"), cfg.split_seed);
     let hand = hands[split][rng.usize(..hands[split].len())];
