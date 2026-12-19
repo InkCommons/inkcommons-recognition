@@ -250,7 +250,9 @@ fn pointer_types(s: &Value) -> Check<usize> {
 }
 
 /// The optional pad guide geometry of a sample, in ink coordinates (CSS px):
-/// `{ xHeight, lineHeight, baselineY, unit }`. Kept as written in the ZIP.
+/// `{ xHeight, lineHeight, baselineY, unit }`, and optionally the paper shown
+/// behind the pad: `paper`, `paperSize` (only with a paper other than
+/// `none`) and `margin` (only with `seyes`). Kept as written in the ZIP.
 fn guides(s: &Value) -> Check<()> {
     let Some(g) = s.get("guides") else {
         return Ok(());
@@ -264,11 +266,35 @@ fn guides(s: &Value) -> Check<()> {
         number("xHeight", 1e-3, 1e4),
         number("lineHeight", 1e-3, 1e4),
     );
+    let paper = g.get("paper");
+    let ruled = paper.is_some_and(|p| p != "none");
+    let paper_ok = paper.is_none_or(|p| {
+        ["none", "baseline", "lines", "grid", "seyes"]
+            .iter()
+            .any(|k| p == *k)
+    });
+    let size_ok =
+        g.get("paperSize").is_none() || (ruled && number("paperSize", 1e-3, 1e4).is_some());
+    let margin_ok = g.get("margin").is_none()
+        || (paper.is_some_and(|p| p == "seyes") && g["margin"].as_u64().is_some_and(|m| m <= 3));
     ensure(
-        keys(g, &["xHeight", "lineHeight", "baselineY", "unit"])
-            && g["unit"] == "CSS px"
+        keys(
+            g,
+            &[
+                "xHeight",
+                "lineHeight",
+                "baselineY",
+                "unit",
+                "paper",
+                "paperSize",
+                "margin",
+            ],
+        ) && g["unit"] == "CSS px"
             && x.zip(line).is_some_and(|(x, l)| x <= l)
-            && number("baselineY", -1e6, 1e6).is_some(),
+            && number("baselineY", -1e6, 1e6).is_some()
+            && paper_ok
+            && size_ok
+            && margin_ok,
         "guides",
     )
 }

@@ -417,6 +417,33 @@ async function testGuides({ readCaptureZip, writeCaptureZip }, collection) {
         files.set('manifest.json', JSON.stringify(edited, null, 2) + '\n');
         await assert.rejects(readCaptureZip(storeZip([...files])), /guides/, JSON.stringify(bad));
     }
+    // The paper behind the pad: optional, kept on read and rewrite, its
+    // combinations checked.
+    for (const paper of [{ paper: 'none' }, { paper: 'baseline', paperSize: 40 }, { paper: 'lines', paperSize: 40 },
+        { paper: 'grid', paperSize: 30.24 }, { paper: 'seyes', paperSize: 30.24, margin: 2 }, { paper: 'seyes' },
+        { paper: 'seyes', margin: 0 }]) {
+        const papered = { ...guides, ...paper };
+        const one = writeCaptureZip({ ...collection, samples: [{ ...collection.samples[0], guides: papered },
+            collection.samples[1]] });
+        assert.deepEqual(JSON.parse((await unpack(one)).get('manifest.json')).samples[0].guides, papered);
+        const back = await readCaptureZip(one);
+        assert.deepEqual(back.samples[0].guides, papered, JSON.stringify(paper));
+        assert.deepEqual(new Uint8Array(await writeCaptureZip(back).arrayBuffer()), new Uint8Array(await one.arrayBuffer()));
+    }
+    const seyes = { ...guides, paper: 'seyes', paperSize: 30.24, margin: 2 };
+    for (const bad of [{ paper: 'dots' }, { paper: 1 }, { paper: null }, { paperSize: 0 }, { paperSize: '30' },
+        { paperSize: Infinity }, { paperSize: 2e4 }, { margin: 4 }, { margin: -1 }, { margin: 1.5 }, { margin: '1' },
+        { paper: 'none', paperSize: 30, margin: undefined }, { paper: 'grid', margin: 1, paperSize: undefined },
+        { paper: undefined, paperSize: 30, margin: undefined }, { paper: undefined, paperSize: undefined, margin: 1 }]) {
+        const value = Object.fromEntries(Object.entries({ ...seyes, ...bad }).filter(([, v]) => v !== undefined));
+        const one = [{ ...collection.samples[0], guides: value }];
+        assert.throws(() => writeCaptureZip({ ...collection, samples: one }), /guides/, JSON.stringify(bad));
+        const files = await unpack(zip);
+        const edited = JSON.parse(files.get('manifest.json'));
+        edited.samples[0].guides = value;
+        files.set('manifest.json', JSON.stringify(edited, null, 2) + '\n');
+        await assert.rejects(readCaptureZip(storeZip([...files])), /guides/, JSON.stringify(bad));
+    }
 }
 
 // A run drawn from the prompt pools: draw, per-sample prompt ids, categories
