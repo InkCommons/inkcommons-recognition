@@ -56,6 +56,9 @@ pub enum Source {
     },
     /// Capture files extracted in the folder.
     Extracted,
+    /// One raw InkML file with a generated manifest, or (`derived`) filed by
+    /// hand with a CONSENT.md and no manifest (see [`crate::raw`]).
+    Raw { file: String, derived: bool },
 }
 
 impl Source {
@@ -63,6 +66,7 @@ impl Source {
         match self {
             Source::Zip { name, .. } => name.trim_end_matches(".zip").to_string(),
             Source::Extracted => EXTRACTED.to_string(),
+            Source::Raw { file, .. } => file.trim_end_matches(".inkml").to_string(),
         }
     }
 }
@@ -107,6 +111,10 @@ pub fn sources(dir: &Path) -> Vec<Source> {
     }
     if is_file(&dir.join("manifest.json")) && is_file(&dir.join("refs.tsv")) {
         out.push(Source::Extracted);
+    } else if out.is_empty() {
+        if let Some((file, derived)) = crate::raw::detect(dir, &names) {
+            out.push(Source::Raw { file, derived });
+        }
     }
     out
 }
@@ -225,6 +233,23 @@ fn digest_files(files: &BTreeMap<String, Vec<u8>>) -> String {
 /// Read and check one capture.
 pub fn open(ctx: &Context, id: &str) -> Result<Loaded, String> {
     let (dir, source) = resolve(ctx, id)?;
+    let folder = id.split('~').next().unwrap_or(id);
+    let listed_own = ctx.own_captures.iter().any(|o| o == id || o == folder);
+    if let Source::Raw { file, derived } = &source {
+        let p = crate::raw::load(&dir, file, *derived, listed_own)?;
+        return Ok(Loaded {
+            id: id.to_string(),
+            analysis_dir: dir.join("analysis").join(source.key()),
+            dir,
+            source,
+            sha256: p.sha256,
+            verified: p.verified,
+            own: p.own,
+            files: p.files,
+            capture: p.capture,
+            manifest: p.manifest,
+        });
+    }
     let (files, sha256, verified) = match &source {
         Source::Zip { name, listed } => {
             let bytes = ingest::read_limited(&dir.join(name), ctx.limits.max_zip)?;
@@ -239,10 +264,10 @@ pub fn open(ctx: &Context, id: &str) -> Result<Loaded, String> {
             let sum = digest_files(&files);
             (files, sum, false)
         }
+        Source::Raw { .. } => unreachable!("read above"),
     };
     let mut capture = capture::parse(&files).map_err(|e| format!("invalid capture: {e}"))?;
-    let folder = id.split('~').next().unwrap_or(id);
-    let own = ctx.own_captures.iter().any(|o| o == id || o == folder);
+    let own = listed_own;
     if own {
         // The maintainer's own ink: private evaluation and training, never published.
         capture.evaluation = true;
@@ -305,6 +330,18 @@ pub fn list(ctx: &Context) -> Vec<Value> {
                 } => log.get(sum),
                 _ => None,
             };
+            if let Source::Raw { .. } = source {
+                rows.push(match open(ctx, &id) {
+                    Ok(l) => json!({
+                        "id": id, "readable": true, "kind": l.capture.kind.as_str(),
+                        "set": "raw InkML", "samples": 1, "uses": uses(&l.capture),
+                        "input": l.capture.input, "analysed": analysed, "own": l.own,
+                        "raw": true, "lines": l.manifest["lines"],
+                    }),
+                    Err(_) => json!({"id": id, "readable": false}),
+                });
+                continue;
+            }
             rows.push(match logged {
                 Some(e) => json!({
                     "id": id, "readable": true, "kind": e["kind"], "set": e["set"],
@@ -378,7 +415,13 @@ pub fn meta(l: &Loaded) -> Value {
             "strokes": c.samples.iter().map(|s| s.strokes).sum::<usize>(),
         },
         "sha256": l.sha256,
-        "source": match &l.source { Source::Zip { .. } => "zip", Source::Extracted => "extracted" },
+        "source": match &l.source {
+            Source::Zip { .. } => "zip",
+            Source::Extracted => "extracted",
+            Source::Raw { derived: false, .. } => "raw-inkml",
+            Source::Raw { derived: true, .. } => "raw-inkml-derived",
+        },
+        "lines": m.get("lines"),
         "verified": l.verified,
         "own": l.own,
     })
@@ -413,6 +456,7 @@ pub fn sample(l: &Loaded, s: &capture::Sample) -> Value {
         "reading": reading(&e["reading"]),
         "adapted_reading": reading(&e["adaptedReading"]),
         "kind": l.capture.kind.as_str(),
+        "lines": e["lines"],
     })
 }
 

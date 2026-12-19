@@ -233,6 +233,7 @@ dependencies = [
  "inkcommons-eval",
  "inkcommons-inkml",
  "inkcommons-recognizer",
+ "roxmltree",
  "serde",
  "serde_json",
  "sha2",

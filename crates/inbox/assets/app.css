@@ -90,7 +90,7 @@ a:visited { color: var(--link); }
 input[type=file] { position: absolute; left: -9999px; }
 .button, button { display: inline-block; padding: .3rem .8rem; border: 1px solid var(--button-border); border-radius: .3rem; background: var(--button-bg); color: var(--button-fg); cursor: pointer; font: inherit; }
 button:disabled { background: var(--disabled-bg); color: var(--disabled-fg); border-color: var(--disabled-border); cursor: not-allowed; }
-input, select { font: inherit; background: var(--input-bg); color: var(--input-fg); border: 1px solid var(--input-border); border-radius: .2rem; padding: .1rem .3rem; }
+input, select, textarea { font: inherit; background: var(--input-bg); color: var(--input-fg); border: 1px solid var(--input-border); border-radius: .2rem; padding: .1rem .3rem; }
 label.theme { display: inline-flex; gap: .3rem; align-items: center; }
 table { border-collapse: collapse; width: 100%; margin-top: 1rem; font-size: .9rem; }
 th, td { border-bottom: 1px solid var(--rule); padding: .3rem .5rem; text-align: left; vertical-align: top; }
@@ -150,3 +150,9 @@ dialog header h2 { margin: 0; }
 .reading mark.accent { background: var(--mark-accent-bg); }
 .reading mark.ins { text-decoration: line-through; }
 .reading mark.del { color: var(--mark-del); padding: 0 1px; }
+.card dd { white-space: pre-line; }
+.raw-form { border: 1px solid var(--border); border-radius: .4rem; background: var(--surface); padding: .5rem .8rem; margin: .8rem 0; }
+.raw-form h3 { margin: .2rem 0; }
+.raw-form textarea { display: block; width: 100%; box-sizing: border-box; margin-top: .2rem; }
+.raw-form label.block { display: block; }
+.raw-fields { display: flex; flex-wrap: wrap; gap: .8rem; }

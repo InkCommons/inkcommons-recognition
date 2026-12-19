@@ -72,7 +72,7 @@ impl Context {
         self.ingest_dir().join("quarantine")
     }
 
-    fn today(&self) -> (String, String) {
+    pub(crate) fn today(&self) -> (String, String) {
         let (date, time) = util::now();
         (self.date.clone().unwrap_or(date), time)
     }
@@ -102,12 +102,12 @@ pub fn stored_name(original: &str) -> String {
     }
 }
 
-fn sha256(bytes: &[u8]) -> String {
+pub(crate) fn sha256(bytes: &[u8]) -> String {
     format!("{:x}", Sha256::digest(bytes))
 }
 
 /// Every ZIP already filed: SHA-256 to the folder holding it.
-fn known(ctx: &Context) -> BTreeMap<String, String> {
+pub(crate) fn known(ctx: &Context) -> BTreeMap<String, String> {
     let mut map = BTreeMap::new();
     for (dir, prefix) in [
         (ctx.captures(), "captures"),
@@ -149,7 +149,7 @@ pub fn read_log(ctx: &Context) -> Vec<Value> {
 }
 
 /// Create `<base>`, or `<base>-2`, `-3`… if taken. Never reuses a folder.
-fn new_folder(parent: &Path, base: &str) -> Result<(PathBuf, String), String> {
+pub(crate) fn new_folder(parent: &Path, base: &str) -> Result<(PathBuf, String), String> {
     for n in 1..1000 {
         let name = if n == 1 {
             base.to_string()
@@ -337,7 +337,7 @@ pub fn read_limited(path: &Path, max: u64) -> Result<Vec<u8>, String> {
     Ok(bytes)
 }
 
-fn finish(ctx: &Context, mut report: Value) -> Value {
+pub(crate) fn finish(ctx: &Context, mut report: Value) -> Value {
     let (_, time) = ctx.today();
     report["at"] = json!(time);
     if let Err(e) = ctx.prepare().and_then(|()| {

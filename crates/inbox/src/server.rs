@@ -4,6 +4,7 @@
 use crate::analysis::{self, Settings};
 use crate::config::{AuthMode, Serve};
 use crate::ingest::{self, Context};
+use crate::raw;
 use crate::registry::{self, Route};
 use crate::store::{self, Loaded};
 use crate::util::{self, Cidr};
@@ -548,22 +549,75 @@ fn analysis_status(app: &App, url: &str) -> Reply {
 
 /// Read a small JSON body.
 fn json_body(req: &mut Request) -> Result<Value, (u16, &'static str)> {
+    json_body_max(req, MAX_JSON_BODY)
+}
+
+fn json_body_max(req: &mut Request, max: usize) -> Result<Value, (u16, &'static str)> {
     if !header(req, "Content-Type").is_some_and(|t| t.starts_with("application/json")) {
         return Err((415, "send JSON with Content-Type: application/json"));
     }
     let length = req.body_length().ok_or((411, "Content-Length required"))?;
-    if length > MAX_JSON_BODY {
+    if length > max {
         return Err((413, "body too large"));
     }
     let mut body = Vec::new();
     req.as_reader()
-        .take(MAX_JSON_BODY as u64 + 1)
+        .take(max as u64 + 1)
         .read_to_end(&mut body)
         .map_err(|_| (400, "could not read the body"))?;
-    if body.len() > MAX_JSON_BODY {
+    if body.len() > max {
         return Err((413, "body too large"));
     }
     serde_json::from_slice(&body).map_err(|_| (400, "invalid JSON"))
+}
+
+/// A raw InkML upload: `{name, inkml}` to check it and get the form's
+/// suggestions, plus `form` to file it (see [`crate::raw`]).
+fn raw_inkml(app: &App, req: &mut Request, user: &str, file: bool) -> Reply {
+    // JSON escaping can at most double the InkML.
+    let body = match json_body_max(req, 2 * raw::MAX_BYTES + MAX_JSON_BODY) {
+        Ok(b) => b,
+        Err((s, m)) => return error(s, m),
+    };
+    let allowed: &[&str] = if file {
+        &["name", "inkml", "form"]
+    } else {
+        &["name", "inkml"]
+    };
+    if !body
+        .as_object()
+        .is_some_and(|o| o.keys().all(|k| allowed.contains(&k.as_str())))
+    {
+        return error(400, "unexpected fields");
+    }
+    let name = body["name"].as_str().unwrap_or_default();
+    let Some(inkml) = body["inkml"].as_str() else {
+        return error(400, "inkml must be the file's text");
+    };
+    if inkml.len() > raw::MAX_BYTES {
+        return error(413, "InkML too large");
+    }
+    if !file {
+        return match raw::check(inkml.as_bytes()) {
+            Ok(c) => {
+                let mut v = c.summary();
+                v["name"] = json!(raw::stored_name(name));
+                json_reply(200, &v)
+            }
+            Err(e) => error(422, &e),
+        };
+    }
+    let form = match raw::form(&body["form"]) {
+        Ok(f) => f,
+        Err(e) => return error(400, &e),
+    };
+    let report = raw::file(&app.ctx, name, inkml.as_bytes(), &form, user);
+    let status = if report["status"] == "accepted" {
+        200
+    } else {
+        422
+    };
+    json_reply(status, &report)
 }
 
 fn route(app: &App, req: &mut Request, user: &str) -> Reply {
@@ -682,6 +736,13 @@ pub fn handle(app: &App, req: &mut Request) -> Reply {
                 Err((s, m)) => error(s, m),
             }
         }
+        (Method::Post, "/api/inkml" | "/api/inkml/check") => match authenticate(app, req, &seen) {
+            Ok(user) => match same_origin(app, req, &seen) {
+                Ok(()) => raw_inkml(app, req, &user, path == "/api/inkml"),
+                Err(m) => error(403, m),
+            },
+            Err((s, m)) => error(s, m),
+        },
         (Method::Post, "/api/analyse" | "/api/route") => {
             reap(app);
             match authenticate(app, req, &seen) {

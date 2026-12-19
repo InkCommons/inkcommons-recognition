@@ -10,7 +10,7 @@ const strings = {
   en: {
     other: 'Français', title: 'InkCommons intake', login: 'Sign in',
     loginHelp: 'Paste the upload token. It stays in this tab only.', token: 'Token', signIn: 'Sign in',
-    upload: 'Upload capture ZIPs', drop: 'Drop ZIPs here, or', choose: 'choose files', file: 'File',
+    upload: 'Upload capture ZIPs or InkML files', drop: 'Drop ZIPs or .inkml files here, or', choose: 'choose files', file: 'File',
     status: 'Status', samples: 'Samples', reasons: 'Reasons', destination: 'Folder', recent: 'Recent ingests',
     at: 'Time (UTC)', kind: 'Kind', uses: 'Uses', input: 'Input', by: 'By',
     privacy: 'Private service. Nothing leaves this machine. Publication of any ink needs a separate explicit go.',
@@ -50,11 +50,22 @@ const strings = {
     strokeOrder: 'stroke order', stroke: 'Stroke', start: 'Start', duration: 'Duration', points: 'Points',
     gapBefore: 'Pen up before', spaceHelp: 'Space: play or pause. Escape: close.', inkOf: 'Ink of',
     replayInk: 'replay the ink of',
+    expectedText: 'Expected text', prefilled: 'Prefilled from the file’s truth annotation. The demo writes ' +
+      'the model’s reading there, not the truth: check and correct it.', noTruth: 'No truth annotation in the file.',
+    typeText: 'text', typeNumber: 'numbers', typeFormula: 'formula (LaTeX)', lines: 'Lines',
+    singleLine: 'single line', multiLine: 'multi-line', myInk: 'it’s my ink (maintainer, private)',
+    allowEval: 'evaluation allowed', allowTrain: 'training allowed', ccby: 'CC BY 4.0 licence accepted',
+    fileIt: 'File it', filed: 'Filed in', traces: 'traces', nPoints: 'points', timed: 'with time',
+    untimedFile: 'no time channel', tooLarge: 'file too large', rawInkml: 'raw InkML (generated manifest)',
+    rawDerived: 'raw InkML, manifest derived from CONSENT.md', multilinePending: 'multi-line: segmentation to come, ' +
+      'read as one line', linesCount: 'lines', notConfirmed: 'no expected text: not analysed',
+    'im-finger': 'finger', 'im-stylus-screen': 'stylus on screen', 'im-pen-tablet': 'pen tablet',
+    'im-mouse': 'mouse', 'im-trackpad': 'trackpad', 'im-other': 'other',
   },
   fr: {
     other: 'English', title: 'Réception InkCommons', login: 'Connexion',
     loginHelp: 'Collez le jeton d’envoi. Il reste dans cet onglet seulement.', token: 'Jeton', signIn: 'Se connecter',
-    upload: 'Envoyer des ZIP de capture', drop: 'Déposez des ZIP ici, ou', choose: 'choisissez des fichiers',
+    upload: 'Envoyer des ZIP de capture ou des fichiers InkML', drop: 'Déposez des ZIP ou des .inkml ici, ou', choose: 'choisissez des fichiers',
     file: 'Fichier', status: 'État', samples: 'Échantillons', reasons: 'Motifs', destination: 'Dossier',
     recent: 'Réceptions récentes', at: 'Heure (UTC)', kind: 'Type', uses: 'Usages', input: 'Saisie', by: 'Par',
     privacy: 'Service privé. Rien ne quitte cette machine. Toute publication d’encre demande un accord explicite à part.',
@@ -98,6 +109,17 @@ const strings = {
     stroke: 'Trait', start: 'Début', duration: 'Durée', points: 'Points', gapBefore: 'Levé avant',
     spaceHelp: 'Espace : lecture ou pause. Échap : fermer.', inkOf: 'Encre de',
     replayInk: 'rejouer l’encre de',
+    expectedText: 'Texte attendu', prefilled: 'Prérempli depuis l’annotation « truth » du fichier. La démo y écrit ' +
+      'la lecture du modèle, pas la vérité : relisez et corrigez.', noTruth: 'Pas d’annotation « truth » dans le fichier.',
+    typeText: 'texte', typeNumber: 'nombres', typeFormula: 'formule (LaTeX)', lines: 'Lignes',
+    singleLine: 'une ligne', multiLine: 'plusieurs lignes', myInk: 'c’est mon encre (mainteneur, privée)',
+    allowEval: 'évaluation permise', allowTrain: 'entraînement permis', ccby: 'licence CC BY 4.0 acceptée',
+    fileIt: 'Classer', filed: 'Classé dans', traces: 'traits', nPoints: 'points', timed: 'avec le temps',
+    untimedFile: 'pas de canal temps', tooLarge: 'fichier trop gros', rawInkml: 'InkML brut (manifeste généré)',
+    rawDerived: 'InkML brut, manifeste déduit de CONSENT.md', multilinePending: 'multiligne : segmentation à venir, ' +
+      'lu comme une seule ligne', linesCount: 'lignes', notConfirmed: 'pas de texte attendu : non analysé',
+    'im-finger': 'doigt', 'im-stylus-screen': 'stylet sur écran', 'im-pen-tablet': 'tablette graphique',
+    'im-mouse': 'souris', 'im-trackpad': 'pavé tactile', 'im-other': 'autre',
   },
 };
 
@@ -297,7 +319,130 @@ async function recent() {
   }
 }
 
-async function send(files) {
+// ---------------------------------------------------------------------------
+// Raw InkML files: check each on the server, then a form per file.
+
+const MAX_INKML = 4 * 1024 * 1024;
+const INPUT_METHODS = ['finger', 'stylus-screen', 'pen-tablet', 'mouse', 'trackpad', 'other'];
+
+function choice(name, options, value) {
+  const select = el('select');
+  select.name = name;
+  for (const [v, label] of options) {
+    const o = el('option', label);
+    o.value = v;
+    select.append(o);
+  }
+  select.value = value;
+  return select;
+}
+
+function labelled(text, control) {
+  const label = el('label', `${text} `);
+  label.append(control);
+  return label;
+}
+
+async function rawForm(file) {
+  const box = el('form', null, 'raw-form');
+  box.append(el('h3', file.name));
+  $('raw-forms').append(box);
+  const status = el('p', null, '');
+  status.setAttribute('role', 'status');
+  if (file.size > MAX_INKML) {
+    status.textContent = `${t('tooLarge')} (> 4 MiB)`;
+    status.className = 'error';
+    box.append(status);
+    return;
+  }
+  const inkml = await file.text();
+  let info;
+  try {
+    info = await api('api/inkml/check', {
+      method: 'POST', body: JSON.stringify({ name: file.name, inkml }),
+      headers: headers({ 'Content-Type': 'application/json', 'X-CSRF-Token': csrf }),
+    });
+  } catch (e) {
+    status.textContent = `${t('rejected')}: ${e.message}`;
+    status.className = 'error';
+    box.append(status);
+    return;
+  }
+  box.append(el('p', `${info.traces} ${t('traces')}, ${info.points} ${t('nPoints')}, ` +
+    `${info.timed ? t('timed') : t('untimedFile')}`, 'muted'));
+  const text = el('textarea');
+  text.rows = Math.min(8, Math.max(2, (info.truth || '').split('\n').length + 1));
+  text.value = info.truth || '';
+  text.required = true;
+  const textLabel = el('label', null, 'block');
+  textLabel.append(el('span', t('expectedText')), text);
+  box.append(textLabel, el('p', info.truth ? t('prefilled') : t('noTruth'), 'muted'));
+  const type = choice('type', [['text', t('typeText')], ['number', t('typeNumber')], ['formula', t('typeFormula')]], 'text');
+  const lines = choice('lines', [['single', t('singleLine')], ['multi', t('multiLine')]],
+    (info.lines || 1) > 1 ? 'multi' : 'single');
+  text.addEventListener('input', () => { if (text.value.trim().includes('\n')) lines.value = 'multi'; });
+  const language = choice('language', [['fr', 'fr'], ['en', 'en'], ['und', 'und']],
+    ['fr', 'en'].includes(info.language) ? info.language : lang);
+  const input = choice('input', INPUT_METHODS.map(m => [m, t(`im-${m}`)]), 'stylus-screen');
+  const row = el('p', null, 'raw-fields');
+  row.append(labelled(t('type'), type), labelled(t('lines'), lines), labelled(t('language'), language),
+    labelled(t('inputMethod'), input));
+  box.append(row);
+  const check = (key, checked) => {
+    const c = el('input');
+    c.type = 'checkbox';
+    c.checked = checked;
+    const l = el('label');
+    l.append(c, ` ${t(key)}`);
+    return [c, l];
+  };
+  const [own, ownLabel] = check('myInk', true);
+  const [evaluation, evalLabel] = check('allowEval', true);
+  const [training, trainLabel] = check('allowTrain', false);
+  const [licence, licenceLabel] = check('ccby', false);
+  const uses = el('span', null, 'raw-uses');
+  uses.append(evalLabel, ' ', trainLabel, ' ', licenceLabel);
+  uses.hidden = true;
+  own.addEventListener('change', () => { uses.hidden = own.checked; });
+  training.addEventListener('change', () => { if (training.checked) evaluation.checked = true; });
+  evaluation.addEventListener('change', () => { if (!evaluation.checked) training.checked = false; });
+  const owner = el('p');
+  owner.append(ownLabel, ' ', uses);
+  const submit = el('button', t('fileIt'));
+  submit.type = 'submit';
+  box.append(owner, submit, ' ', status);
+  box.addEventListener('submit', async event => {
+    event.preventDefault();
+    submit.disabled = true;
+    status.className = '';
+    status.textContent = t('sending');
+    const form = {
+      text: text.value, type: type.value, lines: lines.value, language: language.value, input: input.value,
+      own: own.checked,
+    };
+    if (!own.checked) Object.assign(form, { evaluation: evaluation.checked, training: training.checked, licence: licence.checked });
+    try {
+      const r = await api('api/inkml', {
+        method: 'POST', body: JSON.stringify({ name: file.name, inkml, form }),
+        headers: headers({ 'Content-Type': 'application/json', 'X-CSRF-Token': csrf }),
+      });
+      status.replaceChildren(`${t('filed')} `, folderLink(r.destination));
+      status.className = 'accepted';
+      for (const c of box.querySelectorAll('input, select, textarea')) c.disabled = true;
+      await recent().catch(() => {});
+    } catch (e) {
+      status.textContent = `${t('rejected')}: ${e.message}`;
+      status.className = 'error';
+      submit.disabled = false;
+    }
+  });
+}
+
+async function send(all) {
+  const inkml = all.filter(f => f.name.toLowerCase().endsWith('.inkml'));
+  for (const f of inkml) await rawForm(f);
+  const files = all.filter(f => !inkml.includes(f));
+  if (!files.length) return;
   const table = $('results');
   table.hidden = false;
   for (const file of files) {
@@ -832,7 +977,10 @@ function metaRows(m) {
       (m.guides.x_height ? `, ${t('xHeight')} ${m.guides.x_height.map(x => Math.round(x)).join('–')} px` : '')
     : t('none');
   const run = m.run ? `${m.run.set}: ${m.run.exact}/${m.run.count} ${t('exact').toLowerCase()}, CER ${pct(m.run.cer)}` : null;
-  const source = m.source === 'extracted' ? t('extracted') : (m.verified ? t('listed') : t('notListed'));
+  const source = {
+    extracted: t('extracted'), 'raw-inkml': t('rawInkml'), 'raw-inkml-derived': t('rawDerived'),
+  }[m.source] ?? '';
+  const verified = m.verified ? t('listed') : t('notListed');
   const list = [m.list, m.set !== m.list ? m.set : null, m.prompts ? `v${m.prompts.version}` : null,
     m.split ? `(${m.split})` : null, m.draw ? `${m.draw.pool} · ${m.draw.category}` : null].filter(Boolean).join(' · ');
   return [
@@ -843,7 +991,8 @@ function metaRows(m) {
     ['counts', `${m.counts.samples} ${t('samples').toLowerCase()}, ${m.counts.confirmed} ${t('confirmed')}, ` +
       `${m.counts.strokes} ${t('strokes')}`],
     ['readingTypes', Object.entries(m.output_types || {}).map(([k, v]) => `${k} ${v}`).join(', ')],
-    ['run', run], ['source', source],
+    ['run', run], ['source', [source, m.source === 'extracted' ? '' : verified].filter(Boolean).join(' · ')],
+    ['lines', m.lines ? (m.lines === 'multi' ? t('multiLine') : t('singleLine')) : null],
   ];
 }
 
@@ -1026,13 +1175,16 @@ function card(data, s) {
   }).catch(() => { ink.textContent = '⚠'; });
   const info = el('dl');
   const rows = [[t('prompt'), s.prompt]];
-  if (s.reference !== s.prompt) rows.push([t('reference'), s.reference]);
+  const flat = v => String(v ?? '').replace(/\s+/g, ' ');
+  if (flat(s.reference) !== flat(s.prompt)) rows.push([t('reference'), s.reference]);
   if (s.output_type) rows.push([t('type'), s.output_type]);
   if (s.reading) rows.push([t('stored'), `${s.reading.text ?? '∅'} (${pct(s.reading.cer)})`]);
   if (s.adapted_reading) rows.push([t('adapted'), `${s.adapted_reading.text ?? '∅'} (${pct(s.adapted_reading.cer)})`]);
   if (!s.confirmed) rows.push(['', `${t('confirmed')}: ${t('no')}`]);
   for (const [k, v] of rows) info.append(el('dt', k), el('dd', v));
   div.append(info);
+  if (!s.confirmed && data.meta.source?.startsWith('raw-inkml')) div.append(el('div', t('notConfirmed'), 'untimed'));
+  if (s.lines > 1) div.append(el('div', t('multilinePending'), 'untimed'));
   for (const [tag, r] of Object.entries(s.analysis || {})) div.append(modelBlock(tag, r, data.meta.kind));
   return div;
 }
