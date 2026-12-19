@@ -41,6 +41,10 @@ delta_l\t8
 delta_b\t12
 mean_delta_bn\t0.3958
 mean_delta_e\t0.3595
+separator_expression_rate\t0.3333
+separator_within_1_error\t0.3333
+separator_within_2_errors\t0.6667
+separator_delta_c\t4
 ";
     assert_eq!(summary, expected);
 }
@@ -102,6 +106,43 @@ fn layout_only_references_are_compared_by_layout() {
         "symbol_classes_recall\t0.8750",
         "symbols\t8",
         "delta_s\t0",
+    ] {
+        assert!(out.lines().any(|l| l == row), "{row}\n{out}");
+    }
+}
+
+/// A decimal comma read as a point is one class error in the main rows and
+/// none in the separator-insensitive rows.
+#[test]
+fn separator_rows_fold_decimal_separators() {
+    let dir = std::path::Path::new("../../data/generated")
+        .join(format!("test-score-separator-{}", std::process::id()));
+    let (refs, hyps) = (dir.join("refs"), dir.join("hyps"));
+    std::fs::create_dir_all(&refs).unwrap();
+    std::fs::create_dir_all(&hyps).unwrap();
+    let graph = |latex: &str| {
+        let mut g = inkcommons_math::LabelGraph::from_latex(latex).unwrap();
+        g.symbols.iter_mut().for_each(|s| s.source = None);
+        inkcommons_math::lg::write(&g)
+    };
+    std::fs::write(refs.join("fr.lg"), graph("0{,}25")).unwrap();
+    std::fs::write(hyps.join("fr.lg"), graph("0.25")).unwrap();
+    std::fs::write(refs.join("other.lg"), graph("x, 1")).unwrap();
+    std::fs::write(hyps.join("other.lg"), graph("x. 1")).unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_inkrec"))
+        .args(["score-math"])
+        .args([&refs, &hyps])
+        .output()
+        .unwrap();
+    std::fs::remove_dir_all(&dir).unwrap();
+    assert!(output.status.success());
+    let out = String::from_utf8(output.stdout).unwrap();
+    for row in [
+        "expression_rate\t0.0000",
+        "delta_c\t2",
+        // Only the comma between digits folds; `x, 1` keeps its error.
+        "separator_expression_rate\t0.5000",
+        "separator_delta_c\t1",
     ] {
         assert!(out.lines().any(|l| l == row), "{row}\n{out}");
     }

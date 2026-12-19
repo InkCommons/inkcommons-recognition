@@ -1,5 +1,6 @@
 type PointerType = 'pen' | 'mouse' | 'touch' | 'unknown';
 type Language = 'fr' | 'en' | 'und';
+type PageLanguage = 'fr' | 'en';
 
 interface PadStroke {
     pointerType: PointerType;
@@ -13,6 +14,12 @@ export interface CaptureSample {
     pointerTypes: PointerType[];
     language: Language;
     excluded?: boolean;
+    /**
+     * The language of the page the prompt was shown on, which sets the decimal
+     * separator shown (fr: comma, en: point). `text` keeps what was written.
+     * Absent in older ZIPs.
+     */
+    lang?: PageLanguage;
     /** Lowest and highest pressure of the ink. Derived from the ink, also for older ZIPs. */
     pressure?: { min: number; max: number };
     /** The pad's guides when the sample was written, in ink coordinates. Absent in older ZIPs. */
@@ -74,6 +81,8 @@ export interface CaptureDraw {
 /** How the writer wrote (M1.5). `detail`, a short free text without personal or brand information, goes with `other` only. */
 export type InputMethod = 'finger' | 'stylus-screen' | 'pen-tablet' | 'mouse' | 'trackpad' | 'other';
 export const inputMethods: readonly InputMethod[];
+/** Page languages a sample may record in `lang`. */
+export const pageLanguages: readonly PageLanguage[];
 export type CaptureInput =
     | { method: Exclude<InputMethod, 'other'>; guessed: InputMethod }
     | { method: 'other'; detail: string; guessed: InputMethod };
@@ -177,7 +186,7 @@ export function writeCaptureZip(collection: {
     /** Needs a reading on every sample. */
     run?: CaptureRun | null;
     samples: readonly (CaptureSample | { text: string; prompt?: string; strokes: readonly PadStroke[]; guides?: CaptureGuides;
-        reading?: CaptureReading; adaptedReading?: CaptureAdaptedReading })[];
+        reading?: CaptureReading; adaptedReading?: CaptureAdaptedReading; lang?: PageLanguage })[];
 }): Blob;
 
 /** One capture-profile InkML document for pad strokes. Escape `truth` for XML first. */

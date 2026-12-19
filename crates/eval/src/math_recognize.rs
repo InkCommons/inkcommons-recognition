@@ -74,6 +74,10 @@ pub fn run(
     let (mut lines, mut seconds, mut slowest) = (0usize, 0f64, 0f64);
     // Canonical LaTeX of each reference and first reading, by file stem.
     let mut latex = String::from("id\treference\thypothesis\n");
+    // Lines of formulas written without the handwritten model shown, when the
+    // capture page recorded `model_shown` (docs/data/math-capture.md).
+    let mut unshown = std::collections::BTreeSet::new();
+    let mut shown_counts = std::collections::BTreeMap::<&str, usize>::new();
     for row in index.lines() {
         let row: Value = serde_json::from_str(row)?;
         if let Some(list) = list {
@@ -84,6 +88,13 @@ pub fn run(
                 continue;
             }
         }
+        let model_shown = match row.get("model_shown") {
+            None => None,
+            Some(v) => Some(
+                v.as_bool()
+                    .ok_or("index row: model_shown must be a boolean")?,
+            ),
+        };
         let path = row["path"].as_str().ok_or("index row without a path")?;
         let page = row["id"].as_u64().ok_or("index row without an id")?;
         if !Path::new(path)
@@ -175,6 +186,15 @@ pub fn run(
                 }
             }
             let name = format!("{page:08}-{l}.lg");
+            let key = match model_shown {
+                None => "absent",
+                Some(true) => "true",
+                Some(false) => "false",
+            };
+            *shown_counts.entry(key).or_default() += 1;
+            if model_shown == Some(false) {
+                unshown.insert(format!("{page:08}-{l}"));
+            }
             fs::write(out.join("references").join(&name), lg::write(&reference))?;
             fs::write(out.join("hypotheses").join(&name), lg::write(&hypothesis))?;
             let tex = |g: &LabelGraph| {
@@ -200,6 +220,7 @@ pub fn run(
         "seconds": seconds, "slowest_seconds": slowest, "candidates": candidates,
         "mean_candidates": offered as f64 / lines.max(1) as f64,
         "top_k_exact": found.iter().map(|&f| f as f64 / lines.max(1) as f64).collect::<Vec<_>>(),
+        "model_shown": shown_counts,
     });
     fs::write(out.join("latex.tsv"), latex)?;
     fs::write(out.join("run.json"), serde_json::to_vec_pretty(&run)?)?;
@@ -212,7 +233,20 @@ pub fn run(
             .collect::<Vec<_>>()
     );
     if score {
-        crate::math_cli::run(&out.join("references"), &out.join("hypotheses"), false)?;
+        // Next to every line, the lines written without the model shown, when
+        // any line records the field.
+        let recorded = shown_counts.keys().any(|k| *k != "absent");
+        let subsets: Vec<(&str, &std::collections::BTreeSet<String>)> = if recorded {
+            vec![("model_shown_false", &unshown)]
+        } else {
+            Vec::new()
+        };
+        crate::math_cli::run_with(
+            &out.join("references"),
+            &out.join("hypotheses"),
+            false,
+            &subsets,
+        )?;
     }
     Ok(())
 }

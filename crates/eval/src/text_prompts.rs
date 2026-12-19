@@ -434,7 +434,15 @@ pub fn check_draw(manifest: &Value, pool: &Pool) -> Result<(), String> {
             .get(id)
             .filter(|_| ids.contains(&id))
             .ok_or(format!("sample: {id} was not drawn"))?;
-        if sample["prompt"] != p.text.as_str()
+        // A prompt of language und may be shown with the decimal separator
+        // of the page language (crate::decimals::shown_as).
+        let shown = sample["prompt"].as_str().unwrap_or_default();
+        let prompt_ok =
+            shown == p.text || (p.language == "und" && crate::decimals::shown_as(shown, &p.text));
+        if !prompt_ok
+            || sample
+                .get("lang")
+                .is_some_and(|l| !crate::decimals::LANGS.iter().any(|k| l == *k))
             || sample["category"] != p.category.as_str()
             || sample["outputType"] != p.output_type.name()
         {
@@ -571,6 +579,22 @@ mod tests {
         let mut edited = manifest(&pool, &fr, "words");
         edited["samples"][0]["prompt"] = json!("autre");
         assert!(check_draw(&edited, &pool).is_err());
+        // Decimals of language und may be shown in the page convention.
+        let mut shown = manifest(&pool, &["n015", "n026", "n028"], "numbers");
+        shown["samples"][0]["prompt"] = json!("3.14");
+        shown["samples"][0]["lang"] = json!("en");
+        shown["samples"][1]["prompt"] = json!("-273,15");
+        shown["samples"][1]["lang"] = json!("fr");
+        shown["samples"][2]["prompt"] = json!("1\u{202f}000");
+        assert_eq!(check_draw(&shown, &pool), Ok(()));
+        shown["samples"][0]["lang"] = json!("de");
+        assert!(check_draw(&shown, &pool).is_err(), "unknown lang");
+        // English-only thousands keep their comma.
+        let mut en = manifest(&pool, &["n032"], "numbers");
+        en["language"] = json!("en");
+        assert_eq!(check_draw(&en, &pool), Ok(()));
+        en["samples"][0]["prompt"] = json!("1.000");
+        assert!(check_draw(&en, &pool).is_err(), "n032 is not und");
         let mut repeated = manifest(&pool, &fr, "words");
         repeated["draw"]["ids"][1] = json!(fr[0]);
         assert!(check_draw(&repeated, &pool).is_err());

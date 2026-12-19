@@ -85,6 +85,7 @@ export async function testCollection({ readCaptureZip, writeCaptureZip, inkmlDoc
     await testReadings({ readCaptureZip, writeCaptureZip }, collection);
     await testDraw({ readCaptureZip, writeCaptureZip }, collection);
     await testGuides({ readCaptureZip, writeCaptureZip }, collection);
+    await testLang({ readCaptureZip, writeCaptureZip }, collection);
     await testAdapted({ readCaptureZip, writeCaptureZip }, collection);
     for (const index of [8, 14, 30, 75, bytes.length - 30, bytes.length - 7]) {
         const bad = bytes.slice();
@@ -390,6 +391,32 @@ async function testAdapted({ readCaptureZip, writeCaptureZip }, collection) {
 
 // The pad's guide geometry per sample, in ink coordinates. Optional: kept on
 // read and rewrite, absent from older ZIPs, checked when present.
+// The page language of a sample: optional, fr or en, kept on read and rewrite.
+// The text keeps the decimal separator it was written with, whatever `lang`.
+async function testLang({ readCaptureZip, writeCaptureZip }, collection) {
+    assert.ok(collection.samples.every(s => !('lang' in s)));
+    const pad = (text, lang) => ({ text, lang, strokes: [{ pointerType: 'pen',
+        points: [{ x: 0, y: 0, t: 0, pressure: 0.5 }] }] });
+    const zip = writeCaptureZip({ list: 'fr', samples: [pad('3,14', 'fr'), pad('3.14', 'en'),
+        pad('-273,15', 'en'), { ...pad('42'), lang: undefined }] });
+    const manifest = JSON.parse((await unpack(zip)).get('manifest.json'));
+    assert.deepEqual(manifest.samples.map(s => s.lang), ['fr', 'en', 'en', undefined]);
+    assert.deepEqual(Object.keys(manifest.samples[0]), ['id', 'file', 'prompt', 'corrected', 'pointerTypes', 'pressure', 'lang']);
+    const read = await readCaptureZip(zip);
+    assert.deepEqual(read.samples.map(s => [s.text, s.lang]),
+        [['3,14', 'fr'], ['3.14', 'en'], ['-273,15', 'en'], ['42', undefined]]);
+    assert.ok(!('lang' in read.samples[3]));
+    assert.deepEqual(new Uint8Array(await writeCaptureZip(read).arrayBuffer()), new Uint8Array(await zip.arrayBuffer()));
+    for (const bad of ['FR', 'und', 'de', '', 1]) {
+        assert.throws(() => writeCaptureZip({ list: 'fr', samples: [pad('3,14', bad)] }), /lang/, String(bad));
+        const files = await unpack(zip);
+        const edited = JSON.parse(files.get('manifest.json'));
+        edited.samples[0].lang = bad;
+        files.set('manifest.json', JSON.stringify(edited, null, 2) + '\n');
+        await assert.rejects(readCaptureZip(storeZip([...files])), /lang/, String(bad));
+    }
+}
+
 async function testGuides({ readCaptureZip, writeCaptureZip }, collection) {
     assert.ok(collection.samples.every(s => !('guides' in s)));
     const guides = { xHeight: 40, lineHeight: 153.85, baselineY: 107.7, unit: 'CSS px' };

@@ -46,7 +46,9 @@ For each ZIP:
      settings) and `adaptedReading` (same model and reading type, one adapter
      hash, split `train` or `heldout`), and the `run` summary (count equal to
      the samples, exact ≤ count, valid time, `categories` matching the
-     samples). The rules are those of `readCaptureZip` in `collection.mjs`;
+     samples), and each sample's optional page language `lang` (`fr` or
+     `en`; the text keeps either decimal separator). The rules are those of
+     `readCaptureZip` in `collection.mjs`;
      `crates/inbox/tests/data/site/` holds ZIPs written by it
      (`node crates/wasm/js/site-capture-zips.mjs`), and the check script
      verifies they are current.
@@ -54,7 +56,9 @@ For each ZIP:
      name, version and SHA-256 against this repository's list (`math-v1` and
      `math-v3` go to the test split, `math-v2` to the dev split, and the
      Evaluate page's `math-eval-v1` to `eval-extra`, never test or dev), the
-     licence, uses and input method, each formula's canonical LaTeX against the list, `refs.tsv`, the
+     licence, uses and input method, each formula's canonical LaTeX against the list
+     (the prompt form or its French decimal-comma form, as the optional `lang`
+     requires; an optional boolean `model_shown`), `refs.tsv`, the
      InkML annotations of every confirmed formula, and each optional
      `pressure` (against the ink of confirmed formulas), `guides` and
      `reading` (the Evaluate page's maths reading: token errors, token error
@@ -95,7 +99,10 @@ For each ZIP:
    - **Words:** `ingest/words-index.jsonl` is rebuilt from every accepted
      words ZIP in the log, one row per sample: language, list, set, uses,
      input method, prompt, reference text, stroke count and the reading's
-     errors and CER. Later evaluations read it; it is never in Git.
+     errors and CER. It also copies the sample's page language, `lang`
+     (`fr`, `en`, or null when the ZIP has none); the text keeps the decimal
+     separator it was written with. Later evaluations read it; it is never in
+     Git.
 6. **Report.** One JSON object per ZIP, also appended to `ingest/log.jsonl`:
    `status`, `reasons`, `kind`, `list`, `set`, `split`, `samples`,
    `confirmed`, `uses`, `licence`, `publishable`, `credit` (`anonymous` or

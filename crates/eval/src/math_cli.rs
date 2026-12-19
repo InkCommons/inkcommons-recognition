@@ -1,9 +1,13 @@
 //! `inkrec score-math`: label graph metrics over directories of `.lg` files.
-//! References without strokes are compared by layout (symLG).
+//! References without strokes are compared by layout (symLG). Each summary
+//! also gives separator-insensitive rows (`separator_*`): a `,` between two
+//! digits is read as `.` in both graphs (`decimals::fold_graph`), so
+//! `0,25` against `0.25` shows apart from other errors.
 
+use inkcommons_eval::decimals::fold_graph;
 use inkcommons_eval::math::{compare, compare_layout, ratio, Summary};
 use inkcommons_math::{lg, LabelGraph};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 /// `.lg` files of a directory by file stem.
@@ -28,6 +32,17 @@ fn graphs(dir: &Path) -> Result<BTreeMap<String, LabelGraph>, String> {
 }
 
 pub fn run(reference_dir: &Path, hypothesis_dir: &Path, per_file: bool) -> Result<(), String> {
+    run_with(reference_dir, hypothesis_dir, per_file, &[])
+}
+
+/// As [`run`], with one more summary column per named subset of file stems
+/// (for example the formulas written without the handwritten model shown).
+pub fn run_with(
+    reference_dir: &Path,
+    hypothesis_dir: &Path,
+    per_file: bool,
+    subsets: &[(&str, &BTreeSet<String>)],
+) -> Result<(), String> {
     let references = graphs(reference_dir)?;
     if references.is_empty() {
         return Err(format!("{}: no .lg files", reference_dir.display()));
@@ -54,19 +69,25 @@ pub fn run(reference_dir: &Path, hypothesis_dir: &Path, per_file: bool) -> Resul
     }
     let unit = if layout { "symbols" } else { "strokes" };
     let empty = LabelGraph::default();
-    let mut summary = Summary::default();
+    let columns = 1 + subsets.len();
+    let mut summaries = vec![Summary::default(); columns];
+    let mut folded = vec![Summary::default(); columns];
     if per_file {
         println!("id\tmissing\t{unit}\tdelta_c\tdelta_s\tdelta_r\tdelta_b\tdelta_bn\tdelta_e\tstructure\tlabel_errors");
     }
     for (id, reference) in &references {
         let hypothesis = hypotheses.get(id);
         let hypothesis_graph = hypothesis.unwrap_or(&empty);
-        let c = if layout {
-            compare_layout(reference, hypothesis_graph)
-        } else {
-            compare(reference, hypothesis_graph)
-        }
-        .map_err(|e| format!("{id}: {e}"))?;
+        let score = |r: &LabelGraph, h: &LabelGraph| {
+            if layout {
+                compare_layout(r, h)
+            } else {
+                compare(r, h)
+            }
+            .map_err(|e| format!("{id}: {e}"))
+        };
+        let c = score(reference, hypothesis_graph)?;
+        let f = score(&fold_graph(reference), &fold_graph(hypothesis_graph))?;
         if per_file {
             let p = &c.primitives;
             println!(
@@ -85,19 +106,36 @@ pub fn run(reference_dir: &Path, hypothesis_dir: &Path, per_file: bool) -> Resul
                     .map_or("-".into(), |e| e.to_string()),
             );
         }
-        summary.add(&c, hypothesis.is_none());
+        let missing = hypothesis.is_none();
+        let member = std::iter::once(true).chain(subsets.iter().map(|(_, ids)| ids.contains(id)));
+        for (k, member) in member.enumerate() {
+            if member {
+                summaries[k].add(&c, missing);
+                folded[k].add(&f, missing);
+            }
+        }
     }
     if per_file {
         println!();
     }
-    print_summary(&summary, layout);
+    let names: Vec<&str> = subsets.iter().map(|(name, _)| *name).collect();
+    print_summary(&summaries, &folded, &names, layout);
     Ok(())
 }
 
-fn print_summary(s: &Summary, layout: bool) {
+fn mean(sum: f64, count: usize) -> f64 {
+    if count == 0 {
+        0.
+    } else {
+        sum / count as f64
+    }
+}
+
+/// The rows of one summary column, and its separator-insensitive rows.
+fn rows(s: &Summary, f: &Summary, layout: bool) -> Vec<(&'static str, String)> {
     let o = &s.objects;
     let p = &s.primitives;
-    let rows: [(&str, String); 22] = [
+    let mut rows = vec![
         ("expressions", s.expressions.to_string()),
         ("missing", s.missing.to_string()),
         ("expression_rate", format!("{:.4}", s.rate(s.within[0]))),
@@ -150,18 +188,47 @@ fn print_summary(s: &Summary, layout: bool) {
         ("delta_b", p.total().to_string()),
         (
             "mean_delta_bn",
-            format!("{:.4}", s.total_rate_sum / s.expressions as f64),
+            format!("{:.4}", mean(s.total_rate_sum, s.expressions)),
         ),
         (
             "mean_delta_e",
-            format!("{:.4}", s.weighted_rate_sum / s.expressions as f64),
+            format!("{:.4}", mean(s.weighted_rate_sum, s.expressions)),
         ),
     ];
-    println!("metric\tvalue");
+    rows.extend([
+        (
+            "separator_expression_rate",
+            format!("{:.4}", f.rate(f.within[0])),
+        ),
+        (
+            "separator_within_1_error",
+            format!("{:.4}", f.rate(f.within[1])),
+        ),
+        (
+            "separator_within_2_errors",
+            format!("{:.4}", f.rate(f.within[2])),
+        ),
+        ("separator_delta_c", f.primitives.classes.to_string()),
+    ]);
+    rows
+}
+
+/// One `metric` column, `value` for every reference, then one per subset.
+fn print_summary(all: &[Summary], folded: &[Summary], subsets: &[&str], layout: bool) {
+    let columns: Vec<_> = all
+        .iter()
+        .zip(folded)
+        .map(|(s, f)| rows(s, f, layout))
+        .collect();
+    let header: Vec<&str> = std::iter::once("value")
+        .chain(subsets.iter().copied())
+        .collect();
+    println!("metric\t{}", header.join("\t"));
     if layout {
-        println!("comparison\tlayout");
+        println!("comparison\t{}", vec!["layout"; header.len()].join("\t"));
     }
-    for (name, value) in rows {
-        println!("{name}\t{value}");
+    for (i, (name, _)) in columns[0].iter().enumerate() {
+        let values: Vec<&str> = columns.iter().map(|c| c[i].1.as_str()).collect();
+        println!("{name}\t{}", values.join("\t"));
     }
 }
