@@ -65,53 +65,112 @@ fn crc32(bytes: &[u8]) -> u32 {
 }
 
 fn allowed(name: &str) -> bool {
-    matches!(name, "manifest.json" | "refs.tsv")
-        || name
-            .strip_prefix("formula-")
+    let numbered = |prefix: &str| {
+        name.strip_prefix(prefix)
             .and_then(|s| s.strip_suffix(".inkml"))
             .is_some_and(|n| (4..=5).contains(&n.len()) && n.bytes().all(|b| b.is_ascii_digit()))
+    };
+    // Maths formulas and multi-line samples; each kind checks its own names.
+    matches!(name, "manifest.json" | "refs.tsv") || numbered("formula-") || numbered("lines-")
+}
+
+/// A check shared by the maths and multi-line captures.
+fn check_capture(valid: bool, what: &str) -> Result<()> {
+    if valid {
+        Ok(())
+    } else {
+        Err(format!("invalid capture: {what}").into())
+    }
+}
+
+/// What the contributor allowed, checked and recomputed.
+pub(crate) struct Consent {
+    pub training: bool,
+    pub publishable: bool,
+}
+
+/// The fields every capture kind shares: units, contributor, credit and
+/// licence. `publishable` is recomputed, never trusted.
+pub(crate) fn consent(m: &Value) -> Result<Consent> {
+    check_capture(
+        m["units"]
+            == json!({"X": "CSS px", "Y": "CSS px", "T": "ms from first point of sample",
+                      "F": "PointerEvent.pressure"}),
+        "units",
+    )?;
+    let uses = &m["contributor"]["uses"];
+    let (evaluation, training) = (uses["evaluation"].as_bool(), uses["training"].as_bool());
+    let (Some(evaluation), Some(training)) = (evaluation, training) else {
+        return Err("invalid capture: contributor uses".into());
+    };
+    check_capture(
+        m["contributor"]["version"] == 1 && (evaluation || !training),
+        "contributor",
+    )?;
+    check_capture(
+        matches!(
+            m["contributor"]["credit"].as_str(),
+            Some("anonymous" | "named")
+        ),
+        "credit",
+    )?;
+    let licence = &m["licence"];
+    check_capture(
+        licence["id"] == LICENCE_ID && licence["url"] == LICENCE_URL,
+        "licence",
+    )?;
+    let accepted = licence["accepted"]
+        .as_bool()
+        .ok_or("invalid capture: licence")?;
+    // Recompute: never trust the flag alone.
+    let publishable = accepted && evaluation;
+    check_capture(m["publishable"] == publishable, "publishable flag")?;
+    Ok(Consent {
+        training,
+        publishable,
+    })
 }
 
 /// Read the store-only ZIP dialect of the capture page: no compression, no
 /// directories, no data descriptors, known file names only. The local
 /// headers are walked in order and must end at the central directory.
 pub fn unzip(bytes: &[u8]) -> Result<BTreeMap<String, String>> {
-    check(bytes.len() <= MAX_ZIP && bytes.len() >= 22, "ZIP size")?;
+    check_capture(bytes.len() <= MAX_ZIP && bytes.len() >= 22, "ZIP size")?;
     let u16_at = |at: usize| u16::from_le_bytes([bytes[at], bytes[at + 1]]) as usize;
     let u32_at = |at: usize| u32::from_le_bytes(bytes[at..at + 4].try_into().unwrap());
     let end = bytes.len() - 22;
-    check(u32_at(end) == 0x0605_4b50, "end of central directory")?;
+    check_capture(u32_at(end) == 0x0605_4b50, "end of central directory")?;
     let count = u16_at(end + 10);
     let start = u32_at(end + 16) as usize;
-    check(count >= 3 && start <= end, "directory")?;
+    check_capture(count >= 3 && start <= end, "directory")?;
     let mut files = BTreeMap::new();
     let mut offset = 0;
     for _ in 0..count {
-        check(
+        check_capture(
             offset + 30 <= start && u32_at(offset) == 0x0403_4b50,
             "local header",
         )?;
-        check(
+        check_capture(
             u16_at(offset + 6) & 0x08 == 0 && u16_at(offset + 8) == 0,
             "stored entry",
         )?;
         let size = u32_at(offset + 18) as usize;
-        check(size == u32_at(offset + 22) as usize, "stored size")?;
+        check_capture(size == u32_at(offset + 22) as usize, "stored size")?;
         let (name_len, extra) = (u16_at(offset + 26), u16_at(offset + 28));
         let at = offset + 30 + name_len + extra;
-        check(at + size <= start, "entry length")?;
+        check_capture(at + size <= start, "entry length")?;
         let name = std::str::from_utf8(&bytes[offset + 30..offset + 30 + name_len])?;
-        check(allowed(name), "file name")?;
+        check_capture(allowed(name), "file name")?;
         let data = &bytes[at..at + size];
-        check(crc32(data) == u32_at(offset + 14), "CRC")?;
+        check_capture(crc32(data) == u32_at(offset + 14), "CRC")?;
         let text = String::from_utf8(data.to_vec())?;
-        check(
+        check_capture(
             files.insert(name.to_string(), text).is_none(),
             "duplicate file",
         )?;
         offset = at + size;
     }
-    check(offset == start, "directory offset")?;
+    check_capture(offset == start, "directory offset")?;
     Ok(files)
 }
 
@@ -180,39 +239,10 @@ fn session(files: &BTreeMap<String, String>, counts: &mut Counts) -> Result<Vec<
     let split = math_prompts::split_in(list_id, version);
     check(split.is_some(), "prompt list")?;
     let split = split.expect("checked");
-    check(
-        m["units"]
-            == json!({"X": "CSS px", "Y": "CSS px", "T": "ms from first point of sample",
-                      "F": "PointerEvent.pressure"}),
-        "units",
-    )?;
-    let uses = &m["contributor"]["uses"];
-    let (evaluation, training) = (uses["evaluation"].as_bool(), uses["training"].as_bool());
-    let (Some(evaluation), Some(training)) = (evaluation, training) else {
-        return Err("invalid maths capture: contributor uses".into());
-    };
-    check(
-        m["contributor"]["version"] == 1 && (evaluation || !training),
-        "contributor",
-    )?;
-    check(
-        matches!(
-            m["contributor"]["credit"].as_str(),
-            Some("anonymous" | "named")
-        ),
-        "credit",
-    )?;
-    let licence = &m["licence"];
-    check(
-        licence["id"] == LICENCE_ID && licence["url"] == LICENCE_URL,
-        "licence",
-    )?;
-    let accepted = licence["accepted"]
-        .as_bool()
-        .ok_or("invalid maths capture: licence")?;
-    // Recompute: never trust the flag alone.
-    let publishable = accepted && evaluation;
-    check(m["publishable"] == publishable, "publishable flag")?;
+    let Consent {
+        training,
+        publishable,
+    } = consent(&m)?;
     let input = input_method(&m)?;
     let samples = m["samples"]
         .as_array()
@@ -317,7 +347,7 @@ fn short_text(text: &str) -> bool {
 /// while writing (lift points, with pressure 0, left out: `Ink::pressure_range`),
 /// must match the ink. Equal values flag a device that reported no pressure,
 /// such as a pen reaching the browser as a mouse. Older captures have none.
-fn pressure_matches(sample: &Value, ink: &Ink) -> Result<()> {
+pub(crate) fn pressure_matches(sample: &Value, ink: &Ink) -> Result<()> {
     let Some(range) = sample.get("pressure") else {
         return Ok(());
     };
@@ -338,7 +368,7 @@ fn pressure_matches(sample: &Value, ink: &Ink) -> Result<()> {
             .as_f64()
             .is_some_and(|v| (v - value).abs() < 1e-6)
     };
-    check(
+    check_capture(
         range.as_object().is_some_and(|o| o.len() == 2)
             && ((close("min", min) && close("max", max))
                 || (close("min", old_min) && close("max", old_max))),
@@ -363,7 +393,7 @@ fn reading(sample: &Value, latex: &str) -> Result<Option<Value>> {
 /// `paper`, `paperSize` (only with a paper other than `none`) and `margin`
 /// (only with `seyes`). Older captures have none. Kept for normalisation and
 /// analysis; the ink itself is never rescaled.
-fn guides(sample: &Value) -> Result<Option<Value>> {
+pub(crate) fn guides(sample: &Value) -> Result<Option<Value>> {
     let Some(guides) = sample.get("guides") else {
         return Ok(None);
     };
@@ -392,7 +422,7 @@ fn guides(sample: &Value) -> Result<Option<Value>> {
     // with `paper` set to the closest of the five papers, never `none`.
     let ruling_ok = guides.get("ruling").is_none()
         || (ruled && inkcommons_eval::rulings::known(&guides["ruling"]));
-    check(
+    check_capture(
         guides.as_object().is_some_and(|o| {
             o.keys().all(|k| {
                 matches!(
@@ -421,14 +451,14 @@ fn guides(sample: &Value) -> Result<Option<Value>> {
 
 /// The writer's input method, or "unknown" for captures written before it.
 /// `detail` goes with "other" only and is not carried into the corpus.
-fn input_method(m: &Value) -> Result<&'static str> {
+pub(crate) fn input_method(m: &Value) -> Result<&'static str> {
     let Some(input) = m.get("input") else {
         return Ok("unknown");
     };
-    let object = input.as_object().ok_or("invalid maths capture: input")?;
+    let object = input.as_object().ok_or("invalid capture: input")?;
     let known = |v: &Value| INPUT_METHODS.iter().find(|&&k| v == k).copied();
     let method = known(&input["method"]);
-    check(
+    check_capture(
         object
             .keys()
             .all(|k| matches!(k.as_str(), "method" | "detail" | "guessed"))
@@ -445,7 +475,7 @@ fn input_method(m: &Value) -> Result<&'static str> {
 
 /// Every session of the input: `*.zip` files and directories with a
 /// `manifest.json`.
-fn sessions(inputs: &mut Inputs) -> Result<Vec<BTreeMap<String, String>>> {
+pub(crate) fn sessions(inputs: &mut Inputs) -> Result<Vec<BTreeMap<String, String>>> {
     let mut out = Vec::new();
     for zip in inputs.paths("zip") {
         out.push(unzip(&inputs.read_bytes(&zip)?)?);
@@ -468,7 +498,7 @@ fn sessions(inputs: &mut Inputs) -> Result<Vec<BTreeMap<String, String>>> {
                 .file_name()
                 .and_then(|n| n.to_str())
                 .ok_or("file name")?;
-            check(allowed(name), "file name")?;
+            check_capture(allowed(name), "file name")?;
             files.insert(name.to_string(), inputs.read(&path)?);
         }
         out.push(files);

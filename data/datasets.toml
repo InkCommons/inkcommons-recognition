@@ -482,3 +482,29 @@ Prompts are the MIT list data/prompts/math-v1.toml. Handwriting is personal data
 of the ink needs the maintainer's explicit go. Never include ink captured outside
 this flow, such as earlier private captures.
 """
+
+[[dataset]]
+id = "inkcommons-volunteer-multiline"
+name = "InkCommons volunteer multi-line texts (prompt list multiline-v1)"
+url = "https://github.com/InkCommons/inkcommons-recognition/blob/main/docs/data/multiline-capture.md"
+mode = "online"
+languages = ["fr", "en"]
+status = "candidate"
+licence = "CC-BY-4.0"
+licence_url = "https://creativecommons.org/licenses/by/4.0/legalcode.en"
+checked = "2026-12-19"
+access = "Capture ZIPs exported locally from the website's multi-line capture mode, kept under data/raw/"
+writers = "none yet"
+samples = "valid: samples of the dev prompts; test: samples of the test prompts (data/prompts/multiline-v1.toml)"
+uses = { training = "prohibited", evaluation = "allowed", commercial = "allowed" }
+notes = """
+Candidate until the maintainer approves it (reviewer, status = "approved"); until then
+inkcorpus refuses to convert it. Each writer ticks CC BY 4.0, which allows commercial use,
+and evaluation on export. Sessions without both are personal exports and the loader drops
+them. The writer confirms each text as written ("I wrote this text as shown"). The prompt's
+split decides the corpus split: dev prompts go to valid, test prompts to test, read once on
+the maintainer's signal. Evaluation only: nothing goes to training, whatever the
+contributor ticked (ADR 0037). Prompts are the CC0 list data/prompts/multiline-v1.toml.
+Handwriting is personal data (docs/data/contribution-protocol.md): keep inputs and outputs
+private. Publication of the ink needs the maintainer's explicit go.
+"""

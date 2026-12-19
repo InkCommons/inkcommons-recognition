@@ -21,6 +21,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 pub const MATH_DATASET: &str = "inkcommons-volunteer-math";
+pub const MULTILINE_DATASET: &str = "inkcommons-volunteer-multiline";
 
 /// Everything an ingest needs. Built from the configuration.
 #[derive(Clone, Debug)]
@@ -191,6 +192,7 @@ fn input_text(c: &Capture) -> String {
 fn consent(c: &Capture, zip: &str, sum: &str, date: &str, user: &str, status: &str) -> String {
     let title = match (c.kind, &c.run) {
         (Kind::Math, _) => "Maths capture".to_string(),
+        (Kind::Multiline, _) => "Multi-line capture".to_string(),
         (Kind::Words, Some(r)) => format!("Evaluate-page export ({} set)", r.set),
         (Kind::Words, None) => "Word capture".to_string(),
     };
@@ -214,6 +216,15 @@ fn consent(c: &Capture, zip: &str, sum: &str, date: &str, user: &str, status: &s
             c.confirmed(),
             c.list,
             c.split.unwrap_or("?"),
+            c.device
+        ),
+        Kind::Multiline => format!(
+            "- {} texts, {} confirmed per text. Prompt list {}, language {} ({} on test prompts), device \"{}\". Evaluation only, never training.",
+            c.samples.len(),
+            c.confirmed(),
+            c.list,
+            c.language,
+            c.samples.iter().filter(|s| s.split == Some("test")).count(),
             c.device
         ),
         Kind::Words => format!(
@@ -422,6 +433,7 @@ pub fn ingest_bytes(ctx: &Context, bytes: &[u8], original: &str, user: &str) -> 
     if report["status"] == "accepted" {
         report["corpus"] = match capture.kind {
             Kind::Math => feed_math(ctx, bytes, &sum),
+            Kind::Multiline => feed_multiline(ctx, bytes, &sum),
             Kind::Words => Value::Null,
         };
     }
@@ -442,6 +454,7 @@ pub fn ingest_bytes(ctx: &Context, bytes: &[u8], original: &str, user: &str) -> 
 fn folder_set(c: &Capture) -> String {
     match c.kind {
         Kind::Math => c.list.trim_start_matches("math-").to_string(),
+        Kind::Multiline => c.list.trim_start_matches("multiline-").to_string(),
         Kind::Words => c.set_name(),
     }
 }
@@ -495,25 +508,60 @@ fn ignored(checkout: &Path, path: &str) -> bool {
         .is_ok_and(|s| s.success())
 }
 
+/// A capture corpus fed from accepted ZIPs: its register id, converter
+/// format, report key and count field.
+struct Corpus {
+    dataset: &'static str,
+    format: &'static str,
+    key: &'static str,
+    count: &'static str,
+}
+
+const MATH: Corpus = Corpus {
+    dataset: MATH_DATASET,
+    format: "math-capture",
+    key: "math_corpus",
+    count: "formulas",
+};
+
+const MULTILINE: Corpus = Corpus {
+    dataset: MULTILINE_DATASET,
+    format: "multiline-capture",
+    key: "multiline_corpus",
+    count: "samples",
+};
+
 /// The steps of `scripts/add-math-capture.sh`: copy the ZIP, named by its
 /// hash, to the checkout's ignored `data/raw/` and rebuild the corpus.
 pub fn feed_math(ctx: &Context, bytes: &[u8], sum: &str) -> Value {
+    feed(ctx, bytes, sum, &MATH)
+}
+
+/// The same steps for a multi-line capture, into
+/// `inkcommons-volunteer-multiline`. The rebuild fails until the maintainer
+/// approves that register entry; the raw copy is kept.
+pub fn feed_multiline(ctx: &Context, bytes: &[u8], sum: &str) -> Value {
+    feed(ctx, bytes, sum, &MULTILINE)
+}
+
+fn feed(ctx: &Context, bytes: &[u8], sum: &str, corpus: &Corpus) -> Value {
+    let key = corpus.key;
     let Some(checkout) = &ctx.checkout else {
-        return json!({"math_corpus": "skipped", "reason": "no recognition_checkout configured"});
+        return json!({key: "skipped", "reason": "no recognition_checkout configured"});
     };
-    let raw_rel = format!("data/raw/{MATH_DATASET}");
-    let out_rel = format!("data/generated/{MATH_DATASET}");
+    let raw_rel = format!("data/raw/{}", corpus.dataset);
+    let out_rel = format!("data/generated/{}", corpus.dataset);
     if !checkout.join("crates/corpora").is_dir() {
-        return json!({"math_corpus": "error", "reason": "recognition_checkout is not a recognition checkout"});
+        return json!({key: "error", "reason": "recognition_checkout is not a recognition checkout"});
     }
     if !ignored(checkout, &format!("{raw_rel}/x.zip"))
         || !ignored(checkout, &format!("{out_rel}/x"))
     {
-        return json!({"math_corpus": "error", "reason": "data/raw or data/generated is not ignored by Git"});
+        return json!({key: "error", "reason": "data/raw or data/generated is not ignored by Git"});
     }
     let raw = checkout.join(&raw_rel);
     if let Err(e) = util::private_dir(&raw) {
-        return json!({"math_corpus": "error", "reason": e.to_string()});
+        return json!({key: "error", "reason": e.to_string()});
     }
     let present = fs::read_dir(&raw).into_iter().flatten().flatten().any(|e| {
         e.path().extension().is_some_and(|x| x == "zip")
@@ -524,19 +572,20 @@ pub fn feed_math(ctx: &Context, bytes: &[u8], sum: &str) -> Value {
     } else {
         match util::write_new(&raw.join(format!("{}.zip", &sum[..16])), bytes) {
             Ok(()) => "copied",
-            Err(e) => return json!({"math_corpus": "error", "reason": e.to_string()}),
+            Err(e) => return json!({key: "error", "reason": e.to_string()}),
         }
     };
-    let mut report = json!({"math_corpus": "raw", "raw": copied, "rebuilt": false});
+    let mut report = json!({key: "raw", "raw": copied, "rebuilt": false});
     if ctx.rebuild_math {
-        report["rebuilt"] = json!(rebuild_math(checkout, &raw_rel, &out_rel));
+        report["rebuilt"] = json!(rebuild(checkout, &raw_rel, &out_rel, corpus));
     }
     report
 }
 
-fn rebuild_math(checkout: &Path, raw_rel: &str, out_rel: &str) -> Value {
+fn rebuild(checkout: &Path, raw_rel: &str, out_rel: &str, corpus: &Corpus) -> Value {
     let tmp_rel = format!(
-        "data/generated/.{MATH_DATASET}.{}",
+        "data/generated/.{}.{}",
+        corpus.dataset,
         util::random_hex(4).unwrap_or_default()
     );
     if let Err(e) = util::private_dir(&checkout.join("data/generated")) {
@@ -554,9 +603,9 @@ fn rebuild_math(checkout: &Path, raw_rel: &str, out_rel: &str) -> Value {
             "--",
             "convert",
             "--format",
-            "math-capture",
+            corpus.format,
             "--dataset",
-            MATH_DATASET,
+            corpus.dataset,
             "--input",
         ])
         .arg(raw_rel)
@@ -584,7 +633,7 @@ fn rebuild_math(checkout: &Path, raw_rel: &str, out_rel: &str) -> Value {
         .ok()
         .and_then(|t| serde_json::from_str(&t).ok())
         .unwrap_or_default();
-    json!({"formulas": manifest["formulas"], "split": manifest["split"]})
+    json!({corpus.count: manifest[corpus.count], "split": manifest["split"]})
 }
 
 /// Rebuild the private index of accepted word samples from the log.

@@ -1,0 +1,66 @@
+{
+  "confirmation": "sample",
+  "contributor": {
+    "credit": "anonymous",
+    "uses": {
+      "evaluation": true,
+      "training": false
+    },
+    "version": 1
+  },
+  "device": "tablet",
+  "kind": "multiline",
+  "language": "fr",
+  "licence": {
+    "accepted": false,
+    "id": "CC-BY-4.0",
+    "url": "https://creativecommons.org/licenses/by/4.0/legalcode.en"
+  },
+  "prompts": {
+    "list": "inkcommons-multiline-prompts",
+    "sha256": "8b58b4308e129066a9b1af9310a882f94ccee39985035fe28379efe0aa36311a",
+    "version": 1
+  },
+  "publishable": false,
+  "samples": [
+    {
+      "confirmed": true,
+      "file": "lines-0001.inkml",
+      "guides": {
+        "baselineY": 80.77,
+        "lineHeight": 115.38,
+        "paper": "lines",
+        "paperSize": 115.38,
+        "unit": "CSS px",
+        "xHeight": 30
+      },
+      "id": "lines-0001",
+      "lang": "fr",
+      "lines": 2,
+      "pointerTypes": [
+        "pen",
+        "pen",
+        "pen",
+        "pen",
+        "pen",
+        "pen",
+        "pen",
+        "pen",
+        "pen",
+        "pen",
+        "pen",
+        "pen",
+        "pen"
+      ],
+      "prompt": "p01",
+      "text": "Le jardin dort.\nLa pluie tombe."
+    }
+  ],
+  "units": {
+    "F": "PointerEvent.pressure",
+    "T": "ms from first point of sample",
+    "X": "CSS px",
+    "Y": "CSS px"
+  },
+  "version": 1
+}

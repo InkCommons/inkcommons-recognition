@@ -475,3 +475,109 @@ fn maths_captures_keep_only_publishable_confirmed_formulas_split_by_prompt_list(
     fs::remove_dir_all(&out).unwrap();
     fs::remove_dir_all(&again).unwrap();
 }
+
+#[test]
+fn multiline_captures_go_to_valid_and_test_by_prompt_split_never_train() {
+    let out = output("multiline-capture");
+    // The register entry is a candidate: real captures are refused until
+    // the maintainer approves it.
+    for id in [
+        "inkcommons-volunteer-multiline",
+        "unregistered-volunteer-multiline",
+    ] {
+        let err = run(
+            "multiline-capture",
+            id,
+            "tests/data/multiline-capture",
+            &out,
+            &[],
+        )
+        .unwrap_err();
+        assert!(err.contains("not approved"), "{err}");
+    }
+    assert!(!out.exists());
+    run(
+        "multiline-capture",
+        "fixture-multiline-capture",
+        "tests/data/multiline-capture",
+        &out,
+        &["--test-fixtures"],
+    )
+    .unwrap();
+    let read = |p: &str| fs::read_to_string(out.join(p)).unwrap();
+    let manifest: Value = serde_json::from_str(&read("manifest.json")).unwrap();
+    assert_eq!(manifest["kind"], "multiline");
+    assert_eq!(manifest["samples"], 5);
+    assert_eq!(manifest["sessions"], 3);
+    assert_eq!(manifest["excluded"]["unpublishable_samples"], 1);
+    assert_eq!(manifest["split"]["rule"], "by-prompt-split-v1");
+    assert_eq!(manifest["split"]["valid"], 3);
+    assert_eq!(manifest["split"]["test"], 2);
+    assert_eq!(manifest["split"]["train"], 0);
+    assert!(!out.join("train").exists());
+    assert_eq!(manifest["langs"], serde_json::json!({"en": 2, "fr": 3}));
+    assert_eq!(manifest["stroke_lines"], 3);
+    let rows = |split: &str| -> Vec<Value> {
+        read(&format!("{split}/index.jsonl"))
+            .lines()
+            .map(|l| serde_json::from_str(l).unwrap())
+            .collect()
+    };
+    let (test, valid) = (rows("test"), rows("valid"));
+    let prompts = |rows: &[Value]| -> Vec<String> {
+        rows.iter()
+            .map(|r| r["prompt"].as_str().unwrap().to_string())
+            .collect()
+    };
+    // Test prompts p09 (fr) and p25 (en); dev prompts p01, p08 (fr), p17 (en).
+    let mut t = prompts(&test);
+    t.sort();
+    assert_eq!(t, ["p09", "p25"]);
+    let mut v = prompts(&valid);
+    v.sort();
+    assert_eq!(v, ["p01", "p08", "p17"]);
+    let p01 = valid.iter().find(|r| r["prompt"] == "p01").unwrap();
+    assert_eq!(p01["truth"], "Le jardin dort.\nLa pluie tombe.");
+    assert_eq!(p01["lines"], 2);
+    assert_eq!(p01["lang"], "fr");
+    assert_eq!(p01["paper"], "lines");
+    assert_eq!(p01["input"], "stylus-screen");
+    assert_eq!(p01["strokeLines"].as_array().unwrap().len(), 2);
+    let free = valid.iter().find(|r| r["prompt"] == "p08").unwrap();
+    assert!(free["lines"].is_null());
+    assert_eq!(free["strokeLines"].as_array().unwrap().len(), 1);
+    let p17 = valid.iter().find(|r| r["prompt"] == "p17").unwrap();
+    assert!(p17.get("strokeLines").is_none());
+    // The InkML keeps the line break and every stroke.
+    let doc = inkcommons_inkml::read(&read(p01["path"].as_str().unwrap())).unwrap();
+    assert_eq!(
+        doc.annotation("truth"),
+        Some("Le jardin dort.\nLa pluie tombe.")
+    );
+    assert_eq!(
+        doc.annotation("source"),
+        Some("inkcommons-volunteer-multiline")
+    );
+    assert_eq!(doc.annotation("prompt"), Some("p01"));
+    assert_eq!(doc.ink.strokes.len(), p01["strokes"]);
+    // refs.tsv escapes the break, as inkrec score-lines reads it.
+    let id = format!("{:08}", p01["id"].as_u64().unwrap());
+    assert!(
+        read("valid/refs.tsv").contains(&format!("{id}\tp01\tLe jardin dort.\\nLa pluie tombe.\n"))
+    );
+    // The same input gives the same bytes.
+    let again = output("multiline-capture-again");
+    run(
+        "multiline-capture",
+        "fixture-multiline-capture",
+        "tests/data/multiline-capture",
+        &again,
+        &["--test-fixtures"],
+    )
+    .unwrap();
+    for file in ["test/index.jsonl", "valid/index.jsonl", "valid/refs.tsv"] {
+        assert_eq!(read(file), fs::read_to_string(again.join(file)).unwrap());
+    }
+    fs::remove_dir_all(&out).unwrap();
+    fs::remove_dir_all(&again).unwrap();
+}

@@ -416,7 +416,8 @@ fn allowed(l: &Loaded) -> Value {
 }
 
 /// Why a final test list is never analysed from the page.
-const TEST_LIST_BLOCKED: &str = "final test list (math-v1, math-v3): it is read once only, \
+const TEST_LIST_BLOCKED: &str =
+    "final test list (math-v1, math-v3, or multi-line test prompts): it is read once only, \
      for the final report, by the training agent; it is never analysed from this page";
 
 fn analysis_view(app: &App, l: &Loaded) -> Value {
@@ -538,7 +539,7 @@ fn ink(app: &App, url: &str) -> Reply {
 
 /// True if the capture is, or holds samples routed to, a test split.
 fn reads_test(app: &App, l: &Loaded) -> bool {
-    (l.capture.kind == crate::capture::Kind::Math && l.capture.split == Some("test"))
+    registry::test_list(&l.capture)
         || registry::load(&app.ctx.private_root)
             .map(|r| {
                 registry::routes(&r, l)

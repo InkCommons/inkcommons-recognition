@@ -66,6 +66,21 @@ impl Inputs {
                 "unlicensed/refs.tsv",
                 "unlicensed/formula-0001.inkml"
             ),
+            "multiline-capture" => bundled!(
+                "multiline-capture",
+                "en/manifest.json",
+                "en/refs.tsv",
+                "en/lines-0001.inkml",
+                "en/lines-0002.inkml",
+                "fr/manifest.json",
+                "fr/refs.tsv",
+                "fr/lines-0001.inkml",
+                "fr/lines-0002.inkml",
+                "fr/lines-0003.inkml",
+                "unlicensed/manifest.json",
+                "unlicensed/refs.tsv",
+                "unlicensed/lines-0001.inkml"
+            ),
             _ => bundled!(
                 "iam-ondb",
                 "forms.txt",
