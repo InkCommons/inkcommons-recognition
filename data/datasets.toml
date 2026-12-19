@@ -449,16 +449,18 @@ name = "InkCommons volunteer maths formulas (prompt list v1)"
 url = "https://github.com/InkCommons/inkcommons-recognition/blob/main/docs/data/math-capture.md"
 mode = "online"
 languages = ["und"]
-status = "reviewing"
+status = "approved"
+reviewer = "Sébastien Celles"
 licence = "CC-BY-4.0"
 licence_url = "https://creativecommons.org/licenses/by/4.0/legalcode.en"
-checked = "2026-12-18"
+checked = "2026-12-19"
 access = "Capture ZIPs exported locally from the website's maths capture mode, kept under data/raw/"
-writers = "Pending collection. First set: the maintainer"
-samples = "Pending collection. Up to 40 formulas per session, one per prompt"
+writers = "1 in the first set (the maintainer)"
+samples = "40 formulas in the first set, one per prompt of list v1. Up to 40 per session"
 uses = { training = "prohibited", evaluation = "allowed", commercial = "allowed" }
 notes = """
-Pending maintainer approval: no conversion or use before status = "approved".
+Approved by the maintainer on 2026-12-19 for evaluation as a test set, commercial use
+included. Not for training. Publication of the ink needs a separate go.
 Each writer ticks CC BY 4.0, which allows commercial use, and evaluation on export.
 Sessions without both are personal exports and the loader drops them. The writer
 confirms each formula as written ("I wrote this formula as shown"), not each symbol:
