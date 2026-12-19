@@ -45,8 +45,8 @@ deletion is verified.
 | 2. Copy it, start the watcher, then the run | local | `scripts/m811d/launch.sh HOST STAGE` |
 | 3. Fetch finished models, as often as wanted | local | `scripts/m811d/fetch.sh HOST` |
 | 4. Delete the remote work directory and verify | local | `scripts/m811d/cleanup.sh HOST [PATTERN...]` |
-| 5. Baseline, inputs, validation, dev, selection | local | `scripts/m8.11d.sh baseline`, `inputs`, `validate`, `dev`, `select` |
-| 6. Final test, list v3, once, only when the maintainer has captured it and says so | local | `scripts/m8.11d.sh test [ZIP]` |
+| 5. Baseline, inputs, validation, dev, selection, freeze | local | `scripts/m8.11d.sh baseline`, `inputs`, `validate`, `dev`, `select`, `freeze` |
+| 6. Final test, list v3, once, only when the maintainer has captured it and says so: M8.11 A seed 7 without and with the prior, and the frozen pick with the prior; registry exclusions applied by `ml/scripts/m8_11d_exclude.jl`; scores as read and with decimal separators merged; `models/m8.11d/test.json` marks the list as spent | local | `scripts/m8.11d.sh test CAPTURE_DIR` |
 
 - `run.sh` writes `~/inkcommons-m811d/pids`, refuses to start below 12 GiB
   of MemAvailable, checks `inputs.sha256` and refuses any ink or archive.
