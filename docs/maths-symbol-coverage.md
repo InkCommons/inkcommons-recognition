@@ -118,6 +118,8 @@ What exists, layer by layer:
 
 ### Proposed representation (vocabulary v2)
 
+Drafted as [ADR 0039](adr/0039-math-vocabulary-v2.md), status proposed.
+
 1. **One over-arrow label for ink**, `\overrightarrow`, linked by `Below` to
    the first symbol of the row it decorates. This is the same pattern as a
    fraction bar's denominator, so the six CROHME relations are kept and no
@@ -463,7 +465,7 @@ that adds no output class, if its rule file allows it:
 
 ### M8.12: vocabulary v2 and a new training
 
-These are new output classes. They need an ADR, a v2 spec,
+These are new output classes. They need [ADR 0039](adr/0039-math-vocabulary-v2.md) (proposed) to be accepted, a v2 spec,
 `inksynth-math-2` templates, a rebuilt prior, and the engine glyphs first,
 because the synthetic ink comes from the engine.
 
