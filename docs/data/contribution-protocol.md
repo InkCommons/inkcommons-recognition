@@ -610,9 +610,7 @@ the collection address.
   training run while keeping it for evaluation, or pause all use while a
   dispute is examined.
 - **Withdrawal and erasure** (Arts. 7(3), 17): stop all use at once and
-  erase the ink, every derivative and the credit name wherever they are
-  kept, then reduce the register entry as in
-  [storage, expiry and publication](#storage-expiry-and-publication).
+  erase as in [erasure](#erasure).
   Earlier processing stays lawful.
 - **What cannot be undone**: models already trained keep what they learned
   (see [trained weights](#trained-weights)) and anonymous statistics
@@ -659,6 +657,58 @@ The points below apply to a future intake with a server and receipts.
    months, explain the extension within the first month. Explain refusals,
    complaint and judicial remedies within one month. The Art. 21 objection
    to processing under Art. 6(1)(e) or (f) is distinct from withdrawal here.
+
+## Erasure
+
+The maintainer runs `inkinbox request`, as in the runbook
+[requests.md](requests.md); the command is described in
+[ingest.md](ingest.md#consent-register-and-writers-requests). Every action
+is a dry run unless `--confirm` is given.
+
+**When.** A writer withdraws (`--reason withdrawal`); a contribution
+reaches the end of its retention, 3 years after the writer's last
+contribution or earlier at the yearly review (`--reason expiry`); a
+capture is rejected, or a quarantined personal export is not kept
+(`--reason rejected`).
+
+**Training only.** `inkinbox request ADDRESS restrict --confirm` marks the
+writer's register entries `restricted`: no capture of theirs goes to
+training any more. Nothing is erased and evaluation continues.
+
+**Everything.** `inkinbox request ADDRESS erase --confirm --reason …`:
+
+1. marks the entries `restricted` first, so training stops even if a later
+   step fails;
+2. removes the capture and quarantine folders, each run of a session
+   included;
+3. removes the copies fed to corpora in the recognition checkout
+   (`data/raw/`) and rebuilds the corpora (`data/generated/`) without them;
+4. rewrites the intake log and the words index without these ZIPs, and
+   removes their routing decisions and any interrupted upload;
+5. verifies by searching the private root and the two capture corpora for
+   the hashes, folder names, session ids and copies of the files; any
+   leftover stops the command (status 3) until it is erased by hand and the
+   command run again;
+6. appends a proof to `consent/erasures.jsonl`, without content: time,
+   author, reason, scope, keyed hashes of the folder names and SHA-256
+   values, steps done and the verification result;
+7. once verified, reduces each register entry to the proof of consent and
+   withdrawal (received date, notice version if it was recorded with
+   `--notice`, choices without the name, history, the erasure and a keyed
+   hash of the sender address), as in
+   [storage, expiry and publication](#storage-expiry-and-publication).
+
+**By hand**, from the checklist the command prints: the mailbox (inbox,
+archive, trash), kit work directories and frozen manifests (replaced by a
+revised version), temporary copies on the compute machine, backups
+(reapply the erasure before any restore), the credits file when the credit
+was named, then the reply to the writer. Models already trained and
+published anonymous statistics stay, as the notice says.
+
+**Access and portability.** `inkinbox request ADDRESS export OUT` writes,
+for each stored ZIP, the ZIP as received (one per run of a session),
+`access.json` and `samples.tsv`. Send the folder to the requesting address
+only, then delete it.
 
 ## Data protection impact assessment (DPIA) screening
 
