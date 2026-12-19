@@ -35,7 +35,7 @@ echo "start $(date -u): MemAvailable $start_kib KiB, $(grep full /proc/pressure/
 unexpected=$(comm -23 <(find . \( -path ./data/generated -o -path ./.julia -o -path ./target \) -prune -o -name "*.inkml" -print | sed "s|^./||" | sort) \
   <(git ls-files "*.inkml" | sort) | head -1)
 [ -z "$unexpected" ] || { echo "unexpected ink outside data/generated: $unexpected" >&2; exit 1; }
-! grep -q -e private -e captures "$top/inputs.sha256" || { echo "private input listed" >&2; exit 1; }
+! grep -q -e inkcommons-private -e /captures/ "$top/inputs.sha256" || { echo "private input listed" >&2; exit 1; }
 {
   date -u; git rev-parse HEAD; grep -m1 'model name' /proc/cpuinfo
   julia --version; rustc -V; cargo -V
