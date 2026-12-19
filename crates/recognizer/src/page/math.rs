@@ -1,6 +1,6 @@
 use super::{analyze_page, PageLayout, PageOptions};
 use crate::math::{MathRecognition, MathRegion};
-use crate::math_parse::recognize_n;
+use crate::math_parse::{recognize_n_rescored, Rescoring};
 use crate::symbol_mlp::StrokeModel;
 use crate::{Error, Ink, Model};
 
@@ -35,14 +35,27 @@ pub fn recognize_math_region(
     id: &Model,
     n: usize,
 ) -> Result<MathRecognition, Error> {
+    recognize_math_region_rescored(model, ink, strokes, id, n, None)
+}
+
+/// [`recognize_math_region`], with the readings rescored by a LaTeX prior
+/// (M8.11c) when `rescoring` is given.
+pub fn recognize_math_region_rescored(
+    model: &StrokeModel,
+    ink: &Ink,
+    strokes: &[u32],
+    id: &Model,
+    n: usize,
+    rescoring: Option<&Rescoring>,
+) -> Result<MathRecognition, Error> {
     if strokes.is_empty() {
         return Err(Error::EmptyInk);
     }
     if strokes.iter().any(|&s| s as usize >= ink.strokes.len()) {
         return Err(Error::Backend("region stroke out of range".into()));
     }
-    let result =
-        recognize_n(model, ink, strokes, id, n).map_err(|e| Error::Backend(e.to_string()))?;
+    let result = recognize_n_rescored(model, ink, strokes, id, n, rescoring)
+        .map_err(|e| Error::Backend(e.to_string()))?;
     result
         .validate_for(&region_ink(ink, strokes))
         .map_err(|e| Error::Backend(format!("invalid maths result: {e}")))?;
@@ -58,6 +71,19 @@ pub fn recognize_math_page(
     id: &Model,
     n: usize,
 ) -> Result<MathPage, Error> {
+    recognize_math_page_rescored(model, ink, page, id, n, None)
+}
+
+/// [`recognize_math_page`], with each region's readings rescored by a LaTeX
+/// prior (M8.11c) when `rescoring` is given.
+pub fn recognize_math_page_rescored(
+    model: &StrokeModel,
+    ink: &Ink,
+    page: PageOptions,
+    id: &Model,
+    n: usize,
+    rescoring: Option<&Rescoring>,
+) -> Result<MathPage, Error> {
     let layout = analyze_page(ink, page)?;
     let math = layout
         .math
@@ -66,7 +92,9 @@ pub fn recognize_math_page(
             Ok(MathRegion {
                 strokes: strokes.clone(),
                 truth: None,
-                result: Some(recognize_math_region(model, ink, strokes, id, n)?),
+                result: Some(recognize_math_region_rescored(
+                    model, ink, strokes, id, n, rescoring,
+                )?),
             })
         })
         .collect::<Result<_, Error>>()?;

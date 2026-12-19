@@ -554,6 +554,15 @@ for (const { strokes, result } of page.math) {
   found ([report](../../eval/reports/m5.2-math-regions.md)).
 - `maxCandidates` is an integer from 1 to 16 (default 5). Further
   candidates change one uncertain decision of the best reading.
+- Optional LaTeX prior (M8.11c): pass `prior`, the bytes of a
+  `inkcommons-latex-prior 1` file such as `math/latex-prior.tsv` on the Hub
+  (tag `m8.11c-math-prior`), with `priorWeight` (above 0, at most 16; the
+  M8.11c dev choice is 0.25). Readings then add combinations of label
+  changes of the best reading to their candidates and rescore them by
+  `score · exp(priorWeight · mean log prob)`
+  ([report](../../eval/reports/m8.11c-rescoring.md)). `reader.priorWeight`
+  is the loaded weight or `null`; `{ prior: false }` reads one call without
+  it. The prior adds about 11 kB gzip to `math.wasm`.
 - Calls are synchronous inside Wasm. Use a worker for interactive editors.
 
 ## Private ABI

@@ -8,7 +8,10 @@ mod read;
 
 use crate::{Error, Ink};
 use graph::{median, Graph, Node};
-pub use math::{recognize_math_page, recognize_math_region, region_ink, MathPage};
+pub use math::{
+    recognize_math_page, recognize_math_page_rescored, recognize_math_region,
+    recognize_math_region_rescored, region_ink, MathPage,
+};
 pub use read::{recognize_page, PageRecognition, PageRecognizer};
 use std::collections::BTreeMap;
 

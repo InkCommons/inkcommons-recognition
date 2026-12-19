@@ -1,6 +1,11 @@
 //! Emit a seeded maths model, ink and native Rust answers for js/math-smoke.mjs.
 use inkcommons_math::Symbol;
-use inkcommons_recognizer::page::{recognize_math_page, recognize_math_region, PageOptions};
+use inkcommons_recognizer::math_parse::Rescoring;
+use inkcommons_recognizer::math_prior::LatexPrior;
+use inkcommons_recognizer::page::{
+    recognize_math_page, recognize_math_page_rescored, recognize_math_region,
+    recognize_math_region_rescored, PageOptions,
+};
 use inkcommons_recognizer::stroke_graph::{pair_labels, CONTEXT_FEATURES, PAIR_FEATURES};
 use inkcommons_recognizer::symbol_mlp::{StrokeModel, SymbolMlp, SYMBOL_MLP_ARCHITECTURE};
 use inkcommons_recognizer::{Ink, Model, Point, Stroke};
@@ -91,6 +96,25 @@ fn main() {
     };
     let page_result =
         |n| recognize_math_page(&stroke_model, &page_ink, PageOptions::default(), &id, n).unwrap();
+    // A tiny LaTeX prior, at a weight large enough to reorder the readings.
+    let prior = LatexPrior::build(["x ^ { 2 } + 1", "x + 1 = 2", "\\frac { 1 } { 2 }"]);
+    let prior_weight = 4f32;
+    let rescoring = Rescoring {
+        prior: &prior,
+        weight: prior_weight,
+    };
+    let five_prior =
+        recognize_math_region_rescored(&stroke_model, &ink, &all, &id, 5, Some(&rescoring))
+            .unwrap();
+    let page_prior = recognize_math_page_rescored(
+        &stroke_model,
+        &page_ink,
+        PageOptions::default(),
+        &id,
+        5,
+        Some(&rescoring),
+    )
+    .unwrap();
     let page_one = page_result(1);
     assert_eq!(page_one.layout.math.len(), 1);
     println!(
@@ -100,6 +124,8 @@ fn main() {
             "context": context, "contextAlphabet": context_alphabet,
             "model": id, "region": region, "one": read(1), "five": read(5),
             "page": page, "pageOne": page_one, "pageFive": page_result(5),
+            "prior": prior.to_text(), "priorWeight": prior_weight,
+            "fivePrior": five_prior, "pagePrior": page_prior,
         })
     );
 }
