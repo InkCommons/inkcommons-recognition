@@ -33,8 +33,9 @@ step "WebAssembly package and native parity in Node"
 cargo run --quiet --locked -p inkcommons-wasm --example smoke | node crates/wasm/js/smoke.mjs target/wasm
 cargo run --quiet --locked -p inkcommons-wasm --example math_smoke | node crates/wasm/js/math-smoke.mjs target/wasm
 
-step "Dataset manifest"
+step "Dataset and model registers"
 cargo run --quiet --locked -p inkcommons-eval -- check-datasets data/datasets.toml
+cargo run --quiet --locked -p inkcommons-eval -- check-models data/models.toml
 cargo run --quiet --locked -p inkcommons-eval -- check-texts data/texts.toml
 for register in data/texts-numeric.toml data/texts-numeric-eval.toml; do
   cargo run --quiet --locked -p inkcommons-eval -- check-texts "$register"

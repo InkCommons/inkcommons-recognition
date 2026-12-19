@@ -2,6 +2,7 @@
 //!
 //! ```text
 //! inkrec check-datasets data/datasets.toml
+//! inkrec check-models data/models.toml
 //! inkrec check-texts data/texts.toml [--training-chars]
 //! inkrec build-lm data/texts.toml out [--exclude-nluk FILE | --exclude-nluk-tokens FILE [--merge NAME]]
 //! inkrec image-features corpus out
@@ -69,6 +70,7 @@ fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let result = match args.iter().map(String::as_str).collect::<Vec<_>>()[..] {
         ["check-datasets", path] => check_datasets(path),
+        ["check-models", path] => check_models(path),
         ["check-texts", path] => check_texts(path, false),
         ["check-texts", path, "--training-chars"] => check_texts(path, true),
         ["build-lm", register, out] => {
@@ -237,6 +239,7 @@ fn main() -> ExitCode {
             math_cli::run(references.as_ref(), hypotheses.as_ref(), true)
         }
         _ => Err("usage: inkrec check-datasets <file>\n\
+             inkrec check-models <file>\n\
              inkrec check-texts <file> [--training-chars]\n\
              inkrec build-lm <texts.toml> <out> [--exclude-nluk FILE | --exclude-nluk-tokens FILE [--merge NAME]]\n\
              inkrec image-features <corpus> <out>\n\
@@ -501,6 +504,17 @@ fn check_datasets(path: &str) -> Result<(), String> {
         Ok(m) => {
             let approved = m.dataset.iter().filter(|d| d.status == "approved").count();
             println!("{} datasets, {approved} approved", m.dataset.len());
+            Ok(())
+        }
+        Err(problems) => Err(problems.join("\n")),
+    }
+}
+
+fn check_models(path: &str) -> Result<(), String> {
+    match inkcommons_eval::models::check(&read(path)?) {
+        Ok(r) => {
+            let approved = r.model.iter().filter(|m| m.status == "approved").count();
+            println!("{} models, {approved} approved", r.model.len());
             Ok(())
         }
         Err(problems) => Err(problems.join("\n")),
