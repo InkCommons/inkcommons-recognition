@@ -1,0 +1,155 @@
+# M2.10: line model fine-tuned with real ink (method of M8.11d).
+#
+# Rules, committed before any training of the arms below. Every choice (arm,
+# seed, decoding) is made on validation data only: the synthetic guard as a
+# floor and the real line-heldout dev. The real test is held out and read
+# exactly once, on the maintainer's signal. Nothing is trained, tuned,
+# selected or thresholded on a test list, and nothing is selected on
+# training data (the training loss and the writer's own training captures
+# are never used to choose).
+#
+# Selection is deferred: the line-heldout dev
+# (data/prompts/line-heldout-v1.toml, split dev, kind `line`,
+# docs/data/line-heldout-capture.md) is not written yet. Training runs
+# first and keeps every checkpoint; all choices below wait for that dev. If
+# the dev is never written, nothing is selected and the M2.9 preview stays.
+#
+# Training on WULFENIX with scripts/m210/ (stage, run, watch, fetch,
+# cleanup); real ink: scripts/m210/writer.sh.
+
+[base]
+# Every arm and seed starts from the published M2.9 preview (Hub tag
+# m2.9-preview, revision de5948a364cc02f1810d943100232207c6586239, the
+# delayed arm of seed 27): same architecture, 133 classes, features v1.
+tag = "m2.9-preview"
+weights_sha256 = "a9fca0f86f48871a7b47e6655a3ba1accc2a3a75f8ec8b1015244eaf57613106"
+
+[real]
+# The maintainer's own Evaluate captures of the text prompt pools (kinds
+# words, numbers, symbols, sentences, mixed), contributor.uses.training
+# ticked, routed to training in the private registry with the note "M2.10".
+# The list is frozen at START; any capture of this kind deposited before
+# START is included (standing go). At the time of this rule: 8 captures, 280
+# samples, one writer. Private: never in the repository or on the Hub, no
+# prompt or reading in a commit; copied to WULFENIX for this run only,
+# deleted and verified at cleanup.
+expected_samples = 280
+# The French pages show number groups with U+202F, outside the model's
+# alphabet; the truth uses a plain space instead (scripts/m210/writer.sh).
+narrow_space_to_space = true
+# None of the 80 held-out prompts occurs in these captures: not as a whole
+# truth, not with spaces removed, not inside a truth (texts of 4 characters
+# or more). Checked privately, counts only. The held-out prompts are also
+# in no text prompt pool, which `inkrec line-prompts` checks.
+heldout_overlap = 0
+
+[replay]
+# Synthetic replay drawn once per seed from the train splits, generated on
+# the host from committed configs:
+robust = "data/synth/m29/robust.toml with data/texts.toml (the M2.9 robust twin)"
+numeric = "data/synth/m29/numeric.toml with data/texts-numeric.toml (the M2.9 numeric twin)"
+# Extra share in every arm: long dense and grouped numbers
+# (inksynth long-number-texts, seed 2610: none in the prose and numeric
+# registers or among the held-out prompts).
+long_numbers = "data/synth/m210/long-numbers.toml with data/texts-long-numbers.toml"
+# Real ink of other writers, approved, commercial use allowed.
+plucoll = "PluColl NLUK v1 (data/generated/plucoll), English"
+
+[arms]
+# Every arm sees 5,600 samples per epoch (scripts/m210/jobs.tsv): 1,000 long
+# numbers and 800 numeric twins in every arm, the rest robust twins and
+# PluColl words. The real arms add the 280 captured samples and `copies`
+# augmented copies of each, fresh every epoch (writer_finetune.jl
+# augment_ink, strength 1), and draw that much less replay.
+baseline = { note = "the M2.9 preview, not retrained" }
+f00 = { real_share = 0.00, copies = "none", note = "control: the same fine-tuning without real ink" }
+r05 = { real_share = 0.05, copies = 0 }
+r15 = { real_share = 0.15, copies = 2 }
+r30 = { real_share = 0.30, copies = 5 }
+
+[training]
+# ml/scripts/writer_finetune.jl: every layer, Adam with clip 5, 6 epochs,
+# rate 5e-4, batch 32, `--keep-epochs 1`: every epoch's checkpoint is kept
+# (epoch-<N>/), the final one is the candidate. One Julia thread each.
+seeds = [7, 17, 27]
+epochs = 6
+rate = 0.0005
+batch_size = 32
+
+[guard]
+# Synthetic guard (floor), on the host after training: greedy decoding,
+# `strokes` mark order, strict CER on the valid splits of the M2.9 robust
+# and numeric twins (same configs as the replay; valid splits never
+# trained on). A seed fails the guard if its final checkpoint's CER on
+# either is more than 0.5 point above the base's, French and English
+# pooled. An arm is eligible only if all three seeds pass. The long-numbers
+# valid split is reported, not gated.
+corpora = ["m29/robust", "m29/numeric"]
+max_regression_points = 0.5
+reported = ["m210/long-numbers"]
+
+[dev]
+# Real dev: the line-heldout dev capture(s) (40 prompts, h01–h08, h17–h24,
+# h33–h40, h49–h56, h65–h72), read on the maintainer's machine only, with
+# the preview decoder (beam 4, M2.4c 4-gram LM, 0.35 / 1.5 / 1.0, mark
+# order strokes) and the output type of each prompt's category. The dev
+# writer is the training writer: a gain may be adaptation to this writer,
+# which the report says. Metrics, each per checkpoint:
+metrics = [
+  "cer",                    # strict CER, all dev lines pooled
+  "exact",                  # lines read exactly
+  "cer_letters", "cer_words", "cer_sentences", "cer_numbers", "cer_symbols",
+  "cer_numbers_no_space",   # numbers with every space removed on both sides
+  "final_digit_missing",    # numbers whose reading, spaces removed, is the truth without its last digit
+]
+
+[selection]
+# On the dev only, final-epoch checkpoints. Scores per arm are means over
+# its three seeds.
+# 1. Eligible: the guard passes for all three seeds, and against the
+#    baseline the arm loses no more than 2 points of CER in any category
+#    and no more than 1 point of numbers CER without spaces.
+category_regression_max_points = 2.0
+numbers_no_space_regression_max_points = 1.0
+# 2. Winner: the eligible arm with the lowest dev CER. Within 0.5 point,
+#    the one with fewer changes wins (baseline < f00 < r05 < r15 < r30).
+tie_points = 0.5
+# 3. Checkpoint: the winner's seed with the lowest dev CER; the other seeds
+#    are reported for spread. Earlier epochs are reported only, never
+#    chosen.
+
+[decoding]
+# Pre-registered decoding arms (found by the exploration of 2026-12-19,
+# recognition PR #225, on the real multi-line dev: line CER 16.1 -> 13.9 %
+# with the lexicon, 14.6 % with TTA, 13.4 % both). They are evaluated only
+# on the line-heldout dev, on the selected checkpoint (or the baseline if
+# no arm wins) and on the baseline, once `inkrec batch` has proper flags
+# for them (implementation PR by the exploration agent):
+plain = { cost = 1.0 }
+lexicon = { cost = 1.0, note = "open word lexicon, penalty 5, on top of the LM; output type text only, never number, alphanumeric or inline-math" }
+tta = { cost = 5.0, note = "line test-time augmentation, 2 stretches + 2 shears, about 5x the decoding time" }
+lexicon_tta = { cost = 5.0 }
+# Same rule as the training arms: eligible if no category loses more than
+# 2 points against plain decoding and numbers without spaces lose at most 1
+# point; winner the lowest dev CER, ties within 0.5 point going to the
+# cheaper (plain < lexicon < tta < lexicon_tta).
+
+[acceptance]
+# The winner is proposed as a new model only if, on the dev, against the
+# baseline with plain decoding:
+dev_cer_gain_min_points = 1.0
+# and it beats the control f00 by at least 0.5 point (this decides the
+# wording of the report: a gain from real ink, or from the extra synthetic
+# numbers only).
+real_over_control_min_points = 0.5
+#
+# Test: the line-heldout test capture (h09–h16, h25–h32, h41–h48, h57–h64,
+# h73–h80), read exactly once with the winner and the M2.9 preview, each
+# with the chosen decoding and with plain decoding, only after the
+# maintainer has captured it and gives the signal (`inkinbox analyse
+# --read-test-once` or the corpus reader with --allow-test). An improvement
+# is claimed only if the winner's test CER is at least 1 point below the
+# preview's and no category is more than 2 points worse. Aggregates only.
+# Nothing is published without the maintainer's explicit go.
+test_cer_gain_min_points = 1.0
+test_category_regression_max_points = 2.0

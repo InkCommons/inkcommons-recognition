@@ -8,13 +8,14 @@ include("train.jl")
 const FINETUNE_USAGE = """
 writer_finetune.jl --base DIR --out NEW_DIR [--writer DIR [--train IDS.txt]]
     [--synth CORPUS --synth-fr 0 --synth-en 0] [--real PLUCOLL --real-count 0]
-    [--extra CORPUS --extra-fr 0 --extra-en 0]
+    [--extra CORPUS --extra-fr 0 --extra-en 0] [--numeric CORPUS --numeric-fr 0 --numeric-en 0]
     [--copies 8] [--strength 1] [--epochs 8] [--rate 0.0005] [--freeze 0]
-    [--batch-size 16] [--seed 7]
+    [--batch-size 16] [--seed 7] [--keep-epochs 0]
 --base holds model.safetensors and model.alphabet.txt. --writer holds refs.tsv
 (id TAB text) and one <id>.inkml per row with downward Y, as written by the
 capture page. --train lists the writer ids to use, one per line (default all).
 Without --writer the run continues training on replay only.
+--keep-epochs 1 also saves epoch-<N>/model.safetensors after every epoch.
 --synth and --extra are inksynth corpora (for example targeted words with
 capitals, ligatures and cedillas) and --real a PluColl NLUK corpus. Replay
 draws from their train splits once, with the seed. Keep private ink and every output
@@ -33,13 +34,17 @@ function finetune_options(args)
             synth = take("--synth", nothing), synth_fr = int("--synth-fr", 0),
             synth_en = int("--synth-en", 0), extra = take("--extra", nothing),
             extra_fr = int("--extra-fr", 0), extra_en = int("--extra-en", 0),
+            numeric = take("--numeric", nothing),
+            numeric_fr = int("--numeric-fr", 0), numeric_en = int("--numeric-en", 0),
+            keep_epochs = int("--keep-epochs", 0),
             real = take("--real", nothing),
             real_count = int("--real-count", 0), copies = int("--copies", 8),
             strength = real32("--strength", 1), epochs = int("--epochs", 8),
             rate = real32("--rate", 0.0005), freeze = int("--freeze", 0),
             batch_size = int("--batch-size", 16), seed = parse(UInt64, take("--seed", "7")))
     isempty(flags) && !any(isnothing, (opts.base, opts.out)) &&
-        min(opts.synth_fr, opts.synth_en, opts.extra_fr, opts.extra_en, opts.real_count, opts.copies, opts.freeze) >= 0 &&
+        min(opts.synth_fr, opts.synth_en, opts.extra_fr, opts.extra_en, opts.numeric_fr, opts.numeric_en,
+            opts.real_count, opts.copies, opts.freeze) >= 0 && opts.keep_epochs in (0, 1) &&
         min(opts.epochs, opts.batch_size) > 0 && 0 < opts.rate < 1 &&
         0 <= opts.strength <= 2 || error(FINETUNE_USAGE)
     isnothing(opts.synth) && opts.synth_fr + opts.synth_en > 0 && error("--synth-fr/en need --synth")
@@ -47,6 +52,8 @@ function finetune_options(args)
     isnothing(opts.real) && opts.real_count > 0 && error("--real-count needs --real")
     isnothing(opts.extra) && opts.extra_fr + opts.extra_en > 0 && error("--extra-fr/en need --extra")
     !isnothing(opts.extra) && opts.extra == opts.synth && error("--extra must differ from --synth")
+    isnothing(opts.numeric) && opts.numeric_fr + opts.numeric_en > 0 && error("--numeric-fr/en need --numeric")
+    !isnothing(opts.numeric) && opts.numeric in (opts.synth, opts.extra) && error("--numeric must differ from --synth and --extra")
     return opts
 end
 
@@ -136,6 +143,7 @@ function load_replay(opts, config, classes, rng)
     samples, hashes = Sample[], Dict{String,Any}()
     for (corpus, counts, nluk) in ((opts.synth, Dict("fr" => opts.synth_fr, "en" => opts.synth_en), false),
                                    (opts.extra, Dict("fr" => opts.extra_fr, "en" => opts.extra_en), false),
+                                   (opts.numeric, Dict("fr" => opts.numeric_fr, "en" => opts.numeric_en), false),
                                    (opts.real, Dict("en" => opts.real_count), true))
         (isnothing(corpus) || sum(values(counts)) == 0) && continue
         manifest = joinpath(corpus, "manifest.json")
@@ -186,6 +194,15 @@ function finetune(opts)
     history = NamedTuple[]
     record() = write(joinpath(opts.out, "run.json"), JSON.json((; settings, history)))
     record()
+    function save(dir, epoch)
+        mkpath(dir)
+        params = reduce(vcat, vec.(Flux.trainables(model)))
+        version = bytes2hex(SHA.sha256(reinterpret(UInt8, params)))[1:12] * "-$epoch"
+        metadata = (; id = "inkcommons/writer-finetune", version,
+                    languages = split(get(info, "languages", "fr,en"), ','), training_commit)
+        save_model(joinpath(dir, "model.safetensors"), model, alphabet; metadata, config)
+        read(joinpath(dir, "model.alphabet.txt")) == read(labels) || error("alphabet changed")
+    end
     rule = Flux.OptimiserChain(Flux.ClipNorm(settings.clip_norm), Flux.Adam(opts.rate))
     state = Flux.setup(rule, model)
     for i in 1:opts.freeze
@@ -203,15 +220,11 @@ function finetune(opts)
         loss = train_epoch!(model, state, sort([own; replay]; by = frames), opts.batch_size, rng)
         push!(history, (; epoch, loss, writer_samples = length(own), seconds = time() - start))
         record()
+        opts.keep_epochs == 1 && save(joinpath(opts.out, "epoch-$epoch"), epoch)
         println("epoch $epoch  loss $loss  seconds $(round(time() - start; digits = 1))")
         flush(stdout)
     end
-    params = reduce(vcat, vec.(Flux.trainables(model)))
-    version = bytes2hex(SHA.sha256(reinterpret(UInt8, params)))[1:12] * "-$(opts.epochs)"
-    metadata = (; id = "inkcommons/writer-finetune", version,
-                languages = split(get(info, "languages", "fr,en"), ','), training_commit)
-    save_model(joinpath(opts.out, "model.safetensors"), model, alphabet; metadata, config)
-    read(joinpath(opts.out, "model.alphabet.txt")) == read(labels) || error("alphabet changed")
+    save(opts.out, opts.epochs)
     return model
 end
 
