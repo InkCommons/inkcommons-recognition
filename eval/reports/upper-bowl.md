@@ -157,6 +157,71 @@ These checks support keeping the tie-break opt-in. The word and synthetic
 results rank the checkpoints differently. Compare on a separate set of
 natural, joined handwriting and true digits before making a default change.
 
+## Can the reader flag a missing joined alternative?
+
+`CtcRecognizer::recognize_with_joined_hint` returns the usual beam result and
+an optional suggestion for review. Try it on a line ending in a lowercase
+word of at least two letters ending in g or y. Only the last letter can
+change. The suggestion has no confidence score and may be absent from the
+beam. The reader keeps the original scores, text, spans and ink.
+
+The recogniser reuses one optical pass. It aligns the best text and the
+swapped ending separately, then maps both to the original ink. Each last
+letter must occupy one range contiguous with the preceding letter on the
+same pen stroke. Both ranges must reach the same stroke end. The probe
+uses only their intersection. Sparse emission spans would miss part of the
+gesture, while using the whole stroke could measure a loop of the k.
+
+Starting at the deepest point, walk backwards through the return tip, the
+bottom of the upper arc and its entry. Each turn must reverse by at least
+10% of the suffix height. Require a descent below the upper arc at least
+as deep as that arc. Then apply the isolated probe's gap, contact, winding
+and recovery tests. A cut-off entry, a weak return or an ambiguous opening
+does not justify a hint.
+
+This experiment runs only in Auto or Text mode without a lexicon. It skips
+lines above 4,096 frames, readings above 128 Unicode scalars and suffixes
+above 1,024 points. Digit protection applies to the **decoded** word.
+A misread digit could already look like a lowercase letter at this stage.
+
+### Reproduce the joined sweep
+
+```sh
+cargo run --locked --release -p inkcommons-synth --example bowl_eval -- \
+  "$MODEL/model.safetensors" "$MODEL/model.alphabet.txt" \
+  "$MODEL/lm/fr-4.lm" --joined > joined.json
+```
+
+The example checks equality against a separate ordinary beam call on
+every sample. The report includes input hashes, prompts, seeds and all
+suggestions. The before/after counts simulate **accepting every hint**.
+The paired inputs include invented contrasts such as `9 ky` to test
+geometry independently of whether a unit makes sense. The control group
+covers isolated characters, digits, identifiers and words with other
+endings. Each prompt uses every Cursive hand, seeds 0 through 5, both
+unchanged and with the same horizontal skew as the earlier sweep.
+
+### M2.10 results on the synthetic contrasts
+
+French Auto with the same model, alphabet, LM and beam width four as above.
+The ordinary result was identical on all 2,400 inputs.
+
+| Inputs | Exact before | Hints | Exact if accepted | Direct g/y errors before → after | Correct readings lost |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 1,200 paired endings | 1,141 | 4 | 1,145 | 7 → 3 | 0 |
+| 1,200 controls | 1,161 | 0 | 1,161 | 0 → 0 | 0 |
+
+All four suggestions change y to g in skewed Manuscript. Three recover
+`kg` (seeds 0, 1 and 5), one recovers `9 kg` (seed 5). Only `kg` at seed 1
+was in the four candidates. For `9 kg`, the shared stroke ends at point
+723 (exclusive). The two final ranges start at 351 and 315. On their
+intersection the upper gap is 0.257 bowl depths without contact.
+
+These are correlated synthetic variants of one ending, including the case
+that motivated the probe. They give no evidence of a benefit on independent
+writers or of the accuracy of y suggestions on natural handwriting. Three
+direct swaps still received no suggestion. Keep the diagnostic opt-in.
+
 ## Limits
 
 The landmarks assume a left-to-right hand with a long descender. Joined letters, multi-stroke letters and lead-in hooks may produce incorrect landmarks. Inspect the input before interpreting a result. Do not derive a universal cutoff from one writer. Before changing the default decoder, evaluate natural g/y pairs across writers and include real digits, particularly 9, as controls. Keep the existing held-out test set out of tuning.

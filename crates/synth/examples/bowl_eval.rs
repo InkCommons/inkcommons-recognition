@@ -1,4 +1,6 @@
 //! Paired evaluation on deterministic InkCommons Cursive samples. Writes no ink.
+#[path = "bowl_eval/joined.rs"]
+mod joined;
 use inkcommons_cursive::{export_inkml, layout_french_hand, FrenchHand, FrenchStyle};
 use inkcommons_eval::bowl_comparison::{french_modes, BowlComparison};
 use inkcommons_recognizer::{
@@ -110,17 +112,18 @@ fn arch(label: &str, reach: f32, width: f32, slant: f32, depth: f32, sweep: f32,
 
 fn main() -> Result<()> {
     let args: Vec<_> = std::env::args_os().collect();
-    let mode = match args.as_slice() {
-        [_, _, _, _] => "auto",
-        [_, _, _, _, flag] if flag == "--optical" => "optical",
-        [_, _, _, _, flag] if flag == "--bonuses" => "bonuses",
-        [_, _, _, _, flag] if flag == "--text" => "text",
-        _ => {
-            return Err(
-                "usage: bowl_eval WEIGHTS ALPHABET FR-4.LM [--optical|--bonuses|--text]".into(),
-            )
-        }
-    };
+    let mode =
+        match args.as_slice() {
+            [_, _, _, _] => "auto",
+            [_, _, _, _, flag] if flag == "--joined" => "auto",
+            [_, _, _, _, flag] if flag == "--optical" => "optical",
+            [_, _, _, _, flag] if flag == "--bonuses" => "bonuses",
+            [_, _, _, _, flag] if flag == "--text" => "text",
+            _ => return Err(
+                "usage: bowl_eval WEIGHTS ALPHABET FR-4.LM [--optical|--bonuses|--text|--joined]"
+                    .into(),
+            ),
+        };
     let weights = fs::read(&args[1])?;
     let alphabet = fs::read(&args[2])?;
     let lm_bytes = fs::read(&args[3])?;
@@ -130,6 +133,15 @@ fn main() -> Result<()> {
         .into_iter()
         .find(|(name, _, _)| *name == mode)
         .ok_or("unknown mode")?;
+    let sha = |b: &[u8]| format!("{:x}", Sha256::digest(b));
+    if args.get(4).is_some_and(|flag| flag == "--joined") {
+        let sweep = joined::run(&model, &options, beam)?;
+        println!(
+            "{}",
+            json!({"weights":sha(&weights),"alphabet":sha(&alphabet),"lm":sha(&lm_bytes),"mode":mode,"joined":sweep})
+        );
+        return Ok(());
+    }
     let mut rows = vec![];
     let mut comparison = BowlComparison::default();
     let mut record = |hand: &str, seed: u64, variant: &str, text: &str, ink: &Ink| -> Result<()> {
@@ -245,7 +257,6 @@ fn main() -> Result<()> {
             }
         }
     }
-    let sha = |b: &[u8]| format!("{:x}", Sha256::digest(b));
     println!(
         "{}",
         json!({"weights":sha(&weights),"alphabet":sha(&alphabet),"lm":sha(&lm_bytes),"mode":mode,"bowl_comparison":comparison,"rows":rows})

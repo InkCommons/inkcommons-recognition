@@ -1,4 +1,5 @@
-//! Optional tie-break for two existing readings of one pen stroke.
+//! Optional isolated-stroke tie-break and joined-letter diagnostic.
+mod joined;
 use super::CtcRecognizer;
 use crate::bowl::{detect, Evidence};
 use crate::decode::{BeamOptions, OutputType};
