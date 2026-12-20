@@ -31,6 +31,7 @@ const strings = {
     unreadable: 'not a capture inkinbox can read', legacy: 'filed by hand', yes: 'yes', no: 'no',
     type: 'Type', list: 'List / set', licence: 'Licence', inputMethod: 'Input method', guessed: 'page guessed',
     device: 'Device', language: 'Language', guides: 'Guides', pressure: 'Pressure range', counts: 'Counts',
+    pointers: 'Pointer types', penAsMouse: 'pen strokes reported as mouse',
     run: 'Evaluate run', readingTypes: 'Reading types', source: 'Source', own: 'maintainer’s own ink (private)',
     notListed: 'not in SHA256SUMS', listed: 'SHA-256 verified', extracted: 'extracted files',
     confirmed: 'confirmed', strokes: 'strokes', withGuides: 'samples with guides', xHeight: 'x-height',
@@ -64,7 +65,7 @@ const strings = {
     untimedFile: 'no time channel', tooLarge: 'file too large', rawInkml: 'raw InkML (generated manifest)',
     rawDerived: 'raw InkML, manifest derived from CONSENT.md', multilinePending: 'multi-line: segmented into lines at analysis',
     linesFound: 'lines found', linesExpected: 'expected', lineShort: 'L', linesCount: 'lines', notConfirmed: 'no expected text: not analysed',
-    'im-finger': 'finger', 'im-stylus-screen': 'stylus on screen', 'im-pen-tablet': 'pen tablet',
+    'im-finger': 'finger', 'im-stylus-screen': 'stylus on screen', 'im-pen-tablet': 'pen tablet without screen',
     'im-mouse': 'mouse', 'im-trackpad': 'trackpad', 'im-other': 'other',
     latexCode: 'LaTeX code', tokens: 'tokens', notRendered: 'not rendered: shown as code',
     testListBlocked: 'Final test list (math-v1, math-v3, or multi-line test prompts): read once only, for the final report, by the training ' +
@@ -103,6 +104,7 @@ const strings = {
     unreadable: 'pas une capture lisible par inkinbox', legacy: 'classée à la main', yes: 'oui', no: 'non',
     type: 'Type', list: 'Liste / jeu', licence: 'Licence', inputMethod: 'Mode de saisie', guessed: 'deviné par la page',
     device: 'Appareil', language: 'Langue', guides: 'Guides', pressure: 'Plage de pression', counts: 'Comptes',
+    pointers: 'Types de pointeur', penAsMouse: 'traits de stylet signalés comme souris',
     run: 'Passe Évaluer', readingTypes: 'Types de lecture', source: 'Source',
     own: 'encre du mainteneur (privée)', notListed: 'absent de SHA256SUMS', listed: 'SHA-256 vérifié',
     extracted: 'fichiers extraits', confirmed: 'confirmés', strokes: 'traits', withGuides: 'échantillons avec guides',
@@ -139,7 +141,7 @@ const strings = {
     untimedFile: 'pas de canal temps', tooLarge: 'fichier trop gros', rawInkml: 'InkML brut (manifeste généré)',
     rawDerived: 'InkML brut, manifeste déduit de CONSENT.md', multilinePending: 'multiligne : segmentée en lignes à l’analyse',
     linesFound: 'lignes trouvées', linesExpected: 'attendues', lineShort: 'L', linesCount: 'lignes', notConfirmed: 'pas de texte attendu : non analysé',
-    'im-finger': 'doigt', 'im-stylus-screen': 'stylet sur écran', 'im-pen-tablet': 'tablette graphique',
+    'im-finger': 'doigt', 'im-stylus-screen': 'stylet sur écran', 'im-pen-tablet': 'tablette graphique sans écran',
     'im-mouse': 'souris', 'im-trackpad': 'pavé tactile', 'im-other': 'autre',
     latexCode: 'Code LaTeX', tokens: 'jetons', notRendered: 'non rendue : affichée en code',
     testListBlocked: 'Liste de test finale (math-v1, math-v3, ou consignes multi-lignes de test) : lue une seule fois, pour le rapport final, par ' +
@@ -418,7 +420,9 @@ async function rawForm(file) {
   text.addEventListener('input', () => { if (text.value.trim().includes('\n')) lines.value = 'multi'; });
   const language = choice('language', [['fr', 'fr'], ['en', 'en'], ['und', 'und']],
     ['fr', 'en'].includes(info.language) ? info.language : lang);
-  const input = choice('input', INPUT_METHODS.map(m => [m, t(`im-${m}`)]), 'stylus-screen');
+  // Default from the file: pen-tablet when most strokes have a pen's varying pressure.
+  const input = choice('input', INPUT_METHODS.map(m => [m, t(`im-${m}`)]),
+    INPUT_METHODS.includes(info.input) ? info.input : 'stylus-screen');
   const row = el('p', null, 'raw-fields');
   row.append(labelled(t('type'), type), labelled(t('lines'), lines), labelled(t('language'), language),
     labelled(t('inputMethod'), input));
@@ -1353,6 +1357,13 @@ function dl(target, rows) {
   }
 }
 
+// Strokes per pointer type as the browser reported them, and how many of the
+// mouse strokes had a pen's pressure (a pen tablet driver sending mouse events).
+function pointers(m) {
+  const counts = Object.entries(m.pointer_strokes || {}).map(([k, v]) => `${k} ${v}`).join(', ');
+  return m.pen_as_mouse_strokes ? `${counts} (${m.pen_as_mouse_strokes} ${t('penAsMouse')})` : counts;
+}
+
 function metaRows(m) {
   const input = m.input?.guessed && m.input.guessed !== m.input.method
     ? `${m.input.method} (${t('guessed')}: ${m.input.guessed})` : m.input?.method;
@@ -1372,6 +1383,7 @@ function metaRows(m) {
     ['uses', uses(m.uses) + (m.own ? ` — ${t('own')}` : '')], ['inputMethod', input],
     ['device', m.device], ['language', m.language], ['guides', guides],
     ['pressure', m.pressure ? `${m.pressure.min.toFixed(3)} – ${m.pressure.max.toFixed(3)}` : t('none')],
+    ['pointers', pointers(m)],
     ['counts', `${m.counts.samples} ${t('samples').toLowerCase()}, ${m.counts.confirmed} ${t('confirmed')}, ` +
       `${m.counts.strokes} ${t('strokes')}`],
     ['readingTypes', Object.entries(m.output_types || {}).map(([k, v]) => `${k} ${v}`).join(', ')],

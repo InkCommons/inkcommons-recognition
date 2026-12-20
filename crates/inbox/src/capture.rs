@@ -90,6 +90,10 @@ pub struct Capture {
     pub samples: Vec<Sample>,
     pub run: Option<Run>,
     pub pressure: Option<(f32, f32)>,
+    /// Strokes the browser reported as `mouse` whose pressure comes from a pen
+    /// (`pen_pressure`): a pen tablet whose driver sends mouse events. The
+    /// manifest's `pointerTypes` stay as the browser gave them.
+    pub pen_as_mouse: usize,
     /// Maths only: split of the prompt list (`test`, `valid`, or `eval-extra`
     /// for the Evaluate page's list, never used for selection or testing).
     pub split: Option<&'static str>,
@@ -339,6 +343,15 @@ fn sample_pressure(s: &Value, ranges: Option<[(f32, f32); 2]>) -> Check<()> {
     )
 }
 
+/// What the inks of a capture add up to, sample after sample.
+#[derive(Default)]
+struct InkTotals {
+    /// The pressure range while writing (`Capture::pressure`).
+    pressure: Option<(f32, f32)>,
+    /// `Capture::pen_as_mouse`.
+    pen_as_mouse: usize,
+}
+
 /// Parse one InkML document and check its annotations, stroke count and
 /// the sample's optional pressure range, and its context timestamp
 /// against the sample's `startedAt`.
@@ -349,7 +362,7 @@ fn ink(
     sample: &Value,
     started: Option<&str>,
     strokes: usize,
-    pressure: &mut Option<(f32, f32)>,
+    totals: &mut InkTotals,
 ) -> Check<usize> {
     let doc = inkcommons_inkml::read(text(files, file)?).map_err(|e| format!("{file}: {e}"))?;
     // The T channel counts from the timestamp; it equals the manifest's
@@ -389,14 +402,33 @@ fn ink(
     // The range while writing, without lift points (pressure 0). A sample with
     // no pressure at all (0, 0) does not lower another sample's range.
     if let Some((lo, hi)) = writing {
-        *pressure = Some(match *pressure {
+        totals.pressure = Some(match totals.pressure {
             None => (lo, hi),
             Some((0.0, 0.0)) => (lo, hi),
             Some(range) if (lo, hi) == (0.0, 0.0) => range,
             Some((a, b)) => (a.min(lo), b.max(hi)),
         });
     }
+    totals.pen_as_mouse += doc
+        .ink
+        .strokes
+        .iter()
+        .zip(sample["pointerTypes"].as_array().into_iter().flatten())
+        .filter(|(stroke, t)| *t == "mouse" && pen_pressure(stroke))
+        .count();
     Ok(doc.ink.strokes.len())
+}
+
+/// Whether a stroke's pressure comes from a pen. Per the Pointer Events spec a
+/// mouse reports 0.5 while a button is down and 0 otherwise, so any other
+/// value comes from a pressure sensor, even when the browser says `mouse`
+/// (some pen tablet drivers send mouse events with the pen's pressure).
+pub fn pen_pressure(stroke: &inkcommons_recognizer::Stroke) -> bool {
+    stroke
+        .points
+        .iter()
+        .filter_map(|p| p.pressure)
+        .any(|f| f.is_finite() && f > 0.0 && f != 0.5)
 }
 
 /// The optional reading after adapting the model to the writer: a reading by
@@ -732,7 +764,7 @@ fn words(files: &BTreeMap<String, Vec<u8>>, m: &Map<String, Value>) -> Check<Cap
         refs.len() == entries.len() + 1 && refs.last() == Some(&""),
         "refs.tsv lines",
     )?;
-    let mut pressure = None;
+    let mut totals = InkTotals::default();
     let mut adapter = None;
     let mut samples = Vec::new();
     let mut categories = Vec::new();
@@ -794,7 +826,7 @@ fn words(files: &BTreeMap<String, Vec<u8>>, m: &Map<String, Value>) -> Check<Cap
             s,
             times.as_ref().map(|t| t.0.as_str()),
             pointers,
-            &mut pressure,
+            &mut totals,
         )?;
         let reading = match s.get("reading") {
             Some(r) => Some(reading(r).map_err(|e| format!("{id}: {e}"))?),
@@ -840,7 +872,8 @@ fn words(files: &BTreeMap<String, Vec<u8>>, m: &Map<String, Value>) -> Check<Cap
         publishable: licence && evaluation,
         samples,
         run,
-        pressure,
+        pressure: totals.pressure,
+        pen_as_mouse: totals.pen_as_mouse,
         split: None,
     })
 }
@@ -910,7 +943,7 @@ fn math(files: &BTreeMap<String, Vec<u8>>, m: &Map<String, Value>) -> Check<Capt
     let refs: Vec<&str> = text(files, "refs.tsv")?.lines().collect();
     ensure(refs.len() == entries.len(), "refs.tsv lines")?;
     let list = math_prompts::list_in(list_id, version).expect("checked");
-    let mut pressure = None;
+    let mut totals = InkTotals::default();
     let mut samples = Vec::new();
     for (i, s) in entries.iter().enumerate() {
         let id = format!("formula-{:04}", i + 1);
@@ -979,7 +1012,7 @@ fn math(files: &BTreeMap<String, Vec<u8>>, m: &Map<String, Value>) -> Check<Capt
                 s,
                 times.as_ref().map(|t| t.0.as_str()),
                 pointers,
-                &mut pressure,
+                &mut totals,
             )?
         } else {
             sample_pressure(s, None).map_err(|e| format!("{id}: {e}"))?;
@@ -1023,7 +1056,8 @@ fn math(files: &BTreeMap<String, Vec<u8>>, m: &Map<String, Value>) -> Check<Capt
         publishable: licence && evaluation,
         samples,
         run: None,
-        pressure,
+        pressure: totals.pressure,
+        pen_as_mouse: totals.pen_as_mouse,
         split,
     })
 }
@@ -1095,7 +1129,7 @@ fn multiline(files: &BTreeMap<String, Vec<u8>>, m: &Map<String, Value>) -> Check
     )?;
     let refs: Vec<&str> = text(files, "refs.tsv")?.lines().collect();
     ensure(refs.len() == entries.len(), "refs.tsv lines")?;
-    let mut pressure = None;
+    let mut totals = InkTotals::default();
     let mut samples = Vec::new();
     for (i, s) in entries.iter().enumerate() {
         let id = format!("lines-{:04}", i + 1);
@@ -1180,7 +1214,7 @@ fn multiline(files: &BTreeMap<String, Vec<u8>>, m: &Map<String, Value>) -> Check
                 s,
                 times.as_ref().map(|t| t.0.as_str()),
                 pointers,
-                &mut pressure,
+                &mut totals,
             )?
         } else {
             sample_pressure(s, None).map_err(|e| format!("{id}: {e}"))?;
@@ -1225,7 +1259,8 @@ fn multiline(files: &BTreeMap<String, Vec<u8>>, m: &Map<String, Value>) -> Check
         publishable: licence && evaluation,
         samples,
         run: None,
-        pressure,
+        pressure: totals.pressure,
+        pen_as_mouse: totals.pen_as_mouse,
         split: Some(split),
     })
 }
@@ -1303,7 +1338,7 @@ fn line(files: &BTreeMap<String, Vec<u8>>, m: &Map<String, Value>) -> Check<Capt
     )?;
     let refs: Vec<&str> = text(files, "refs.tsv")?.lines().collect();
     ensure(refs.len() == entries.len(), "refs.tsv lines")?;
-    let mut pressure = None;
+    let mut totals = InkTotals::default();
     let mut samples = Vec::new();
     for (i, s) in entries.iter().enumerate() {
         let id = format!("line-{:04}", i + 1);
@@ -1372,7 +1407,7 @@ fn line(files: &BTreeMap<String, Vec<u8>>, m: &Map<String, Value>) -> Check<Capt
                 s,
                 times.as_ref().map(|t| t.0.as_str()),
                 pointers,
-                &mut pressure,
+                &mut totals,
             )?
         } else {
             sample_pressure(s, None).map_err(|e| format!("{id}: {e}"))?;
@@ -1404,7 +1439,8 @@ fn line(files: &BTreeMap<String, Vec<u8>>, m: &Map<String, Value>) -> Check<Capt
         publishable: licence && evaluation,
         samples,
         run: None,
-        pressure,
+        pressure: totals.pressure,
+        pen_as_mouse: totals.pen_as_mouse,
         split: Some(if split == "test" { "test" } else { "valid" }),
     })
 }

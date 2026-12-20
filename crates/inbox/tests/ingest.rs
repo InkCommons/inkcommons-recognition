@@ -1050,3 +1050,36 @@ fn a_session_is_checked_whole_before_any_run_is_filed() {
         "{r}"
     );
 }
+
+/// A pen tablet whose driver sends mouse events: the manifest keeps the
+/// browser's `mouse`, the method the writer chose is kept, and the strokes
+/// with a pen's pressure are counted as pen strokes reported as mouse.
+#[test]
+fn mouse_strokes_with_pen_pressure_count_as_pen() {
+    let ctx = context("pen-as-mouse");
+    let mut m = words_manifest(true, false, true, false);
+    m["input"] = json!({"method": "pen-tablet", "guessed": "pen-tablet"});
+    m["device"] = json!("computer");
+    m["samples"][0]["pointerTypes"] = json!(["mouse", "pen"]);
+    m["samples"][1]["pointerTypes"] = json!(["mouse"]);
+    let r = ingest_bytes(&ctx, &words_zip_from(&m), "inkcommons-capture.zip", "alice");
+    assert_eq!(r["status"], "accepted", "{r}");
+    assert_eq!(r["input"], "pen-tablet");
+    assert_eq!(r["guessed"], "pen-tablet");
+    // The synthetic ink has pressures 0.25 and 0.5: a pen, not a mouse.
+    assert_eq!(r["pen_as_mouse_strokes"], 2);
+    // The ZIP is filed as uploaded: raw pointer types and method unchanged.
+    let zip_bytes = words_zip_from(&m);
+    let dir = ctx.private_root.join(r["destination"].as_str().unwrap());
+    let filed = fs::read(dir.join("inkcommons-capture.zip")).unwrap();
+    assert_eq!(filed, zip_bytes);
+    let manifest: Value = serde_json::from_slice(
+        &zip::read(&filed, &zip::Limits::default()).unwrap()["manifest.json"],
+    )
+    .unwrap();
+    assert_eq!(
+        manifest["samples"][0]["pointerTypes"],
+        json!(["mouse", "pen"])
+    );
+    assert_eq!(manifest["input"]["method"], "pen-tablet");
+}

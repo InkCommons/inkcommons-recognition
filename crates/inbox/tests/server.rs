@@ -1122,6 +1122,8 @@ fn raw_inkml_uploads_are_filed_untouched_and_shown() {
     assert_eq!(c["traces"], 6);
     assert_eq!(c["timed"], true);
     assert_eq!(c["name"], "demo.inkml");
+    // Varying pen pressure: the form defaults to a pen tablet without screen.
+    assert_eq!(c["input"], "pen-tablet");
 
     // Without CSRF: refused.
     let no_csrf = request(

@@ -136,8 +136,12 @@ For each ZIP:
    `status`, `reasons`, `kind`, `list`, `set`, `split`, `samples`,
    `confirmed`, `uses`, `licence`, `publishable`, `credit` (`anonymous` or
    `named`, never the name), `input`, `guessed`, `run` (`count`, `exact`,
-   `cer`), `pressure` (`min`, `max`), `destination`, `corpus`,
-   `uploaded_by`, `sha256` and `at`.
+   `cer`), `pressure` (`min`, `max`), `pen_as_mouse_strokes`, `destination`,
+   `corpus`, `uploaded_by`, `sha256` and `at`. `pen_as_mouse_strokes`
+   counts the strokes the browser reported as `mouse` whose ink has a pen's
+   pressure: a value other than 0 and 0.5, the only values a mouse reports
+   (Pointer Events). Some pen tablet drivers send mouse events with the pen's
+   pressure. The manifest's `pointerTypes` and `input` are filed as uploaded.
 7. **Session ZIPs** (`"kind": "session"`, docs/data/session-capture.md,
    ADR 0038).
    - Every run is first checked as the single-run capture it stands for:
@@ -415,7 +419,10 @@ The capture page shows:
 - **metadata**: type, list and set (or prompt list and split), licence,
   uses (and whether it is the maintainer's own ink), input method and the
   page's guess, device, language, guides (samples with guides, x-height
-  range), pressure range, counts (samples, confirmed, strokes), reading
+  range), pressure range, pointer types (strokes per type as the browser
+  reported them, and how many `mouse` strokes had a pen's pressure; the API
+  also gives `pointer_strokes_pen_aware`, where those count as `pen`),
+  counts (samples, confirmed, strokes), reading
   types, the Evaluate run and whether the SHA-256 was verified;
 - **samples**, 24 per page: the ink rendered as SVG, the prompt, the
   reference when it differs, when it was written (`started_at` to
@@ -528,7 +535,7 @@ plays by itself: the large view opens on the final ink.
 | `api/analysis?id=ID` | GET | analysis progress and aggregates |
 | `api/analyse?id=ID[&confirm_test=1]` | POST | start an analysis |
 | `api/route` | POST | record a routing decision (JSON body) |
-| `api/inkml/check` | POST | check a raw InkML file, `{name, inkml}`; returns counts and the truth suggestion |
+| `api/inkml/check` | POST | check a raw InkML file, `{name, inkml}`; returns counts, the truth suggestion and the default input method (`input`) |
 | `api/inkml` | POST | file a raw InkML file, `{name, inkml, form}` |
 | `api/consent` | POST | record the sender of an uploaded ZIP in the consent register, `{sha256, from, received, subject}` |
 
@@ -548,7 +555,10 @@ shows a form for it:
 - **type**: text, numbers or formula (LaTeX);
 - **lines**: single or multi-line (a single-line text has no line break);
 - **language** (`fr`, `en` or `und`) and **input method**, from the same
-  list as the site;
+  list as the site. InkML has no pointer type, so the default comes from the
+  pressure (`input` in the check's reply): a pen tablet without screen when
+  most strokes have a pen's pressure (a value other than 0 and 0.5, the only
+  values a mouse reports), otherwise a stylus on the screen. Check it;
 - **owner**: "it's my ink" is ticked by default. The capture then follows
   the `own_captures` rules (private evaluation and training, never
   published), recorded as `"own": true` in its manifest; `ingest.toml` is

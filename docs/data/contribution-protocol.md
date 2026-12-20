@@ -196,7 +196,12 @@ format, so older capture files stay valid.
   values mean the device reported no pressure or a constant one. With
   `pointerTypes` of `mouse` and a pen input method, that tells a pen reaching
   the browser as a mouse (tablet driver in mouse or relative mode) from real
-  mouse input. Readers check it against the ink; older files have none.
+  mouse input. A pen can also reach the browser as `mouse` with its real
+  pressure (values other than 0 and 0.5, the only ones a mouse reports):
+  the capture page counts such strokes as a pen for its guess of the input
+  method, and the intake counts them as pen strokes reported as mouse.
+  `pointerTypes` always keep the browser's raw values. Readers check it
+  against the ink; older files have none.
 - **Guide geometry.** The writer can set the size of the pad's guides
   (x-height, from 16 to 96 CSS px; the line height follows with fixed
   ratios). Each sample may record the guides it was written on,

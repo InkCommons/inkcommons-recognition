@@ -44,6 +44,9 @@ pub struct Checked {
     pub timed: bool,
     /// Some point has a pressure above 0.
     pub pressure: bool,
+    /// Strokes whose pressure comes from a pen (`capture::pen_pressure`):
+    /// values other than 0 and 0.5, which is all a mouse reports.
+    pub pen_strokes: usize,
 }
 
 impl Checked {
@@ -53,7 +56,20 @@ impl Checked {
             "traces": self.traces, "points": self.points, "timed": self.timed,
             "pressure": self.pressure, "truth": self.truth, "language": self.language,
             "lines": self.truth.as_deref().map(line_count),
+            "input": self.suggested_input(),
         })
+    }
+
+    /// The form's default input method. InkML has no pointer type, so only
+    /// the pressure tells: when most strokes have a varying pen pressure, a
+    /// pen tablet without screen (the usual desktop case); otherwise the
+    /// earlier default, a stylus on the screen. The maintainer can change it.
+    pub fn suggested_input(&self) -> &'static str {
+        if self.traces > 0 && 2 * self.pen_strokes > self.traces {
+            "pen-tablet"
+        } else {
+            "stylus-screen"
+        }
     }
 }
 
@@ -138,6 +154,12 @@ pub fn check(bytes: &[u8]) -> Result<Checked, String> {
     let all = || parsed.ink.strokes.iter().flat_map(|s| &s.points);
     let timed = all().all(|p| p.t.is_some());
     let pressure = all().any(|p| p.pressure.is_some_and(|f| f > 0.0));
+    let pen_strokes = parsed
+        .ink
+        .strokes
+        .iter()
+        .filter(|s| crate::capture::pen_pressure(s))
+        .count();
     let truth = parsed
         .annotation("truth")
         .map(|t| t.trim().replace("\r\n", "\n"))
@@ -155,6 +177,7 @@ pub fn check(bytes: &[u8]) -> Result<Checked, String> {
         points,
         timed,
         pressure,
+        pen_strokes,
     })
 }
 
@@ -631,6 +654,8 @@ pub fn load(dir: &Path, file: &str, derived_manifest: bool, own: bool) -> Result
                 pressures.iter().cloned().fold(f32::MIN, f32::max),
             )
         }),
+        // A raw InkML has no pointer type.
+        pen_as_mouse: 0,
         split: None,
     };
     let mut files = BTreeMap::new();
@@ -753,6 +778,52 @@ mod tests {
         let mut ctl = base;
         ctl["text"] = json!("a\u{202e}b");
         assert!(form(&ctl).is_err());
+    }
+
+    /// A synthetic InkML with the given pressures, one trace per list.
+    fn pressured(traces: &[&[&str]]) -> String {
+        let traces: Vec<String> = traces
+            .iter()
+            .map(|ps| {
+                let points: Vec<String> = ps
+                    .iter()
+                    .enumerate()
+                    .map(|(i, p)| format!("{} {} {p}", i * 3, i * 2))
+                    .collect();
+                format!("<trace>{}</trace>", points.join(", "))
+            })
+            .collect();
+        format!(
+            "<ink xmlns=\"http://www.w3.org/2003/InkML\"><traceFormat><channel name=\"X\"/>\
+             <channel name=\"Y\"/><channel name=\"F\"/></traceFormat>{}</ink>",
+            traces.concat()
+        )
+    }
+
+    #[test]
+    fn the_input_method_default_follows_the_pressure() {
+        let tablet = pressured(&[&["0.0001", "0.31", "0.67", "0"], &["0.2", "0.4", "0"]]);
+        let c = check(tablet.as_bytes()).unwrap();
+        assert_eq!(c.pen_strokes, 2);
+        assert_eq!(c.suggested_input(), "pen-tablet");
+        assert_eq!(c.summary()["input"], "pen-tablet");
+        // A mouse: 0.5 while pressed, 0 at release.
+        let mouse = pressured(&[&["0.5", "0.5", "0"], &["0.5", "0"]]);
+        assert_eq!(
+            check(mouse.as_bytes()).unwrap().suggested_input(),
+            "stylus-screen"
+        );
+        // Mostly mouse-like strokes: the earlier default stays.
+        let mixed = pressured(&[&["0.5", "0"], &["0.5", "0"], &["0.3", "0.6"]]);
+        assert_eq!(
+            check(mixed.as_bytes()).unwrap().suggested_input(),
+            "stylus-screen"
+        );
+        let flat = "<ink xmlns=\"http://www.w3.org/2003/InkML\"><trace>1 2, 3 4</trace></ink>";
+        assert_eq!(
+            check(flat.as_bytes()).unwrap().suggested_input(),
+            "stylus-screen"
+        );
     }
 
     #[test]
