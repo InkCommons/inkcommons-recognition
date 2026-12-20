@@ -50,7 +50,7 @@ grammar = "inksynth-math-2"
 
 [real]
 # The real training ink: two consented sessions of the Evaluate page's list
-# math-eval-v1 by the maintainer (pen tablet, CC BY 4.0, evaluation and
+# math-eval-v1 by the maintainer (pen tablet without screen, CC BY 4.0, evaluation and
 # training both ticked, routed to training in the private registry):
 # session 1 (40 formulas, M8.11d's training ink) and session 2 (the same 40
 # prompts, a later sitting, so far read only once as a diagnostic). Private:

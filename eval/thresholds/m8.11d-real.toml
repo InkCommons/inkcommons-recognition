@@ -17,7 +17,7 @@
 
 [real]
 # The only real training ink: one capture of the Evaluate page's list
-# math-eval-v1 (40 formulas, split eval-extra, one writer, pen tablet, CC BY
+# math-eval-v1 (40 formulas, split eval-extra, one writer, pen tablet without screen, CC BY
 # 4.0, contributor.uses evaluation and training both ticked). From this run
 # on it is training data, not evaluation data. It is private: it never
 # enters the repository or the Hub, and no formula, prompt or reading of it

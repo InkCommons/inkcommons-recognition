@@ -399,6 +399,15 @@ pub fn meta(l: &Loaded) -> Value {
                 .or_default() += 1;
         }
     }
+    // The same counts with pen pressure taken into account: strokes reported
+    // as `mouse` with a pen's pressure count as `pen` (capture::pen_pressure).
+    let mut pen_aware = pointers.clone();
+    let moved = c.pen_as_mouse as u64;
+    if moved > 0 {
+        *pen_aware.entry("mouse".into()).or_default() -= moved;
+        *pen_aware.entry("pen".into()).or_default() += moved;
+        pen_aware.retain(|_, n| *n > 0);
+    }
     let mut output_types: BTreeMap<String, u64> = BTreeMap::new();
     for s in &samples {
         if let Some(t) = s["outputType"].as_str() {
@@ -423,7 +432,10 @@ pub fn meta(l: &Loaded) -> Value {
         "run": c.run.as_ref().map(|r| json!({"set": r.set, "count": r.count, "exact": r.exact, "cer": r.cer})),
         "pressure": c.pressure.map(|(a, b)| json!({"min": a, "max": b})),
         "guides": guides,
+        // As the browser reported them, then pen-pressure aware.
         "pointer_strokes": pointers,
+        "pointer_strokes_pen_aware": pen_aware,
+        "pen_as_mouse_strokes": c.pen_as_mouse,
         "output_types": output_types,
         "counts": {
             "samples": c.samples.len(),
