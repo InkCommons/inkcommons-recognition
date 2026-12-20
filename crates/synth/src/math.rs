@@ -208,9 +208,11 @@ pub fn split_of(latex: &str, split_seed: u64) -> usize {
     }
 }
 
-/// Function names that a page may write letter by letter (M8.11e).
+/// Function names that a page may write letter by letter (M8.11e), and
+/// `\arg` (vocabulary v2, amendment 1).
 const FUNCTIONS: &[&str] = &[
     "\\sin", "\\cos", "\\tan", "\\ln", "\\log", "\\exp", "\\arcsin", "\\arccos", "\\arctan",
+    "\\arg",
 ];
 
 /// How a page writes some symbols. The truth is the same either way.
@@ -230,18 +232,26 @@ fn engine_label(label: &'static str, forms: Forms) -> &'static str {
         "\\epsilon" if forms.varepsilon => "\\varepsilon",
         "\\phi" if forms.varphi => "\\varphi",
         "\\not\\ni" => "\\notni",
+        // Amendment 1: the engine names the asterisk `\ast`, and has no
+        // `\arg` function label: it writes the word `arg` in the cursive
+        // hand, spaced as a word rather than as a function name.
+        "*" => "\\ast",
+        "\\arg" => "\\text{arg}",
         other => other,
     }
 }
 
 /// Whether the engine's truth label `got` is the vocabulary symbol
-/// `expected`. The engine labels one arrow `\vec`, writes `\notni`, and
+/// `expected`. The engine labels one arrow `\vec`, writes `\notni`, `\ast` and
+/// `\text{arg}`, and
 /// folds the variant Greek forms onto their letter (v1 aliases, and the
 /// v2 classes ϑ ϖ ϱ ς, which keep their own class here).
 fn same_symbol(expected: &str, got: &str) -> bool {
     let got = match got {
         "\\vec" => "\\overrightarrow",
         "\\notni" => "\\not\\ni",
+        "\\ast" => "*",
+        "\\text{arg}" => "\\arg",
         "\\varepsilon" => "\\epsilon",
         "\\varphi" => "\\phi",
         other => other,
@@ -951,4 +961,75 @@ pub fn generate(
         serde_json::to_string_pretty(&manifest)?,
     )?;
     Ok(count)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Vocabulary v2, amendment 1: the engine at the pinned commit draws
+    /// every new class (number sets, ℓ, `*` as `\ast`, `\arg` as the word
+    /// `arg` or letter by letter), and each maps back to one symbol of the
+    /// layout graph.
+    #[test]
+    fn the_engine_draws_the_classes_of_amendment_one() {
+        let options = FormulaOptions::default();
+        for source in [
+            r"\mathbb{N} \subset \mathbb{Z} \subset \mathbb{D} \subset \mathbb{Q} \subset \mathbb{R} \subset \mathbb{C}",
+            r"\forall x \in \mathbb{R} , \exists n \in \mathbb{N} , n > x",
+            r"x \in \mathbb{R} _ { + } ^ { * }",
+            r"\lim _ { x \to a } f ( x ) = \ell",
+            r"\arg ( z ) = \frac { \pi } { 4 }",
+            r"z = 2 e ^ { i \arg ( z ) }",
+        ] {
+            let row = latex::parse(source).unwrap();
+            for letters in [false, true] {
+                let forms = Forms {
+                    letters,
+                    ..Forms::default()
+                };
+                let line = line(&row, 7, &options, forms).unwrap_or_else(|e| panic!("{e}"));
+                assert_eq!(line.latex, latex::canonical(&row));
+                assert!(line
+                    .points
+                    .iter()
+                    .all(|p| (p.letter as usize) < line.graph.symbols.len()));
+            }
+        }
+    }
+
+    /// The families of amendment 1 and the quantified sentences that now use
+    /// the number sets: every line is drawn by the engine, maps back to its
+    /// layout graph, and passes both structure checks.
+    #[test]
+    fn amendment_one_families_are_drawn_and_well_formed() {
+        use inkcommons_recognizer::math_structure::{syntax_violations, violations};
+        let options = FormulaOptions::default();
+        let limits = Limits {
+            max_depth: 4,
+            max_symbols: 48,
+        };
+        let mut rng = Rng::with_seed(182);
+        for family in ["number-sets", "complex-arg", "limits-ell", "quantified"] {
+            let weights: Vec<f64> = formula::template_names(Grammar::Three)
+                .map(|t| f64::from(u8::from(t == family)))
+                .collect();
+            for page in 0..40 {
+                let drawn = formula::sample(&mut rng, limits, Some(&weights), Grammar::Three);
+                assert_eq!(drawn.template, family);
+                for row in &drawn.lines {
+                    let text = latex::canonical(row);
+                    let graph = LabelGraph::from_tree(row);
+                    assert_eq!(syntax_violations(&graph), 0, "{text}");
+                    assert_eq!(violations(&graph), 0, "{text}");
+                    let forms = Forms {
+                        letters: page % 2 == 1,
+                        ..Forms::default()
+                    };
+                    line(row, rng.u64(..), &options, forms)
+                        .unwrap_or_else(|e| panic!("{text}: {e}"));
+                }
+            }
+        }
+    }
 }

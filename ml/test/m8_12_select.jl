@@ -70,4 +70,13 @@ const RULES = joinpath(@__DIR__, "..", "..", "eval", "thresholds", "m8.12.toml")
         @test "v_mix 7 r-syntax" in out["pending"]
     end
 end
+
+@testset "M8.12 v2-new tokens (ADR 0039, amendment 1)" begin
+    @test length(V2_NEW) == 64
+    @test tokens("\\forall x \\in \\mathbb{R} _ { + } ^ { * } , E \\not\\ni \\ell") ==
+          ["\\forall", "x", "\\in", "\\mathbb{R}", "_", "{", "+", "}", "^", "{", "*", "}", ",",
+           "E", "\\not\\ni", "\\ell"]
+    @test symbol_count("\\arg ( z ) \\in \\mathbb{R}") == 6
+    @test all(in(V2_NEW), ["\\mathbb{N}", "\\mathbb{C}", "\\ell", "*", "\\arg", "\\not\\ni"])
+end
 end

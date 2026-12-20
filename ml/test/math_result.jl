@@ -100,7 +100,9 @@ using InkCommonsML: parse_math_result, parse_math_annotation, validate_math_resu
         @test_throws ArgumentError math_graph(["\\underline", "u"], [rel(0, 1, "Below")])
         @test_throws ArgumentError math_graph(["-", "z"], [rel(0, 1, "Below")])
         @test_throws ArgumentError math_graph(["\\forall"], MathRelation[]; vocabulary = "inkcommons-math/1")
-        @test length(MATH_SYMBOLS) == 173
+        @test length(MATH_SYMBOLS) == 182
+        @test MATH_SYMBOLS[174] == ("\\mathbb{N}" => ("ℕ", "mi"))
+        @test last(MATH_SYMBOLS) == ("\\arg" => ("arg", "mi"))
     end
 
     @testset "Canonical relations" begin

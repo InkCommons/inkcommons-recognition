@@ -150,9 +150,45 @@ fn command_v2(name: &str) -> Option<Tok> {
         "implies" => "\\Rightarrow",
         "land" => "\\wedge",
         "colon" => ":",
+        // Amendment 1: the number sets' macros and the asterisk's name.
+        "N" => "\\mathbb{N}",
+        "Z" => "\\mathbb{Z}",
+        "D" => "\\mathbb{D}",
+        "Q" => "\\mathbb{Q}",
+        "R" => "\\mathbb{R}",
+        "C" => "\\mathbb{C}",
+        "ast" => "*",
         _ => return None,
     };
     Some(Tok::Sym(symbol(canonical)))
+}
+
+/// v2 (amendment 1): the letter after `\mathbb`, braced or not, as one
+/// number-set symbol. `rest` starts after `\mathbb`; returns the symbol and
+/// the bytes read from `rest`. Only `N Z D Q R C` are symbols.
+fn blackboard(rest: &str) -> Option<(Symbol, usize)> {
+    let skipped = rest.len() - rest.trim_start().len();
+    let after = &rest[skipped..];
+    let (letter, read) = match after.strip_prefix('{') {
+        Some(inner) => {
+            let pad = inner.len() - inner.trim_start().len();
+            let letter = inner[pad..].chars().next()?;
+            let tail = &inner[pad + letter.len_utf8()..];
+            let close = tail.len() - tail.trim_start().len();
+            if !tail[close..].starts_with('}') {
+                return None;
+            }
+            (letter, 1 + pad + letter.len_utf8() + close + 1)
+        }
+        None => {
+            let letter = after.chars().next()?;
+            (letter, letter.len_utf8())
+        }
+    };
+    if !matches!(letter, 'N' | 'Z' | 'D' | 'Q' | 'R' | 'C') {
+        return None;
+    }
+    Some((symbol(&format!("\\mathbb{{{letter}}}")), skipped + read))
 }
 
 /// `\not` followed by a relation: one v2 symbol. `rest` starts after `\not`;
@@ -301,6 +337,17 @@ fn tokenize(source: &str, version: Version) -> Result<Vec<(Tok, Range<usize>)>, 
                 match name.as_str() {
                     "|" | "Vert" if v2 => norm_bar(sizer_side, &mut norm_open),
                     "not" if v2 => match negated(&source[end..]) {
+                        Some((s, read)) => {
+                            let stop = end + read;
+                            while chars.peek().is_some_and(|&(i, _)| i < stop) {
+                                chars.next();
+                            }
+                            end = stop;
+                            Tok::Sym(s)
+                        }
+                        None => return Err(ParseError::UnknownCommand { name, at }),
+                    },
+                    "mathbb" if v2 => match blackboard(&source[end..]) {
                         Some((s, read)) => {
                             let stop = end + read;
                             while chars.peek().is_some_and(|&(i, _)| i < stop) {

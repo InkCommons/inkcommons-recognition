@@ -143,6 +143,10 @@ const TEMPLATES: &[(&str, Template)] = &[
     ("probability", v2::probability),
     ("control", v2::control),
     ("quantified", logic::quantified),
+    // ADR 0039, amendment 1: number sets, `\arg` and `\ell`.
+    ("number-sets", v2::number_sets),
+    ("complex-arg", v2::complex_arg),
+    ("limits-ell", v2::limits_ell),
 ];
 
 /// Template names of a grammar, in sampling order.

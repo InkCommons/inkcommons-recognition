@@ -6,7 +6,8 @@
 //! double integrals, arc functions, Greek quantities of physics, complex
 //! conjugates and means, algorithms with assignment arrows, factorial
 //! values, probabilities of events, and (a niche family, weighted low)
-//! transfer functions of control engineering.
+//! transfer functions of control engineering; since amendment 1 of ADR 0039,
+//! number sets, complex arguments (`\arg`) and limits named ℓ.
 //!
 //! French conventions: coordinates and interval bounds are separated by `;`
 //! (`( 2 ; - 1 )`, `] 0 ; 1 [`), decimals use a comma, units follow a
@@ -682,7 +683,8 @@ const TAUS: &[(&str, i64)] = &[("0 , 1", 10), ("0 , 2", 5), ("0 , 5", 2), ("0 , 
 
 /// Transfer functions as French engineering courses write them: the
 /// Laplace variable `p`, a first-order system and its cut-off pulsation,
-/// gain and phase (`\arctan`, since `\arg` is not a class), a second-order
+/// gain and phase (`\arctan`; `\arg`, a class since amendment 1 of ADR
+/// 0039, is left to the complex-arg family), a second-order
 /// system with `\xi` and `\omega _ { 0 }`, an integrator, a delay, a PI
 /// corrector, a closed loop and the error `\varepsilon ( t )`. A niche
 /// family, kept to a few percent of the mix.
@@ -742,4 +744,152 @@ pub(super) fn control(rng: &mut Rng) -> Vec<String> {
             ]
         }
     }
+}
+
+// Amendment 1 of ADR 0039: number sets, `\arg` and `\ell`.
+
+/// The number sets ℕ ⊂ ℤ ⊂ 𝔻 ⊂ ℚ ⊂ ℝ ⊂ ℂ as a French first year writes
+/// them: memberships of numbers (true, computed), ℝ₊*, ℝ₋ and ℕ* as
+/// intervals and sets, pairs of integers. Three or four lines.
+pub(super) fn number_sets(rng: &mut Rng) -> Vec<String> {
+    let k = rng.i64(2..=9);
+    let d = decimal(rng.i64(1..=99) as f64 / 100.0, 2, true);
+    // 1 / q has no finite decimal writing for these q.
+    let q = pick(rng, &["3", "6", "7", "9"]);
+    let p = pick(rng, &["2", "3", "5", "7"]);
+    let (a, b) = (rng.i64(-6..=6), rng.i64(-6..=6));
+    let mut lines = vec![
+        r"\mathbb{N} \subset \mathbb{Z} \subset \mathbb{D} \subset \mathbb{Q} \subset \mathbb{R} \subset \mathbb{C}".to_string(),
+        format!(r"{k} \in \mathbb{{N}}"),
+        format!(r"- {k} \in \mathbb{{Z}} , - {k} \notin \mathbb{{N}}"),
+        format!(r"{d} \in \mathbb{{D}}"),
+        format!(r"\frac {{ 1 }} {{ {q} }} \in \mathbb{{Q}} , \frac {{ 1 }} {{ {q} }} \notin \mathbb{{D}}"),
+        format!(r"\sqrt {{ {p} }} \notin \mathbb{{Q}}"),
+        r"i \in \mathbb{C} , i \notin \mathbb{R}".to_string(),
+        r"\mathbb{R} _ { + } ^ { * } = ] 0 ; + \infty [".to_string(),
+        r"\mathbb{R} _ { - } = ] - \infty ; 0 ]".to_string(),
+        r"\mathbb{Z} \cap \mathbb{R} _ { + } = \mathbb{N}".to_string(),
+        r"\forall x \in \mathbb{R} _ { + } , \sqrt { x } \in \mathbb{R} _ { + }".to_string(),
+        r"\forall n \in \mathbb{N} ^ { * } , \frac { 1 } { n } \in ] 0 ; 1 ]".to_string(),
+        format!(r"{} \in \mathbb{{Z}} ^ {{ 2 }}", pair(a, b)),
+        r"\mathbb{R} ^ { * } = \mathbb{R} _ { - } ^ { * } \cup \mathbb{R} _ { + } ^ { * }".to_string(),
+    ];
+    rng.shuffle(&mut lines);
+    lines.truncate(rng.usize(3..=4));
+    lines
+}
+
+/// A complex number with a remarkable argument: its algebraic form, its
+/// modulus, `\arg`, its exponential form, and one property of `\arg`. The
+/// argument is the principal one, in `] - \pi ; \pi ]`.
+pub(super) fn complex_arg(rng: &mut Rng) -> Vec<String> {
+    let z = pick(rng, &["z", "z", "z", "w"]);
+    let k = rng.i64(1..=4);
+    let i_times = |c: i64| match c {
+        1 => "i".to_string(),
+        -1 => "- i".to_string(),
+        c if c < 0 => format!("- {} i", -c),
+        c => format!("{c} i"),
+    };
+    let plus_i = |c: i64| term(c, "i", false);
+    let pi_over = |p: i64, q: i64| match (p, q) {
+        (1, 1) => r"\pi".to_string(),
+        (1, _) => format!(r"\frac {{ \pi }} {{ {q} }}"),
+        (-1, _) => format!(r"- \frac {{ \pi }} {{ {q} }}"),
+        (p, _) => format!(r"\frac {{ {p} \pi }} {{ {q} }}"),
+    };
+    // (algebraic form, modulus, argument as p pi / q)
+    let (form, modulus, (p, q)) = match rng.usize(..8) {
+        0 => (format!("{k} {}", plus_i(k)), root(2 * k * k), (1, 4)),
+        1 => (format!("{k} {}", plus_i(-k)), root(2 * k * k), (-1, 4)),
+        2 => (format!("- {k} {}", plus_i(k)), root(2 * k * k), (3, 4)),
+        3 => (i_times(k), k.to_string(), (1, 2)),
+        4 => (i_times(-k), k.to_string(), (-1, 2)),
+        5 => (format!("- {k}"), k.to_string(), (1, 1)),
+        6 => (
+            if k == 1 {
+                r"1 + i \sqrt { 3 }".to_string()
+            } else {
+                format!(r"{k} + {k} i \sqrt {{ 3 }}")
+            },
+            (2 * k).to_string(),
+            (1, 3),
+        ),
+        _ => (
+            if k == 1 {
+                r"\sqrt { 3 } + i".to_string()
+            } else {
+                format!(r"{k} \sqrt {{ 3 }} + {k} i")
+            },
+            (2 * k).to_string(),
+            (1, 6),
+        ),
+    };
+    let theta = pi_over(p, q);
+    let exponent = if p < 0 {
+        format!("- i {}", pi_over(-p, q))
+    } else {
+        format!("i {theta}")
+    };
+    let r = if modulus == "1" {
+        String::new()
+    } else {
+        format!("{modulus} ")
+    };
+    let arg = if rng.bool() {
+        format!(r"\arg ( {z} )")
+    } else {
+        format!(r"\arg {z}")
+    };
+    let mut lines = vec![
+        format!("{z} = {form}"),
+        format!("| {z} | = {modulus}"),
+        format!("{arg} = {theta}"),
+        format!("{z} = {r}e ^ {{ {exponent} }}"),
+    ];
+    lines.push(match rng.usize(..4) {
+        0 => format!(r"\arg ( \overline {{ {z} }} ) = - \arg ( {z} )"),
+        1 => format!(r"\forall {z} \in \mathbb{{C}} ^ {{ * }} , {z} = | {z} | e ^ {{ i \arg ( {z} ) }}"),
+        2 => format!(r"\arg ( {z} {z} ' ) = \arg ( {z} ) + \arg ( {z} ' )"),
+        _ => format!(r"{z} = r e ^ {{ i \theta }} , r \in \mathbb{{R}} _ {{ + }} ^ {{ * }} , \theta \in \mathbb{{R}}"),
+    });
+    lines
+}
+
+/// A limit named ℓ: a sequence `u_{n+1} = a u_n + b` whose limit solves
+/// `\ell = a \ell + b`, or a rational function at infinity whose limit is
+/// the ratio of the leading coefficients, and one statement about ℓ.
+pub(super) fn limits_ell(rng: &mut Rng) -> Vec<String> {
+    let mut lines = if rng.bool() {
+        let u = pick(rng, &["u", "u", "v"]);
+        let (num, den) = [(1, 2), (1, 3), (2, 3), (1, 4)][rng.usize(..4)];
+        let b = nonzero(rng, -9..=9);
+        let a = frac(num, den);
+        let shift = term(b, "", false);
+        vec![
+            format!("{u} _ {{ n + 1 }} = {a} {u} _ {{ n }} {shift}"),
+            format!(r"\lim _ {{ n \to + \infty }} {u} _ {{ n }} = \ell"),
+            format!(r"\ell = {a} \ell {shift}"),
+            format!(r"\ell = {}", frac(b * den, den - num)),
+        ]
+    } else {
+        let x = pick(rng, &["x", "x", "t"]);
+        let (p, r) = (nonzero(rng, -5..=5), nonzero(rng, -5..=5));
+        let (c, s) = (rng.i64(-9..=9), nonzero(rng, -9..=9));
+        let top = super::polynomial(&[p, c], x);
+        let bottom = super::polynomial(&[r, s], x);
+        vec![
+            format!(r"\lim _ {{ {x} \to + \infty }} \frac {{ {top} }} {{ {bottom} }} = \ell"),
+            format!(r"\ell = {}", frac(p, r)),
+        ]
+    };
+    lines.push(
+        match rng.usize(..3) {
+            0 => r"\ell \in \mathbb{R}",
+            1 => r"\lim _ { x \to a } f ( x ) = \ell",
+            _ => r"\forall \varepsilon > 0 , \exists \delta > 0 , | x - a | < \delta \Rightarrow | f ( x ) - \ell | < \varepsilon",
+        }
+        .to_string(),
+    );
+    lines
 }

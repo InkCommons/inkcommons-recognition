@@ -50,7 +50,8 @@ function exact_rate(dir)
     isfile(f) ? 100 * scores_tsv(f)["expression_rate"] : nothing
 end
 
-tokens(s) = [m.match for m in eachmatch(r"\\[A-Za-z]+|\S", s)]
+# Labels of two commands or with braces (`\not\ni`, `\mathbb{R}`) are one token.
+tokens(s) = [m.match for m in eachmatch(r"\\mathbb\{[A-Z]\}|\\not\\ni|\\[A-Za-z]+|\S", s)]
 symbol_count(s) = count(t -> !(t in ("{", "}", "_", "^")), tokens(s))
 # The canonical writer spells a one-symbol arrow group \vec.
 label_token(t) = t == "\\vec" ? "\\overrightarrow" : t

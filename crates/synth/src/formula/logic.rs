@@ -1,16 +1,20 @@
 //! Quantified sentences of `inksynth-math-3` (M8.12), the mathematical
 //! sentences of French classes in vocabulary v2: ∀, ∃, ∃!, ∄, ∈, ∉, ⇒, ⇔
-//! and ¬, with clauses separated by commas. Sets are capitals: the number
-//! sets ℕ to ℂ, ℓ and `\text` are outside v2.
+//! and ¬, with clauses separated by commas. Since amendment 1 of ADR 0039
+//! the number sets ℕ to ℂ, ℓ and `*` are in v2: sets are mostly ℝ, ℕ or
+//! ℝ₊*, otherwise a capital; a limit is mostly ℓ. `\text` is outside v2.
 
 use super::pick;
 use fastrand::Rng;
 
 /// Quantified sentences as written in French classes (vocabulary v2): ∀, ∃,
-/// ∃!, ∄, ∈, ∉, ⇒, ⇔ and ¬, with clauses separated by commas. Sets are
-/// capitals (E, F, I…: the number sets ℕ to ℂ are outside v2), a limit is L.
-/// The sentences are true, or definitions about named objects (f bounded on
-/// I, u tends to L): a page keeps one function, one set and one sequence.
+/// ∃!, ∄, ∈, ∉, ⇒, ⇔ and ¬, with clauses separated by commas. The set of
+/// a function is ℝ on about two pages in five, else a capital (E, I, D);
+/// integers range over ℕ or ℕ*, or are bounded (`n \geq N`); a positive
+/// real is `> 0` or in ℝ₊*; a limit is ℓ (two pages in three) or L. The
+/// sentences are true, or definitions about named objects (f bounded on I,
+/// u tends to ℓ): a page keeps one function, one set, one limit and one
+/// sequence.
 pub(super) fn quantified(rng: &mut Rng) -> Vec<String> {
     // ε is written \varepsilon by most French writers; both forms are the
     // one symbol \epsilon.
@@ -24,8 +28,28 @@ pub(super) fn quantified(rng: &mut Rng) -> Vec<String> {
     let n = pick(rng, &["n", "n", "n", "p", "k"]);
     let f = pick(rng, &["f", "f", "g", "h"]);
     let u = pick(rng, &["u", "u", "v", "w"]);
-    let set = pick(rng, &["E", "I", "I", "J", "D"]);
-    let other = if set == "E" { "F" } else { "E" };
+    let set = pick(
+        rng,
+        &[
+            "\\mathbb{R}",
+            "\\mathbb{R}",
+            "\\mathbb{R}",
+            "E",
+            "I",
+            "I",
+            "D",
+        ],
+    );
+    let other = match set {
+        "E" => "F",
+        "\\mathbb{R}" => "\\mathbb{R}",
+        _ => "E",
+    };
+    // N in ℕ or N ≥ 0; n ≥ 1 or n in ℕ*; a positive real by > 0 or in ℝ₊*.
+    let natural = pick(rng, &["\\geq 0", "\\in \\mathbb{N}"]);
+    let positive = pick(rng, &["\\geq 1", "\\in \\mathbb{N} ^ { * }"]);
+    let real = pick(rng, &["> 0", "> 0", "\\in \\mathbb{R} _ { + } ^ { * }"]);
+    let limit = pick(rng, &["\\ell", "\\ell", "L"]);
     const PAIRS: [(&str, &str); 3] = [("A", "B"), ("A", "B"), ("P", "Q")];
     let (sa, sb) = PAIRS[rng.usize(..PAIRS.len())];
     let (a, b) = (pick(rng, &["a", "a", "x _ { 0 }"]), pick(rng, &["b", "c"]));
@@ -39,10 +63,10 @@ pub(super) fn quantified(rng: &mut Rng) -> Vec<String> {
     let le = pick(rng, &["\\leq", "<"]);
     let mut lines = vec![
         format!("\\forall {x} \\in {set} , | {f} ( {x} ) | \\leq {m}"),
-        format!("\\exists {m} > 0 , \\forall {x} \\in {set} , | {f} ( {x} ) | \\leq {m}"),
+        format!("\\exists {m} {real} , \\forall {x} \\in {set} , | {f} ( {x} ) | \\leq {m}"),
         format!("\\forall {x} \\in {set} , {f} ( {x} ) \\geq 0"),
         format!(
-            "\\forall {eps} > 0 , \\exists N \\geq 0 , \\forall {n} \\geq N , | {u} _ {{ {n} }} - L | < {eps}"
+            "\\forall {eps} {real} , \\exists N {natural} , \\forall {n} \\geq N , | {u} _ {{ {n} }} - {limit} | < {eps}"
         ),
         format!(
             "\\forall {eps} > 0 , \\exists \\delta > 0 , \\forall {x} \\in {set} , | {x} - {a} | < \\delta \\Rightarrow | {f} ( {x} ) - {f} ( {a} ) | < {eps}"
@@ -51,7 +75,7 @@ pub(super) fn quantified(rng: &mut Rng) -> Vec<String> {
         format!("\\forall {y} \\in {other} , \\exists {x} \\in {set} , {f} ( {x} ) = {y}"),
         format!("\\forall ( {a} , {b} ) \\in {set} ^ {{ 2 }} , {a} {le} {b} \\Rightarrow {f} ( {a} ) {le} {f} ( {b} )"),
         format!("\\forall {n} \\geq {k} , {u} _ {{ {n} + 1 }} \\geq {u} _ {{ {n} }}"),
-        format!("\\forall A > 0 , \\exists N \\geq 0 , \\forall {n} \\geq N , {u} _ {{ {n} }} > A"),
+        format!("\\forall A {real} , \\exists N {natural} , \\forall {n} \\geq N , {u} _ {{ {n} }} > A"),
         format!("\\forall {x} \\in {set} , {x} \\in {sa} \\Rightarrow {x} \\in {sb}"),
         format!("{x} \\in {sa} \\cap {sb} \\Rightarrow {x} \\in {sa}"),
         format!("{x} \\notin {sa} \\cup {sb} \\Rightarrow {x} \\notin {sb}"),
@@ -61,11 +85,12 @@ pub(super) fn quantified(rng: &mut Rng) -> Vec<String> {
         format!("\\forall ( {x} , {y} ) \\in {set} ^ {{ 2 }} , | {f} ( {x} ) - {f} ( {y} ) | \\leq {c} | {x} - {y} |"),
         format!("\\exists {a} \\in {set} , \\forall {x} \\in {set} , {f} ( {x} ) \\leq {f} ( {a} )"),
         format!("\\forall {x} \\in [ {p} ; {q} ] , {x} ^ {{ 2 }} \\leq {top}"),
-        format!("\\forall {x} > 0 , \\exists {n} \\geq 1 , \\frac {{ 1 }} {{ {n} }} < {x}"),
+        format!("\\forall {x} {real} , \\exists {n} {positive} , \\frac {{ 1 }} {{ {n} }} < {x}"),
+        format!("\\forall {x} \\in \\mathbb{{R}} , \\exists {n} \\in \\mathbb{{N}} , {n} > {x}"),
         format!("\\forall {x} \\geq 1 , \\ln {x} \\geq 0"),
-        format!("\\forall {n} \\geq 1 , {n} ! \\geq {n}"),
+        format!("\\forall {n} {positive} , {n} ! \\geq {n}"),
         format!("\\forall {x} \\in {set} , \\exp ( {x} ) > 0"),
-        format!("{u} _ {{ {n} }} \\to L \\Leftrightarrow \\forall {eps} > 0 , \\exists N \\geq 0 , \\forall {n} \\geq N , | {u} _ {{ {n} }} - L | \\leq {eps}"),
+        format!("{u} _ {{ {n} }} \\to {limit} \\Leftrightarrow \\forall {eps} {real} , \\exists N {natural} , \\forall {n} \\geq N , | {u} _ {{ {n} }} - {limit} | \\leq {eps}"),
     ];
     rng.shuffle(&mut lines);
     lines.truncate(rng.usize(2..=3));

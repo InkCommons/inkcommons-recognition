@@ -35,9 +35,9 @@ const FORMULAS: &[&str] = &[
 
 #[test]
 fn vocabulary_is_complete_and_unique() {
-    assert_eq!(VOCABULARY.len(), 173);
+    assert_eq!(VOCABULARY.len(), 182);
     assert_eq!(Version::V1.len(), 118);
-    assert_eq!(Version::V2.len(), 173);
+    assert_eq!(Version::V2.len(), 182);
     assert_eq!(Version::CURRENT, Version::V2);
     for (i, a) in VOCABULARY.iter().enumerate() {
         for b in &VOCABULARY[i + 1..] {
@@ -49,10 +49,11 @@ fn vocabulary_is_complete_and_unique() {
     assert_eq!(count(Version::V1, SymbolClass::Latin), 52);
     assert_eq!(count(Version::V1, SymbolClass::Greek), 18);
     assert_eq!(count(Version::V1, SymbolClass::Function), 6);
-    // v2: 55 new symbols (ADR 0039).
-    assert_eq!(count(Version::V2, SymbolClass::Latin), 54);
+    // v2: 64 new symbols (ADR 0039: 55, then 9 by amendment 1).
+    assert_eq!(count(Version::V2, SymbolClass::Latin), 55);
     assert_eq!(count(Version::V2, SymbolClass::Greek), 38);
-    assert_eq!(count(Version::V2, SymbolClass::Function), 9);
+    assert_eq!(count(Version::V2, SymbolClass::Function), 10);
+    assert_eq!(count(Version::V2, SymbolClass::Set), 6);
     assert_eq!(count(Version::V2, SymbolClass::Decoration), 4);
     assert_eq!(count(Version::V2, SymbolClass::Logic), 4);
     for v in Version::ALL {

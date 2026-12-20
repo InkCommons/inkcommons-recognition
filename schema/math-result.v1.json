@@ -108,7 +108,8 @@
         "\\underline", "\\partial", "\\iint", "\\arcsin", "\\arccos", "\\arctan", ":", "\\zeta",
         "\\eta", "\\iota", "\\kappa", "\\nu", "\\xi", "\\upsilon", "\\chi", "\\psi", "\\vartheta",
         "\\varpi", "\\varrho", "\\varsigma", "\\Gamma", "\\Theta", "\\Lambda", "\\Xi", "\\Upsilon",
-        "\\Phi", "\\Psi"
+        "\\Phi", "\\Psi", "\\mathbb{N}", "\\mathbb{Z}", "\\mathbb{D}", "\\mathbb{Q}", "\\mathbb{R}",
+        "\\mathbb{C}", "\\ell", "*", "\\arg"
       ]
     },
     "score": { "type": "number", "minimum": 0, "maximum": 1 }
