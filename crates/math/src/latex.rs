@@ -223,6 +223,7 @@ fn tokenize(source: &str) -> Result<Vec<(Tok, Range<usize>)>, ParseError> {
                 }
                 match name.as_str() {
                     "char" => char_code(&mut chars, at, &mut end)?,
+                    "doubleprime" => double_prime(&mut tokens, at..end),
                     "mathrm" | "mathit" | "operatorname" => match wrapped(source, end) {
                         Wrapped::Function(symbol, close) => {
                             while chars.peek().is_some_and(|&(i, _)| i < close) {
@@ -244,6 +245,7 @@ fn tokenize(source: &str) -> Result<Vec<(Tok, Range<usize>)>, ParseError> {
                     _ => command(&name, at)?,
                 }
             }
+            '″' => double_prime(&mut tokens, at..end),
             c => match Symbol::from_char(c) {
                 Some(s) if s.is("\\sqrt") => Tok::Sqrt,
                 Some(s) => Tok::Sym(s),
@@ -256,6 +258,17 @@ fn tokenize(source: &str) -> Result<Vec<(Tok, Range<usize>)>, ParseError> {
         }
     }
     Ok(tokens)
+}
+
+/// `\doubleprime` or `″`: two primes, as the braced group `{''}` so that
+/// `f^\doubleprime` reads `f ^ { ' ' }` like `f^{\prime\prime}`. Pushes the
+/// opening brace and both primes, and returns the closing brace.
+fn double_prime(tokens: &mut Vec<(Tok, Range<usize>)>, span: Range<usize>) -> Tok {
+    let prime = Symbol::from_latex("'").expect("the prime is in the vocabulary");
+    tokens.push((Tok::Open, span.clone()));
+    tokens.push((Tok::Sym(prime), span.clone()));
+    tokens.push((Tok::Sym(prime), span));
+    Tok::Close
 }
 
 /// `\char"0391` or `\char913`: the character with that code point.

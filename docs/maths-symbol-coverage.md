@@ -4,11 +4,13 @@
 - Scope: the symbols the on-screen maths keyboard of the formula editor in
   the website demo offers, and vectors as used in French secondary school
   and physics.
-- Update: the Engine column follows `inkcommons-cursive` at `8ace193`
-  (#28): own forms for ϵ ϑ ϕ ϖ ϱ ς, labelled as their v1 letter, and ψ Γ Θ
-  Λ Φ Ψ in the formula path. Since `1831a5c` (#26) the engine also writes an
-  empty group or an editor placeholder as an empty box. Other layers are
-  unchanged.
+- Update: the Engine column follows `inkcommons-cursive` at `0b4ac02`
+  (#30). Since `8ace193` (#28): own forms for ϵ ϑ ϕ ϖ ϱ ς, labelled as their
+  v1 letter, and ψ Γ Θ Λ Φ Ψ in the formula path. Since `1831a5c` (#26): an
+  empty group or an editor placeholder is an empty box. Since `0b4ac02`: a
+  prime is a full-size stroke at the top right of its base, `f^{\prime}` is
+  drawn like `f'`, and `\circ` ∘ (not a keyboard row) is drawn beyond v1.
+  No count changes. Other layers are unchanged.
 - Bases audited: this repository at `045152f` (vocabulary v1,
   `inksynth-math-1`, the M8.11c prior), `inkcommons-cursive` at `6cc067b` (the
   website embeds `60cc5a8d`, which has the same symbol list), and
@@ -321,8 +323,8 @@ they need a multi-row layout).
 | --- | :-: | :-: | :-: | :-: | :-: | :-: | --- | --- |
 | `\overrightarrow{AB}` `\overleftarrow{AB}` | ✗ | ✗ | ✗ | ✗ | ~ | ✗ | `\overrightarrow{#@}`, Shift: `\overleftarrow{#@}` | see Vectors |
 | `\overline{x}` `\underline{x}` | ✗ | ✗ | ✗ | ✗ | ~ | ✗ | `\overline{#@}`, `\underline{#@}` |  |
-| `f'` | ✓ | ✓ | ✓ | ✓ | ~ | ✓ | `#@^{\prime}` | recognition reads `f ^ { ' }`, while handwriting is read `f '` (decision below) |
-| `f''` | ✓ | ✓ | ✓ | ✓ | ~ | ✗ | `#@^{\doubleprime}` | `\doubleprime` is rejected by both |
+| `f'` | ✓ | ✓ | ✓ | ✓ | ~ | ✓ | `#@^{\prime}` | recognition reads `f ^ { ' }`, while handwriting is read `f '` (decision below); since `0b4ac02` the engine draws `f^{\prime}` like `f'` |
+| `f''` | ✓ | ✓ | ✓ | ✓ | ~ | ✗ | `#@^{\doubleprime}` | recognition reads `\doubleprime` as `{ ' ' }` (input only); the engine still rejects it (sent to the engine) |
 
 ### Calculus
 
@@ -431,7 +433,10 @@ to recognition:
    but it reads handwritten `f'` as `f '`. The two never compare equal.
    **Decision needed** for v2: make `^{\prime}`, `^{\prime\prime}` and
    `^{\doubleprime}` normalise to plain primes. That changes a canonical
-   form, so it waits for a vocabulary version.
+   form, so it waits for a vocabulary version. Until then `\doubleprime`
+   and `″` read as two primes in a group: `f^{\doubleprime}` is
+   `f ^ { ' ' }`, the same as `f^{\prime\prime}`. The editor writes a
+   triple prime as `^{\prime\prime\prime}`, already read.
 4. **The engine draws `:` as ÷ and `*` as ×**, and writes
    `\mathrm{abs}(x)` as the letters « abs ». Recognition rejects
    `\mathrm{abs}` and `\operatorname{arcsin}` rather than spell them out.

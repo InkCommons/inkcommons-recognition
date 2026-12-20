@@ -98,6 +98,12 @@ fn spellings_normalize_to_one_form() {
         (r"\lbrace x \rbrace", r"\{ x \}"),
         (r"\varepsilon \varphi", r"\epsilon \phi"),
         (r"f^\prime", r"f ^ { ' }"),
+        // The formula editor's double prime, braced or not, and its character.
+        (r"f^{\doubleprime}(x)", r"f ^ { ' ' } ( x )"),
+        (r"f^\doubleprime (x)", r"f ^ { ' ' } ( x )"),
+        (r"f^{\prime\prime\prime}", r"f ^ { ' ' ' }"),
+        ("f″", "f ' '"),
+        (r"y\doubleprime+y=0", "y ' ' + y = 0"),
         (
             r"\displaystyle \sum\limits_{i=1}^n",
             r"\sum _ { i = 1 } ^ { n }",

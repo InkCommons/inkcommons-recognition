@@ -97,6 +97,7 @@ character:
 | `\lbrace`, `\rbrace` | `\{`, `\}` |
 | `\vert`, `\mid` | `\|` |
 | `\prime`, `′` | `'` |
+| `\doubleprime`, `″` | `{ ' ' }`, so `f^\doubleprime` is `f ^ { ' ' }` |
 | `\varepsilon`, `\varphi` | `\epsilon`, `\phi` |
 | `−` (U+2212), en dash (U+2013) | `-` |
 | `± × ÷ · ⋅ ≈ ∞ ∑ ∏ ∫` | `\pm \times \div \cdot \cdot \approx \infty \sum \prod \int` |
