@@ -449,7 +449,7 @@ fn erase_leaves_nothing_but_a_proof_without_content() {
     assert_eq!(code, 0, "{out}{err}");
     assert!(out.contains("register entry reduced"), "{out}");
     assert!(
-        out.contains("[ ] Backups") && out.contains("[ ] Trained models"),
+        out.contains("[ ] Trained models") && !out.contains("Backups"),
         "{out}"
     );
     assert!(out.contains("[ ] Credits"), "a named credit: {out}");

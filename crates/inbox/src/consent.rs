@@ -1824,9 +1824,6 @@ fn checklist(named: bool) -> Vec<String> {
         "Published datasets and anonymous aggregates: not recalled. Check that no pending \
          publication includes these captures."
             .into(),
-        "Backups (NAS or other): they expire on their own schedule; reapply this erasure before \
-         any restore."
-            .into(),
         "Copies outside the private root: kit work directories, frozen training or evaluation \
          manifests listing these samples, temporary copies on a compute machine. Delete or \
          revise them."

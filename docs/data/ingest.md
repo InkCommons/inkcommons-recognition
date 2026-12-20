@@ -252,7 +252,7 @@ reported and left alone.
 When something is found or a step fails, the command exits with status 3
 and the entry keeps its details: erase the leftovers by hand and run it
 again. It then prints a checklist of what it cannot reach: the mailbox,
-trained models (kept, not recalled), published data, backups, copies
+trained models (kept, not recalled), published data, copies
 outside the private root (kit work directories, frozen manifests,
 compute machine), the credits file when the credit was named, and the
 reply to the writer. The operator steps are in [requests.md](requests.md).
