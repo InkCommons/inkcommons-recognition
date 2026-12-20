@@ -298,6 +298,18 @@ Decided by the maintainer on 2026-12-20, with the rest of this ADR.
    "single writer".
 2. **Held-out writers**: 10 to 20 as a first order of magnitude, to be
    confirmed or refined by cycle 0.
+   Cycle 0 recommendations, not decisions
+   ([report](../../eval/reports/cycle0-noise-and-set-sizes.md)): keep
+   10–20 writers, each writing at least 40 lines or 20 formulas per half,
+   and choose within that range once the variation between writers is
+   measured (one writer cannot measure it). About 10 writers detect a
+   5-point CER difference; a 2-point difference needs about 16 if
+   writers differ by up to 2 points, about 40 if they differ by 4. Line
+   halves: at least 80 lines per category (400 per half), 40 per category
+   as an interim step; letters and symbols with thresholds in numbers of
+   errors. Formula halves: at least 200 formulas, with fixed-minus-broken
+   thresholds and the sign test until then. Arm differences below
+   1.5 CER points (twice the seed spread) are not results.
 3. **Blind reviewers** (G1b): the maintainer alone to start with; other
    teachers join when available. This starting arrangement can be revised.
 4. **Dev-set lifetime**: a dev set is retired after 5 selections.
