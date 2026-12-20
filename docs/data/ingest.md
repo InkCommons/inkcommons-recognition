@@ -165,7 +165,93 @@ $INKCOMMONS_PRIVATE/
   ingest/words-index.jsonl            accepted word samples
   ingest/quarantine/<date>-<kind>-<sha16>/   ZIP, SHA256SUMS, NOTE.md
   ingest/tmp/                         uploads until checked, then deleted
+  consent/register.json               consent register: sender, date, subject, choices (mode 600)
+  consent/erasures.jsonl              one proof per erasure, keyed hashes only
 ```
+
+## Consent register and writers' requests
+
+The intake log records who uploaded a ZIP (the maintainer), not who sent
+it. So that a person can still be linked to their captures once the e-mail
+is deleted, the maintainer records the sender at upload, in a private
+**consent register**, `$INKCOMMONS_PRIVATE/consent/register.json` (folder
+mode 700, file mode 600):
+
+- **Page:** the optional fields *sender address*, *date received* and
+  *subject* above the drop zone apply to the ZIPs dropped next. After each
+  filed ZIP the page posts them to `api/consent` in a JSON body (never in
+  a URL, so not in proxy access logs) with the ZIP's SHA-256; the reply
+  holds only the entry id.
+- **Command line:** `inkinbox ingest --from ADDRESS --received YYYY-MM-DD
+  --subject TEXT [--notice V] ZIP...`. A ZIP filed without them gets them
+  later with `inkinbox consent add SHA256 --from …` (the SHA-256 of the
+  uploaded ZIP, as in its report and `CONSENT.md`).
+
+The address must be a plain ASCII `local@domain.tld` and is stored
+lowercase; the date is a calendar date; the subject is one line of at most
+300 characters. One entry per uploaded ZIP holds the sender details, the
+optional notice version, the ZIP's name and SHA-256, every capture filed
+from it (each run of a session, accepted or quarantined, with its folder
+and SHA-256), the writer's choices (credit and credit name, uses, licence),
+a `restricted` flag and a dated history. A rejected ZIP gets no entry. The
+register is never copied to the intake log, the words index, the routing
+registry, `CONSENT.md` or a report.
+
+Requests are handled with `inkinbox request`, by sender address or, when
+the address is unknown, by `--date` and `--subject` (`--entry ID` narrows
+to one entry):
+
+| Command | What it does |
+| --- | --- |
+| `inkinbox request ADDRESS list` | entries, captures, dates, uses, restriction and history, to the terminal only |
+| `inkinbox request ADDRESS export OUT` | a new folder `OUT` (mode 700, files 600): each stored ZIP unchanged, `access.json` (sender details, choices, history, per capture where it is stored, per sample the prompt, reference, times, the page's reading, routes and model readings) and `samples.tsv` |
+| `inkinbox request ADDRESS restrict [--confirm]` | mark the entries `restricted`: no capture of theirs goes to training any more |
+| `inkinbox request ADDRESS erase [--confirm] [--reason withdrawal\|expiry\|rejected]` | erase, verify, record, reduce the entry |
+
+`restrict` and `erase` only print what they would do unless `--confirm`
+is given. Both are idempotent: an entry already restricted or erased is
+reported and left alone.
+
+**Erase** runs these steps, in order:
+
+1. marks the entries `restricted`, so training manifests stop selecting
+   the captures even if a later step fails;
+2. removes each capture or quarantine folder (ZIP, `SHA256SUMS`,
+   `CONSENT.md` or `NOTE.md`, `SESSION.json`, `analysis/`). It refuses a
+   folder that is a symbolic link or also lists other files in
+   `SHA256SUMS`;
+3. with `recognition_checkout`, removes the ZIPs with these SHA-256 from
+   `data/raw/inkcommons-volunteer-{math,multiline}/`, removes the corpus
+   in `data/generated/` built with them and rebuilds it from the remaining
+   ZIPs (with `rebuild_math`);
+4. rewrites `ingest/log.jsonl` without the rows of these ZIPs (including
+   the session row and rejected duplicates), then `ingest/words-index.jsonl`
+   without their rows, rebuilt from the log;
+5. removes the decisions of these captures from `registry.toml`, and any
+   interrupted upload of them left in `ingest/tmp/`;
+6. **verifies**: searches every file under the private root (but the
+   register) and the checkout's two capture corpora for the SHA-256 values
+   and their 16-digit prefixes, the folder names as whole names, the
+   session ids, and any file whose SHA-256 is that of a ZIP or of one of
+   its InkML files (a copy made by a kit). Every hit is printed;
+7. appends one line to `consent/erasures.jsonl` (mode 600): time, author,
+   reason, scope `all`, the number of entries, HMAC-SHA-256 of each folder
+   name and SHA-256 (keyed with `register_key` from the configuration,
+   created on the first erasure), the steps done, `verified` and the
+   number of leftovers. No ink, text, name, address or plain id;
+8. when verified, reduces each entry to the proof of consent and
+   withdrawal: received date, notice version, choices without the name,
+   history, the erasure (time, reason, scope, capture count) and the keyed
+   hash of the sender address, so a later request from the same address
+   still finds it. The address, subject, ZIP and capture list go.
+
+When something is found or a step fails, the command exits with status 3
+and the entry keeps its details: erase the leftovers by hand and run it
+again. It then prints a checklist of what it cannot reach: the mailbox,
+trained models (kept, not recalled), published data, backups, copies
+outside the private root (kit work directories, frozen manifests,
+compute machine), the credits file when the credit was named, and the
+reply to the writer. The operator steps are in [requests.md](requests.md).
 
 ## Configuration
 
@@ -177,6 +263,7 @@ path or hostname: they go in this file only.
 
 ```toml
 # token = "…"   written here by `inkinbox token` or the first `serve`
+# register_key = "…"   written here by the first `inkinbox request … erase --confirm`; never change it
 
 private_root = "/path/to/private"                # or $INKCOMMONS_PRIVATE
 recognition_checkout = "/path/to/inkcommons-recognition"   # optional, maths and multi-line
@@ -443,6 +530,7 @@ plays by itself: the large view opens on the final ink.
 | `api/route` | POST | record a routing decision (JSON body) |
 | `api/inkml/check` | POST | check a raw InkML file, `{name, inkml}`; returns counts and the truth suggestion |
 | `api/inkml` | POST | file a raw InkML file, `{name, inkml, form}` |
+| `api/consent` | POST | record the sender of an uploaded ZIP in the consent register, `{sha256, from, received, subject}` |
 
 All of them need the same authentication as the upload; the POSTs also
 need the CSRF token and this site's `Origin`. Responses never contain a

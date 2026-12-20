@@ -743,6 +743,22 @@ fn feed(ctx: &Context, bytes: &[u8], sum: &str, corpus: &Corpus) -> Value {
     report
 }
 
+/// Rebuild a capture corpus (`inkcommons-volunteer-math` or `-multiline`)
+/// from the ZIPs left in its `data/raw/` folder, after an erasure.
+pub fn rebuild_corpus(checkout: &Path, dataset: &str) -> Value {
+    let corpus = if dataset == MULTILINE_DATASET {
+        &MULTILINE
+    } else {
+        &MATH
+    };
+    rebuild(
+        checkout,
+        &format!("data/raw/{}", corpus.dataset),
+        &format!("data/generated/{}", corpus.dataset),
+        corpus,
+    )
+}
+
 fn rebuild(checkout: &Path, raw_rel: &str, out_rel: &str, corpus: &Corpus) -> Value {
     let tmp_rel = format!(
         "data/generated/.{}.{}",

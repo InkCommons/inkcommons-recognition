@@ -1,13 +1,14 @@
 //! `inkinbox`: ingest capture ZIPs, or serve the private upload page.
 use inkcommons_inbox::config::{self, Config};
 use inkcommons_inbox::ingest::Context;
-use inkcommons_inbox::{models, registry, server};
+use inkcommons_inbox::{consent, models, registry, server};
 use std::path::PathBuf;
 use std::process::ExitCode;
 
 const USAGE: &str = "\
 usage:
-  inkinbox ingest [--config FILE] ZIP...   check, classify and file ZIPs; one JSON report per line
+  inkinbox ingest [--config FILE] [--from ADDRESS] [--received YYYY-MM-DD] [--subject TEXT] [--notice V] ZIP...
+      check, classify and file ZIPs; one JSON report per line; the sender details go to the consent register only
   inkinbox serve [--config FILE] [--bind IP] [--port N] [--allow-any-address]
   inkinbox token [--config FILE] [--rotate]   create (or replace) the upload token, print where it is
   inkinbox show-token [--config FILE]         print the upload token
@@ -21,6 +22,14 @@ usage:
   inkinbox registry list [--route eval|train|exclude] [--config FILE]   current routes, one JSON line per sample
   inkinbox registry route ID --route eval|train|exclude|clear [--split S] [--samples A,B] [--note TEXT]
       [--confirm-test] [--by NAME] [--config FILE]   record a decision, with the page's rules
+  inkinbox consent add SHA256 [--from ADDRESS] [--received YYYY-MM-DD] [--subject TEXT] [--notice V] [--config FILE]
+      record the sender of a ZIP already filed (SHA-256 of the uploaded ZIP), in the private consent register
+  inkinbox consent restricted [--config FILE]   captures whose writer withdrew training, one JSON line each (no personal data)
+  inkinbox request [ADDRESS] [--date YYYY-MM-DD] [--subject TEXT] [--entry ID] list|export OUT|restrict|erase
+      [--confirm] [--reason withdrawal|expiry|rejected] [--by NAME] [--config FILE]
+      a writer's request, found by sender address or by date and subject: list (terminal only), export (ZIPs and
+      access report, new folder, mode 700), restrict (no more training), erase; restrict and erase are dry runs
+      without --confirm (docs/data/requests.md)
 
 The configuration defaults to $INKCOMMONS_INGEST_CONFIG, else
 ~/.config/inkcommons/ingest.toml. $INKCOMMONS_PRIVATE overrides private_root.
@@ -40,6 +49,14 @@ struct Args {
     confirm_test: bool,
     read_test_once: bool,
     by: Option<String>,
+    from: Option<String>,
+    received: Option<String>,
+    subject: Option<String>,
+    notice: Option<String>,
+    date: Option<String>,
+    entry: Option<String>,
+    reason: Option<String>,
+    confirm: bool,
     files: Vec<PathBuf>,
 }
 
@@ -60,6 +77,14 @@ fn parse() -> Result<Args, String> {
         confirm_test: false,
         read_test_once: false,
         by: None,
+        from: None,
+        received: None,
+        subject: None,
+        notice: None,
+        date: None,
+        entry: None,
+        reason: None,
+        confirm: false,
         files: Vec::new(),
     };
     while let Some(a) = it.next() {
@@ -75,6 +100,14 @@ fn parse() -> Result<Args, String> {
             "--samples" => args.samples = Some(value("--samples")?),
             "--note" => args.note = Some(value("--note")?),
             "--by" => args.by = Some(value("--by")?),
+            "--from" => args.from = Some(value("--from")?),
+            "--received" => args.received = Some(value("--received")?),
+            "--subject" => args.subject = Some(value("--subject")?),
+            "--notice" => args.notice = Some(value("--notice")?),
+            "--date" => args.date = Some(value("--date")?),
+            "--entry" => args.entry = Some(value("--entry")?),
+            "--reason" => args.reason = Some(value("--reason")?),
+            "--confirm" => args.confirm = true,
             "--confirm-test" => args.confirm_test = true,
             "--read-test-once" => args.read_test_once = true,
             "-h" | "--help" => return Err(USAGE.into()),
@@ -108,6 +141,13 @@ fn main_inner() -> Result<ExitCode, String> {
             let config = Config::load(&path)?;
             let ctx = context(&config)?;
             let user = std::env::var("USER").unwrap_or_else(|_| "cli".into());
+            // Checked before any ZIP is filed.
+            let sender = consent::Sender::new(
+                args.from.as_deref(),
+                args.received.as_deref(),
+                args.subject.as_deref(),
+                args.notice.as_deref(),
+            )?;
             let mut rejected = false;
             for file in &args.files {
                 let name = file
@@ -121,6 +161,19 @@ fn main_inner() -> Result<ExitCode, String> {
                     &format!("{user} (cli)"),
                 );
                 rejected |= report["status"] == "rejected";
+                let mut report = report;
+                // After the log line: the register is never in the log.
+                if !sender.is_empty() && report["status"] != "rejected" {
+                    report["consent_register"] = match report["sha256"]
+                        .as_str()
+                        .ok_or_else(|| "no SHA-256".to_string())
+                        .and_then(|sum| {
+                            consent::record(&ctx, sum, &sender, &format!("{user} (cli)"))
+                        }) {
+                        Ok(id) => serde_json::json!({"entry": id}),
+                        Err(e) => serde_json::json!({"error": e}),
+                    };
+                }
                 println!("{report}");
             }
             Ok(if rejected {
@@ -341,7 +394,8 @@ fn main_inner() -> Result<ExitCode, String> {
             let config = Config::load(&path)?;
             let root = config.private_root()?;
             let r = registry::load(&root)?;
-            for ((capture, sha), samples) in registry::effective(&r) {
+            // Training routes of captures whose writer withdrew training are left out.
+            for ((capture, sha), samples) in registry::effective_for_training(&root, &r)? {
                 for (sample, current) in samples {
                     if route.is_some_and(|want| want != current.route) {
                         continue;
@@ -355,6 +409,147 @@ fn main_inner() -> Result<ExitCode, String> {
                         })
                     );
                 }
+            }
+            Ok(ExitCode::SUCCESS)
+        }
+        "consent" => {
+            let words: Vec<String> = args
+                .files
+                .iter()
+                .map(|f| f.to_string_lossy().into_owned())
+                .collect();
+            let config = Config::load(&path)?;
+            let ctx = context(&config)?;
+            match words
+                .iter()
+                .map(String::as_str)
+                .collect::<Vec<_>>()
+                .as_slice()
+            {
+                ["add", sum] => {
+                    let sender = consent::Sender::new(
+                        args.from.as_deref(),
+                        args.received.as_deref(),
+                        args.subject.as_deref(),
+                        args.notice.as_deref(),
+                    )?;
+                    let by = args
+                        .by
+                        .clone()
+                        .or_else(|| std::env::var("USER").ok())
+                        .unwrap_or_else(|| "maintainer".into());
+                    let id = consent::record(&ctx, sum, &sender, &format!("{by} (cli)"))?;
+                    println!("{}", serde_json::json!({"entry": id}));
+                }
+                ["restricted"] => {
+                    for (place, sha) in consent::restricted(&ctx.private_root)? {
+                        let capture = place.strip_prefix("captures/");
+                        println!(
+                            "{}",
+                            serde_json::json!({"place": place, "capture": capture, "zip_sha256": sha})
+                        );
+                    }
+                }
+                _ => return Err(USAGE.into()),
+            }
+            Ok(ExitCode::SUCCESS)
+        }
+        "request" => {
+            let mut words: Vec<String> = args
+                .files
+                .iter()
+                .map(|f| f.to_string_lossy().into_owned())
+                .collect();
+            let address = match words.first() {
+                Some(w) if w.contains('@') => Some(words.remove(0)),
+                _ => None,
+            };
+            let sel = consent::Selector::new(
+                address.as_deref(),
+                args.date.as_deref(),
+                args.subject.as_deref(),
+                args.entry.as_deref(),
+            )?;
+            let config = Config::load(&path)?;
+            let ctx = context(&config)?;
+            let by = format!(
+                "{} (cli)",
+                args.by
+                    .clone()
+                    .or_else(|| std::env::var("USER").ok())
+                    .unwrap_or_else(|| "maintainer".into())
+            );
+            let mut r = consent::load(&ctx.private_root)?;
+            let found = consent::find(&r, &sel, config.register_key.as_deref());
+            if found.is_empty() {
+                return Err(
+                    "no register entry matches: try the date received and subject, or \
+                     inkinbox consent add for a ZIP filed without its sender"
+                        .into(),
+                );
+            }
+            let print = |o: &consent::Outcome, confirm: bool| {
+                for l in &o.done {
+                    println!("{l}");
+                }
+                if !o.leftovers.is_empty() {
+                    println!("Found after erasure (erase by hand, then run again):");
+                    for l in &o.leftovers {
+                        println!("  - {l}");
+                    }
+                }
+                if !o.manual.is_empty() {
+                    println!("Not done automatically:");
+                    for l in &o.manual {
+                        println!("  [ ] {l}");
+                    }
+                }
+                if !confirm {
+                    println!("Dry run: nothing changed. Run again with --confirm.");
+                }
+            };
+            match words
+                .iter()
+                .map(String::as_str)
+                .collect::<Vec<_>>()
+                .as_slice()
+            {
+                ["list"] => {
+                    for l in consent::list(&ctx, &r, &found) {
+                        println!("{l}");
+                    }
+                }
+                ["export", out] => {
+                    let n = consent::export(&ctx, &r, &found, std::path::Path::new(out))?;
+                    println!("{n} files written to {out} (mode 600): the ZIPs, access.json and samples.tsv");
+                }
+                ["restrict"] => {
+                    let o = consent::restrict(&ctx, &mut r, &found, args.confirm, &by)?;
+                    print(&o, args.confirm);
+                }
+                ["erase"] => {
+                    let key = if args.confirm {
+                        Some(config::ensure_register_key(&path)?)
+                    } else {
+                        config.register_key.clone()
+                    };
+                    let o = consent::erase(
+                        &ctx,
+                        &mut r,
+                        &found,
+                        &consent::EraseOptions {
+                            confirm: args.confirm,
+                            reason: args.reason.as_deref().unwrap_or("withdrawal"),
+                            by: &by,
+                            key: key.as_deref(),
+                        },
+                    )?;
+                    print(&o, args.confirm);
+                    if args.confirm && !o.complete {
+                        return Ok(ExitCode::from(3));
+                    }
+                }
+                _ => return Err(USAGE.into()),
             }
             Ok(ExitCode::SUCCESS)
         }

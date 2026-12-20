@@ -14,6 +14,10 @@ const strings = {
     status: 'Status', samples: 'Samples', reasons: 'Reasons', destination: 'Folder', recent: 'Recent ingests',
     at: 'Time', kind: 'Kind', uses: 'Uses', input: 'Input', by: 'By',
     privacy: 'Private service. Nothing leaves this machine. Publication of any ink needs a separate explicit go.',
+    sender: 'Sender of the e-mail (optional)', senderFrom: 'Sender address', senderReceived: 'Date received',
+    senderSubject: 'Subject',
+    senderHelp: 'Kept only in the private consent register, to answer the writer’s requests; never in the log. Applies to the ZIPs sent next.',
+    registered: 'sender recorded', notRegistered: 'sender not recorded',
     accepted: 'accepted', quarantined: 'quarantined', rejected: 'rejected', sending: 'sending…',
     signedIn: 'Signed in as', badToken: 'Sign-in failed', none: 'none', evaluation: 'evaluation',
     training: 'training', totals: 'Accepted samples', zips: 'ZIPs',
@@ -81,6 +85,10 @@ const strings = {
     file: 'Fichier', status: 'État', samples: 'Échantillons', reasons: 'Motifs', destination: 'Dossier',
     recent: 'Réceptions récentes', at: 'Heure', kind: 'Type', uses: 'Usages', input: 'Saisie', by: 'Par',
     privacy: 'Service privé. Rien ne quitte cette machine. Toute publication d’encre demande un accord explicite à part.',
+    sender: 'Expéditeur du courriel (facultatif)', senderFrom: 'Adresse de l’expéditeur', senderReceived: 'Date de réception',
+    senderSubject: 'Objet',
+    senderHelp: 'Gardé seulement dans le registre de consentement privé, pour répondre aux demandes de la personne ; jamais dans le journal. S’applique aux ZIP envoyés ensuite.',
+    registered: 'expéditeur enregistré', notRegistered: 'expéditeur non enregistré',
     accepted: 'accepté', quarantined: 'en quarantaine', rejected: 'refusé', sending: 'envoi…',
     signedIn: 'Connecté en tant que', badToken: 'Échec de connexion', none: 'aucun', evaluation: 'évaluation',
     training: 'entraînement', totals: 'Échantillons acceptés', zips: 'ZIP',
@@ -465,6 +473,26 @@ async function rawForm(file) {
   });
 }
 
+// The sender of the e-mail, when given, goes to the private consent register
+// in a JSON body (never in a URL), linked to the ZIP's SHA-256.
+async function register(sha256, note) {
+  const body = {
+    sha256, from: $('sender-from').value.trim(), received: $('sender-received').value,
+    subject: $('sender-subject').value.trim(),
+  };
+  if (!body.from && !body.received && !body.subject) return;
+  try {
+    await api('api/consent', {
+      method: 'POST', body: JSON.stringify(body),
+      headers: headers({ 'Content-Type': 'application/json', 'X-CSRF-Token': csrf }),
+    });
+    note.append(note.textContent ? '; ' : '', t('registered'));
+  } catch (e) {
+    note.append(note.textContent ? '; ' : '', `${t('notRegistered')}: ${e.message}`);
+    note.className = 'error';
+  }
+}
+
 async function send(all) {
   const inkml = all.filter(f => f.name.toLowerCase().endsWith('.inkml'));
   for (const f of inkml) await rawForm(f);
@@ -493,6 +521,7 @@ async function send(all) {
         reasons.textContent = r.runs.map(x => `${x.run} ${x.kind}: ${t(x.status)}`).join('; ');
         for (const x of r.runs) folder.append(folderLink(x.destination), ' ');
       } else folder.append(folderLink(r.destination));
+      if (r.status !== 'rejected' && r.sha256) await register(r.sha256, reasons);
     } catch (e) {
       status.textContent = t('rejected');
       status.className = 'rejected';

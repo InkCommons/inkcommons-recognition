@@ -667,6 +667,41 @@ fn raw_inkml(app: &App, req: &mut Request, user: &str, file: bool) -> Reply {
     json_reply(status, &report)
 }
 
+/// Record the sender of a ZIP just uploaded in the private consent register:
+/// `{sha256, from, received, subject}`, in the body so that no proxy log
+/// holds them. The reply never repeats them.
+fn consent_entry(app: &App, req: &mut Request, user: &str) -> Reply {
+    let body = match json_body(req) {
+        Ok(b) => b,
+        Err((s, m)) => return error(s, m),
+    };
+    let allowed_keys = ["sha256", "from", "received", "subject"];
+    if !body
+        .as_object()
+        .is_some_and(|o| o.keys().all(|k| allowed_keys.contains(&k.as_str())))
+    {
+        return error(400, "unexpected fields");
+    }
+    let sender = match crate::consent::Sender::new(
+        body["from"].as_str(),
+        body["received"].as_str(),
+        body["subject"].as_str(),
+        None,
+    ) {
+        Ok(s) => s,
+        Err(e) => return error(400, &e),
+    };
+    match crate::consent::record(
+        &app.ctx,
+        body["sha256"].as_str().unwrap_or_default(),
+        &sender,
+        user,
+    ) {
+        Ok(id) => json_reply(200, &json!({"entry": id})),
+        Err(e) => error(422, &e),
+    }
+}
+
 fn route(app: &App, req: &mut Request, user: &str) -> Reply {
     let body = match json_body(req) {
         Ok(b) => b,
@@ -770,6 +805,13 @@ pub fn handle(app: &App, req: &mut Request) -> Reply {
         (Method::Post, "/api/upload") => match authenticate(app, req, &seen) {
             Ok(user) => match same_origin(app, req, &seen) {
                 Ok(()) => upload(app, req, &user),
+                Err(m) => error(403, m),
+            },
+            Err((s, m)) => error(s, m),
+        },
+        (Method::Post, "/api/consent") => match authenticate(app, req, &seen) {
+            Ok(user) => match same_origin(app, req, &seen) {
+                Ok(()) => consent_entry(app, req, &user),
                 Err(m) => error(403, m),
             },
             Err((s, m)) => error(s, m),
