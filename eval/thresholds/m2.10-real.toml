@@ -109,7 +109,10 @@ metrics = [
 # 1. Eligible: the guard passes for all three seeds, and against the
 #    baseline the arm loses no more than 2 points of CER in any category
 #    and no more than 1 point of numbers CER without spaces.
+#    Amendment 1: the category limit is the larger of 2 points and one
+#    character error of that category, see [amendment_1].
 category_regression_max_points = 2.0
+category_regression_min_chars = 1.0
 numbers_no_space_regression_max_points = 1.0
 # 2. Winner: the eligible arm with the lowest dev CER. Within 0.5 point,
 #    the one with fewer changes wins (baseline < f00 < r05 < r15 < r30).
@@ -130,7 +133,8 @@ lexicon = { cost = 1.0, note = "open word lexicon, penalty 5, on top of the LM; 
 tta = { cost = 5.0, note = "line test-time augmentation, 2 stretches + 2 shears, about 5x the decoding time" }
 lexicon_tta = { cost = 5.0 }
 # Same rule as the training arms: eligible if no category loses more than
-# 2 points against plain decoding and numbers without spaces lose at most 1
+# 2 points (amendment 1: or one character error of that category, whichever
+# is larger) against plain decoding and numbers without spaces lose at most 1
 # point; winner the lowest dev CER, ties within 0.5 point going to the
 # cheaper (plain < lexicon < tta < lexicon_tta).
 
@@ -149,7 +153,43 @@ real_over_control_min_points = 0.5
 # maintainer has captured it and gives the signal (`inkinbox analyse
 # --read-test-once` or the corpus reader with --allow-test). An improvement
 # is claimed only if the winner's test CER is at least 1 point below the
-# preview's and no category is more than 2 points worse. Aggregates only.
-# Nothing is published without the maintainer's explicit go.
+# preview's and no category is more than 2 points worse (amendment 1: or
+# one character error of that category on the test, whichever is larger).
+# Aggregates only. Nothing is published without the maintainer's explicit
+# go.
 test_cer_gain_min_points = 1.0
 test_category_regression_max_points = 2.0
+test_category_regression_min_chars = 1.0
+
+[amendment_1]
+# Amendment 1 (2026-12-20): per-category limits at character granularity.
+#
+# Decided by the maintainer AFTER the line-heldout dev was read with the 13
+# final checkpoints and the selection above was run on it. This is stated
+# plainly: the amendment is not blind to the dev. Aggregates seen (strict
+# CER, plain decoding, arm means over three seeds): baseline 18.2 %, f00
+# 17.3 %, r05 12.1 %, r15 10.7 %, r30 9.5 %; the guard passed for every
+# seed. Under the original rule r05, r15 and r30 were not eligible: their
+# letters CER was 2.1 to 3.1 points above the baseline's. The dev letters
+# category holds 8 lines and 32 characters, so one character error is 3.1
+# points and the 2-point limit was finer than the smallest possible
+# change. f00 won and was not accepted (gain 0.87 point, below 1.0).
+#
+# Change: a category may lose up to max(2 points, 1 character error of that
+# category), that is max(2, 100 / N) points for a category of N reference
+# characters; for an arm this is the mean over its three seeds, so on
+# average at most one more character error per seed. The limit only grows
+# where one character is worth more than 2 points (N < 50; on the dev,
+# letters only), so no category becomes stricter. It applies wherever the
+# rule limits a category: arm eligibility ([selection] 1), the decoding
+# arms ([decoding]) and the test check ([acceptance]). Every other limit is
+# unchanged: the guard, numbers without spaces (1 point), the ties, the dev
+# gain (1 point), real over control (0.5 point), the test gain (1 point).
+#
+# The line-heldout TEST half had not been written, let alone read, when
+# this amendment was committed. It decides: it is read exactly once, with
+# the checkpoint and decoding this amended rule selects on the dev and with
+# the M2.9 preview, and the [acceptance] test conditions are applied to it.
+decided = "2026-12-20"
+after_dev_read = true
+test_read = false

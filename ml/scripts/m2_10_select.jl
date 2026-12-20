@@ -8,7 +8,8 @@
 # chosen on plain decoding; the decoding arms are then chosen on the selected
 # checkpoint (the baseline if no arm wins) and reported on the baseline. GUARD_DIR: the run's
 # scores/<model>/<corpus>/cer.tsv (lang, errors, chars). Writes aggregates
-# only (never a truth or a reading) and prints the decision.
+# only (never a truth or a reading) and prints the decision. Category limits
+# follow amendment 1 of the rule: max(2 points, one character error).
 import JSON
 using Unicode
 
@@ -19,6 +20,8 @@ const ORDER = ["baseline", "f00", "r05", "r15", "r30"]
 const GUARD = ["m29/robust", "m29/numeric"]
 const GUARD_MAX = 0.5
 const CATEGORY_MAX = 2.0
+# Amendment 1: a category may also lose one character error (max of both).
+const CATEGORY_MIN_CHARS = 1.0
 const NUMBERS_NO_SPACE_MAX = 1.0
 const TIE = 0.5
 const DEV_GAIN_MIN = 1.0
@@ -48,6 +51,11 @@ final_digit_missing(truth, top) =
 
 rate(e, n) = n == 0 ? 0.0 : 100 * e / n
 
+# Amendment 1: the largest CER loss allowed in a category of n reference
+# characters, the larger of CATEGORY_MAX points and CATEGORY_MIN_CHARS errors.
+# The 1e-9 absorbs rounding: a loss of exactly one character is allowed.
+category_limit(n) = max(CATEGORY_MAX, rate(CATEGORY_MIN_CHARS, n)) + 1e-9
+
 function metrics(rows)
     e = n = exact = 0
     cat = Dict(c => [0, 0] for c in CATEGORIES)
@@ -66,6 +74,7 @@ function metrics(rows)
     end
     return Dict("samples" => length(rows), "cer" => rate(e, n), "exact" => exact,
                 "cer_by_category" => Dict(c => rate(v...) for (c, v) in cat),
+                "chars_by_category" => Dict(c => v[2] for (c, v) in cat),
                 "cer_numbers_no_space" => rate(ns...),
                 "final_digit_missing" => missing_last, "numbers" => numbers)
 end
@@ -85,14 +94,15 @@ end
 mean(x) = sum(x) / length(x)
 
 # The [decoding] rule on one checkpoint: against its plain decoding, no
-# category loses more than 2 points and numbers without spaces at most 1;
+# category loses more than 2 points (amendment 1: or one character error of
+# the category, whichever is larger) and numbers without spaces at most 1;
 # winner the lowest dev CER, ties within 0.5 going to the cheaper arm.
 function decode(m, model)
     plain = m[model]
     arms = Dict{String,Any}()
     for d in DECODINGS
         x = m[d == "plain" ? model : "$d:$model"]
-        ok = all(x["cer_by_category"][c] <= plain["cer_by_category"][c] + CATEGORY_MAX for c in CATEGORIES) &&
+        ok = all(x["cer_by_category"][c] <= plain["cer_by_category"][c] + category_limit(plain["chars_by_category"][c]) for c in CATEGORIES) &&
              x["cer_numbers_no_space"] <= plain["cer_numbers_no_space"] + NUMBERS_NO_SPACE_MAX
         arms[d] = Dict("cer" => x["cer"], "eligible" => ok)
     end
@@ -124,7 +134,7 @@ function main(readings, guard_dir, out)
         cat = Dict(c => mean([x["cer_by_category"][c] for x in ms]) for c in CATEGORIES)
         nsp = mean([x["cer_numbers_no_space"] for x in ms])
         guard_ok = all(g[n][c] <= g["base"][c] + GUARD_MAX for n in names for c in GUARD)
-        cat_ok = all(cat[c] <= base["cer_by_category"][c] + CATEGORY_MAX for c in CATEGORIES)
+        cat_ok = all(cat[c] <= base["cer_by_category"][c] + category_limit(base["chars_by_category"][c]) for c in CATEGORIES)
         ns_ok = nsp <= base["cer_numbers_no_space"] + NUMBERS_NO_SPACE_MAX
         arm_scores[a] = Dict("cer" => mean([x["cer"] for x in ms]), "cer_by_category" => cat,
                              "cer_numbers_no_space" => nsp, "guard_ok" => guard_ok,
