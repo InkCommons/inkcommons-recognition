@@ -13,11 +13,33 @@ Synthetic data (synthetic-only host, no private data):
 - `fetch-generated.sh HOST LOCAL` fetches the corpus and features, checks
   their hashes, deletes the remote work directory and verifies it is gone.
 
-Training (18 models: arms c1, v_new and v_mix, seeds 7, 8, 9, pairs then
-context; v2 context models with `--extend-classes yes`, v_mix with
-`--replay`) runs on the training host only,
-with a kit modelled on `scripts/m811e/` (`stage.sh`, `launch.sh`, `run.sh`,
-`watch.sh`, `fetch.sh`, `cleanup.sh`), added before START with the base
-models the rule names.
+Replay features for v_mix (synthetic-only host):
 
-Selection and every decision wait for the dev readings the rule lists.
+- `generate-replay.sh HOST [THREADS]` rebuilds `math-realism-v1-pairs`, the
+  old-layout features M8.11d was trained on, at recognition commit 9728689
+  (M8.11, engine d594bb49), and checks the corpus manifest (prefix
+  `e9d555f1`) and the features manifest (SHA-256 `9c5867ad...`, rule
+  `[replay]`); `generate-replay.sh --fetch HOST LOCAL` fetches the features,
+  checks the hash again and deletes the remote directory. Not needed if a
+  copy with that hash is found.
+
+Training (18 models: arms c1, v_new and v_mix, seeds 7, 8, 9, pairs then
+context) runs on the training host only:
+
+- `stage.sh STAGE V2 C1 REPLAY REAL INIT` checks every input against the
+  rule (grammar, vocabulary, engine pin, replay hash, v1 class prefix) and
+  copies features and the base models of seeds 7, 8, 9 into `STAGE`
+  (refuses ink, private paths and more than 3 GB);
+- `launch.sh HOST STAGE` sends the stage and the clean `HEAD`, builds and
+  starts `run.sh` (`jobs.tsv`: kind, arm, seed; two jobs at a time, 3
+  threads each, nice 19). Every arm: 5 epochs from the M8.11d r05 model of
+  its seed, rate 0.0002, real share 0.05; v2 context models with
+  `--extend-classes yes`; v_mix with `--replay REPLAY --replay-share 0.25`;
+- `watch.sh HOST`, `fetch.sh HOST [models/m8.12]` (checks each model's
+  hash), `cleanup.sh HOST` (deletes the remote work directory).
+
+Selection: `scripts/m8.12.sh` (see its header) builds P3 with lists 1 to 5
+left out (`inkrec math-prior ... --exclude-held-out-and-diagnostic`), reads
+the synthetic sets and the real dev set R, and runs
+`ml/scripts/m8_12_select.jl` (statistics of `ml/scripts/noise.jl`). No test
+split is read by these scripts.

@@ -170,8 +170,11 @@ fn main() -> ExitCode {
                 .map_err(|e| format!("math-recognize: {e}"))
             })
         }
-        ["math-prior", root, split, out] => math_prior(root, split, out, false),
-        ["math-prior", root, split, out, "--exclude-held-out"] => math_prior(root, split, out, true),
+        ["math-prior", root, split, out] => math_prior(root, split, out, 0),
+        ["math-prior", root, split, out, "--exclude-held-out"] => math_prior(root, split, out, 4),
+        ["math-prior", root, split, out, "--exclude-held-out-and-diagnostic"] => {
+            math_prior(root, split, out, 5)
+        }
         ["math-align", pairs, context, root, split, out] => math_train::align(
             pairs.as_ref(),
             context.as_ref(),
@@ -285,7 +288,7 @@ fn main() -> ExitCode {
              inkrec math-align <pairs-dir> <context-dir> <corpus> <split> <out>\n\
              inkrec math-augment <aligned-corpus> <out> <copies> <seed>\n\
              inkrec math-recognize <pairs_dir> <context_dir> <corpus> <split> <out> [--candidates N] [--list V] [--prior FILE WEIGHT]\n\
-             inkrec math-prior <corpus[,corpus...]> <split> <out.tsv> [--exclude-held-out]\n\
+             inkrec math-prior <corpus[,corpus...]> <split> <out.tsv> [--exclude-held-out | --exclude-held-out-and-diagnostic]\n\
              inkrec batch <model.safetensors> <corpus> <split> <out> \
              [--mark-order off|strokes|split] [--school-order | --letter-order] [--output-type TYPE] [--numeric-log-prob LOGP] [--symbol-lm prose:DIR|FILE ORDER WEIGHT WORD_BONUS CHAR_BONUS class|plain] [--tta default|stretch:F,shear:F,... [--tta-pool N]] [--open-lexicon DIR PENALTY] [--beam WIDTH [--lm DIR ORDER WEIGHT WORD_BONUS [CHAR_BONUS] | --lexicon DIR COST]]\n\
              (--tta: test-time augmentation, about 5x slower with default; --open-lexicon: --output-type text only)\n\
@@ -350,12 +353,15 @@ fn check_texts(path: &str, training_chars: bool) -> Result<(), String> {
 /// M8.11c: a LaTeX token prior from the canonical LaTeX lines of one split
 /// of a synthetic maths corpus (index rows with a `latex` array).
 /// Build the LaTeX prior from the lines of a split of one or more corpora
-/// (comma-separated roots). With `exclude_held_out`, lines that are a formula
-/// of a held-out maths prompt list (versions 1 to 4) are left out (M8.11e).
-fn math_prior(roots: &str, split: &str, out: &str, exclude_held_out: bool) -> Result<(), String> {
+/// (comma-separated roots). With `held_lists` above 0, lines that are a
+/// formula of maths prompt lists 1 to `held_lists` are left out: 4, the
+/// held-out lists (`--exclude-held-out`, M8.11e); 5, also the diagnostic
+/// list 5 (`--exclude-held-out-and-diagnostic`, the M8.12 prior P3).
+fn math_prior(roots: &str, split: &str, out: &str, held_lists: u32) -> Result<(), String> {
+    let exclude_held_out = held_lists > 0;
     let held: std::collections::BTreeSet<String> = if exclude_held_out {
         use inkcommons_eval::math_prompts;
-        (1..=4)
+        (1..=held_lists)
             .filter_map(|v| math_prompts::list_in(math_prompts::LIST_ID, v))
             .flat_map(|l| l.prompts)
             .map(|p| p.canonical)
