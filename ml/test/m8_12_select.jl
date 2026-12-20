@@ -4,18 +4,21 @@ include("../scripts/m8_12_select.jl")
 
 # A fake WORK: R of 10 v1 and 2 v2 formulas in two groups, readings for
 # every arm and seed; aggregates only, as the driver would write them.
-function fake_work(dir; within = Dict("base" => 5, "c1" => 5, "v_new" => 0, "v_mix" => 5))
+function fake_work(dir; within = Dict("base" => 5, "c1" => 5, "v_new" => 0, "v_mix" => 5, "v_order" => 5),
+                   v2o = Dict("v_order" => 0.8))
     ids = ["s$(i)" for i in 1:12]
     open(joinpath(dir, "r-groups.tsv"), "w") do io
         println(io, "sample\tgroup\tvocabulary")
         for (i, id) in enumerate(ids)
-            println(io, id, '\t', i <= 6 ? "list2" : "functions", '\t', i <= 10 ? "v1" : "v2")
+            println(io, id, '\t', i <= 6 ? "list2" : "functions", '\t', i <= 10 ? "v1" : "v2",
+                    '\t', iseven(i) ? "out" : "in")
         end
     end
     for arm in ARMS, seed in SEEDS
-        for set in ("v1", "v1n", "v2")
+        for set in ("v1", "v1n", "v2", "v2o")
             d = mkpath(joinpath(dir, "eval", arm, seed, set))
-            rate = Dict("v1" => arm == "base" ? 0.95 : 0.9, "v1n" => 0.9, "v2" => 0.8)[set]
+            rate = Dict("v1" => arm == "base" ? 0.95 : 0.9, "v1n" => 0.9, "v2" => 0.8,
+                        "v2o" => get(v2o, arm, 0.6))[set]
             write(joinpath(d, "scores.tsv"), "expressions\t100\nexpression_rate\t$rate\n")
             write(joinpath(d, "latex.tsv"), "id\treference\thypothesis\nx\t\\vec { u } = \\iint\t\\vec { u } = \\iint\n")
         end
@@ -44,16 +47,27 @@ const RULES = joinpath(@__DIR__, "..", "..", "eval", "thresholds", "m8.12.toml")
         d = out["decisions"]["v_mix"]
         @test d.non_inferior && d.passes && !d.gain_claimed
         @test d.guards["v1_old_layout"] && d.guards["v1n"] && d.guards["v2_new_class_recall"]
-        @test out["winner"] == "v_mix"
+        # v_order passes and reads out-of-order ink 20 points better: it wins.
+        @test out["decisions"]["v_order"].guards["in_order"]
+        @test out["v_order_v2o_gain"] ≈ 20
+        @test out["winner"] == "v_order"
         @test out["release_seed"] == "7"
-        @test "v_mix 7 r-syntax" in out["pending"]
+        @test "v_order 7 r-syntax" in out["pending"]
+        @test out["r_v1_order"]["out"]["formulas"] == 5
         @test out["v2_new_class_recall"]["v_mix"] ≈ 1.0
         @test out["r_v1"]["base"].formulas == 10
     end
     mktempdir() do dir
         # Every v2 arm below the base by half of R: the base stays.
-        out = m812_select(RULES, fake_work(dir; within = Dict("base" => 10, "c1" => 10, "v_new" => 5, "v_mix" => 5)))
+        out = m812_select(RULES, fake_work(dir; within = Dict("base" => 10, "c1" => 10, "v_new" => 5, "v_mix" => 5,
+                                                              "v_order" => 5)))
         @test out["winner"] == "base"
+    end
+    mktempdir() do dir
+        # No order gain on V2o: v_mix stays the winner.
+        out = m812_select(RULES, fake_work(dir; v2o = Dict("v_order" => 0.62)))
+        @test out["winner"] == "v_mix"
+        @test "v_mix 7 r-syntax" in out["pending"]
     end
 end
 end

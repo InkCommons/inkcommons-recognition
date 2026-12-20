@@ -9,12 +9,15 @@
 #   v1    math-v1:valid, old layout, no prior
 #   v1n   math-v1-e812:valid, current layout, no prior
 #   v2    math-m812:valid, no prior
+#   v2o   math-m812-order:valid, no prior (amendment 1: the same pages,
+#         half the lines written in another order)
 #   r     the real dev set R with the arm's prior (rule [prior])
 #   r-syntax  R again with `--syntax 0` (decoding arm, release seed only)
 # the files of `inkrec math-recognize` (`scores.tsv`, `latex.tsv`) and
 # `per-file.tsv` (`inkrec score-math --per-file`). WORK/r-groups.tsv maps
 # each sample of R to its group and vocabulary (columns sample, group,
-# vocabulary; groups: the list 5 categories, `list2`, `list4`), written by
+# vocabulary; groups: the list 5 categories, `list2`, `list4`; an optional
+# fourth column `order`, `in` or `out`, amendment 1's diagnostic), written by
 # the driver from the capture index: ids only, kept private like WORK.
 # Each step is applied when its readings exist; OUT records what is pending.
 # No test split is read here. Writes aggregates only: no formula, prompt or
@@ -24,8 +27,8 @@ using Random
 using InkCommonsML
 include(joinpath(@__DIR__, "noise.jl"))
 
-const ARMS = ["base", "c1", "v_new", "v_mix"]
-const ELIGIBLE = ["v_mix", "v_new"]      # the rule's fixed order
+const ARMS = ["base", "c1", "v_new", "v_mix", "v_order"]
+const ELIGIBLE = ["v_mix", "v_new", "v_order"]      # the rule's fixed order
 const SEEDS = ["7", "8", "9"]
 
 # ---------------------------------------------------------------- reading ----
@@ -142,7 +145,9 @@ function groups(work)
     f = joinpath(work, "r-groups.tsv")
     isfile(f) || return nothing
     rows = [split(l, '\t') for l in readlines(f)[2:end] if !isempty(l)]
-    return Dict(String(r[1]) => (; group = String(r[2]), vocabulary = String(r[3])) for r in rows)
+    return Dict(String(r[1]) => (; group = String(r[2]), vocabulary = String(r[3]),
+                                 order = length(r) >= 4 ? String(r[4]) : "")
+                for r in rows)
 end
 
 function m812_select(rules_path, work)
@@ -153,14 +158,14 @@ function m812_select(rules_path, work)
     pending(x) = push!(out["pending"], x)
     # Synthetic sets: exact rates per arm and seed, mean and spread.
     synth = Dict{String,Any}()
-    for arm in ARMS, set in ("v1", "v1n", "v2")
+    for arm in ARMS, set in ("v1", "v1n", "v2", "v2o")
         v = Dict(s => exact_rate(joinpath(work, "eval", arm, s, set)) for s in SEEDS)
         any(isnothing, values(v)) && (pending("$arm $set"); continue)
         x = collect(values(v))
         synth["$arm/$set"] = (; mean = mean(x), sd = sd(x), seeds = v)
     end
     recall = Dict{String,Any}()
-    for arm in ("v_new", "v_mix")
+    for arm in ("v_new", "v_mix", "v_order")
         r = [token_recall(joinpath(work, "eval", arm, s, "v2"), V2_NEW) for s in SEEDS]
         any(isnothing, r) || (recall[arm] = mean(r))
     end
@@ -183,14 +188,25 @@ function m812_select(rules_path, work)
                            x = outcomes(work, arm, "r", v2_ids)
                            isnothing(x) ? nothing : (; formulas = length(v2_ids),
                                                      within2_majority = count(values(x.majority)))
-                       end for arm in ("v_new", "v_mix"))
+                       end for arm in ("v_new", "v_mix", "v_order"))
+    # Amendment 1, diagnostic count: R_v1 split by writing order (counts of
+    # formulas within 2 errors, majority of seeds), never selecting.
+    if any(x -> !isempty(x.order), values(g))
+        out["r_v1_order"] = Dict(k => Dict("formulas" => count(id -> g[id].order == k, v1_ids),
+                                           (arm => count(id -> g[id].order == k && x.majority[id], v1_ids)
+                                            for (arm, x) in o)...)
+                                 for k in ("in", "out"))
+    else
+        pending("order column of r-groups.tsv")
+    end
     # Diagnostic comparisons (not decisions).
     diag = Dict{String,Any}()
-    for (a, b) in (("base", "c1"), ("c1", "v_new"), ("v_new", "v_mix"))
+    for (a, b) in (("base", "c1"), ("c1", "v_new"), ("v_new", "v_mix"), ("v_mix", "v_order"))
         haskey(o, a) && haskey(o, b) || continue
         diag["$b - $a"] = (; paired_mean(o[b], o[a], v1_ids)..., sign_majority(o[a], o[b], v1_ids)...)
     end
-    for (a, b) in (("base", "c1"), ("c1", "v_new"), ("v_new", "v_mix")), set in ("v1", "v1n")
+    for (a, b) in (("base", "c1"), ("c1", "v_new"), ("v_new", "v_mix"), ("v_mix", "v_order")),
+        set in ("v1", "v1n", "v2", "v2o")
         haskey(synth, "$a/$set") && haskey(synth, "$b/$set") || continue
         diag["$b - $a $set exact"] = synth["$b/$set"].mean - synth["$a/$set"].mean
     end
@@ -240,6 +256,15 @@ function m812_select(rules_path, work)
         else
             pending("$arm guard v1")
         end
+        if arm == "v_order"
+            # Amendment 1: reading in-order synthetic ink does not regress.
+            if haskey(synth, "v_order/v2") && haskey(synth, "v_mix/v2")
+                guards["in_order"] = synth["v_order/v2"].mean >=
+                                     synth["v_mix/v2"].mean - sel["in_order_max_drop_points"]
+            else
+                pending("v_order guard in-order")
+            end
+        end
         gok, gres = group_check(arm)
         guards["categories"] = gok
         spread = 2 * max(seed_sd(o[arm]), seed_sd(o["base"]))
@@ -250,13 +275,27 @@ function m812_select(rules_path, work)
     end
     out["decisions"] = decisions
     # Winner (rule [selection] 3).
-    passing = [a for a in ELIGIBLE if haskey(decisions, a) && decisions[a].passes]
+    passing = [a for a in ("v_mix", "v_new") if haskey(decisions, a) && decisions[a].passes]
     winner = isempty(passing) ? "base" : first(passing)
     if passing == ["v_mix", "v_new"]
         d = paired_mean(o["v_new"], o["v_mix"], v1_ids)
         s = sign_majority(o["v_mix"], o["v_new"], v1_ids)
         out["v_new_over_v_mix"] = (; d..., s...)
         d.lo > 0 && s.fixed > s.broken && s.p < 0.05 && (winner = "v_new")
+    end
+    # Amendment 1: v_order, if it passes 1 and 2, replaces the base, or the
+    # winner when it reads out-of-order synthetic ink (V2o) better by at
+    # least order_gain_min_points.
+    if haskey(decisions, "v_order") && decisions["v_order"].passes
+        if winner == "base"
+            winner = "v_order"
+        elseif haskey(synth, "v_order/v2o") && haskey(synth, "$winner/v2o")
+            gain = synth["v_order/v2o"].mean - synth["$winner/v2o"].mean
+            out["v_order_v2o_gain"] = gain
+            gain >= sel["order_gain_min_points"] && (winner = "v_order")
+        else
+            pending("v2o readings for the order preference")
+        end
     end
     out["winner"] = winner
     winner == "base" && return out
