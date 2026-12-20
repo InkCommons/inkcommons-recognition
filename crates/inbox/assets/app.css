@@ -88,6 +88,11 @@ a { color: var(--link); }
 a:visited { color: var(--link); }
 :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 #drop { border: 2px dashed var(--drop-border); border-radius: .5rem; padding: 2rem; text-align: center; }
+#pending-title { font-weight: bold; margin-bottom: .3rem; }
+#pending-zips { margin-top: .3rem; overflow-wrap: anywhere; }
+#sender { min-width: 0; margin: .6rem 0; }
+#sender label { display: inline-flex; flex-direction: column; gap: .25rem; margin: .25rem .6rem .25rem 0; max-width: 100%; }
+#sender p { margin: .5rem 0 0; }
 #drop.over { border-color: var(--ok); background: var(--drop-over-bg); }
 input[type=file] { position: absolute; left: -9999px; }
 .button, button { display: inline-block; padding: .3rem .8rem; border: 1px solid var(--button-border); border-radius: .3rem; background: var(--button-bg); color: var(--button-fg); cursor: pointer; font: inherit; }
@@ -110,6 +115,10 @@ footer { margin: 3rem 0 1rem; color: var(--muted); font-size: .85rem; }
 .badge { color: var(--ok); font-size: .85rem; }
 .pager { margin: .8rem 0; }
 .pager a, .pager span { margin: 0 .3rem; }
+#add-sender { margin: .75rem 0; padding: .5rem .75rem; border: 1px solid var(--border); border-radius: .4rem; background: var(--surface); }
+#add-sender summary { color: var(--link); cursor: pointer; }
+#capture-sender p { margin: .35rem 0; }
+#capture-from { box-sizing: border-box; width: min(100%, 22rem); margin: .25rem 0; padding: .3rem; font: inherit; }
 dl#meta, dl#dates { display: grid; grid-template-columns: max-content 1fr; gap: .1rem 1rem; font-size: .9rem; }
 dl#meta dt, dl#dates dt { font-weight: 600; }
 dl#meta dd, dl#dates dd { margin: 0; }

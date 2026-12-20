@@ -526,11 +526,16 @@ fn capture_page(app: &App, url: &str) -> Reply {
         };
         *counts.entry(key).or_default() += 1;
     }
+    let log = ingest::read_log(&app.ctx);
+    let sender = crate::consent::load(&app.ctx.private_root)
+        .ok()
+        .and_then(|register| crate::consent::sender_slot(&l, &log, &register));
     json_reply(
         200,
         &json!({
             "meta": store::corrected_meta(&l, &registry), "page": page, "pages": pages, "per_page": SAMPLES_PER_PAGE,
-            "dates": crate::dates::of(&l, &crate::dates::received_index(&ingest::read_log(&app.ctx)), &registry),
+            "dates": crate::dates::of(&l, &crate::dates::received_index(&log), &registry),
+            "sender": sender,
             "samples": samples, "routes": counts, "allowed": allowed(&l),
             "analysis": analysis_view(app, &l), "reads_test": reads_test(app, &l),
         }),
@@ -692,6 +697,39 @@ fn raw_inkml(app: &App, req: &mut Request, user: &str, file: bool) -> Reply {
     json_reply(status, &report)
 }
 
+/// A late address is bound to the exact capture viewed by the operator.
+/// Do not echo the address, even on validation or storage errors.
+fn capture_sender(app: &App, req: &mut Request, user: &str) -> Reply {
+    #[derive(serde::Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct RequestBody {
+        id: String,
+        sha256: String,
+        from: String,
+    }
+    let body = match json_body(req) {
+        Ok(v) => v,
+        Err((s, m)) => return error(s, m),
+    };
+    let Ok(body) = serde_json::from_value::<RequestBody>(body) else {
+        return error(400, "expected id, sha256 and from");
+    };
+    let Ok(address) = crate::consent::normalise_address(&body.from) else {
+        return error(400, "invalid sender address");
+    };
+    // Bypass the read cache, which may predate an erasure or replacement.
+    let Ok(l) = store::open(&app.ctx, &body.id) else {
+        return error(409, "capture unavailable");
+    };
+    if l.sha256 != body.sha256 || crate::consent::add_sender(&app.ctx, &l, address, user).is_err() {
+        return error(
+            409,
+            "could not add sender, reload the capture and check the register",
+        );
+    }
+    json_reply(200, &json!({"recorded":true}))
+}
+
 /// Record the sender of a ZIP just uploaded in the private consent register:
 /// `{sha256, from, received, subject, notice}` (notice defaults to the
 /// configuration's), in the body so that no proxy log
@@ -718,7 +756,7 @@ fn consent_entry(app: &App, req: &mut Request, user: &str) -> Reply {
             .or(Some(app.notice.as_str())),
     ) {
         Ok(s) => s,
-        Err(e) => return error(400, &e),
+        Err(_) => return error(400, "invalid sender details"),
     };
     match crate::consent::record(
         &app.ctx,
@@ -842,13 +880,16 @@ pub fn handle(app: &App, req: &mut Request) -> Reply {
             },
             Err((s, m)) => error(s, m),
         },
-        (Method::Post, "/api/consent") => match authenticate(app, req, &seen) {
-            Ok(user) => match same_origin(app, req, &seen) {
-                Ok(()) => consent_entry(app, req, &user),
-                Err(m) => error(403, m),
-            },
-            Err((s, m)) => error(s, m),
-        },
+        (Method::Post, "/api/consent" | "/api/capture/sender") => {
+            match authenticate(app, req, &seen) {
+                Ok(user) => match same_origin(app, req, &seen) {
+                    Ok(()) if path == "/api/capture/sender" => capture_sender(app, req, &user),
+                    Ok(()) => consent_entry(app, req, &user),
+                    Err(m) => error(403, m),
+                },
+                Err((s, m)) => error(s, m),
+            }
+        }
         (Method::Get, "/api/captures" | "/api/capture" | "/api/ink" | "/api/analysis") => {
             reap(app);
             match authenticate(app, req, &seen) {

@@ -43,18 +43,28 @@
       <label class="button"><span data-i18n="choose">choose files</span>
         <input type="file" id="files" accept=".zip,application/zip,.inkml,application/inkml+xml" multiple></label>
     </div>
-    <fieldset id="sender">
-      <legend data-i18n="sender">Sender of the e-mail (optional)</legend>
-      <label><span data-i18n="senderFrom">Sender address</span>
-        <input type="email" id="sender-from" autocomplete="off" maxlength="254"></label>
-      <label><span data-i18n="senderReceived">Date received</span>
-        <input type="date" id="sender-received"></label>
-      <label><span data-i18n="senderSubject">Subject</span>
-        <input type="text" id="sender-subject" autocomplete="off" maxlength="300"></label>
-      <label><span data-i18n="senderNotice">Notice version</span>
-        <input type="text" id="sender-notice" autocomplete="off" maxlength="16" size="6"></label>
-      <p data-i18n="senderHelp">Kept only in the private consent register, to answer the writer’s requests; never in the log. Applies to the ZIPs sent next.</p>
-    </fieldset>
+    <form id="zip-batch" autocomplete="off">
+      <div aria-live="polite">
+        <p id="pending-title" data-i18n="pendingZips" hidden>ZIPs ready to send</p>
+        <ul id="pending-zips" hidden></ul>
+      </div>
+      <fieldset id="sender">
+        <legend data-i18n="sender">Sender of the e-mail (optional)</legend>
+        <label><span data-i18n="senderFrom">Sender address</span>
+          <input type="email" pattern="[^.@]+([.][^.@]+)*@.+[.][a-zA-Z]{2,}" id="sender-from" spellcheck="false" autocapitalize="off" autocomplete="off" maxlength="254"></label>
+        <label><span data-i18n="senderReceived">Date received</span>
+          <input type="date" id="sender-received"></label>
+        <label><span data-i18n="senderSubject">Subject</span>
+          <input type="text" id="sender-subject" autocomplete="off" maxlength="300"></label>
+        <label><span data-i18n="senderNotice">Notice version</span>
+          <input type="text" id="sender-notice" autocomplete="off" maxlength="16" size="6"></label>
+        <p data-i18n="senderHelp">Select ZIPs, then check the sender before sending. These details apply to every ZIP listed above and stay in the private consent register. You can add a missing address later on the capture page.</p>
+      </fieldset>
+      <p id="batch-actions" hidden>
+        <button id="submit-zips" type="submit" data-i18n="sendWithout">Send without an address</button>
+        <button id="cancel-zips" type="button" data-i18n="cancelZips">Cancel selection</button>
+      </p>
+    </form>
     <div id="raw-forms"></div>
     <table id="results" hidden>
       <thead><tr><th data-i18n="file">File</th><th data-i18n="status">Status</th>
@@ -93,6 +103,18 @@
     <p><a href="#/captures" data-i18n="back">← Captures</a></p>
     <h2 id="detail-title"></h2>
     <p id="detail-error" class="error" role="alert"></p>
+    <details id="add-sender" hidden>
+      <summary data-i18n="addSender">Add sender address</summary>
+      <form id="capture-sender" autocomplete="off">
+        <p class="muted" id="sender-scope"></p>
+        <label><span data-i18n="senderFrom">Sender address</span>
+          <input type="email" pattern="[^.@]+([.][^.@]+)*@.+[.][a-zA-Z]{2,}" id="capture-from" required maxlength="254" autocomplete="off"
+                 autocapitalize="off" spellcheck="false" aria-describedby="sender-scope"></label>
+        <button id="save-sender" type="submit" data-i18n="saveSender">Save address</button>
+        <p id="sender-error" class="error" role="alert"></p>
+      </form>
+    </details>
+    <p id="sender-saved" role="status" class="badge" hidden data-i18n="senderSaved">Sender address recorded</p>
     <dl id="dates" class="dates"></dl>
     <dl id="meta"></dl>
     <h3 data-i18n="analysis">Analysis</h3>

@@ -180,15 +180,24 @@ $INKCOMMONS_PRIVATE/
 
 The intake log records who uploaded a ZIP (the maintainer), not who sent
 it. So that a person can still be linked to their captures once the e-mail
-is deleted, the maintainer records the sender at upload, in a private
+is deleted, the maintainer records the sender in a private
 **consent register**, `$INKCOMMONS_PRIVATE/consent/register.json` (folder
 mode 700, file mode 600):
 
-- **Page:** the optional fields *sender address*, *date received* and
-  *subject* above the drop zone apply to the ZIPs dropped next. After each
-  filed ZIP the page posts them to `api/consent` in a JSON body (never in
-  a URL, so not in proxy access logs) with the ZIP's SHA-256; the reply
-  holds only the entry id.
+- **Page.** Drop or choose ZIPs from one sender. Review the pending list,
+  enter the optional sender address, date received and subject, then send.
+  The page uses the same details for every listed ZIP and clears the fields
+  for the next batch. Cancel to discard the selection before upload.
+  The page sends details to `api/consent` in a JSON body with each filed ZIP's
+  SHA-256. The reply contains only the entry ID. Check both the upload and
+  the sender confirmation before deleting the e-mail.
+- **Missing address.** Follow the link in the upload result or open an
+  accepted ZIP in *Captures*. Choose *Add sender address*, check the address
+  and select *Save address*. For a session, one address covers every filed
+  run of the original ZIP. The page shows only whether an address is on file.
+  It cannot overwrite one. It preserves any existing date, subject and notice
+  and leaves unknown details unset. Raw InkML, unverified ZIPs, ambiguous
+  records and restricted or pending erasure entries have no such action.
 - **Command line:** `inkinbox ingest --from ADDRESS --received YYYY-MM-DD
   --subject TEXT [--notice V] ZIP...`. A ZIP filed without them gets them
   later with `inkinbox consent add SHA256 --from …` (the SHA-256 of the
@@ -263,9 +272,9 @@ reply to the writer. The operator steps are in [requests.md](requests.md).
 
 **Later changes to an entry or a capture.**
 
-- **Notice version.** `notice` in the configuration is recorded in every
-  new entry (command line and page; the page's *notice version* field is
-  prefilled with it). `--notice V` overrides it on the command line.
+- **Notice version.** `notice` in the configuration provides the upload default.
+  The page prefills *notice version*. Adding just the address on a capture
+  page later does not assume the current version applied at intake. `--notice V` overrides it on the command line.
   `inkinbox consent notice ENTRY|SHA256 VERSION` sets or corrects it on an
   existing entry and adds a dated `notice` event (`old -> new`) to its
   history.
@@ -584,7 +593,8 @@ plays by itself: the large view opens on the final ink.
 | `api/route` | POST | record a routing decision (JSON body) |
 | `api/inkml/check` | POST | check a raw InkML file, `{name, inkml}`; returns counts, the truth suggestion and the default input method (`input`) |
 | `api/inkml` | POST | file a raw InkML file, `{name, inkml, form}` |
-| `api/consent` | POST | record the sender of an uploaded ZIP in the consent register, `{sha256, from, received, subject}` |
+| `api/consent` | POST | record the sender of an uploaded ZIP in the consent register, `{sha256, from, received, subject, notice}` |
+| `api/capture/sender` | POST | fill a missing address for a verified capture, `{id, sha256, from}` |
 
 All of them need the same authentication as the upload; the POSTs also
 need the CSRF token and this site's `Origin`. Responses never contain a
