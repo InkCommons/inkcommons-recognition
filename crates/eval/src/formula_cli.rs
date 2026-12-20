@@ -218,9 +218,13 @@ pub fn corpus(out: &str, inputs: &[&str], held_out: &[&str], repeats: bool) -> R
         readers.push((input, std::io::BufReader::new(file)));
     }
     let mut failed = None;
+    // Lines that are not valid UTF-8 (a model sample can end inside a
+    // character) are read lossily: the canonicaliser then rejects them.
     let lines = readers.into_iter().flat_map(|(input, r)| {
-        r.lines()
-            .map(move |l| l.map_err(|e| format!("{input}: {e}")))
+        r.split(b'\n').map(move |l| {
+            l.map(|b| String::from_utf8_lossy(&b).into_owned())
+                .map_err(|e| format!("{input}: {e}"))
+        })
     });
     let lines = lines.map_while(|l| l.map_err(|e| failed = Some(e)).ok());
     let c = formulas::corpus(lines, &forms, repeats);
