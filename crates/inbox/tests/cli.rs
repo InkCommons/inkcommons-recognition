@@ -298,3 +298,62 @@ fn read_lines_refuses_test_prompts_without_the_flag() {
     assert!(!ok && err.contains("NAME=DIR"), "{err}");
     let _ = std::fs::remove_dir_all(&root);
 }
+
+#[test]
+fn held_out_texts_in_any_capture_never_go_to_training() {
+    let root = private_root("sealed");
+    let cfg = config(&root);
+    // A words capture (custom list, Evaluate or path page alike) whose first
+    // sample is the text of a held-out line test prompt (h09), the second an
+    // ordinary word; and one with a dev prompt's text (h01).
+    let test_text = file(&root, &words_zip_texts(["a d g", "chat"]));
+    let dev_text = file(&root, &words_zip_texts(["chat", "b d"]));
+    let route = |id: &str, extra: &[&str]| {
+        let mut args = vec!["registry", "route", id];
+        args.extend_from_slice(extra);
+        inkinbox(&cfg, &args)
+    };
+    let (ok, _, err) = route(&test_text, &["--route", "train"]);
+    assert!(!ok, "{err}");
+    assert!(
+        err.contains("word-0001") && err.contains("held-out line list, test prompt h09"),
+        "{err}"
+    );
+    assert!(err.contains("never to training"), "{err}");
+    let (ok, _, err) = route(&dev_text, &["--route", "train", "--samples", "word-0002"]);
+    assert!(!ok && err.contains("dev prompt h01"), "{err}");
+    // The other samples may train.
+    let (ok, _, err) = route(&test_text, &["--route", "train", "--samples", "word-0002"]);
+    assert!(ok, "{err}");
+    let (_, out, _) = inkinbox(&cfg, &["registry", "list", "--route", "train"]);
+    assert_eq!(out.lines().count(), 1, "{out}");
+    assert!(out.contains("word-0002"));
+
+    // A train route recorded before this guard (or edited by hand) is never
+    // listed.
+    let registry = root.join("private/registry.toml");
+    let text = std::fs::read_to_string(&registry).unwrap();
+    let tampered = text.replacen("\"word-0002\"", "\"word-0001\", \"word-0002\"", 1);
+    assert_ne!(text, tampered);
+    std::fs::write(&registry, tampered).unwrap();
+    let (ok, out, err) = inkinbox(&cfg, &["registry", "list", "--route", "train"]);
+    assert!(ok, "{err}");
+    assert_eq!(out.lines().count(), 1, "{out}");
+    assert!(!out.contains("word-0001"), "{out}");
+    assert!(err.contains("1 training route(s) left out"), "{err}");
+
+    // The sealed sample may be evaluated.
+    let (ok, _, err) = route(
+        &test_text,
+        &[
+            "--route",
+            "eval",
+            "--split",
+            "eval-private",
+            "--samples",
+            "word-0001",
+        ],
+    );
+    assert!(ok, "{err}");
+    let _ = std::fs::remove_dir_all(&root);
+}

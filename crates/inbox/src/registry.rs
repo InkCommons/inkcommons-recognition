@@ -277,6 +277,55 @@ pub fn reserved(c: &crate::capture::Capture) -> Option<&'static str> {
     }
 }
 
+/// Whitespace collapsed, for comparing texts.
+fn norm(text: &str) -> String {
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// Every text of a held-out test or dev half, with where it comes from:
+/// the maths lists 1 to 5 (test and dev prompts, written and canonical
+/// LaTeX), the held-out line list and the multi-line list. The Evaluate
+/// page's maths list (`eval-extra`) and the contributor path are not sealed.
+fn sealed_texts() -> &'static BTreeMap<String, String> {
+    static SEALED: std::sync::OnceLock<BTreeMap<String, String>> = std::sync::OnceLock::new();
+    SEALED.get_or_init(|| {
+        use inkcommons_eval::{line_prompts, math_prompts, multiline_prompts};
+        let mut out = BTreeMap::new();
+        for version in 1..=9 {
+            let Some(list) = math_prompts::list_version(version) else {
+                continue;
+            };
+            for p in &list.prompts {
+                let half = if p.split == "test" { "test" } else { "dev" };
+                let place = format!("maths list {version}, {half} prompt {}", p.id);
+                out.entry(norm(&p.canonical)).or_insert(place.clone());
+                out.entry(norm(&p.latex)).or_insert(place);
+            }
+        }
+        for p in line_prompts::repository().prompts {
+            out.entry(norm(&p.text))
+                .or_insert(format!("held-out line list, {} prompt {}", p.split, p.id));
+        }
+        for p in multiline_prompts::repository().prompts {
+            out.entry(norm(&p.truth()))
+                .or_insert(format!("multi-line list, {} prompt {}", p.split, p.id));
+        }
+        out.remove("");
+        out
+    })
+}
+
+/// Where a sample's text is sealed for evaluation, if it is the text of a
+/// held-out test or dev prompt, whatever the capture's kind or list: its
+/// formula or text must never reach training, even written by another
+/// writer on another page.
+pub fn sealed(s: &crate::capture::Sample) -> Option<&'static str> {
+    let texts = sealed_texts();
+    [&s.text, &s.prompt]
+        .into_iter()
+        .find_map(|t| texts.get(&norm(t)).map(String::as_str))
+}
+
 /// Whether a capture's samples carry their prompt's split: multi-line
 /// captures and maths lists 4 and 5 (`math-v4`, `math-v5`: dev and test prompts in one list).
 fn per_sample(c: &crate::capture::Capture) -> bool {
@@ -419,6 +468,18 @@ pub fn check(r: &Registry, l: &Loaded, req: &Request) -> Result<Vec<String>, Str
                     "this capture uses a reserved test or dev prompt list: not for training".into(),
                 );
             }
+            // By content: a held-out test or dev text, in any capture.
+            if let Some((id, place)) = c
+                .samples
+                .iter()
+                .filter(|s| samples.contains(&s.id))
+                .find_map(|s| sealed(s).map(|p| (&s.id, p)))
+            {
+                return Err(format!(
+                    "{id} is the text of {place}, sealed for evaluation: it may go to eval, \
+                     never to training"
+                ));
+            }
             let current = routes(r, l);
             if samples.iter().any(|s| {
                 current.get(s).is_some_and(|cur| {
@@ -536,6 +597,55 @@ mod tests {
         let samples = &e[&("c".to_string(), "0".repeat(64))];
         assert_eq!(samples.len(), 1);
         assert_eq!(samples["word-0002"].route, Route::Exclude);
+    }
+
+    fn sample(text: &str) -> crate::capture::Sample {
+        crate::capture::Sample {
+            id: "word-0001".into(),
+            prompt: text.into(),
+            text: text.into(),
+            confirmed: true,
+            strokes: 1,
+            reading: None,
+            split: None,
+        }
+    }
+
+    #[test]
+    fn texts_of_held_out_halves_are_sealed_whatever_the_capture() {
+        use inkcommons_eval::math_prompts;
+        // Maths lists 4 and 5: every test and dev prompt, canonical or as written.
+        for version in [4, 5] {
+            let list = math_prompts::list_version(version).unwrap();
+            for half in ["test", "valid"] {
+                let p = list.prompts.iter().find(|p| p.split == half).unwrap();
+                for text in [&p.canonical, &p.latex] {
+                    let place = sealed(&sample(text)).unwrap_or_else(|| panic!("{text}"));
+                    assert!(
+                        place.starts_with(&format!("maths list {version}")),
+                        "{place}"
+                    );
+                }
+            }
+        }
+        let v4 = math_prompts::list_version(4).unwrap();
+        for id in ["u21", "u60"] {
+            let p = v4.get(id).unwrap();
+            assert!(sealed(&sample(&p.canonical)).is_some(), "{id}");
+        }
+        // Held-out line texts, test and dev, spaces collapsed.
+        assert_eq!(
+            sealed(&sample(" a  d g ")),
+            Some("held-out line list, test prompt h09")
+        );
+        assert_eq!(
+            sealed(&sample("b d")),
+            Some("held-out line list, dev prompt h01")
+        );
+        // Ordinary texts and the contributor path's letters are not.
+        for free in ["chat", "été", "bd", "a"] {
+            assert_eq!(sealed(&sample(free)), None, "{free}");
+        }
     }
 
     #[test]

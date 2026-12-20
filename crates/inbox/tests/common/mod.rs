@@ -384,3 +384,22 @@ pub fn session_zip_with(edit: impl FnOnce(&mut Value, &mut Value)) -> Vec<u8> {
 pub fn session_zip() -> Vec<u8> {
     session_zip_with(|_, _| {})
 }
+
+/// A v2 words capture whose two samples have these texts (prompt, reference
+/// and InkML truth), training allowed.
+pub fn words_zip_texts(texts: [&str; 2]) -> Vec<u8> {
+    let mut m = words_manifest(true, true, true, false);
+    m["samples"][0]["prompt"] = json!(texts[0]);
+    m["samples"][1]["prompt"] = json!(texts[1]);
+    m["samples"][1]["corrected"] = json!(false);
+    let a = word_inkml(texts[0], "fr", 2);
+    let b = word_inkml(texts[1], "fr", 1);
+    let refs = format!("word-0001\t{}\nword-0002\t{}\n", texts[0], texts[1]);
+    let m = serde_json::to_string_pretty(&m).unwrap() + "\n";
+    zip::write(&[
+        ("word-0001.inkml", a.as_bytes()),
+        ("word-0002.inkml", b.as_bytes()),
+        ("refs.tsv", refs.as_bytes()),
+        ("manifest.json", m.as_bytes()),
+    ])
+}
