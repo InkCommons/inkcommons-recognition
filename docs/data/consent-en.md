@@ -1,85 +1,122 @@
 # Volunteer handwriting study · Information and consent
 
-**Draft for legal review. Do not use for collection.** [Version and date]
+Version 1.0 of 2026-12-20
 
-**Controller** — [legal name, address and private contact].
-[Representative and data protection officer contacts, if applicable.]
+**Controller** — Sébastien Celles, InkCommons maintainer, as a private
+individual. Contact: `s.celles+inkcommons@gmail.com`.
 
 ## What happens to your writing?
 
-Help InkCommons test how accurately software reads French or English
-handwriting. Copy only the words or lines shown. Skip, redo or cancel
-before sending. The first three boxes below are required to contribute.
-The training box and a named credit are optional. Exporting your words for
-your own use needs none of them: only samples you send under this notice,
-once collection opens, are a contribution. Participation is
-voluntary. Refusing has no effect on access to the software.
+Help InkCommons test how accurately software reads handwriting. Copy only
+the texts shown. Skip, redo or cancel before sending. Participation is
+voluntary. Refusing has no effect on access to the software. Exporting
+your writing for your own use needs no box: only a ZIP sent by e-mail with
+evaluation and the licence ticked is a contribution.
 
 With your consent (GDPR Art. 6(1)(a)), we check your samples and measure
-recognition errors. We collect pen strokes (positions, order and relative
-timing), prompt, language, transcription and a random code linking your sessions.
-Pressure, device class, writing hand, age range and writing system or
-style taught at school are optional and help us check test coverage.
+recognition errors. If you tick its box, they also train recognition
+models.
+
+We collect, from the ZIP: pen strokes (positions, order, relative timing
+and, if the device reports it, pressure), the start and end time of each
+sample, the prompt and its transcription, the page language, the device
+category, how you write (finger, stylus, mouse…) and the pointer type, the
+paper shown, the software's readings and your choices. From the e-mail:
+your address, the date and the subject, kept apart from the ink to handle
+your choices and requests. We keep neither the e-mail text nor any other
+attachment.
+
+**Adults only.** To contribute you must be at least 18 and legally an adult
+where you live. If you are a minor, send nothing, even with a parent's
+permission. If we learn that a contribution comes from a minor, we stop
+every use of it at once and erase it, as for a withdrawal.
 
 **Your handwriting can identify you even without your name.** Omit names,
-signatures and personal details. We never use these data for
-identification, commercial purposes or automated decisions about you.
-We use them to train models only if you tick the training box.
-Apart from a credit you choose, we publish only anonymous group
-statistics, which may remain public indefinitely. We cannot recall copies.
+signatures and personal details. We never use these data to identify you,
+sell them or make automated decisions about you.
 
-Only authorised staff and [providers] process your data in [EEA countries].
-No transfers outside the European Economic Area. We keep samples, linked
-results and dated choices for up to 12 months from your first submission.
-We document consent and handle rights requests to meet legal duties
-(Art. 6(1)(c)). Request records are erased within 30 days of closure.
-Protected backups expire within 30 days of deletion.
+## What is published
+
+**We never publish your ink**, whatever you tick. We publish only group
+statistics that passed an anonymity review, and the contributor list if
+you choose to be named. These may remain online indefinitely. Publishing
+a dataset would need a new notice and your separate consent.
 
 ## Credit and training
 
-**How you are credited.** Choose one option. Anonymous is the default.
+**How you are credited.** Anonymous is the default.
 
 - **Anonymous** — you are credited only as “InkCommons volunteers”.
   We store no name. Anonymous means “without your name”: people who know
   your handwriting could still recognise it.
 - **Named** — a name or pseudonym of your choice appears in the list of
-  contributors published with the dataset description. It need not be your
-  real name. The list never shows which samples, language or code are yours.
+  contributors published with the models and results. It need not be your
+  real name. The list never shows which samples are yours.
 
-**Training models** is optional and off unless you tick its box. If you
-tick it, your samples may teach recognition models. Samples used for
-training are no longer used to test those models.
+**Training models** is optional. Trained models may be released under an
+open licence that allows commercial use. They are small models that read
+handwriting and return text. They produce no ink and do not contain your
+samples. We assessed that extracting your samples from them is not
+reasonably possible ([assessment](contribution-protocol.md#trained-weights)).
+Samples used for training are no longer used to test those models.
 
-You can change your credit or stop training at any time with your receipt.
-A new credit appears in the next published list. Earlier lists and copies
-made by others cannot be recalled. If you stop training, we leave your
-samples out of all later training. Models already trained keep what they
-learned from them: we cannot undo earlier training.
+## Where your data goes and for how long
+
+- The e-mail passes through your provider's servers and those of the
+  controller's e-mail provider (Gmail), which may process data outside the
+  European Economic Area (EEA). We delete the e-mail from the mailbox as
+  soon as the ZIP and your choice are filed.
+- The ZIP and the consent register are kept on a personal server of the
+  controller, in France. For training, a temporary copy goes to a personal
+  computer of the controller, in France, and is deleted at the end of each
+  run. There is no backup of them.
+- Apart from these e-mail providers, while the e-mail is in transit and
+  until it is deleted, nobody else receives your samples.
+- We keep your contributions for **3 years after your last
+  contribution**, review them every year, then erase them.
+- Proof of your consent and of any withdrawal is kept in reduced form,
+  without ink, as long as it can serve as proof and at most 5 years after
+  processing ends (GDPR Art. 6(1)(c)).
 
 ## Your rights
 
-Keep your receipt secret. Reuse it for future submissions. You can withdraw
-at any time for free at [withdrawal page] using the receipt. We stop using
-your data and erase linked records, including your name, unless retention
-is legally required.
-Withdrawal does not affect the lawfulness of earlier use.
+Write to `s.celles+inkcommons@gmail.com`, from the address you sent from or
+giving the date and subject of your submission. It is free. You can:
 
-Contact [private contact] for access, correction, erasure, restriction or
-portability where applicable. Ask us for help if you lose your receipt.
-We may be unable to find your samples. You can complain to your data
+- get a copy of your ZIP and of the data derived from it (access and
+  portability);
+- correct or remove your name (rectification);
+- stop training with your samples (restriction);
+- withdraw your consent and have your data erased, including your name.
+
+We answer within one month, or at most three months if the request is
+complex, telling you so within the first month. Withdrawal does not affect
+earlier processing. Models already trained keep what they learned and
+statistics already published stay online. You can complain to your data
 protection authority, such as the [CNIL](https://www.cnil.fr/fr/plaintes)
 in France.
 
 ## Your choices
 
-- [ ] I am at least 18, legally an adult where I live and submitting my own handwriting.
-- [ ] I have read this notice and freely consent to the testing described above using my samples and the optional details I choose to send.
-- [ ] Separately, I license my rights in my contribution under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/legalcode.en), credited as I choose below.
-      This permits copying, adaptation and sharing, including commercially,
-      under the licence terms. Withdrawal cannot revoke the licence for
-      compliant users. The licence alone gives no authority to process personal data.
-- [ ] Optional: I also allow my samples to be used to train handwriting recognition models, as described above.
+On the page, before you export the ZIP:
 
-Credit: (•) Anonymous, as “InkCommons volunteers” ( ) Named: [name or pseudonym of my choice]
+- [ ] Use for evaluation: I have read this notice and freely consent to
+      the evaluation described using my samples. Required to contribute.
+- [ ] Optional: I also allow my samples to be used to train handwriting
+      recognition models, as described above.
+- [ ] I license my rights in my contribution under
+      [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/legalcode.en),
+      credited as I choose below. Required to contribute.
+      It covers any rights you may have in your handwriting, so that models
+      and results can be shared, including commercially. It does not let us
+      publish your samples: this notice forbids it. As we do not share them,
+      nobody else receives them under this licence. Withdrawal stops our use.
+      The licence alone gives no authority to process personal data.
 
-[Protocol and sources, accessed 2026-12-17](contribution-protocol.md#primary-sources)
+Credit: (•) Anonymous, as “InkCommons volunteers” ( ) Named: [name or
+pseudonym of my choice]
+
+By sending the ZIP, I confirm that I am at least 18, legally an adult where
+I live and submitting my own handwriting.
+
+[Protocol and sources](contribution-protocol.md#primary-sources)
