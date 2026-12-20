@@ -11,7 +11,7 @@
 //! inkrec image-features corpus out
 //! inkrec math-symbols corpus out
 //! inkrec math-pairs corpus out
-//! inkrec math-recognize pairs_dir[,pairs_dir...] context_dir[,context_dir...] corpus split out [--candidates N] [--list V] [--prior FILE WEIGHT] [--fuse-nbest] [--structure P] [--score]
+//! inkrec math-recognize pairs_dir[,pairs_dir...] context_dir[,context_dir...] corpus split out [--candidates N] [--list V] [--prior FILE WEIGHT] [--fuse-nbest] [--structure P] [--syntax P] [--score]
 //! inkrec math-prompts data/prompts/math-v1.toml out.js
 //! inkrec text-prompts data/prompts/text-v2 out.js
 //! inkrec multiline-prompts data/prompts/multiline-v1.toml out.js
@@ -111,6 +111,7 @@ fn main() -> ExitCode {
             let mut prior = None;
             let mut fuse = false;
             let mut structure = None;
+            let mut syntax = None;
             let mut rest = flags;
             while let Some((&flag, tail)) = rest.split_first() {
                 match (flag, tail) {
@@ -138,9 +139,13 @@ fn main() -> ExitCode {
                         structure = p.parse().ok();
                         rest = tail;
                     }
+                    ("--syntax", [p, tail @ ..]) if p.parse::<f32>().is_ok_and(|p| (0.0..=1.0).contains(&p)) => {
+                        syntax = p.parse().ok();
+                        rest = tail;
+                    }
                     _ => {
                         candidates = Err(
-                            "expected --candidates N, --list V, --prior FILE WEIGHT, --fuse-nbest, --structure P or --score"
+                            "expected --candidates N, --list V, --prior FILE WEIGHT, --fuse-nbest, --structure P, --syntax P or --score"
                                 .to_string(),
                         );
                         break;
@@ -160,6 +165,7 @@ fn main() -> ExitCode {
                     prior.map(|(f, w)| (std::path::Path::new(f), w)),
                     fuse,
                     structure,
+                    syntax,
                 )
                 .map_err(|e| format!("math-recognize: {e}"))
             })

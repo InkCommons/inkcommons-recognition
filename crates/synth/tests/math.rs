@@ -263,3 +263,36 @@ fn grammar_two_pages_write_function_names_letter_by_letter_as_one_symbol() {
         "{letters:?} {joined:?}"
     );
 }
+
+/// M8.12: the v2 config and its control c1 load and generate; they name
+/// grammars 3 and 1 and vocabularies v2 and v1.
+#[test]
+fn m812_configs_name_their_grammar_and_vocabulary() {
+    let base = Path::new("../../data/generated");
+    fs::create_dir_all(base).unwrap();
+    let dir = base.join(format!("test-math-m812-{}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    for (name, text, grammar, vocabulary) in [
+        (
+            "m812",
+            include_str!("../../../data/synth/math-m812.toml"),
+            "inksynth-math-3",
+            "inkcommons-math/2",
+        ),
+        (
+            "m812-c1",
+            include_str!("../../../data/synth/math-m812-c1.toml"),
+            "inksynth-math-1",
+            "inkcommons-math/1",
+        ),
+    ] {
+        let config = dir.join(format!("{name}.toml"));
+        fs::write(&config, text).unwrap();
+        let out = dir.join(name);
+        assert!(run(&out, &config, "3"), "{name}");
+        let manifest: Value = serde_json::from_str(&files(&out)["manifest.json"]).unwrap();
+        assert_eq!(manifest["grammar"], grammar, "{name}");
+        assert_eq!(manifest["vocabulary"], vocabulary, "{name}");
+    }
+    fs::remove_dir_all(&dir).unwrap();
+}

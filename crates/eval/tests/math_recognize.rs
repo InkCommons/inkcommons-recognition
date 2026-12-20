@@ -123,7 +123,15 @@ fn every_line_gets_a_reference_and_a_hypothesis() {
         .arg(dir.join("corpus"))
         .arg("test")
         .arg(dir.join("fused"))
-        .args(["--candidates", "3", "--fuse-nbest", "--structure", "0.5"])
+        .args([
+            "--candidates",
+            "3",
+            "--fuse-nbest",
+            "--structure",
+            "0.5",
+            "--syntax",
+            "0",
+        ])
         .output()
         .unwrap();
     let fused_run = fs::read_to_string(dir.join("fused/run.json"));
@@ -151,6 +159,8 @@ fn every_line_gets_a_reference_and_a_hypothesis() {
     assert!(fused_run.contains("\"fuse_nbest\": true"));
     assert!(fused_run.contains("\"structure_penalty\": 0.5"));
     assert!(fused_run.contains("\"references_with_violations\": 0"));
+    assert!(fused_run.contains("\"syntax_penalty\": 0.0"));
+    assert!(fused_run.contains("\"references_with_syntax_violations\": 0"));
     assert!(!alone.status.success());
     let reference = lg::read(&reference.unwrap()).unwrap();
     assert_eq!(reference.canonical_latex().unwrap(), "x ^ { 2 }");

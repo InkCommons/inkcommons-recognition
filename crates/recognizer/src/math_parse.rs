@@ -652,6 +652,24 @@ pub fn recognize_n_ranked(
     rescoring: Option<&Rescoring>,
     structure: Option<f32>,
 ) -> Result<MathRecognition, StrokeModelError> {
+    recognize_n_checked(model, ink, strokes, id, n, rescoring, structure, None)
+}
+
+/// [`recognize_n_ranked`] with, after the structure penalty, an optional
+/// syntax penalty applied the same way with
+/// [`crate::math_structure::syntax_violations`] (0: a syntactic validity
+/// filter, valid readings first).
+#[allow(clippy::too_many_arguments)]
+pub fn recognize_n_checked(
+    model: &StrokeModel,
+    ink: &Ink,
+    strokes: &[u32],
+    id: &Model,
+    n: usize,
+    rescoring: Option<&Rescoring>,
+    structure: Option<f32>,
+    syntax: Option<f32>,
+) -> Result<MathRecognition, StrokeModelError> {
     let (scale, pairs) = model.score_pairs(ink, strokes)?;
     let region = Region {
         ink,
@@ -681,7 +699,10 @@ pub fn recognize_n_ranked(
         if n == 1 {
             rescore(&mut readings, r);
             if let Some(p) = structure {
-                penalise(&mut readings, p);
+                penalise(&mut readings, p, crate::math_structure::violations);
+            }
+            if let Some(p) = syntax {
+                penalise(&mut readings, p, crate::math_structure::syntax_violations);
             }
             readings.truncate(1);
         }
@@ -732,7 +753,10 @@ pub fn recognize_n_ranked(
             rescore(&mut readings, r);
         }
         if let Some(p) = structure {
-            penalise(&mut readings, p);
+            penalise(&mut readings, p, crate::math_structure::violations);
+        }
+        if let Some(p) = syntax {
+            penalise(&mut readings, p, crate::math_structure::syntax_violations);
         }
         readings.sort_by(|a, b| b.score.total_cmp(&a.score));
         let mut seen = std::collections::BTreeSet::new();
@@ -766,12 +790,16 @@ fn rescore(readings: &mut [MathCandidate], r: &Rescoring) {
 }
 
 /// Multiply each score by `penalty` to the power of the candidate's
-/// structure violations, best first. With `penalty` 0, violating candidates
-/// rank after every clean one but keep their relative order.
-fn penalise(readings: &mut [MathCandidate], penalty: f32) {
+/// violations as `count` gives them, best first. With `penalty` 0, violating
+/// candidates rank after every clean one but keep their relative order.
+fn penalise(
+    readings: &mut [MathCandidate],
+    penalty: f32,
+    count: fn(&inkcommons_math::LabelGraph) -> usize,
+) {
     let v: Vec<usize> = readings
         .iter()
-        .map(|c| crate::math_structure::violations(&candidate_graph(c)))
+        .map(|c| count(&candidate_graph(c)))
         .collect();
     let mut keyed: Vec<(usize, MathCandidate)> =
         v.into_iter().zip(readings.iter().cloned()).collect();
@@ -1080,6 +1108,14 @@ mod tests {
         // Without a penalty the ranking is that of recognize_n.
         let same = recognize_n_ranked(&model, &ink, &[3, 1, 2], &id, 5, None, None).unwrap();
         assert_eq!(same, many);
+        // A syntax penalty of 0 puts syntactically valid readings first.
+        let valid =
+            |c: &MathCandidate| crate::math_structure::syntax_violations(&candidate_graph(c)) == 0;
+        let checked =
+            recognize_n_checked(&model, &ink, &[3, 1, 2], &id, 5, None, None, Some(0.)).unwrap();
+        checked.validate_for(&region).unwrap();
+        let flags: Vec<bool> = checked.candidates.iter().map(valid).collect();
+        assert!(flags.windows(2).all(|w| w[0] >= w[1]), "{flags:?}");
     }
 
     #[test]

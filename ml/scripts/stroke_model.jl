@@ -14,7 +14,11 @@ DIR comes from inkrec math-pairs. Training uses train, early stopping valid,
 and the report test. --extra-train DIR (context only) adds the train context
 rows of DIR, for example real Detexify symbols. --init, --mix, --mix-share and
 --keep (symbols.jl) fine-tune a saved model with minibatches of a second
-feature directory, for example real formulas (M8.11d). evaluate scores a context
+feature directory, for example real formulas (M8.11d). --extend-classes yes
+(M8.12) starts a vocabulary v2 model from a v1 --init: the v1 output rows are
+copied, the new classes start fresh; a --mix of v1 features is accepted.
+--replay DIR --replay-share S (symbols.jl) adds minibatches of the data the
+--init model learnt, against forgetting (M8.12). evaluate scores a context
 model on the context rows of one split of DIR, over every class and over the
 classes present in the split only.
 """
@@ -91,17 +95,23 @@ function stroke_main(args)
                 for s in ("train", "valid", "test"))
     kind == "context" && (data["train"] = with_extra(data["train"], o, "train.context", classes, values))
     kind == "pairs" && !isnothing(o.extra_train) && error("--extra-train applies to context only")
-    mix = nothing
-    if !isnothing(o.mix)
-        mix_manifest = JSON.parsefile(joinpath(o.mix, "manifest.json"))
-        mix_manifest["features"] == manifest["features"] &&
-            mix_manifest["features_version"] == manifest["features_version"] &&
-            mix_manifest[kind == "pairs" ? "pair_labels" : "classes"] == manifest[kind == "pairs" ? "pair_labels" : "classes"] ||
-            error("--mix features differ from --features")
-        mix = load_split(o.mix, "train.$kind", classes, values)
+    # A mix or replay may name an earlier vocabulary (v1 formulas for a v2
+    # model, M8.12): its classes must then be the first ones.
+    function second(dir, flag)
+        isnothing(dir) && return nothing
+        m = JSON.parsefile(joinpath(dir, "manifest.json"))
+        key = kind == "pairs" ? "pair_labels" : "classes"
+        own = String.(m[key])
+        m["features"] == manifest["features"] &&
+            m["features_version"] == manifest["features_version"] &&
+            length(own) <= length(classes) && classes[1:length(own)] == own ||
+            error("$flag features differ from --features")
+        load_split(dir, "train.$kind", classes, values)
     end
+    mix = second(o.mix, "--mix")
+    replay = second(o.replay, "--replay")
     started = time()
-    run = train_symbols(data["train"], data["valid"], classes, o; init = o.init, mix)
+    run = train_symbols(data["train"], data["valid"], classes, o; init = o.init, mix, replay)
     seconds = time() - started
     metrics = Dict(map(("valid", "test")) do s
         logits = scores(run.model, data[s][1])
@@ -123,6 +133,8 @@ function stroke_main(args)
             digest(joinpath(o.extra_train, "manifest.json")),
         init_sha256 = isnothing(o.init) ? nothing : digest(o.init),
         mix_manifest_sha256 = isnothing(o.mix) ? nothing : digest(joinpath(o.mix, "manifest.json")),
+        replay_manifest_sha256 = isnothing(o.replay) ? nothing :
+            digest(joinpath(o.replay, "manifest.json")),
         mix_rows = isnothing(mix) ? 0 : length(mix[2]),
         train_rows = length(data["train"][2]),
         counts = manifest["counts"], best_epoch = run.best_epoch, history = run.history,

@@ -15,6 +15,24 @@
 //!    relation or a binary operator other than `+`, `-`, `\pm` first (a main
 //!    row may continue a derivation with `=`); two binary operators or
 //!    relations in a row unless the second is a sign (`+`, `-`, `\pm`).
+//!
+//! [`syntax_violations`] is a separate, stricter count for a syntactic
+//! validity filter (M8.12 decoding arm). It is self-contained: it repeats the
+//! row rules it needs rather than adding to [`violations`], whose count is
+//! frozen by the M8.11e rule. In a row:
+//!
+//! 1. A binary operator or relation followed by a relation or by a binary
+//!    operator other than a sign (`x + = y`, `x = \times y`).
+//! 2. A binary operator or relation just before a closing group: `)`, `\}`,
+//!    `\rVert` (`( x + )`).
+//! 3. An opening group, `(`, `\{`, `\lVert`, followed by a relation or a
+//!    binary operator other than a sign (`( = x )`).
+//! 4. A fraction bar with one part only (an empty numerator or denominator).
+//! 5. A binary operator or relation last in a row (not a fraction bar).
+//! 6. A factorial `!` first in a row or after a binary operator, a relation
+//!    or an opening group.
+//! 7. A function or a large operator (`\sum`, `\prod`, `\int`, `\iint`,
+//!    `\lim`) last in a row with no argument, scripts aside.
 
 use inkcommons_math::{LabelGraph, Relation, SymbolClass};
 
@@ -125,6 +143,96 @@ pub fn violations(g: &LabelGraph) -> usize {
     violations_by_kind(g).iter().sum()
 }
 
+/// Kinds of [`syntax_violations_by_kind`], in the order of the module
+/// documentation.
+pub const SYNTAX_KINDS: [&str; 7] = [
+    "operator-relation",
+    "operator-close",
+    "open-operator",
+    "fraction-part",
+    "row-end",
+    "factorial",
+    "no-argument",
+];
+
+/// Syntax violations of each kind, see the module documentation.
+pub fn syntax_violations_by_kind(g: &LabelGraph) -> [usize; 7] {
+    let mut out = [0; 7];
+    let child = |p: usize, r: Relation| {
+        g.edges
+            .iter()
+            .find(|e| e.parent == p && e.relation == r)
+            .map(|e| e.child)
+    };
+    let has_parent_by =
+        |c: usize, r: Relation| g.edges.iter().any(|e| e.child == c && e.relation == r);
+    let info = |i: usize| (g.symbols[i].symbol.latex(), g.symbols[i].symbol.class());
+    let bar = |i: usize| {
+        info(i).0 == "-"
+            && (child(i, Relation::Above).is_some() || child(i, Relation::Below).is_some())
+    };
+    // A binary operator or relation that is not a fraction bar.
+    let op = |i: usize| {
+        let (l, c) = info(i);
+        binary(l, c) && !bar(i)
+    };
+    let opening = |l: &str| matches!(l, "(" | "\\{" | "\\lVert");
+    let closing = |l: &str| matches!(l, ")" | "\\}" | "\\rVert");
+    for i in 0..g.symbols.len() {
+        // 4. A fraction bar with one part.
+        if info(i).0 == "-" {
+            let above = child(i, Relation::Above).is_some();
+            let below = child(i, Relation::Below).is_some();
+            if above != below {
+                out[3] += 1;
+            }
+        }
+        if has_parent_by(i, Relation::Right) {
+            continue;
+        }
+        let mut row = vec![i];
+        while let Some(next) = child(*row.last().unwrap(), Relation::Right) {
+            if row.contains(&next) {
+                break;
+            }
+            row.push(next);
+        }
+        if info(row[0]).0 == "!" {
+            out[5] += 1;
+        }
+        for w in row.windows(2) {
+            let (a, b) = (info(w[0]), info(w[1]));
+            if op(w[0]) && op(w[1]) && !sign(b.0) {
+                out[0] += 1;
+            }
+            if op(w[0]) && closing(b.0) {
+                out[1] += 1;
+            }
+            if opening(a.0) && op(w[1]) && !sign(b.0) {
+                out[2] += 1;
+            }
+            if b.0 == "!" && (op(w[0]) || opening(a.0)) {
+                out[5] += 1;
+            }
+        }
+        let last = *row.last().unwrap();
+        let (l, c) = info(last);
+        if op(last) {
+            out[4] += 1;
+        }
+        let large = matches!(l, "\\sum" | "\\prod" | "\\int" | "\\iint" | "\\lim");
+        if c == SymbolClass::Function || large {
+            out[6] += 1;
+        }
+    }
+    out
+}
+
+/// Total number of syntax violations, see the module documentation.
+pub fn syntax_violations(g: &LabelGraph) -> usize {
+    syntax_violations_by_kind(g).iter().sum()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -163,5 +271,57 @@ mod tests {
         assert_eq!(v("x+")[3], 1);
         assert_eq!(v("x^{=y}")[3], 1);
         assert_eq!(v("x=\\times y")[3], 1);
+    }
+
+    fn syntax(latex: &str) -> [usize; 7] {
+        syntax_violations_by_kind(&LabelGraph::from_latex(latex).unwrap())
+    }
+
+    #[test]
+    fn well_formed_formulas_pass_the_syntax_check() {
+        for f in [
+            "\\frac{a+b}{2}",
+            "(x+1)^{2}",
+            "x=-3",
+            "\\sum_{i=1}^{n}i",
+            "]0;1[",
+            "[3;+\\infty[",
+            "|x|",
+            "\\lim_{x\\to0}\\frac{\\sin x}{x}=1",
+            "\\lim_{x\\to+\\infty}e^{-x}=0",
+            "f'(x)",
+            "n!",
+            "9!=362880",
+            "(n+1)!=(n+1)\\times n!",
+            "\\frac{n!}{k!(n-k)!}",
+            "-x+y",
+            "=x+1",
+            "(-1)^{n}",
+            "\\{x:x\\geq2\\}",
+            "\\lVert\\vec{u}\\rVert=5",
+            "H(p)=\\frac{1}{1+\\tau p}",
+            "\\int_{0}^{1}f(x)dx",
+            "\\sin^{2}x+\\cos^{2}x=1",
+            "\\forall x\\in E,x\\notin F",
+            "1+\\frac{1}{\\frac{2}{3}}",
+        ] {
+            assert_eq!(syntax(f), [0; 7], "{f}");
+        }
+    }
+
+    #[test]
+    fn malformed_formulas_fail_the_syntax_check() {
+        // The live misreading of H(p) = 1 / (1 + tau p).
+        assert_eq!(syntax("\\mu(0)=\\frac{1}{1+=q}")[0], 1);
+        assert_eq!(syntax("x=\\times y")[0], 1);
+        assert_eq!(syntax("(x+)")[1], 1);
+        assert_eq!(syntax("(=x)")[2], 1);
+        assert_eq!(syntax("x+")[4], 1);
+        assert_eq!(syntax("x=+!")[5], 1);
+        assert_eq!(syntax("(!)")[5], 1);
+        assert_eq!(syntax("y=\\sin")[6], 1);
+        assert_eq!(syntax("\\sum_{i=1}^{n}")[6], 1);
+        // The frozen count is unchanged by the syntax check.
+        assert_eq!(violations(&LabelGraph::from_latex("(x+)").unwrap()), 0);
     }
 }

@@ -383,8 +383,16 @@ score is multiplied by `P` per structure violation
 (`inkcommons_recognizer::math_structure`: a fraction part that is a lone
 operator, a script on an opening bracket, an operator or punctuation,
 unbalanced brackets, an operator ending a row or two in a row) before the
-candidates are ranked. `run.json` records the members, both options, and
-how many references and first readings have a violation.
+candidates are ranked. With `--syntax P`, the same is done afterwards with
+the stricter syntax count (`math_structure::syntax_violations`, M8.12: an
+operator followed by a relation, an operator before a closing group, an
+opening group followed by an operator, a fraction bar with one part, an
+operator ending a row, a factorial after an operator or opening group, a
+function or large operator with no argument); `--syntax 0` is a syntactic
+validity filter, valid readings first. The two counts are separate, so
+`--structure` reads as before. `run.json` records the members, the
+options, and how many references and first readings have a violation of
+each count.
 
 A region whose `truth` is `null`, such as a written prompt
 ([M8.14](data/math-capture.md)), takes its reference from the `latex`
