@@ -54,7 +54,7 @@ For each ZIP:
      verifies they are current.
    - **Maths** ([math-capture.md](math-capture.md)): manifest v1, prompt list
      name, version and SHA-256 against this repository's list (`math-v1` and
-     `math-v3` go to the test split, `math-v2` to the dev split, `math-v4` samples to the split of their prompt, and the
+     `math-v3` go to the test split, `math-v2` to the dev split, `math-v4` and `math-v5` samples to the split of their prompt, and the
      Evaluate page's `math-eval-v1` to `eval-extra`, never test or dev), the
      licence, uses and input method, each formula's canonical LaTeX against the list
      (the prompt form or its French decimal-comma form, as the optional `lang`
@@ -632,6 +632,13 @@ explanation, `api/analyse` refuses it (403, even with `confirm_test=1`), no
 stored or cached reading is sent to the page, and `inkinbox analyse`
 refuses it unless given `--read-test-once` for that one reading.
 
+**The diagnostic list (`math-v5`) is analysed on its dev samples.** Its
+captures hold dev and test prompts; **Analyse** (and `inkinbox analyse`)
+reads the confirmed dev samples only, without the test warning, and adds
+per category, step and vocabulary tables (`by_category`, `by_step`,
+`by_vocabulary`) to the aggregates. Its test samples are never read from
+the page: no reading of them is sent to it, stored or not.
+
 **Analyse** runs the current models on the capture, on this machine:
 
 - **words captures**: the line models of `line_models` (M2.8 and M2.9 by
@@ -709,7 +716,7 @@ Per capture or per selected samples, the maintainer can:
 
 The page greys out what the contributor did not allow and the server
 refuses it: training needs *training* in `contributor.uses`, evaluation
-needs *evaluation*. Maths captures on a test list (`math-v1`, `math-v3`), on `math-v4` (each sample to its prompt's split) or
+needs *evaluation*. Maths captures on a test list (`math-v1`, `math-v3`), on `math-v4` or `math-v5` (each sample to its prompt's split) or
 the dev list (`math-v2`) can only go to that split and never to training;
 captures of the Evaluate page's list (`math-eval-v1`, intake split
 `eval-extra`) are evaluated in `eval-private` only, and may be marked for

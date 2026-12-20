@@ -293,13 +293,20 @@ pub fn line_zip(split: &str, prompts: &[&str], training: bool) -> Vec<u8> {
 /// The Evaluate fixture capture rewritten as a list 4 (`math-v4`) capture on
 /// `prompts`, three of them, each formula written as its prompt.
 pub fn math_v4_zip(prompts: [&str; 3]) -> Vec<u8> {
+    math_list_zip(4, prompts)
+}
+
+/// The Evaluate fixture capture rewritten as a capture on list `version`
+/// (4 or 5) on `prompts`, three of them, each written as its prompt.
+pub fn math_list_zip(version: u32, prompts: [&str; 3]) -> Vec<u8> {
     use inkcommons_eval::math_prompts;
     use sha2::{Digest, Sha256};
-    let list = math_prompts::list_in(math_prompts::LIST_ID, 4).unwrap();
+    let list = math_prompts::list_in(math_prompts::LIST_ID, version).unwrap();
+    let source = math_prompts::source(version).unwrap();
     let files = zip::read(&math_eval_zip(), &zip::Limits::default()).unwrap();
     let mut m: Value = serde_json::from_slice(&files["manifest.json"]).unwrap();
-    m["prompts"] = json!({"list": math_prompts::LIST_ID, "version": 4,
-        "sha256": format!("{:x}", Sha256::digest(math_prompts::LIST_V4))});
+    m["prompts"] = json!({"list": math_prompts::LIST_ID, "version": version,
+        "sha256": format!("{:x}", Sha256::digest(source))});
     let mut out: Vec<(String, Vec<u8>)> = Vec::new();
     let mut refs = String::new();
     for (i, new) in prompts.into_iter().enumerate() {

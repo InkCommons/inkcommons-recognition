@@ -37,6 +37,8 @@ cargo run --locked -p inkcommons-eval -- math-prompts data/prompts/math-v3.toml 
   ../inkcommons.github.io/recognition/capture/math-prompts-v3.js
 cargo run --locked -p inkcommons-eval -- math-prompts data/prompts/math-v4.toml \
   ../inkcommons.github.io/recognition/capture/math-prompts-v4.js
+cargo run --locked -p inkcommons-eval -- math-prompts data/prompts/math-v5.toml \
+  ../inkcommons.github.io/recognition/capture/math-prompts-v5.js
 ```
 
 The module records the SHA-256 of the TOML source. Regenerate and commit it
@@ -75,6 +77,36 @@ analysed from the page), else as dev, as multi-line captures do; each
 sample is routed to the split of its prompt, and the corpus converter puts
 each sample in that split. `inkrec math-recognize ... test OUT --list 4`
 reads only the list 4 test formulas.
+
+**List 5, the broad maths diagnostic list.**
+[`math-v5.toml`](../../data/prompts/math-v5.toml) (CC0) holds 59 formulas,
+`g01` to `g59`, written in one session ("Set 5: maths diagnostic" on the
+capture page, `?set=5`). It shows where a model fails, by kind of formula;
+it does not drive model selection. Each prompt carries three tags besides
+its split:
+
+| Tag | Values |
+| --- | --- |
+| `category` | `lookalikes` (147 + 9 = 156, z = 2, b = 6, l = 1, 9!), `exponents`, `relations`, `functions`, `physics` (step 5); `fractions-roots`, `big-operators`, `control` (about 5 %) (step 6); `logic` (quantified sentences), `vectors-sets` (step 7) |
+| `step` | the step of the contributor's writing path: 5 simple formulas, 6 structured formulas, 7 mathematical sentences; fixed by the category |
+| `vocabulary` | `v1` or `v2`, the [maths vocabulary](../adr/0039-math-vocabulary-v2.md) the formula needs: a v1 model cannot read a v2 formula, so reports keep them apart |
+
+The tests check every tag (the vocabulary against the canonicaliser), the
+writing order (steps 5, 6, 7), each category in both splits, and that no
+canonical form is shared with lists 1 to 4 or the Evaluate list. References
+are canonical in vocabulary v2. Symbols outside v2 are not written: sets are
+capitals (`E`, `I`, `A`) rather than `\mathbb{R}`, a limit is `L` rather
+than `\ell`, and there is no `\text`.
+
+As in list 4, each prompt has its own split: 21 `dev` and 38 `test`
+prompts, routed the same way by the intake and the corpus converter. Unlike
+other test captures, a list 5 capture is analysed from the inkinbox page,
+on its **dev samples only**: the readings are scored per category, step
+and vocabulary (`by_category`, `by_step`, `by_vocabulary` in the
+aggregates). Its test samples are never read there; they stay read once,
+for a final report. Grammar 2 (M8.11e) and its LaTeX prior are left as
+registered; later grammars leave the list 5 formulas out
+(`diagnostic_held_out` in `crates/synth`).
 
 **The Evaluate page's list, never test or dev.**
 [`math-eval-v1.toml`](../../data/prompts/math-eval-v1.toml) (CC0) holds 40

@@ -668,6 +668,8 @@ pub fn aggregate(samples: &Map<String, Value>, tags: &[String]) -> Value {
         let (mut n, mut exact, mut errors, mut length, mut found) = (0u64, 0u64, 0u64, 0u64, 0u64);
         let mut categories: BTreeMap<String, u64> = BTreeMap::new();
         let mut by_type: BTreeMap<String, (u64, u64, u64, u64)> = BTreeMap::new();
+        // The diagnostic list: per category, writing-path step and vocabulary.
+        let mut by_tag: [BTreeMap<String, (u64, u64, u64, u64)>; 3] = Default::default();
         let mut failed = 0u64;
         for s in samples.values() {
             let r = &s["models"][tag.as_str()];
@@ -696,17 +698,41 @@ pub fn aggregate(samples: &Map<String, Value>, tags: &[String]) -> Value {
             t.1 += x;
             t.2 += e;
             t.3 += l;
+            for (map, key) in by_tag.iter_mut().zip(["category", "step", "vocabulary"]) {
+                if !s[key].is_null() {
+                    let name = s[key]
+                        .as_str()
+                        .map_or_else(|| s[key].to_string(), String::from);
+                    let t = map.entry(name).or_default();
+                    t.0 += 1;
+                    t.1 += x;
+                    t.2 += e;
+                    t.3 += l;
+                }
+            }
         }
         let rate = |e: u64, l: u64| if l == 0 { 0.0 } else { e as f64 / l as f64 };
-        out.insert(
-            tag.clone(),
-            json!({
+        let table = |m: &BTreeMap<String, (u64, u64, u64, u64)>| {
+            m.iter()
+                .map(|(k, (n, x, e, l))| {
+                    (
+                        k.clone(),
+                        json!({"samples": n, "exact": x, "rate": rate(*e, *l)}),
+                    )
+                })
+                .collect::<Map<_, _>>()
+        };
+        let mut value = json!({
                 "samples": n, "failed": failed, "exact": exact, "errors": errors, "length": length,
                 "rate": rate(errors, length), "in_nbest": found, "categories": categories,
-                "by_output_type": by_type.iter().map(|(k, (n, x, e, l))| (k.clone(),
-                    json!({"samples": n, "exact": x, "rate": rate(*e, *l)}))).collect::<Map<_, _>>(),
-            }),
-        );
+                "by_output_type": table(&by_type),
+        });
+        if !by_tag[0].is_empty() {
+            value["by_category"] = json!(table(&by_tag[0]));
+            value["by_step"] = json!(table(&by_tag[1]));
+            value["by_vocabulary"] = json!(table(&by_tag[2]));
+        }
+        out.insert(tag.clone(), value);
     }
     Value::Object(out)
 }
@@ -801,8 +827,14 @@ fn analyse(l: &Loaded, settings: &Settings, started: &str, pid: u64) -> Result<V
     }
     let tags: Vec<String> = readers.iter().map(|(t, _)| t.clone()).collect();
     let multiline = is_multiline(l);
-    let samples: Vec<&crate::capture::Sample> =
-        l.capture.samples.iter().filter(|s| s.confirmed).collect();
+    // The diagnostic list: dev samples only; its test samples stay unread.
+    let samples: Vec<&crate::capture::Sample> = l
+        .capture
+        .samples
+        .iter()
+        .filter(|s| crate::registry::page_readable(&l.capture, s))
+        .collect();
+    let diagnostic = diagnostic_tags(l);
     let total = samples.len() * readers.len();
     let done = AtomicUsize::new(0);
     let status_lock = Mutex::new(());
@@ -818,8 +850,8 @@ fn analyse(l: &Loaded, settings: &Settings, started: &str, pid: u64) -> Result<V
     let results: Mutex<Map<String, Value>> = Mutex::new(Map::new());
     std::thread::scope(|scope| {
         for worker in 0..threads {
-            let (samples, readers, done, results, progress) =
-                (&samples, &readers, &done, &results, &progress);
+            let (samples, readers, done, results, progress, diagnostic) =
+                (&samples, &readers, &done, &results, &progress, &diagnostic);
             scope.spawn(move || {
                 for s in samples.iter().skip(worker).step_by(threads) {
                     let entry = l.entry(&s.id);
@@ -876,6 +908,11 @@ fn analyse(l: &Loaded, settings: &Settings, started: &str, pid: u64) -> Result<V
                         "output_type": if kind == Kind::Math { "math" } else { output_name(entry) },
                         "models": per_model,
                     });
+                    if let Some(d) = diagnostic.get(&s.prompt) {
+                        row["category"] = json!(d.category);
+                        row["step"] = json!(d.step);
+                        row["vocabulary"] = json!(d.vocabulary);
+                    }
                     if let Some(lines) = &lines {
                         row["segmentation"] = json!({
                             "expected": expected.len(),
@@ -905,7 +942,9 @@ fn analyse(l: &Loaded, settings: &Settings, started: &str, pid: u64) -> Result<V
         "readings": tags,
         "prior_weight": if prior.is_some() { json!(settings.math_prior_weight) } else { Value::Null },
         "metric": if kind == Kind::Math { "LaTeX token error rate" } else { "strict CER" },
-        "skipped_unconfirmed": l.capture.samples.len() - samples.len(),
+        "skipped_unconfirmed": l.capture.samples.iter().filter(|s| !s.confirmed).count(),
+        "skipped_test": l.capture.samples.iter()
+            .filter(|s| s.confirmed && !crate::registry::page_readable(&l.capture, s)).count(),
         "aggregates": aggregate(&samples, &tags),
         "samples": samples,
     });
@@ -917,6 +956,23 @@ fn analyse(l: &Loaded, settings: &Settings, started: &str, pid: u64) -> Result<V
                 "done": total, "total": total}),
     )?;
     Ok(value)
+}
+
+/// Category, step and vocabulary of each prompt of a diagnostic capture
+/// (`math-v5`), by prompt id; empty for any other capture.
+fn diagnostic_tags(l: &Loaded) -> BTreeMap<String, inkcommons_eval::math_prompts::Diagnostic> {
+    use inkcommons_eval::math_prompts;
+    if !crate::registry::diagnostic(&l.capture) {
+        return BTreeMap::new();
+    }
+    math_prompts::list_in(math_prompts::LIST_ID, 5)
+        .map(|list| {
+            list.prompts
+                .into_iter()
+                .filter_map(|p| Some((p.id, p.diagnostic?)))
+                .collect()
+        })
+        .unwrap_or_default()
 }
 
 /// A text over several lines, segmented into lines before reading: a
@@ -1009,6 +1065,39 @@ pub fn current(results: &Value, l: &Loaded, settings: &Settings) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn diagnostic_samples_aggregate_per_category_step_and_vocabulary() {
+        let row = |category: &str, step: u8, vocabulary: &str, exact: bool, errors: u64| {
+            json!({"output_type": "math", "category": category, "step": step,
+                   "vocabulary": vocabulary,
+                   "models": {"m": {"exact": exact, "errors": errors, "length": 4}}})
+        };
+        let samples: Map<String, Value> = [
+            ("a", row("lookalikes", 5, "v1", true, 0)),
+            ("b", row("lookalikes", 5, "v1", false, 2)),
+            ("c", row("logic", 7, "v2", false, 4)),
+        ]
+        .into_iter()
+        .map(|(k, v)| (k.to_string(), v))
+        .collect();
+        let g = &aggregate(&samples, &["m".into()])["m"];
+        assert_eq!(
+            g["by_category"]["lookalikes"],
+            json!({"samples": 2, "exact": 1, "rate": 0.25})
+        );
+        assert_eq!(g["by_category"]["logic"]["rate"], 1.0);
+        assert_eq!(g["by_step"]["5"]["samples"], 2);
+        assert_eq!(g["by_vocabulary"]["v2"]["exact"], 0);
+        // Other captures have no tags, and no such tables.
+        let plain: Map<String, Value> =
+            [("a".to_string(), json!({"models": {"m": {"exact": true}}}))]
+                .into_iter()
+                .collect();
+        assert!(aggregate(&plain, &["m".into()])["m"]
+            .get("by_category")
+            .is_none());
+    }
 
     #[test]
     fn alignment_names_accent_case_and_missing_characters() {

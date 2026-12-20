@@ -27,6 +27,11 @@ pub const LIST_V3: &str = include_str!("../../../data/prompts/math-v3.toml");
 /// prompts go to `valid`, `test` prompts to `test` (see [`Prompt::split`]).
 pub const LIST_V4: &str = include_str!("../../../data/prompts/math-v4.toml");
 
+/// List version 5, quantified sentences: the first list in maths vocabulary
+/// v2 (∀ ∃ ∄ ∈ ∉ ⇒ ⇔ ¬). None of them is in versions 1 to 4 or the Evaluate
+/// list. Each prompt has its own split, as in version 4.
+pub const LIST_V5: &str = include_str!("../../../data/prompts/math-v5.toml");
+
 /// The Evaluate page's list, version 1: formulas writers see while testing
 /// the maths reader, so never a test or dev list. None of them is in lists 1
 /// to 3.
@@ -46,6 +51,7 @@ pub fn source(version: u32) -> Option<&'static str> {
         2 => Some(LIST_V2),
         3 => Some(LIST_V3),
         4 => Some(LIST_V4),
+        5 => Some(LIST_V5),
         _ => None,
     }
 }
@@ -56,13 +62,15 @@ pub fn source(version: u32) -> Option<&'static str> {
 /// share the `test` split; readers choose one with [`version_of`] (for
 /// example `inkrec math-recognize --list 3`). Version 4 has a split per
 /// prompt ([`Prompt::split`]); its value here, `test`, is the split of a
-/// capture with any test prompt, as for multi-line captures.
+/// capture with any test prompt, as for multi-line captures. Version 5 is
+/// split per prompt in the same way.
 pub fn split(version: u32) -> Option<&'static str> {
     match version {
         1 => Some("test"),
         2 => Some("valid"),
         3 => Some("test"),
         4 => Some("test"),
+        5 => Some("test"),
         _ => None,
     }
 }
@@ -120,11 +128,12 @@ pub fn vocabulary_in(list: &str, version: u32) -> Version {
 }
 
 /// Every list of this repository, as `(identifier, version)`.
-pub const LISTS: [(&str, u32); 5] = [
+pub const LISTS: [(&str, u32); 6] = [
     (LIST_ID, 1),
     (LIST_ID, 2),
     (LIST_ID, 3),
     (LIST_ID, 4),
+    (LIST_ID, 5),
     (EVAL_LIST_ID, 1),
 ];
 
@@ -156,13 +165,14 @@ fn prefix(version: u32) -> Option<char> {
         2 => Some('d'),
         3 => Some('t'),
         4 => Some('u'),
+        5 => Some('g'),
         _ => None,
     }
 }
 
 /// The list version of a prompt identifier, from its prefix.
 pub fn version_of(id: &str) -> Option<u32> {
-    (1..=4).find(|&v| prefix(v).is_some_and(|c| id.starts_with(c)))
+    (1..=5).find(|&v| prefix(v).is_some_and(|c| id.starts_with(c)))
 }
 
 /// Identifier of the list in capture manifests.
@@ -171,7 +181,7 @@ pub const LIST_ID: &str = "inkcommons-math-prompts";
 /// Topics, in the order the list covers them.
 pub const TOPICS: &[&str] = &[
     "equation", "fraction", "power", "root", "sum", "integral", "limit", "function", "greek",
-    "physics",
+    "physics", "logic",
 ];
 
 #[derive(Deserialize)]
@@ -192,7 +202,42 @@ struct Entry {
     #[serde(default)]
     split: Option<String>,
     topic: String,
+    /// List version 5 (the diagnostic list) only: category, writing-path
+    /// step and vocabulary version.
+    #[serde(default)]
+    category: Option<String>,
+    #[serde(default)]
+    step: Option<u8>,
+    #[serde(default)]
+    vocabulary: Option<String>,
     latex: String,
+}
+
+/// Categories of the diagnostic list (version 5), each with the step of the
+/// contributor's writing path it belongs to: 5 simple formulas, 6 structured
+/// formulas, 7 mathematical sentences.
+pub const CATEGORIES: &[(&str, u8)] = &[
+    ("lookalikes", 5),
+    ("exponents", 5),
+    ("relations", 5),
+    ("functions", 5),
+    ("physics", 5),
+    ("fractions-roots", 6),
+    ("big-operators", 6),
+    ("control", 6),
+    ("logic", 7),
+    ("vectors-sets", 7),
+];
+
+/// The diagnostic tags of a prompt of list version 5.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Diagnostic {
+    /// One of [`CATEGORIES`].
+    pub category: String,
+    /// Writing-path step: 5, 6 or 7, fixed by the category.
+    pub step: u8,
+    /// `v1` when vocabulary v1 reads the formula, else `v2`.
+    pub vocabulary: &'static str,
 }
 
 /// One prompt with its canonical reference.
@@ -208,6 +253,8 @@ pub struct Prompt {
     /// to 3 and the Evaluate list; for version 4 the prompt's own split, `dev`
     /// prompts `valid` and `test` prompts `test`.
     pub split: &'static str,
+    /// List version 5 only: category, step and vocabulary.
+    pub diagnostic: Option<Diagnostic>,
 }
 
 /// A checked prompt list.
@@ -281,6 +328,46 @@ pub fn parse(text: &str) -> Result<Prompts, Vec<String>> {
                 list_split
             }
         };
+        // Version 5, the diagnostic list: category, step and vocabulary on
+        // every prompt, checked; refused elsewhere.
+        let tagged = list == LIST_ID && file.version >= 5;
+        let diagnostic = match (tagged, &entry.category, entry.step, &entry.vocabulary) {
+            (true, Some(category), Some(step), Some(vocabulary)) => {
+                match CATEGORIES.iter().find(|(c, _)| c == category) {
+                    None => errors.push(format!("{id}: unknown category {category}")),
+                    Some((_, s)) if *s != step => {
+                        errors.push(format!("{id}: {category} is step {s}, not {step}"))
+                    }
+                    _ => {}
+                }
+                let needed = if latex::normalize_version(&entry.latex, Version::V1).is_ok() {
+                    "v1"
+                } else {
+                    "v2"
+                };
+                if vocabulary != needed {
+                    errors.push(format!(
+                        "{id}: vocabulary {vocabulary}, the formula needs {needed}"
+                    ));
+                }
+                Some(Diagnostic {
+                    category: category.clone(),
+                    step,
+                    vocabulary: needed,
+                })
+            }
+            (true, ..) => {
+                errors.push(format!("{id}: category, step and vocabulary are required"));
+                None
+            }
+            (false, None, None, None) => None,
+            (false, ..) => {
+                errors.push(format!(
+                    "{id}: only list version 5 has category, step and vocabulary"
+                ));
+                None
+            }
+        };
         match latex::normalize_version(&entry.latex, vocabulary_in(list, file.version)) {
             Ok(canonical) => {
                 if !forms.insert(canonical.clone()) {
@@ -292,6 +379,7 @@ pub fn parse(text: &str) -> Result<Prompts, Vec<String>> {
                     latex: entry.latex,
                     canonical,
                     split,
+                    diagnostic,
                 });
             }
             Err(e) => errors.push(format!("{id}: {e}")),
@@ -332,6 +420,12 @@ pub fn site_module(text: &str, sha256: &str) -> Result<String, Vec<String>> {
         if prompts.list == LIST_ID && prompts.version >= 4 {
             row["split"] = json!(if p.split == "valid" { "dev" } else { "test" });
         }
+        // Version 5: the diagnostic tags, so the site can offer one step.
+        if let Some(d) = &p.diagnostic {
+            row["category"] = json!(d.category);
+            row["step"] = json!(d.step);
+            row["vocabulary"] = json!(d.vocabulary);
+        }
         rows.push(row);
     }
     let list = json!({"list": prompts.list, "version": prompts.version, "sha256": sha256});
@@ -357,7 +451,7 @@ mod tests {
     fn the_repository_list_is_valid_and_covers_every_topic() {
         let prompts = parse(LIST).unwrap_or_else(|e| panic!("{}", e.join("\n")));
         assert_eq!(prompts.prompts.len(), 40);
-        for topic in TOPICS {
+        for topic in TOPICS.iter().filter(|&&t| t != "logic") {
             assert!(prompts.prompts.iter().any(|p| p.topic == *topic), "{topic}");
         }
         let units = prompts.get("m40").unwrap();
@@ -390,7 +484,8 @@ mod tests {
 
     #[test]
     fn existing_lists_are_vocabulary_v1() {
-        for (list, version) in LISTS {
+        // List 5 is the first list of vocabulary v2.
+        for (list, version) in LISTS.into_iter().filter(|&l| l != (LIST_ID, 5)) {
             assert_eq!(
                 vocabulary_in(list, version),
                 Version::V1,
@@ -412,7 +507,7 @@ mod tests {
         assert_eq!(two.version, 2);
         assert_eq!(two.prompts.len(), 40);
         assert!(two.prompts.iter().all(|p| p.id.starts_with('d')));
-        for topic in TOPICS {
+        for topic in TOPICS.iter().filter(|&&t| t != "logic") {
             let count = |l: &Prompts| l.prompts.iter().filter(|p| p.topic == *topic).count();
             assert!(count(&two) > 0, "{topic}");
             assert!(count(&two).abs_diff(count(&one)) <= 1, "{topic}");
@@ -425,10 +520,11 @@ mod tests {
             );
         }
         assert_eq!(
-            (split(1), split(2), split(3), split(4), split(5)),
+            (split(1), split(2), split(3), split(4), split(5), split(6)),
             (
                 Some("test"),
                 Some("valid"),
+                Some("test"),
                 Some("test"),
                 Some("test"),
                 None
@@ -446,7 +542,7 @@ mod tests {
         assert_eq!(three.version, 3);
         assert_eq!(three.prompts.len(), 40);
         assert!(three.prompts.iter().all(|p| p.id.starts_with('t')));
-        for topic in TOPICS {
+        for topic in TOPICS.iter().filter(|&&t| t != "logic") {
             let count = |l: &Prompts| l.prompts.iter().filter(|p| p.topic == *topic).count();
             assert_eq!(count(&three), count(&two), "{topic}");
         }
@@ -488,6 +584,73 @@ mod tests {
             }
             false
         })
+    }
+
+    #[test]
+    fn list_five_is_the_tagged_diagnostic_list() {
+        let five = parse(LIST_V5).unwrap_or_else(|e| panic!("{}", e.join("\n")));
+        assert_eq!((five.list, five.version), (LIST_ID, 5));
+        assert_eq!(five.prompts.len(), 59);
+        let tags = |p: &Prompt| p.diagnostic.clone().expect("tagged");
+        // g01 to g59 in writing order: steps 5, 6, then 7.
+        let mut last_step = 5;
+        for (i, p) in five.prompts.iter().enumerate() {
+            assert_eq!(p.id, format!("g{:02}", i + 1));
+            let d = tags(p);
+            assert!(d.step >= last_step, "{} goes back to step {}", p.id, d.step);
+            last_step = d.step;
+        }
+        // Every category in both splits, about a third dev; control a small
+        // share; logic and vectors in vocabulary v2, the rest v1.
+        for (category, _) in CATEGORIES {
+            let n = |split: &str| {
+                five.prompts
+                    .iter()
+                    .filter(|p| p.split == split && tags(p).category == *category)
+                    .count()
+            };
+            assert!(n("valid") >= 1 && n("test") >= 2, "{category}");
+        }
+        let dev = five.prompts.iter().filter(|p| p.split == "valid").count();
+        assert_eq!((dev, five.prompts.len() - dev), (21, 38));
+        let control = five
+            .prompts
+            .iter()
+            .filter(|p| tags(p).category == "control")
+            .count();
+        assert!(control * 100 <= 6 * five.prompts.len());
+        for p in &five.prompts {
+            let d = tags(p);
+            let v2 = matches!(d.category.as_str(), "logic" | "vectors-sets");
+            assert_eq!(d.vocabulary, if v2 { "v2" } else { "v1" }, "{}", p.id);
+            for out in [r"\mathbb", r"\ell", r"\text", "*"] {
+                assert!(!p.latex.contains(out), "{} writes {out}", p.id);
+            }
+        }
+        // A wrong tag is refused.
+        assert!(parse(&LIST_V5.replacen("vocabulary = \"v1\"", "vocabulary = \"v2\"", 1)).is_err());
+        assert!(parse(&LIST_V5.replacen("step = 5", "step = 6", 1)).is_err());
+        assert!(parse(&LIST_V5.replacen("category = \"lookalikes\"\n", "", 1)).is_err());
+        assert!(parse(&LIST_V4.replacen("topic = ", "category = \"logic\"\ntopic = ", 1)).is_err());
+        // No formula of list 5 is in any other list of this repository.
+        let mut repeats = Vec::new();
+        for (list, version) in LISTS.into_iter().filter(|&l| l != (LIST_ID, 5)) {
+            let other = list_in(list, version).unwrap();
+            for p in &five.prompts {
+                if let Some(q) = other.prompts.iter().find(|q| q.canonical == p.canonical) {
+                    repeats.push(format!("{} = {}", p.id, q.id));
+                }
+            }
+        }
+        assert!(repeats.is_empty(), "repeated formulas: {repeats:?}");
+        assert_eq!(licence_in(LIST_ID, 5), Some(CC0));
+        assert_eq!(name_in(LIST_ID, 5).as_deref(), Some("math-v5"));
+        assert_eq!(list_of("g17"), Some((LIST_ID, 5)));
+        assert_eq!(version_of("g01"), Some(5));
+        let module = site_module(LIST_V5, "abc").unwrap();
+        assert!(module.contains(r#""split":"dev""#) && module.contains(r#""split":"test""#));
+        assert!(module.contains(r#""category":"logic""#) && module.contains(r#""step":7"#));
+        assert!(module.contains(r#""vocabulary":"v2""#));
     }
 
     #[test]
@@ -578,11 +741,12 @@ mod tests {
         assert_eq!((eval.list, eval.version), (EVAL_LIST_ID, 1));
         assert_eq!(eval.prompts.len(), 40);
         assert!(eval.prompts.iter().all(|p| p.id.starts_with('e')));
-        for topic in TOPICS {
+        // Logic is in vocabulary v2 only: the Evaluate list (v1) has none.
+        for topic in TOPICS.iter().filter(|&&t| t != "logic") {
             assert!(eval.prompts.iter().any(|p| p.topic == *topic), "{topic}");
         }
         // Prompts seen on the Evaluate page never appear in a test or dev list.
-        for version in 1..=4 {
+        for version in 1..=5 {
             let other = list_version(version).unwrap();
             for p in &eval.prompts {
                 assert!(

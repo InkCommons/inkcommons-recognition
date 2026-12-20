@@ -74,7 +74,7 @@ pub struct Run {
 pub struct Capture {
     pub kind: Kind,
     pub manifest_version: u64,
-    /// `fr`, `en` or `custom` for words; `math-v1` to `math-v4` or `math-eval-v1` for maths.
+    /// `fr`, `en` or `custom` for words; `math-v1` to `math-v5` or `math-eval-v1` for maths.
     pub list: String,
     pub language: String,
     pub device: String,

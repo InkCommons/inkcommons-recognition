@@ -13,7 +13,7 @@ usage:
   inkinbox token [--config FILE] [--rotate]   create (or replace) the upload token, print where it is
   inkinbox show-token [--config FILE]         print the upload token
   inkinbox analyse [--config FILE] [--read-test-once] ID   read a filed capture with the current models (run by the page at nice 19);
-      a final maths test list (math-v1, math-v3, or math-v4 with test prompts) or a multi-line capture with test prompts needs --read-test-once: its one reading, for the final report
+      a final maths test list (math-v1, math-v3, or math-v4 or math-v5 with test prompts) or a multi-line capture with test prompts needs --read-test-once: its one reading, for the final report
   inkinbox read-lines [--config FILE] [--read-test-once] ID OUT NAME=DIR...   read a one-line capture with local line models
       (model.safetensors, model.alphabet.txt, lm/ with fr.lex and en.lex), site decoder, each sample's output type,
       decoding arms plain, lexicon, tta and lexicon_tta (M2.10); one private JSON line per reading in OUT (new, mode 600)
@@ -285,9 +285,13 @@ fn main_inner() -> Result<ExitCode, String> {
             let settings = config.analysis.settings()?;
             let id = id.to_string_lossy();
             let l = inkcommons_inbox::store::open(&ctx, &id)?;
-            if registry::test_list(&l.capture) && !args.read_test_once {
+            // The diagnostic list (math-v5): its dev samples only, always.
+            if registry::test_list(&l.capture)
+                && !registry::diagnostic(&l.capture)
+                && !args.read_test_once
+            {
                 return Err(format!(
-                    "{id} is a final test list (math-v1, math-v3, math-v4 test prompts, or multi-line test prompts), read once only for the \
+                    "{id} is a final test list (math-v1, math-v3, math-v4 or math-v5 test prompts, or multi-line test prompts), read once only for the \
                      final report: pass --read-test-once to make that one reading"
                 ));
             }

@@ -417,8 +417,14 @@ fn allowed(l: &Loaded) -> Value {
 
 /// Why a final test list is never analysed from the page.
 const TEST_LIST_BLOCKED: &str =
-    "final test list (math-v1, math-v3, math-v4 test prompts, or multi-line test prompts): it is read once only, \
+    "final test list (math-v1, math-v3, math-v4 or math-v5 test prompts, or multi-line test prompts): it is read once only, \
      for the final report, by the training agent; it is never analysed from this page";
+
+/// A final test list, never analysed from the page. The diagnostic list is
+/// analysed on its dev samples only.
+fn blocked(c: &crate::capture::Capture) -> bool {
+    registry::test_list(c) && !registry::diagnostic(c)
+}
 
 fn analysis_view(app: &App, l: &Loaded) -> Value {
     let status = analysis::status(&l.analysis_dir);
@@ -428,10 +434,11 @@ fn analysis_view(app: &App, l: &Loaded) -> Value {
         "models": app.analysis.labels(l.capture.kind),
         "ready": models_ready.is_ok(),
         "problem": models_ready.err(),
-        "enabled": !app.analyse_command.is_empty() && !registry::test_list(&l.capture),
-        "blocked": registry::test_list(&l.capture).then_some(TEST_LIST_BLOCKED),
+        "enabled": !app.analyse_command.is_empty() && !blocked(&l.capture),
+        "blocked": blocked(&l.capture).then_some(TEST_LIST_BLOCKED),
+        "diagnostic": registry::diagnostic(&l.capture),
     });
-    if registry::test_list(&l.capture) {
+    if blocked(&l.capture) {
         // Nothing from a reading of the test list reaches the page.
         return view;
     }
@@ -455,7 +462,8 @@ fn capture_page(app: &App, url: &str) -> Reply {
         Err(e) => return error(500, &e),
     };
     let routes = registry::routes(&registry, &l);
-    let test_list = registry::test_list(&l.capture);
+    let test_list = blocked(&l.capture);
+    let diagnostic = registry::diagnostic(&l.capture);
     let results = analysis::results(&l.analysis_dir)
         .filter(|r| r["zip_sha256"] == l.sha256.as_str() && !test_list);
     let math = l.capture.kind == crate::capture::Kind::Math;
@@ -483,8 +491,10 @@ fn capture_page(app: &App, url: &str) -> Reply {
                     }
                 }
             }
-            if test_list {
-                // The final test list: the ink and the references only.
+            if test_list || (diagnostic && s.split == Some("test")) {
+                // The final test list, or a test sample of the diagnostic
+                // list: the ink and the references only.
+                v["analysis"] = Value::Null;
                 v["reading"] = Value::Null;
                 v["adapted_reading"] = Value::Null;
             }
@@ -560,7 +570,7 @@ fn start_analysis(app: &App, url: &str) -> Reply {
         Err((s, m)) => return error(s, &m),
     };
     // A final test list is never analysed from the page, confirmed or not.
-    if registry::test_list(&l.capture) {
+    if blocked(&l.capture) {
         return error(403, TEST_LIST_BLOCKED);
     }
     if app.analyse_command.is_empty() {
@@ -569,7 +579,9 @@ fn start_analysis(app: &App, url: &str) -> Reply {
     if let Err(e) = app.analysis.bundles(l.capture.kind) {
         return error(409, &e);
     }
-    if reads_test(app, &l) && query(url, "confirm_test") != "1" {
+    // The diagnostic list's analysis leaves its test samples out.
+    if reads_test(app, &l) && !registry::diagnostic(&l.capture) && query(url, "confirm_test") != "1"
+    {
         return error(
             409,
             "this capture holds test split samples, which are read once only: confirm to analyse it",
