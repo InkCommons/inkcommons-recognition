@@ -54,7 +54,7 @@ using Random: Xoshiro
         greedy = Int[]
         context = [0]
         for _ in 1:12
-            next = argmax(LatexLM.forward(c, p, reshape(context, :, 1))[:, end, 1]) - 1
+            next = argmax(LatexLM.forward(c, p, reshape(copy(context), :, 1))[:, end, 1]) - 1
             next == 0 && break
             push!(greedy, next)
             push!(context, next)
