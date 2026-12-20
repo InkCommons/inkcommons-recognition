@@ -247,8 +247,9 @@ MathWriting are rejected in [`data/datasets.toml`](../../data/datasets.toml).
 
 Vocabulary v2 (`inkcommons-math/2`, [ADR 0039](../adr/0039-math-vocabulary-v2.md),
 task M8.12) is the current version. It is a superset of v1: the 118 symbols
-above keep their order and spellings, and 55 symbols follow them, 173 in
-all. A v1 label graph is a valid v2 graph. A model declares the version of
+above keep their order and spellings, and 64 symbols follow them, 182 in
+all: 55 from the start, then 9 by [amendment 1](../adr/0039-math-vocabulary-v2.md#amendment-1)
+(2026-12-20, before any v2 model), at indices 173 to 181. A v1 label graph is a valid v2 graph. A model declares the version of
 its output layer in its result (`vocabulary`); a v1 result is also a valid
 v2 result.
 
@@ -256,18 +257,29 @@ v2 result.
 | --- | --- | --- |
 | Decoration | 4 | `\overrightarrow \overleftarrow \overline \underline` |
 | Delimiter | 2 | `\lVert \rVert` (norm bars) |
-| Operator | 5 | `\wedge \cup \cap \complement \partial` |
+| Operator | 6 | `\wedge \cup \cap \complement \partial`, `*` (amendment 1) |
 | Relation | 12 | `\perp \Rightarrow \Leftarrow \Leftrightarrow \leftarrow \leftrightarrow \in \notin \ni \not\ni \subset \subseteq` |
 | Logic | 4 | `\exists \nexists \forall \neg` |
-| Latin | 2 | `\imath \jmath` (dotless, for unit vectors) |
+| Latin | 3 | `\imath \jmath` (dotless, for unit vectors), `\ell` (ℓ, amendment 1) |
+| Set | 6 | `\mathbb{N} \mathbb{Z} \mathbb{D} \mathbb{Q} \mathbb{R} \mathbb{C}` (ℕ ℤ 𝔻 ℚ ℝ ℂ, amendment 1) |
 | Large operator | 1 | `\iint` (limits like `\int`) |
-| Function | 3 | `\arcsin \arccos \arctan` |
+| Function | 4 | `\arcsin \arccos \arctan`, `\arg` (amendment 1) |
 | Punctuation | 2 | `; :` |
 | Greek | 20 | `\zeta \eta \iota \kappa \nu \xi \upsilon \chi \psi \vartheta \varpi \varrho \varsigma \Gamma \Theta \Lambda \Xi \Upsilon \Phi \Psi` |
 
 The exact order is the table in `crates/math/src/vocabulary.rs` (and the
 label list of `schema/math-result.v1.json`). `\not\ni`, `\notin` and
 `\nexists` are one symbol each, whose ink has several strokes, like `\neq`.
+
+A number set is one symbol and one canonical token, `\mathbb{R}`, written
+without spaces like `\not\ni`: canonical LaTeX separates tokens with
+spaces, so `\mathbb R` would read as two tokens, and `\mathbb{R}` is also
+valid LaTeX and the label of the cursive engine. The class `Set` keeps the
+number sets apart from letters: they are operands, never variable names.
+Their scripts are ordinary `Sub` and `Sup` relations,
+`\mathbb{R} _ { + } ^ { * }`, and the structure checks accept a lone sign
+as the script of a set.
+`\arg` is a function name like `\sin` and takes an argument.
 
 ### Decorations
 
@@ -313,6 +325,8 @@ Read on input, never written:
 | `\lnot`, `\owns`, `\not\owns`, `\not\in`, `\not\exists`, `\not=` | `\neg`, `\ni`, `\not\ni`, `\notin`, `\nexists`, `\neq` |
 | `\larr`, `\gets`, `\lArr`, `\impliedby`, `\lrarr`, `\lrArr`, `\iff`, `\implies`, `\land`, `\colon` | `\leftarrow`, `\leftarrow`, `\Leftarrow`, `\Leftarrow`, `\leftrightarrow`, `\Leftrightarrow`, `\Leftrightarrow`, `\Rightarrow`, `\wedge`, `:` |
 | `\operatorname{arcsin}` and the like | `\arcsin` |
+| `\mathbb R`, `\mathbb{ R }`, `\R` (and `\N \Z \D \Q \C`) | `\mathbb{R}` (and the other sets) |
+| `\ast`, `∗` | `*` |
 | `ϵ`, `ϕ` and the Unicode characters of the new symbols | their command |
 | `^{\prime}`, `^{\prime\prime}`, `^{\doubleprime}` | primes after the base, `f '` |
 
@@ -335,7 +349,9 @@ still trains a 118-class model.
 
 Out of v2 ([ADR 0039](../adr/0039-math-vocabulary-v2.md#5-out-of-v2)):
 column vectors and matrices, bold on output, `\varkappa`, `\varUpsilon`,
-Ɛ, `*`, and separate classes for `\varepsilon` and `\varphi`.
+Ɛ, and separate classes for `\varepsilon` and `\varphi` (`*` was out
+of v2 until amendment 1). `\mathbb` of any other letter is rejected, and
+`\mathbf{R}` stays a vector: bold has no handwritten form.
 
 ## Versioning
 

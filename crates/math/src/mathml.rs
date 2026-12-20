@@ -116,7 +116,7 @@ fn attach(base: String, scripts: &Scripts, placement: ScriptPlacement, next: &mu
 fn token(symbol: Symbol, index: usize) -> String {
     let element = match symbol.class() {
         SymbolClass::Digit => "mn",
-        SymbolClass::Latin | SymbolClass::Greek | SymbolClass::Function => "mi",
+        SymbolClass::Latin | SymbolClass::Greek | SymbolClass::Function | SymbolClass::Set => "mi",
         _ if symbol.is("\\lim") || symbol.is("\\infty") || symbol.is("\\partial") => "mi",
         _ => "mo",
     };

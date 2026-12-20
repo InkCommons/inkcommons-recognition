@@ -29,6 +29,8 @@ const LAYOUTS: &[&str] = &[
     r"\overleftarrow { B A } \perp \vec { \imath } \wedge \vec { \jmath }",
     r"\forall \epsilon > 0 , \exists \delta > 0 : x \in E \Rightarrow f ( x ) \notin F",
     r"\iint _ { D } \frac { \partial f } { \partial x } d x d y",
+    // Amendment 1: number sets with scripts, ℓ, the asterisk and arg.
+    r"\forall x \in \mathbb{R} _ { + } ^ { * } , \exists n \in \mathbb{N} , \arg ( z ) = \ell * x",
 ];
 
 fn layout(latex: &str) -> Value {

@@ -376,7 +376,7 @@ mod tests {
                 "2x+3=7",
                 "x^2 = 4.",
                 "x^{2}=4",
-                "\\mathbb{R}",
+                "\\mathbb{K}",
                 "\\begin{array}a\\end{array}",
             ],
             &held,

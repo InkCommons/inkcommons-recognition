@@ -8,6 +8,10 @@ fn norm(source: &str) -> String {
     latex::normalize(source).unwrap_or_else(|e| panic!("{source}: {e}"))
 }
 
+fn norm_err(source: &str) -> bool {
+    latex::normalize(source).is_err()
+}
+
 fn sym(token: &str) -> Symbol {
     Symbol::from_latex(token).unwrap_or_else(|| panic!("{token} is in the vocabulary"))
 }
@@ -83,6 +87,31 @@ fn input_only_spellings() {
         ("ζ η Γ Ψ ϑ ς", r"\zeta \eta \Gamma \Psi \vartheta \varsigma"),
         ("ϵ ϕ", r"\epsilon \phi"),
         ("( x ; y )", r"( x ; y )"),
+        // Amendment 1: number sets, ℓ, the asterisk and arg.
+        (r"\mathbb{R}", r"\mathbb{R}"),
+        (r"\mathbb R_+^*", r"\mathbb{R} _ { + } ^ { * }"),
+        (r"\mathbb{ Z }^\ast", r"\mathbb{Z} ^ { * }"),
+        (
+            r"\N \subset \Z \subset \D \subset \Q \subset \R \subset \C",
+            r"\mathbb{N} \subset \mathbb{Z} \subset \mathbb{D} \subset \mathbb{Q} \subset \mathbb{R} \subset \mathbb{C}",
+        ),
+        (
+            "∀ x ∈ ℝ , ∃ n ∈ ℕ",
+            r"\forall x \in \mathbb{R} , \exists n \in \mathbb{N}",
+        ),
+        (
+            "ℤ ℚ ℂ 𝔻 ℓ z ∗",
+            r"\mathbb{Z} \mathbb{Q} \mathbb{C} \mathbb{D} \ell z *",
+        ),
+        (
+            r"\lim_{x\to a} f(x) = \ell",
+            r"\lim _ { x \to a } f ( x ) = \ell",
+        ),
+        (r"\operatorname{arg} z", r"\arg z"),
+        (
+            r"\arg(z) = \frac{\pi}{4}",
+            r"\arg ( z ) = \frac { \pi } { 4 }",
+        ),
         // Spacing commands stay spacing: `\;` is not `;`.
         (r"a\;b\:c", "a b c"),
     ] {
@@ -116,6 +145,21 @@ fn v1_is_read_as_specified() {
     assert!(v1(r"\mathbf{u}").is_err());
     assert!(v1(r"\operatorname{arcsin} x").is_err());
     assert!(v1(r#"\char"2200"#).is_err());
+    for s in [
+        r"\mathbb{R}",
+        r"\R",
+        "ℝ",
+        r"\ell",
+        "x * y",
+        r"\ast",
+        r"\arg z",
+    ] {
+        assert!(v1(s).is_err(), "{s}");
+    }
+    // Only the six number sets are blackboard symbols.
+    for s in [r"\mathbb{K}", r"\mathbb{RR}", r"\mathbb", r"\mathbb{}"] {
+        assert!(norm_err(s), "{s}");
+    }
     // v1 formulas without primes read the same in both versions.
     for f in [
         r"\frac { a + b } { 2 } \geq \sqrt { a b }",

@@ -5,8 +5,8 @@
 const MATH_RESULT_VERSION = UInt32(1)
 const MATH_VOCABULARY = "inkcommons-math/1"
 # Vocabularies a result may declare, oldest first, with their symbol counts:
-# v2 (ADR 0039) appends 55 symbols to v1.
-const MATH_VOCABULARIES = ("inkcommons-math/1" => 118, "inkcommons-math/2" => 173)
+# v2 (ADR 0039) appends 64 symbols to v1 (55, then 9 by its amendment 1).
+const MATH_VOCABULARIES = ("inkcommons-math/1" => 118, "inkcommons-math/2" => 182)
 const MATH_ANNOTATION_VERSION = UInt32(1)
 const MATH_MAX_DEPTH = 32
 const MATHML_NAMESPACE = "http://www.w3.org/1998/Math/MathML"
@@ -64,6 +64,11 @@ const MATH_SYMBOLS = let
     for (name, text) in greek2
         push!(table, "\\" * name => (text, "mi"))
     end
+    # ADR 0039, amendment 1: number sets, ℓ, the asterisk and arg.
+    append!(table, ["\\mathbb{N}" => ("ℕ", "mi"), "\\mathbb{Z}" => ("ℤ", "mi"),
+                    "\\mathbb{D}" => ("𝔻", "mi"), "\\mathbb{Q}" => ("ℚ", "mi"),
+                    "\\mathbb{R}" => ("ℝ", "mi"), "\\mathbb{C}" => ("ℂ", "mi"),
+                    "\\ell" => ("ℓ", "mi"), "*" => ("*", "mo"), "\\arg" => ("arg", "mi")])
     table
 end
 const MATH_LABELS = Dict(MATH_SYMBOLS)

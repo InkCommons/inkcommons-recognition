@@ -1,4 +1,5 @@
-# M8.12: maths vocabulary v2 run (ADR 0039: 55 new classes, 173 in all),
+# M8.12: maths vocabulary v2 run (ADR 0039 and its amendment 1: 64 new
+# classes, 182 in all),
 # cycle 2 of the improvement protocol (ADR 0041).
 #
 # Rules, committed before any M8.12 corpus is generated and before any
@@ -31,7 +32,7 @@
 
 [hypothesis]
 # A model of vocabulary v2, fine-tuned from M8.11d on synthetic formulas of
-# grammar 3 drawn by the current engine, reads the 55 new symbols without
+# grammar 3 drawn by the current engine, reads the 64 new symbols without
 # reading real v1 formulas worse than M8.11d; mixing old-layout synthetic
 # data into its training keeps what M8.11d read of the old layout without
 # costing real ink.
@@ -136,7 +137,7 @@ weights = { bar_late = 0.3, bar_first = 0.1, member_first = 0.3, script_first = 
 # 16fae451..., context d75180d6....
 base = "m8.11d-r05"
 seeds = [7, 8, 9]
-# v2 arms copy the 118 output rows of the context model and start the 55
+# v2 arms copy the 118 output rows of the context model and start the 64
 # new rows fresh (`--extend-classes yes`); pair models have no class rows.
 extend_classes = true
 
@@ -307,8 +308,9 @@ non_inferiority_margin_points = 10.0
 # 2. Guards (synthetic: both layouts, stated explicitly):
 #    a. Current layout, with a floor: V1n exact rate at least c1's minus
 #       2.0 points (c1 is the v1-vocabulary model on this layout at the
-#       same budget), and on V2 the recall of the 55 new classes at least
-#       0.80 (token counts, as M8.11e [categories]).
+#       same budget), and on V2 the recall of the 64 new classes at least
+#       0.80 (token counts, as M8.11e [categories]; 64 since amendment 1 of
+#       ADR 0039, the 9 classes number sets, \ell, *, \arg).
 v1n_max_drop_below_c1_points = 2.0
 v2_new_class_recall_min = 0.80
 #    b. Old layout, with a margin: V1 exact rate at most 10.0 points below
@@ -395,7 +397,7 @@ alpha = 0.05
 # Reported on R and on the test, never selecting beyond [selection] 2c:
 # list 5 tags (category, step, vocabulary), domain (maths, physics,
 # control engineering), device, and token recall of:
-#   v2_new     the 55 classes added by vocabulary v2 (R_v2 and V2)
+#   v2_new     the 64 classes added by vocabulary v2 (R_v2 and V2)
 #   factorial  `!` and the digit or letter before it
 #   decorated  \overrightarrow, \overleftarrow, \overline, \underline
 #   logic      \forall \exists \nexists \neg \Rightarrow \Leftarrow \Leftrightarrow

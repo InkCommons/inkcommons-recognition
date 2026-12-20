@@ -33,6 +33,11 @@
 //!    or an opening group.
 //! 7. A function or a large operator (`\sum`, `\prod`, `\int`, `\iint`,
 //!    `\lim`) last in a row with no argument, scripts aside.
+//!
+//! Both counts accept a lone sign as the script of a number set (vocabulary
+//! v2, amendment 1): `\mathbb{R} _ { + } ^ { * }`, `\mathbb{R} _ { - }`.
+//! No v1 graph has a number set, so the frozen count of v1 readings is
+//! unchanged.
 
 use inkcommons_math::{LabelGraph, Relation, SymbolClass};
 
@@ -46,6 +51,20 @@ fn binary(latex: &str, class: SymbolClass) -> bool {
 
 fn sign(latex: &str) -> bool {
     matches!(latex, "+" | "-" | "\\pm")
+}
+
+/// Whether `row` is a lone sign written as the subscript or superscript of
+/// a number set, `\mathbb{R} _ { + }`: not an operator missing its operand.
+fn set_sign(g: &LabelGraph, row: &[usize]) -> bool {
+    let [only] = row else {
+        return false;
+    };
+    sign(g.symbols[*only].symbol.latex())
+        && g.edges.iter().any(|e| {
+            e.child == *only
+                && matches!(e.relation, Relation::Sub | Relation::Sup)
+                && g.symbols[e.parent].symbol.class() == SymbolClass::Set
+        })
 }
 
 /// Kinds of violation, in the order of the module documentation.
@@ -111,7 +130,7 @@ pub fn violations_by_kind(g: &LabelGraph) -> [usize; 4] {
             let last = info(*row.last().unwrap());
             // A bar is a fraction when it has parts; a lone `-` ends a row badly.
             let bar = last.0 == "-" && child(*row.last().unwrap(), Relation::Above).is_some();
-            if binary(last.0, last.1) && !bar {
+            if binary(last.0, last.1) && !bar && !set_sign(g, &row) {
                 out[3] += 1;
             }
             for w in row.windows(2) {
@@ -217,7 +236,7 @@ pub fn syntax_violations_by_kind(g: &LabelGraph) -> [usize; 7] {
         }
         let last = *row.last().unwrap();
         let (l, c) = info(last);
-        if op(last) {
+        if op(last) && !set_sign(g, &row) {
             out[4] += 1;
         }
         let large = matches!(l, "\\sum" | "\\prod" | "\\int" | "\\iint" | "\\lim");
@@ -307,6 +326,21 @@ mod tests {
         ] {
             assert_eq!(syntax(f), [0; 7], "{f}");
         }
+        // Vocabulary v2, amendment 1: number sets with a sign or `*`, `\arg`,
+        // `\ell`, in both counts.
+        for f in [
+            "\\forall x\\in\\mathbb{R},\\exists n\\in\\mathbb{N},n>x",
+            "x\\in\\mathbb{R}_{+}^{*}",
+            "\\mathbb{R}_{-}\\cup\\mathbb{R}_{+}=\\mathbb{R}",
+            "\\mathbb{Z}^{*}",
+            "z\\in\\mathbb{C}^{*}",
+            "\\arg(z)=\\frac{\\pi}{4}",
+            "\\lim_{x\\to a}f(x)=\\ell",
+            "\\mathbb{N}\\subset\\mathbb{Z}\\subset\\mathbb{D}\\subset\\mathbb{Q}",
+        ] {
+            assert_eq!(syntax(f), [0; 7], "{f}");
+            assert_eq!(v(f), [0; 4], "{f}");
+        }
     }
 
     #[test]
@@ -321,6 +355,10 @@ mod tests {
         assert_eq!(syntax("(!)")[5], 1);
         assert_eq!(syntax("y=\\sin")[6], 1);
         assert_eq!(syntax("\\sum_{i=1}^{n}")[6], 1);
+        assert_eq!(syntax("y=\\arg")[6], 1);
+        // A lone sign is a script of a number set only.
+        assert_eq!(syntax("x_{+}")[4], 1);
+        assert_eq!(syntax("\\mathbb{R}_{+=}")[0], 1);
         // The frozen count is unchanged by the syntax check.
         assert_eq!(violations(&LabelGraph::from_latex("(x+)").unwrap()), 0);
     }

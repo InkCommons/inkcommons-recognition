@@ -1,7 +1,8 @@
 //! Symbol vocabularies v1 and v2. See `docs/spec/math-vocabulary.md`.
 //!
 //! v2 (ADR 0039) is a superset of v1: the 118 symbols of v1 keep their
-//! order and spellings, and the 55 symbols of v2 follow them.
+//! order and spellings, and the 64 symbols of v2 follow them (55 at first,
+//! then the 9 of amendment 1, appended before any v2 model existed).
 
 use core::fmt;
 
@@ -21,6 +22,10 @@ pub enum SymbolClass {
     Decoration,
     /// v2: quantifiers and negation, `\forall \exists \nexists \neg`.
     Logic,
+    /// v2 (amendment 1): the blackboard-bold number sets `\mathbb{N}` to
+    /// `\mathbb{C}`. Operands like letters, but never a variable name; their
+    /// scripts may be a lone sign or `*` (`\mathbb{R}_{+}^{*}`).
+    Set,
 }
 
 /// A version of the vocabulary. Each version is a prefix of the next one.
@@ -28,7 +33,7 @@ pub enum SymbolClass {
 pub enum Version {
     /// 118 symbols, `inkcommons-math/1`.
     V1,
-    /// 173 symbols, `inkcommons-math/2` (ADR 0039).
+    /// 182 symbols, `inkcommons-math/2` (ADR 0039 and its amendment 1).
     V2,
 }
 
@@ -286,6 +291,16 @@ pub static VOCABULARY: &[SymbolInfo] = &[
     s("\\Upsilon", "Υ", Greek),
     s("\\Phi", "Φ", Greek),
     s("\\Psi", "Ψ", Greek),
+    // Amendment 1 (2026-12-20): number sets, ℓ, the asterisk and arg.
+    s("\\mathbb{N}", "ℕ", Set),
+    s("\\mathbb{Z}", "ℤ", Set),
+    s("\\mathbb{D}", "𝔻", Set),
+    s("\\mathbb{Q}", "ℚ", Set),
+    s("\\mathbb{R}", "ℝ", Set),
+    s("\\mathbb{C}", "ℂ", Set),
+    s("\\ell", "ℓ", Latin),
+    s("*", "*", Operator),
+    s("\\arg", "arg", Function),
 ];
 
 /// A symbol of the vocabulary.
@@ -381,6 +396,8 @@ impl Symbol {
             // Other forms of v1 letters.
             'ϵ' => "\\epsilon",
             'ϕ' => "\\phi",
+            // The asterisk operator of Unicode is the ASCII asterisk.
+            '∗' => "*",
             _ => {
                 if c.is_ascii() {
                     let mut buf = [0u8; 4];

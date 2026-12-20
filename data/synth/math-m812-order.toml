@@ -20,7 +20,7 @@ script_scale = [0.55, 0.9]
 grammar = "inksynth-math-3"
 variant_forms = 0.5
 function_letters = 0.5
-template_weights = { integral-bounds = 3.0, named-functions = 3.0, greek-quantities = 3.0, capital-fractions = 3.0, conditions = 3.0, vectors-plane = 3.0, vectors-algebra = 3.0, vectors-physics = 3.0, sets = 3.0, equivalences = 3.0, partial-derivatives = 2.0, double-integrals = 2.0, arc-functions = 2.0, greek-v2 = 3.0, overlines = 2.0, algorithms = 2.0, factorial-values = 2.0, probability = 3.0, control = 2.0, quantified = 2.0 }
+template_weights = { integral-bounds = 3.0, named-functions = 3.0, greek-quantities = 3.0, capital-fractions = 3.0, conditions = 3.0, vectors-plane = 3.0, vectors-algebra = 3.0, vectors-physics = 3.0, sets = 3.0, equivalences = 3.0, partial-derivatives = 2.0, double-integrals = 2.0, arc-functions = 2.0, greek-v2 = 3.0, overlines = 2.0, algorithms = 2.0, factorial-values = 2.0, probability = 3.0, control = 2.0, quantified = 2.0, number-sets = 1.0, complex-arg = 1.0, limits-ell = 1.0 }
 # Lines are written one under the other, from the left margin.
 [page]
 line_gap = [0.25, 0.6]   # space between lines, in writer sizes
