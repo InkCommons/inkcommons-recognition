@@ -55,6 +55,7 @@ The check compares top readings and Unicode character edit counts with the same 
 - Cursive uses all ten hands, seeds 0 through 5, fourteen strings including words and numbers, both original and skewed. For isolated g it also takes the first prefix cut leaving no contact and a gap in [0.15, 0.30], if one exists.
 - The independent curve family varies the starting angle of an ellipse, width, slant and descender depth. Its 9 ends before the upward return. The seed field here is the zero-based index of the parameter combination. These constructed cases probe the heuristic and do not estimate real-world accuracy.
 - The arch family gives g and y the same U-shaped turn and descender, varying only the incoming arc for a fixed width, slant, depth, rightward sweep and exit length. The 9 follows the closed g until it stops at the bottom of the stem. An automated check compares the shared coordinates exactly.
+- After the first 3,045 cases produced no changes, we added an exploratory early-lift sweep. Each of the 810 paired letters also stops after 18, 16 or 14 of the 20 return segments. All three variants retain the same case index and label. They are correlated examples. Digits already stop before the return.
 
 ### M2.10 results
 
@@ -65,7 +66,12 @@ Weights `5c3a2c1097428c2fbae88b7da9ba7a6939bca05f2740de89235ceb3bdb46e354`, alph
 | Cursive, including 54 small openings | 1,734 | 1,583 | 1,583 | 0 |
 | Elliptical curves | 420 | 403 | 403 | 0 |
 | Paired arches | 891 | 857 | 857 | 0 |
-| Total | 3,045 | 2,843 | 2,843 | 0 |
+| Return at 90% | 810 | 794 | 794 | 0 |
+| Return at 80% | 810 | 778 | 782 | 4 |
+| Return at 70% | 810 | 746 | 746 | 0 |
+| Total | 5,475 | 5,161 | 5,165 | 4 |
+
+The four changes were all corrections from 9 to g at 80% return (arch indices 270, 432, 433 and 470). Character edits fell from 408 to 404. No top reading got worse on this grid. The thresholds and decoder were unchanged throughout the sweep.
 
 All 801 cases containing 9 retained their baseline reading. This includes 57 cases that were already wrong. The paired arches had no direct g/y substitution in the baseline. All 486 g samples were read correctly, 315 of 324 y samples were read correctly and the other nine returned no text. A reranker cannot repair an empty beam.
 

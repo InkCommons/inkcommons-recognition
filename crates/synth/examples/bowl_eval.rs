@@ -227,13 +227,18 @@ fn main() -> Result<()> {
                         } else {
                             &[0.15, 0.7][..]
                         } {
-                            record(
-                                "parametric",
-                                index,
-                                "arch",
-                                label,
-                                &arch(label, reach, width, slant, depth, sweep, exit),
-                            )?;
+                            let mut ink = arch(label, reach, width, slant, depth, sweep, exit);
+                            record("parametric", index, "arch", label, &ink)?;
+                            // Lift the pen earlier on the same return. Keep
+                            // the digit control as is, since it has no return.
+                            if label != "9" {
+                                let points = ink.point_count();
+                                for (cut, variant) in [(2, "exit90"), (4, "exit80"), (6, "exit70")]
+                                {
+                                    ink.strokes[0].points.truncate(points - cut);
+                                    record("parametric", index, variant, label, &ink)?;
+                                }
+                            }
                             index += 1;
                         }
                     }
