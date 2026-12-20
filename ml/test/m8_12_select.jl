@@ -64,6 +64,26 @@ const RULES = joinpath(@__DIR__, "..", "..", "eval", "thresholds", "m8.12.toml")
         @test out["winner"] == "base"
     end
     mktempdir() do dir
+        # Decoding arms: syntax changes nothing (not kept); order-fix fixes
+        # 6 out-of-order formulas, breaks none: kept.
+        work = fake_work(dir; within = Dict("base" => 2, "c1" => 2, "v_new" => 2, "v_mix" => 2, "v_order" => 2))
+        for (set, n) in (("r-syntax", 2), ("r-orderfix", 8))
+            d = mkpath(joinpath(work, "eval", "v_order", "7", set))
+            open(joinpath(d, "per-file.tsv"), "w") do io
+                println(io, "id\tmissing\tstrokes\tdelta_c\tdelta_s\tdelta_r\tdelta_b\tdelta_bn\tdelta_e\tstructure\tlabel_errors")
+                for i in 1:12
+                    println(io, "s$i\t0\t5\t0\t0\t0\t0\t0\t0\t1\t", i <= n ? 1 : 4)
+                end
+            end
+        end
+        out = m812_select(RULES, work)
+        @test out["winner"] == "v_order"
+        @test !out["syntax_arm"].kept
+        @test out["order_arm"].fixed == 6 && out["order_arm"].broken == 0
+        @test out["order_arm"].in_order_broken == 0 && out["order_arm"].in_order_fixed == 3
+        @test out["order_arm"].kept
+    end
+    mktempdir() do dir
         # No order gain on V2o: v_mix stays the winner.
         out = m812_select(RULES, fake_work(dir; v2o = Dict("v_order" => 0.62)))
         @test out["winner"] == "v_mix"

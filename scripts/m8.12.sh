@@ -10,7 +10,9 @@
 #   scripts/m8.12.sh groups              # $WORK/r-groups.tsv: sample, group, vocabulary (ids only)
 #   scripts/m8.12.sh validate            # V1, V1n, V2 and V2o for every arm and seed (no prior)
 #   scripts/m8.12.sh dev                 # R: lists 2, 4 (dev half) and 5 (dev) with the arm's prior
+#   scripts/m8.12.sh order-groups        # $WORK/r-order.tsv: the frozen out-of-order test on R (ids only)
 #   scripts/m8.12.sh syntax              # decoding arm: R again with --syntax 0, winner and release seed
+#   scripts/m8.12.sh order-fix           # decoding arm: R with order-fix v3, on top of the kept syntax setting
 #   scripts/m8.12.sh select              # $WORK/selection.json (aggregates only)
 #
 # `select` may run after any step; `syntax` reads its winner and seed.
@@ -72,10 +74,11 @@ read_one() {
   "$BIN/inkrec" score-math "$out/references" "$out/hypotheses" > "$out/scores.tsv"
   "$BIN/inkrec" score-math "$out/references" "$out/hypotheses" --per-file | sed '/^$/q' | sed '/^$/d' > "$out/per-file.tsv"
 }
-# merge_r NAME: R = NAME/l2 + NAME/l4 + NAME/l5 (when read), file names and
-# latex.tsv ids prefixed by the list so that they stay unique.
+# merge_r NAME [OUT]: R = NAME/l2 + NAME/l4 + NAME/l5 (when read) into OUT
+# (default NAME/../r), file names and latex.tsv ids prefixed by the list so
+# that they stay unique.
 merge_r() {
-  local base=$WORK/eval/$1 r=$WORK/eval/$1/../r
+  local base=$WORK/eval/$1 r=${2:-$WORK/eval/$1/../r}
   r=$(realpath -m "$r")
   [ -e "$r/per-file.tsv" ] && return 0
   rm -rf "$r"; mkdir -p "$r/references" "$r/hypotheses"
@@ -168,7 +171,7 @@ tags = {p["id"]: p for p in tomllib.load(open(v5, "rb"))["prompt"]}
 order = {}
 if os.path.exists(order_tsv):
     for line in open(order_tsv):
-        k, v = line.rstrip("\n").split("\t")
+        k, v = line.rstrip("\n").split("\t")[:2]
         assert v in ("in", "out"), line
         order[k] = v
 print("sample\tgroup\tvocabulary" + ("\torder" if order else ""))
@@ -244,13 +247,47 @@ syntax)
     { wait_jobs; read_one "$a/$s/syntax/l5" $(models "$a" "$s") "$(dev_corpus 5)" valid --list 5 --prior "$p" "$w" --syntax "$pen" & }
   fi
   wait
-  # merge_r writes NAME/../r: place the merged reading as r-syntax.
-  base=$WORK/eval/$a/$s
-  if [ ! -e "$base/r-syntax/per-file.tsv" ]; then
-    mkdir -p "$base/tmp-syntax"; mv "$base/syntax" "$base/tmp-syntax/parts"
-    merge_r "$a/$s/tmp-syntax/parts"
-    mv "$base/tmp-syntax/r" "$base/r-syntax"; mv "$base/tmp-syntax/parts" "$base/syntax"; rmdir "$base/tmp-syntax"
-  fi
+  merge_r "$a/$s/syntax" "$WORK/eval/$a/$s/r-syntax"
+  ;;
+order-groups)
+  # Rule [data.order]: the frozen test, on the dev corpora of R only.
+  check eval/order/r-order.jl "$(rule out_of_order_test_sha256)"
+  out=$WORK/r-order.tsv
+  [ -e "$out" ] && { echo "$out exists"; exit 0; }
+  julia --project="${ML:-ml}" eval/order/r-order.jl l2 "$VOLUNTEER" valid "$out.tmp"
+  julia --project="${ML:-ml}" eval/order/r-order.jl l4 "$(dev_corpus 4)" valid "$out.tmp"
+  [ -e "$(dev_corpus 5)/valid/index.jsonl" ] &&
+    julia --project="${ML:-ml}" eval/order/r-order.jl l5 "$(dev_corpus 5)" valid "$out.tmp"
+  mv "$out.tmp" "$out"
+  cut -f2 "$out" | sort | uniq -c
+  echo "now run \`groups\` again to add the order column"
+  ;;
+order-fix)
+  # Rule [decoding.order]: order-fix v3 on copies of the dev corpora, read
+  # with the winner, release seed, prior and the kept syntax setting.
+  a=$(sel .winner) s=$(sel .release_seed)
+  [ "$a" = base ] && { echo "the base won: no decoding arm"; exit 0; }
+  kept=$(sel .syntax_arm.kept)
+  [ "$kept" = null ] && { echo "decide the syntax arm first (syntax, select)" >&2; exit 1; }
+  check eval/order/order-fix-v3.jl "$(rule script_sha256)"
+  p=$(prior_of "$a") w=$(rule weight) extra=()
+  [ "$kept" = true ] && extra=(--syntax "$(rule syntax_penalty)")
+  F=$WORK/orderfix; mkdir -p "$F"
+  for l in 2 4 5; do
+    case $l in 2) src=$VOLUNTEER ;; *) src=$(dev_corpus $l) ;; esac
+    [ -e "$src/valid/index.jsonl" ] || continue
+    if [ ! -e "$F/l$l/applied.tsv" ]; then
+      rm -rf "$F/l$l"; mkdir -p "$F/l$l/corpus"
+      cp "$src/manifest.json" "$F/l$l/corpus/" 2>/dev/null || true
+      cp -r "$src/valid" "$F/l$l/corpus/"
+      julia --project="${ML:-ml}" eval/order/order-fix-v3.jl "$F/l$l/corpus" "$(rule mode)" "$F/l$l/applied.tsv.tmp"
+      mv "$F/l$l/applied.tsv.tmp" "$F/l$l/applied.tsv"
+    fi
+    # shellcheck disable=SC2046
+    { wait_jobs; read_one "$a/$s/orderfix/l$l" $(models "$a" "$s") "$F/l$l/corpus" valid --list $l --prior "$p" "$w" "${extra[@]}" & }
+  done
+  wait
+  merge_r "$a/$s/orderfix" "$WORK/eval/$a/$s/r-orderfix"
   ;;
 select)
   julia --project="${ML:-ml}" ml/scripts/m8_12_select.jl "$RULES" "$WORK" "$WORK/selection.json"

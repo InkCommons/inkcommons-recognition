@@ -13,6 +13,8 @@
 #         half the lines written in another order)
 #   r     the real dev set R with the arm's prior (rule [prior])
 #   r-syntax  R again with `--syntax 0` (decoding arm, release seed only)
+#   r-orderfix  R with order-fix v3 on top of the kept syntax setting
+#             (amendment 2, release seed only)
 # the files of `inkrec math-recognize` (`scores.tsv`, `latex.tsv`) and
 # `per-file.tsv` (`inkrec score-math --per-file`). WORK/r-groups.tsv maps
 # each sample of R to its group and vocabulary (columns sample, group,
@@ -310,19 +312,43 @@ function m812_select(rules_path, work)
     syn = per_file(joinpath(work, "eval", winner, seed, "r-syntax"))
     if isnothing(syn)
         pending("$winner $seed r-syntax")
+        return out
+    end
+    a = decoding_arm(dflt, syn, all_ids, g, rules["decoding"]["alpha"], sel["category_max_loss_formulas"])
+    out["syntax_arm"] = a
+    # Amendment 2: order-fix v3 on top of the kept syntax setting.
+    ref = a.kept ? syn : dflt
+    fix = per_file(joinpath(work, "eval", winner, seed, "r-orderfix"))
+    if get(get(rules["decoding"], "order", Dict()), "status", "") != "registered"
+        return out
+    elseif isnothing(fix)
+        pending("$winner $seed r-orderfix")
     else
+        b = decoding_arm(ref, fix, all_ids, g, rules["decoding"]["order"]["alpha"],
+                         sel["category_max_loss_formulas"])
+        in_ids = [id for id in all_ids if g[id].order == "in"]
         w(x, id) = !isnothing(x[id].errors) && x[id].errors <= 2
-        fixed = count(id -> !w(dflt, id) && w(syn, id), all_ids)
-        broken = count(id -> w(dflt, id) && !w(syn, id), all_ids)
-        p = sign_test(fixed, broken)
-        lost = Dict(grp => count(id -> g[id].group == grp && w(dflt, id) && !w(syn, id), all_ids) -
-                           count(id -> g[id].group == grp && !w(dflt, id) && w(syn, id), all_ids)
-                    for grp in unique(x.group for x in values(g)))
-        keep = fixed > broken && p < rules["decoding"]["alpha"] &&
-               all(<=(sel["category_max_loss_formulas"]), values(lost))
-        out["syntax_arm"] = (; fixed, broken, p, groups_lost = lost, kept = keep)
+        in_fixed = count(id -> !w(ref, id) && w(fix, id), in_ids)
+        in_broken = count(id -> w(ref, id) && !w(fix, id), in_ids)
+        in_known = !isempty(in_ids)
+        in_known || pending("order column of r-groups.tsv (order-fix in-order check)")
+        out["order_arm"] = (; b..., in_order_fixed = in_fixed, in_order_broken = in_broken,
+                            kept = b.kept && in_known && in_broken <= in_fixed)
     end
     return out
+end
+
+"A decoding arm against a reference reading on all of R (rule [decoding])."
+function decoding_arm(ref, new, ids, g, alpha, max_loss)
+    w(x, id) = !isnothing(x[id].errors) && x[id].errors <= 2
+    fixed = count(id -> !w(ref, id) && w(new, id), ids)
+    broken = count(id -> w(ref, id) && !w(new, id), ids)
+    p = sign_test(fixed, broken)
+    lost = Dict(grp => count(id -> g[id].group == grp && w(ref, id) && !w(new, id), ids) -
+                       count(id -> g[id].group == grp && !w(ref, id) && w(new, id), ids)
+                for grp in unique(x.group for x in values(g)))
+    keep = fixed > broken && p < alpha && all(<=(max_loss), values(lost))
+    return (; fixed, broken, p, groups_lost = lost, kept = keep)
 end
 
 function m812_main(args)
