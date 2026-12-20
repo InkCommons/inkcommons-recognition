@@ -9,6 +9,7 @@
 //! with the vocabulary v1 parser. They carry the project's licence and need
 //! no external source.
 
+mod logic;
 mod v2;
 
 use fastrand::Rng;
@@ -141,6 +142,7 @@ const TEMPLATES: &[(&str, Template)] = &[
     ("factorial-values", v2::factorial_values),
     ("probability", v2::probability),
     ("control", v2::control),
+    ("quantified", logic::quantified),
 ];
 
 /// Template names of a grammar, in sampling order.
