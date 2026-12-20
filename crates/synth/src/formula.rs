@@ -170,7 +170,6 @@ pub fn held_out() -> &'static BTreeSet<String> {
 /// Canonical forms of the diagnostic list (version 5 of
 /// `inkcommons-math-prompts`, dev and test prompts). Grammar 2 stays as
 /// registered for M8.11e; grammars after it must leave these out too.
-#[allow(dead_code)] // Grammar 3 (M8.12) uses it.
 pub fn diagnostic_held_out() -> &'static BTreeSet<String> {
     static HELD: OnceLock<BTreeSet<String>> = OnceLock::new();
     HELD.get_or_init(|| {
@@ -186,8 +185,9 @@ pub fn diagnostic_held_out() -> &'static BTreeSet<String> {
 
 /// Sample one page. Every line respects `limits`. Templates of `grammar` are
 /// drawn uniformly, or in proportion to `weights` (one per template, in the
-/// order of [`template_names`]) when given. Grammar 2 leaves out the lines that
-/// are held-out formulas, and draws again a page left empty.
+/// order of [`template_names`]) when given. Grammars 2 and 3 leave out the
+/// lines that are held-out formulas (grammar 3 also those of the diagnostic
+/// list 5), and draw again a page left empty.
 pub fn sample(rng: &mut Rng, limits: Limits, weights: Option<&[f64]>, grammar: Grammar) -> Page {
     let templates = grammar.templates();
     loop {
@@ -206,7 +206,12 @@ pub fn sample(rng: &mut Rng, limits: Limits, weights: Option<&[f64]>, grammar: G
             // page stays.
             let keep: Vec<bool> = lines
                 .iter()
-                .map(|row| !held_out().contains(&latex::canonical(row)))
+                .map(|row| {
+                    let text = latex::canonical(row);
+                    // Grammar 3 also leaves out the diagnostic list 5.
+                    !held_out().contains(&text)
+                        && !(grammar == Grammar::Three && diagnostic_held_out().contains(&text))
+                })
                 .collect();
             let mut k = keep.iter();
             texts.retain(|_| *k.next().expect("one per line"));
@@ -1404,7 +1409,8 @@ mod tests {
 
     /// Grammar 3 (M8.12) draws every template, writes every symbol of
     /// vocabulary v2, keeps lines within the limits, never draws a held-out
-    /// formula, and names vocabulary v2; grammars 1 and 2 stay v1.
+    /// formula nor one of the diagnostic list 5, and names vocabulary v2;
+    /// grammars 1 and 2 stay v1.
     #[test]
     fn grammar_three_covers_vocabulary_v2() {
         assert_eq!(Grammar::from_name(GRAMMAR_3), Some(Grammar::Three));
@@ -1423,6 +1429,10 @@ mod tests {
                 assert!(depth(row) <= LIMITS.max_depth);
                 let text = latex::canonical(row);
                 assert!(!held.contains(&text), "held-out formula drawn: {text}");
+                assert!(
+                    !diagnostic_held_out().contains(&text),
+                    "diagnostic formula drawn: {text}"
+                );
                 assert_eq!(
                     latex::parse(&text).unwrap().without_spans(),
                     row.without_spans()
