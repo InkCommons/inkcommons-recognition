@@ -125,3 +125,26 @@ that builds a training manifest checks against it and stops when it cannot
 run it, as `scripts/m210/writer.sh` does. From Rust,
 `registry::effective_for_training` gives the filtered view and fails when
 the consent register cannot be read.
+
+## Corrections
+
+A writer may declare a capture detail after the upload, for example the
+input method. The received ZIP is never changed; the correction goes to
+`registry.toml` as a `[[correction]]` table:
+
+```sh
+inkinbox registry correct ID --input pen-tablet --note "declared by the writer by e-mail on 2026-12-20"
+```
+
+| Key | Content |
+| --- | --- |
+| `at`, `by` | UTC time and author |
+| `capture`, `zip_sha256` | the capture id and the SHA-256 of its ZIP |
+| `field` | `input` |
+| `value`, `original` | the corrected value and the one recorded in the manifest |
+| `note` | one line, required |
+
+The last correction of a field wins. The capture page, the captures list,
+the words index and the access export show the corrected value next to
+the recorded one, and a line is added to the capture's `CONSENT.md`.
+Readers of decisions only (`m8_11d_exclude.jl`) ignore these tables.

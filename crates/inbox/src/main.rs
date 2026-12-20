@@ -25,11 +25,17 @@ usage:
   inkinbox consent add SHA256 [--from ADDRESS] [--received YYYY-MM-DD] [--subject TEXT] [--notice V] [--config FILE]
       record the sender of a ZIP already filed (SHA-256 of the uploaded ZIP), in the private consent register
   inkinbox consent restricted [--config FILE]   captures whose writer withdrew training, one JSON line each (no personal data)
-  inkinbox request [ADDRESS] [--date YYYY-MM-DD] [--subject TEXT] [--entry ID] list|export OUT|restrict|erase
+  inkinbox consent notice ENTRY|SHA256 VERSION [--config FILE]   set or correct the notice version of an entry
+  inkinbox consent terms [--today YYYY-MM-DD] [--confirm] [--config FILE]   entries past their term: contributions
+      3 years after the writer's last one (erase them with request), reduced proofs 5 years after erasure (purged with --confirm)
+  inkinbox registry correct ID --input METHOD --note TEXT [--by NAME] [--config FILE]   a correction declared by the
+      writer after the upload; the received ZIP stays byte-identical
+  inkinbox request [ADDRESS] [--date YYYY-MM-DD] [--subject TEXT] [--entry ID]
+      list|export OUT|restrict|erase|rename NAME|rename --anonymous
       [--confirm] [--reason withdrawal|expiry|rejected] [--by NAME] [--config FILE]
       a writer's request, found by sender address or by date and subject: list (terminal only), export (ZIPs and
-      access report, new folder, mode 700), restrict (no more training), erase; restrict and erase are dry runs
-      without --confirm (docs/data/requests.md)
+      access report, new folder, mode 700), restrict (no more training), erase, rename (credit; the ZIP is never
+      changed); restrict, erase and rename are dry runs without --confirm (docs/data/requests.md)
 
 The configuration defaults to $INKCOMMONS_INGEST_CONFIG, else
 ~/.config/inkcommons/ingest.toml. $INKCOMMONS_PRIVATE overrides private_root.
@@ -57,6 +63,9 @@ struct Args {
     entry: Option<String>,
     reason: Option<String>,
     confirm: bool,
+    anonymous: bool,
+    input: Option<String>,
+    today: Option<String>,
     files: Vec<PathBuf>,
 }
 
@@ -85,6 +94,9 @@ fn parse() -> Result<Args, String> {
         entry: None,
         reason: None,
         confirm: false,
+        anonymous: false,
+        input: None,
+        today: None,
         files: Vec::new(),
     };
     while let Some(a) = it.next() {
@@ -108,6 +120,9 @@ fn parse() -> Result<Args, String> {
             "--entry" => args.entry = Some(value("--entry")?),
             "--reason" => args.reason = Some(value("--reason")?),
             "--confirm" => args.confirm = true,
+            "--anonymous" => args.anonymous = true,
+            "--input" => args.input = Some(value("--input")?),
+            "--today" => args.today = Some(value("--today")?),
             "--confirm-test" => args.confirm_test = true,
             "--read-test-once" => args.read_test_once = true,
             "-h" | "--help" => return Err(USAGE.into()),
@@ -146,7 +161,7 @@ fn main_inner() -> Result<ExitCode, String> {
                 args.from.as_deref(),
                 args.received.as_deref(),
                 args.subject.as_deref(),
-                args.notice.as_deref(),
+                args.notice.as_deref().or(config.notice.as_deref()),
             )?;
             let mut rejected = false;
             for file in &args.files {
@@ -212,6 +227,7 @@ fn main_inner() -> Result<ExitCode, String> {
             ctx.prepare()?;
             let mut app = server::App::new(config.serve.clone(), ctx, token)?;
             app.analysis = config.analysis.settings()?;
+            app.notice = config.notice.clone().unwrap_or_default();
             // The page starts analyses as a separate process at the lowest priority.
             let exe = std::env::current_exe().map_err(|e| e.to_string())?;
             app.analyse_command = vec![
@@ -347,6 +363,45 @@ fn main_inner() -> Result<ExitCode, String> {
             }
             Ok(ExitCode::SUCCESS)
         }
+        "registry"
+            if args
+                .files
+                .first()
+                .is_some_and(|f| f.as_os_str() == "correct") =>
+        {
+            let [_, id] = args.files.as_slice() else {
+                return Err(USAGE.into());
+            };
+            let value = args.input.as_deref().ok_or("--input METHOD is required")?;
+            let config = Config::load(&path)?;
+            let ctx = context(&config)?;
+            let l = inkcommons_inbox::store::open(&ctx, &id.to_string_lossy())?;
+            let by = args
+                .by
+                .clone()
+                .or_else(|| std::env::var("USER").ok())
+                .unwrap_or_else(|| "maintainer".into());
+            let c = registry::correct_input(
+                &ctx.private_root,
+                &l,
+                value,
+                args.note.as_deref().unwrap_or_default(),
+                &format!("{by} (cli)"),
+            )?;
+            // The words index shows the corrected value too.
+            if l.capture.kind == inkcommons_inbox::capture::Kind::Words {
+                inkcommons_inbox::ingest::refresh_words_index(&ctx)?;
+            }
+            println!(
+                "{}",
+                serde_json::json!({
+                    "capture": c.capture, "field": c.field, "value": c.value,
+                    "original": c.original, "at": c.at, "by": c.by,
+                    "zip": "unchanged (byte-identical, manifest included)",
+                })
+            );
+            Ok(ExitCode::SUCCESS)
+        }
         "registry" if args.files.first().is_some_and(|f| f.as_os_str() == "route") => {
             let [_, id] = args.files.as_slice() else {
                 return Err(USAGE.into());
@@ -435,7 +490,7 @@ fn main_inner() -> Result<ExitCode, String> {
                         args.from.as_deref(),
                         args.received.as_deref(),
                         args.subject.as_deref(),
-                        args.notice.as_deref(),
+                        args.notice.as_deref().or(config.notice.as_deref()),
                     )?;
                     let by = args
                         .by
@@ -444,6 +499,31 @@ fn main_inner() -> Result<ExitCode, String> {
                         .unwrap_or_else(|| "maintainer".into());
                     let id = consent::record(&ctx, sum, &sender, &format!("{by} (cli)"))?;
                     println!("{}", serde_json::json!({"entry": id}));
+                }
+                ["notice", which, version] => {
+                    let by = args
+                        .by
+                        .clone()
+                        .or_else(|| std::env::var("USER").ok())
+                        .unwrap_or_else(|| "maintainer".into());
+                    let old = consent::set_notice(&ctx, which, version, &format!("{by} (cli)"))?;
+                    println!(
+                        "notice version {} -> {version}, recorded in the entry's history",
+                        old.as_deref().unwrap_or("(none)")
+                    );
+                }
+                ["terms"] => {
+                    let by = args
+                        .by
+                        .clone()
+                        .or_else(|| std::env::var("USER").ok())
+                        .unwrap_or_else(|| "maintainer".into());
+                    let today = args
+                        .today
+                        .clone()
+                        .unwrap_or_else(|| inkcommons_inbox::util::now().0);
+                    let o = consent::terms(&ctx, &today, args.confirm, &format!("{by} (cli)"))?;
+                    print_outcome(&o, args.confirm);
                 }
                 ["restricted"] => {
                     for (place, sha) in consent::restricted(&ctx.private_root)? {
@@ -492,26 +572,6 @@ fn main_inner() -> Result<ExitCode, String> {
                         .into(),
                 );
             }
-            let print = |o: &consent::Outcome, confirm: bool| {
-                for l in &o.done {
-                    println!("{l}");
-                }
-                if !o.leftovers.is_empty() {
-                    println!("Found after erasure (erase by hand, then run again):");
-                    for l in &o.leftovers {
-                        println!("  - {l}");
-                    }
-                }
-                if !o.manual.is_empty() {
-                    println!("Not done automatically:");
-                    for l in &o.manual {
-                        println!("  [ ] {l}");
-                    }
-                }
-                if !confirm {
-                    println!("Dry run: nothing changed. Run again with --confirm.");
-                }
-            };
             match words
                 .iter()
                 .map(String::as_str)
@@ -527,9 +587,17 @@ fn main_inner() -> Result<ExitCode, String> {
                     let n = consent::export(&ctx, &r, &found, std::path::Path::new(out))?;
                     println!("{n} files written to {out} (mode 600): the ZIPs, access.json and samples.tsv");
                 }
+                ["rename", name] if !args.anonymous => {
+                    let o = consent::rename(&ctx, &mut r, &found, Some(name), args.confirm, &by)?;
+                    print_outcome(&o, args.confirm);
+                }
+                ["rename"] if args.anonymous => {
+                    let o = consent::rename(&ctx, &mut r, &found, None, args.confirm, &by)?;
+                    print_outcome(&o, args.confirm);
+                }
                 ["restrict"] => {
                     let o = consent::restrict(&ctx, &mut r, &found, args.confirm, &by)?;
-                    print(&o, args.confirm);
+                    print_outcome(&o, args.confirm);
                 }
                 ["erase"] => {
                     let key = if args.confirm {
@@ -548,7 +616,7 @@ fn main_inner() -> Result<ExitCode, String> {
                             key: key.as_deref(),
                         },
                     )?;
-                    print(&o, args.confirm);
+                    print_outcome(&o, args.confirm);
                     if args.confirm && !o.complete {
                         return Ok(ExitCode::from(3));
                     }
@@ -568,5 +636,27 @@ fn main() -> ExitCode {
             eprintln!("{e}");
             ExitCode::FAILURE
         }
+    }
+}
+
+/// The outcome of a register command, for the terminal.
+fn print_outcome(o: &consent::Outcome, confirm: bool) {
+    for l in &o.done {
+        println!("{l}");
+    }
+    if !o.leftovers.is_empty() {
+        println!("Found after erasure (erase by hand, then run again):");
+        for l in &o.leftovers {
+            println!("  - {l}");
+        }
+    }
+    if !o.manual.is_empty() {
+        println!("Not done automatically:");
+        for l in &o.manual {
+            println!("  [ ] {l}");
+        }
+    }
+    if !confirm {
+        println!("Dry run: nothing changed. Run again with --confirm.");
     }
 }

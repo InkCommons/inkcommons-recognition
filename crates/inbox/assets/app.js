@@ -15,7 +15,7 @@ const strings = {
     at: 'Time', kind: 'Kind', uses: 'Uses', input: 'Input', by: 'By',
     privacy: 'Private service. Nothing leaves this machine. Publication of any ink needs a separate explicit go.',
     sender: 'Sender of the e-mail (optional)', senderFrom: 'Sender address', senderReceived: 'Date received',
-    senderSubject: 'Subject',
+    senderSubject: 'Subject', senderNotice: 'Notice version',
     senderHelp: 'Kept only in the private consent register, to answer the writer’s requests; never in the log. Applies to the ZIPs sent next.',
     registered: 'sender recorded', notRegistered: 'sender not recorded',
     accepted: 'accepted', quarantined: 'quarantined', rejected: 'rejected', sending: 'sending…',
@@ -29,7 +29,7 @@ const strings = {
     note: 'Note', routeEval: 'Evaluate', routeTrain: 'Mark for training', routeExclude: 'Exclude',
     routeClear: 'Clear route', selectPage: 'Select this page', page: 'Page', previous: '←', next: '→',
     unreadable: 'not a capture inkinbox can read', legacy: 'filed by hand', yes: 'yes', no: 'no',
-    type: 'Type', list: 'List / set', licence: 'Licence', inputMethod: 'Input method', guessed: 'page guessed',
+    type: 'Type', list: 'List / set', licence: 'Licence', inputMethod: 'Input method', guessed: 'page guessed', correctedOn: 'corrected by the writer on', recordedAs: 'recorded',
     device: 'Device', language: 'Language', guides: 'Guides', pressure: 'Pressure range', counts: 'Counts',
     pointers: 'Pointer types', penAsMouse: 'pen strokes reported as mouse',
     run: 'Evaluate run', readingTypes: 'Reading types', source: 'Source', own: 'maintainer’s own ink (private)',
@@ -89,7 +89,7 @@ const strings = {
     recent: 'Réceptions récentes', at: 'Heure', kind: 'Type', uses: 'Usages', input: 'Saisie', by: 'Par',
     privacy: 'Service privé. Rien ne quitte cette machine. Toute publication d’encre demande un accord explicite à part.',
     sender: 'Expéditeur du courriel (facultatif)', senderFrom: 'Adresse de l’expéditeur', senderReceived: 'Date de réception',
-    senderSubject: 'Objet',
+    senderSubject: 'Objet', senderNotice: 'Version de la notice',
     senderHelp: 'Gardé seulement dans le registre de consentement privé, pour répondre aux demandes de la personne ; jamais dans le journal. S’applique aux ZIP envoyés ensuite.',
     registered: 'expéditeur enregistré', notRegistered: 'expéditeur non enregistré',
     accepted: 'accepté', quarantined: 'en quarantaine', rejected: 'refusé', sending: 'envoi…',
@@ -104,7 +104,7 @@ const strings = {
     routeEval: 'Évaluer', routeTrain: 'Marquer pour l’entraînement', routeExclude: 'Exclure',
     routeClear: 'Retirer l’orientation', selectPage: 'Cocher cette page', page: 'Page', previous: '←', next: '→',
     unreadable: 'pas une capture lisible par inkinbox', legacy: 'classée à la main', yes: 'oui', no: 'non',
-    type: 'Type', list: 'Liste / jeu', licence: 'Licence', inputMethod: 'Mode de saisie', guessed: 'deviné par la page',
+    type: 'Type', list: 'Liste / jeu', licence: 'Licence', inputMethod: 'Mode de saisie', guessed: 'deviné par la page', correctedOn: 'corrigé par la personne le', recordedAs: 'enregistré',
     device: 'Appareil', language: 'Langue', guides: 'Guides', pressure: 'Plage de pression', counts: 'Comptes',
     pointers: 'Types de pointeur', penAsMouse: 'traits de stylet signalés comme souris',
     run: 'Passe Évaluer', readingTypes: 'Types de lecture', source: 'Source',
@@ -262,6 +262,7 @@ async function session() {
   try {
     const s = await api('api/session', { headers: headers() });
     csrf = s.csrf;
+    if (s.notice && !$('sender-notice').value) $('sender-notice').value = s.notice;
     signedIn = true;
     $('who').textContent = `${t('signedIn')} ${s.user}`;
     $('login').hidden = true;
@@ -486,7 +487,7 @@ async function rawForm(file) {
 async function register(sha256, note) {
   const body = {
     sha256, from: $('sender-from').value.trim(), received: $('sender-received').value,
-    subject: $('sender-subject').value.trim(),
+    subject: $('sender-subject').value.trim(), notice: $('sender-notice').value.trim(),
   };
   if (!body.from && !body.received && !body.subject) return;
   try {
@@ -664,7 +665,7 @@ async function captureList(page, sort = 'received', order = 'desc') {
     cell(row, c.set ?? c.list ?? '');
     cell(row, c.samples ?? '');
     cell(row, uses(c.uses));
-    cell(row, c.input ?? '');
+    cell(row, c.input_recorded ? `${c.input} (${t('recordedAs')}: ${c.input_recorded})` : (c.input ?? ''));
     for (const [, , node] of DATE_COLUMNS) cell(row, '', 'date').append(node(c.dates));
   }
   pager($('list-pager'), data.page, data.pages, p => listHref(data.sort, data.order, p));
@@ -1371,6 +1372,9 @@ function pointers(m) {
 function metaRows(m) {
   const input = m.input?.guessed && m.input.guessed !== m.input.method
     ? `${m.input.method} (${t('guessed')}: ${m.input.guessed})` : m.input?.method;
+  const inputShown = m.input?.corrected
+    ? `${input} (${t('correctedOn')} ${m.input.corrected.at.slice(0, 10)}, ${t('recordedAs')}: ${m.input.recorded}; ${m.input.corrected.note})`
+    : input;
   const guides = m.guides?.samples
     ? `${m.guides.samples} ${t('withGuides')}` +
       (m.guides.x_height ? `, ${t('xHeight')} ${m.guides.x_height.map(x => Math.round(x)).join('–')} px` : '')
@@ -1384,7 +1388,7 @@ function metaRows(m) {
     m.split ? `(${m.split})` : null, m.draw ? `${m.draw.pool} · ${m.draw.category}` : null].filter(Boolean).join(' · ');
   return [
     ['type', m.kind], ['list', list], ['licence', m.licence ?? t('none')],
-    ['uses', uses(m.uses) + (m.own ? ` — ${t('own')}` : '')], ['inputMethod', input],
+    ['uses', uses(m.uses) + (m.own ? ` — ${t('own')}` : '')], ['inputMethod', inputShown],
     ['device', m.device], ['language', m.language], ['guides', guides],
     ['pressure', m.pressure ? `${m.pressure.min.toFixed(3)} – ${m.pressure.max.toFixed(3)}` : t('none')],
     ['pointers', pointers(m)],

@@ -820,6 +820,7 @@ pub fn refresh_words_index(ctx: &Context) -> Result<usize, String> {
     let mut rows = String::new();
     let mut count = 0;
     let mut seen = std::collections::BTreeSet::new();
+    let registry = crate::registry::load(&ctx.private_root)?;
     for entry in read_log(ctx) {
         if entry["status"] != "accepted" || entry["kind"] != "words" {
             continue;
@@ -846,11 +847,20 @@ pub fn refresh_words_index(ctx: &Context) -> Result<usize, String> {
             .get("manifest.json")
             .and_then(|m| serde_json::from_slice(m).ok())
             .unwrap_or_default();
+        // The writer's later correction of the input method, with the original.
+        let correction = crate::registry::corrected(
+            &registry,
+            folder.trim_start_matches("captures/"),
+            sum,
+            "input",
+        );
+        let input = correction.map_or(c.input.as_str(), |x| x.value.as_str());
+        let recorded = correction.map(|_| c.input.as_str());
         for (i, s) in c.samples.iter().enumerate() {
             let row = json!({
                 "zip_sha256": sum, "folder": folder, "zip": name, "sample": s.id,
                 "language": c.language, "list": c.list, "set": c.set_name(),
-                "evaluation": c.evaluation, "training": c.training, "input": c.input,
+                "evaluation": c.evaluation, "training": c.training, "input": input, "input_recorded": recorded,
                 "prompt": s.prompt, "text": s.text, "strokes": s.strokes,
                 "reading_errors": s.reading.map(|r| r.0), "reading_cer": s.reading.map(|r| r.1),
                 "lang": manifest["samples"][i].get("lang"),
