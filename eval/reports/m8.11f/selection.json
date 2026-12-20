@@ -1,0 +1,231 @@
+{
+  "adopt": true,
+  "best_per_arm": {
+    "none": {
+      "S": 70.21,
+      "arm": "none",
+      "exact": 22.5,
+      "formulas": 40,
+      "relations": 87.39,
+      "symbols": 65.74,
+      "weight": 0.0,
+      "within2": 57.49999999999999
+    },
+    "p-lm": {
+      "S": 75.65666666666665,
+      "arm": "p-lm",
+      "exact": 32.5,
+      "formulas": 40,
+      "relations": 94.67999999999999,
+      "symbols": 72.28999999999999,
+      "weight": 0.25,
+      "within2": 60.0
+    },
+    "p-text": {
+      "S": 75.65666666666665,
+      "arm": "p-text",
+      "exact": 32.5,
+      "formulas": 40,
+      "relations": 94.67999999999999,
+      "symbols": 72.28999999999999,
+      "weight": 0.25,
+      "within2": 60.0
+    },
+    "s-lm": {
+      "S": 73.26333333333334,
+      "arm": "s-lm",
+      "exact": 32.5,
+      "formulas": 40,
+      "relations": 93.0,
+      "symbols": 71.78999999999999,
+      "weight": 0.4,
+      "within2": 55.00000000000001
+    },
+    "s-text": {
+      "S": 73.26333333333334,
+      "arm": "s-text",
+      "exact": 32.5,
+      "formulas": 40,
+      "relations": 93.0,
+      "symbols": 71.78999999999999,
+      "weight": 0.4,
+      "within2": 55.00000000000001
+    },
+    "trigram": {
+      "S": 74.52666666666666,
+      "arm": "trigram",
+      "exact": 30.0,
+      "formulas": 40,
+      "relations": 93.28,
+      "symbols": 72.8,
+      "weight": 0.25,
+      "within2": 57.49999999999999
+    }
+  },
+  "pick": "p-text",
+  "pick_S": 75.65666666666665,
+  "readings": [
+    {
+      "S": 70.21,
+      "arm": "none",
+      "exact": 22.5,
+      "formulas": 40,
+      "relations": 87.39,
+      "symbols": 65.74,
+      "weight": 0.0,
+      "within2": 57.49999999999999
+    },
+    {
+      "S": 72.49666666666667,
+      "arm": "trigram",
+      "exact": 27.500000000000004,
+      "formulas": 40,
+      "relations": 92.72,
+      "symbols": 69.77,
+      "weight": 0.15,
+      "within2": 55.00000000000001
+    },
+    {
+      "S": 74.52666666666666,
+      "arm": "trigram",
+      "exact": 30.0,
+      "formulas": 40,
+      "relations": 93.28,
+      "symbols": 72.8,
+      "weight": 0.25,
+      "within2": 57.49999999999999
+    },
+    {
+      "S": 72.69,
+      "arm": "trigram",
+      "exact": 32.5,
+      "formulas": 40,
+      "relations": 93.28,
+      "symbols": 72.28999999999999,
+      "weight": 0.4,
+      "within2": 52.5
+    },
+    {
+      "S": 75.39666666666666,
+      "arm": "p-text",
+      "exact": 30.0,
+      "formulas": 40,
+      "relations": 94.39999999999999,
+      "symbols": 71.78999999999999,
+      "weight": 0.15,
+      "within2": 60.0
+    },
+    {
+      "S": 75.65666666666665,
+      "arm": "p-text",
+      "exact": 32.5,
+      "formulas": 40,
+      "relations": 94.67999999999999,
+      "symbols": 72.28999999999999,
+      "weight": 0.25,
+      "within2": 60.0
+    },
+    {
+      "S": 73.81333333333333,
+      "arm": "p-text",
+      "exact": 32.5,
+      "formulas": 40,
+      "relations": 94.39999999999999,
+      "symbols": 72.04,
+      "weight": 0.4,
+      "within2": 55.00000000000001
+    },
+    {
+      "S": 72.43333333333334,
+      "arm": "s-text",
+      "exact": 27.500000000000004,
+      "formulas": 40,
+      "relations": 93.28,
+      "symbols": 69.02000000000001,
+      "weight": 0.15,
+      "within2": 55.00000000000001
+    },
+    {
+      "S": 71.76666666666667,
+      "arm": "s-text",
+      "exact": 27.500000000000004,
+      "formulas": 40,
+      "relations": 93.28,
+      "symbols": 69.52000000000001,
+      "weight": 0.25,
+      "within2": 52.5
+    },
+    {
+      "S": 73.26333333333334,
+      "arm": "s-text",
+      "exact": 32.5,
+      "formulas": 40,
+      "relations": 93.0,
+      "symbols": 71.78999999999999,
+      "weight": 0.4,
+      "within2": 55.00000000000001
+    },
+    {
+      "S": 75.22000000000001,
+      "arm": "p-lm",
+      "exact": 30.0,
+      "formulas": 40,
+      "relations": 94.12,
+      "symbols": 71.54,
+      "weight": 0.15,
+      "within2": 60.0
+    },
+    {
+      "S": 75.65666666666665,
+      "arm": "p-lm",
+      "exact": 32.5,
+      "formulas": 40,
+      "relations": 94.67999999999999,
+      "symbols": 72.28999999999999,
+      "weight": 0.25,
+      "within2": 60.0
+    },
+    {
+      "S": 73.63666666666667,
+      "arm": "p-lm",
+      "exact": 32.5,
+      "formulas": 40,
+      "relations": 94.12,
+      "symbols": 71.78999999999999,
+      "weight": 0.4,
+      "within2": 55.00000000000001
+    },
+    {
+      "S": 72.43333333333334,
+      "arm": "s-lm",
+      "exact": 27.500000000000004,
+      "formulas": 40,
+      "relations": 93.28,
+      "symbols": 69.02000000000001,
+      "weight": 0.15,
+      "within2": 55.00000000000001
+    },
+    {
+      "S": 71.76666666666667,
+      "arm": "s-lm",
+      "exact": 27.500000000000004,
+      "formulas": 40,
+      "relations": 93.28,
+      "symbols": 69.52000000000001,
+      "weight": 0.25,
+      "within2": 52.5
+    },
+    {
+      "S": 73.26333333333334,
+      "arm": "s-lm",
+      "exact": 32.5,
+      "formulas": 40,
+      "relations": 93.0,
+      "symbols": 71.78999999999999,
+      "weight": 0.4,
+      "within2": 55.00000000000001
+    }
+  ],
+  "rules_sha256": "a81e97e1d36a0c5cd888b3664f66e192f2b088a004cc3eade108e00603dacbde",
+  "trigram_S": 74.52666666666666
+}
