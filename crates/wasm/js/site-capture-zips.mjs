@@ -85,3 +85,32 @@ function save(name, blob) {
         samples,
     }));
 }
+
+// Step 1 of the contributor path (docs/data/path-prompts.md), as Evaluate
+// writes it with ?path=1 on a French page: the step's 36 prompts of path-v1
+// in list order, seed 0, run set path-letters. Three written, by a mouse.
+// Anonymous, evaluation only, CC BY 4.0.
+{
+    const path = { pool: 'inkcommons-path-prompts', version: 1,
+        sha256: 'ac3ff55bd8c541e21070b0c3395ae437ada91f837348fb91eb41c6d6d2650b3f' };
+    const letters = [['p001', 'a'], ['p002', 'b'], ['p003', 'd']];
+    const decoding = { languages: ['fr'], maxCandidates: 4, outputType: 'text', languageModel: 'lm/fr-4.lm' };
+    const read = ['a', 'h', 'd'];
+    const samples = letters.map(([promptId, text], i) => ({
+        prompt: text, text, promptId, category: 'letters', outputType: 'text', guides,
+        lang: 'fr', startedAt: `2026-12-20T09:00:1${i}.250Z`, endedAt: `2026-12-20T09:00:1${i}.282Z`,
+        strokes: [stroke('mouse', i, 0, [0.5, 0.5, 0])],
+        reading: reading(read[i], text, 'text', decoding),
+    }));
+    const ids = Array.from({ length: 36 }, (_, i) => 'p' + String(i + 1).padStart(3, '0'));
+    await save('path-letters.zip', writeCaptureZip({
+        list: 'fr', device: 'computer', input: { method: 'mouse', guessed: 'mouse' },
+        draw: { ...path, category: 'letters', seed: 0, count: 36, ids },
+        contributor: { version: 1, credit: 'anonymous', uses: { evaluation: true, training: false } },
+        licenceAccepted: true,
+        run: { at: '2026-12-20T09:01:00.000Z', set: 'path-letters', count: 3, skipped: 0, exact: 2, cer: 1 / 3,
+            threshold: { exact: 0.7, cer: 0.1 }, low: false,
+            categories: { letters: { count: 3, exact: 2, cer: 1 / 3 } } },
+        samples,
+    }));
+}
