@@ -1,6 +1,6 @@
 # Volunteer handwriting study · Information and consent
 
-Version 1.0 of 2026-12-20
+Version 1.1 of 2026-12-20
 
 **Controller** — Sébastien Celles, InkCommons maintainer, as a private
 individual. Contact: `s.celles+inkcommons@gmail.com`.
@@ -25,6 +25,17 @@ paper shown, the software's readings and your choices. From the e-mail:
 your address, the date and the subject, kept apart from the ink to handle
 your choices and requests. We keep neither the e-mail text nor any other
 attachment.
+
+If you wish, you can also tell us the language in which you learned to
+write, the country where you learned to write (at primary school) and the
+hand you write with. These three questions are optional and “I prefer not
+to say” is the default answer. We never ask for your nationality, your
+native language, your origin or where you live. Your answers are in the
+ZIP you send us. Your browser also keeps them on this device for next
+time, and you can clear them. We use these answers only to check that our
+tests cover varied handwriting and to measure recognition errors by group.
+A group of fewer than 5 people is merged into “other”. They are never used
+to identify you or to choose who may contribute.
 
 **Adults only.** To contribute you must be at least 18 and legally an adult
 where you live. If you are a minor, send nothing, even with a parent's
@@ -120,3 +131,6 @@ By sending the ZIP, I confirm that I am at least 18, legally an adult where
 I live and submitting my own handwriting.
 
 [Protocol and sources](contribution-protocol.md#primary-sources)
+
+Changes — 1.1 (2026-12-20): three optional questions about how you learned
+to write (language, country, hand). 1.0 (2026-12-20): first version.
