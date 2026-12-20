@@ -4,8 +4,8 @@
 - Scope: the symbols the on-screen maths keyboard of the formula editor in
   the website demo offers, and vectors as used in French secondary school
   and physics.
-- Update: the Engine column follows `inkcommons-cursive` at `e303c0e`
-  (#35). Since `8ace193` (#28): own forms for ϵ ϑ ϕ ϖ ϱ ς, labelled as their
+- Update: the Engine column follows `inkcommons-cursive` at `5e3ac96`
+  (#37). Since `8ace193` (#28): own forms for ϵ ϑ ϕ ϖ ϱ ς, labelled as their
   v1 letter, and ψ Γ Θ Λ Φ Ψ in the formula path. Since `1831a5c` (#26): an
   empty group or an editor placeholder is an empty box. Since `0b4ac02`: a
   prime is a full-size stroke at the top right of its base, `f^{\prime}` is
@@ -16,9 +16,14 @@
   written between bars. Since `a3a432d` (#32): `\doubleprime` and ″ are two
   primes. Since `bca0425` (#33): logic, sets, ∂, ∬ and the arc and
   hyperbolic functions. Since `39bb8c4` (#34): ζ η ι κ ϰ ν ξ υ χ ο Ξ Υ.
-  Since `e303c0e` (#35): `pmatrix`, `bmatrix` and `vmatrix`. None of these
-  is in vocabulary v1, so synthetic training still leaves them out. Other
-  layers are unchanged.
+  Since `e303c0e` (#35): `pmatrix`, `bmatrix` and `vmatrix`. Since
+  `cd9ed42` (#36): ℕ ℤ 𝔻 ℚ ℝ ℂ, `\bar` `\hat` `\tilde` `\dot` `\ddot`,
+  `\setminus`, `\Colon`, ∇, ∮, `\sec`, `\csc` and the negated relations
+  (other `\not` uses are still refused). Since `5e3ac96` (#37): `\char`
+  codes, Greek capitals drawn like Latin ones read as Latin capitals, as in
+  recognition, and Ɛ. Bold stays plain by the maintainer's decision. None
+  of these is in vocabulary v1, so synthetic training still leaves them
+  out. Other layers are unchanged.
 - Bases audited: this repository at `045152f` (vocabulary v1,
   `inksynth-math-1`, the M8.11c prior), `inkcommons-cursive` at `6cc067b` (the
   website embeds `60cc5a8d`, which has the same symbol list), and
@@ -63,8 +68,8 @@ The other keyboard symbols, 81 rows:
 | Vocabulary v1 and canonicaliser | 35 | 4 | 42 |
 | Synthetic grammar (inksynth-math-1) | 35 | 3 | 43 |
 | LaTeX prior (M8.11c) | 35 | 3 | 43 |
-| Cursive engine (formula path) | 79 | 1 | 1 |
-| Formula editor round trip | 35 | 44 | 2 |
+| Cursive engine (formula path) | 81 | 0 | 0 |
+| Formula editor round trip | 36 | 43 | 2 |
 | Capture prompt lists | 27 | 0 | 54 |
 
 In short:
@@ -76,10 +81,9 @@ In short:
   spec places accents, vector arrows, matrices and environments outside v1.
 - The **cursive engine** draws the same set in its formula path. Since
   `8ace193` it also draws the Greek variant forms, plus ψ Γ Θ Λ Φ Ψ.
-  Since `e303c0e` it draws 79 of the 81 keyboard rows; `\Colon` and Ɛ
-  (`\char"0190`) are missing, and it still rejects the editor's `\char`
-  and `\Kappa` spellings. It draws 15 of the 16 vector constructs: only bold
-  is still drawn plain.
+  Since `5e3ac96` it draws all 81 keyboard rows and reads the editor's
+  `\char` and `\Kappa` spellings. It draws 15 of the 16 vector constructs:
+  bold is drawn plain, by the maintainer's decision.
 - The **formula editor** offers almost everything, but most of what it
   writes is rejected downstream. It sends the LaTeX to the engine without
   any rewriting, and the engine is the website's only canonicaliser.
@@ -111,7 +115,7 @@ writes `\vec`, `\overrightarrow` and `\overleftarrow`, and the norm as
 | `\overrightarrow{AB}=\overrightarrow{AC}+\overrightarrow{CB}` | ✗ | ✗ | ✗ | ✓ | ~ | ✗ | as `\overrightarrow` |
 | `\vec{u}\perp\vec{v}` | ✗ | ✗ | ✗ | ✓ | ✗ | ✗ | no `\perp` key |
 | `\vec{u}=k\vec{v}` | ✗ | ✗ | ✗ | ✓ | ~ | ✗ | as `\vec` |
-| `\mathbf{u}`, `\boldsymbol{u}` | ✗ | ✗ | ✗ | ~ | ✗ | ✗ | no key (bold menu turned off); the engine drops the bold |
+| `\mathbf{u}`, `\boldsymbol{u}` | ✗ | ✗ | ✗ | ~ | ✗ | ✗ | no key (bold menu turned off); the engine draws it plain, by the maintainer's decision |
 
 What exists, layer by layer:
 
@@ -359,7 +363,7 @@ they need a multi-row layout).
 | --- | :-: | :-: | :-: | :-: | :-: | :-: | --- | --- |
 | `,` | ✓ | ✓ | ✓ | ✓ | ✓ | ✗ | `,` |  |
 | `;` | ✗ | ✗ | ✗ | ✓ | ~ | ✗ | Shift on `,`: `;` | the engine writes it in formulas since `94097dd` |
-| `:` `::` | ✗ | ✗ | ✗ | ~ | ~ | ✗ | `\colon`, `\Colon`, option `:` | the engine writes `:` and `\colon` as two dots since `94097dd`; `\Colon` is rejected |
+| `:` `::` | ✗ | ✗ | ✗ | ✓ | ~ | ✗ | `\colon`, `\Colon`, option `:` | the engine writes `:` and `\colon` as two dots since `94097dd`, and `\Colon` since `cd9ed42` |
 | `\cdot` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | `\cdot` |  |
 | `*` | ✗ | ✗ | ✗ | ✓ | ~ | ✗ | Shift on `\cdot`: `\ast` | the engine writes ∗ since `94097dd` |
 
@@ -388,7 +392,7 @@ they need a multi-row layout).
 | `\upsilon` υ | ✗ | ✗ | ✗ | ✓ | ~ | ✗ | `\upsilon` | the engine writes it since `39bb8c4` |
 | `\chi` χ | ✗ | ✗ | ✗ | ✓ | ~ | ✗ | `\chi` | the engine writes it since `39bb8c4` |
 | `\psi` ψ | ✗ | ✗ | ✗ | ✓ | ~ | ✗ | `\psi` | the engine writes it since `8ace193` |
-| `\omicron` ο | ✓ | ✓ | ✓ | ✓ | ✓ | ✗ | `\omicron` | read as Latin o (PR below); the engine writes it since `39bb8c4` |
+| `\omicron` ο | ✓ | ✓ | ✓ | ✓ | ✓ | ✗ | `\omicron` | read as Latin o (PR below); the engine writes it since `39bb8c4`, labelled o since `5e3ac96` |
 | `\varepsilon` ϵ | ~ | ~ | ~ | ✓ | ✓ | ✗ | `\varepsilon` | alias of `\epsilon` by design (one handwritten letter); the engine draws its own form since `8ace193`, labelled `\epsilon` |
 | `\varphi` ϕ | ~ | ~ | ~ | ✓ | ✓ | ✗ | `\varphi` | alias of `\phi`; own form in the engine, labelled `\phi` |
 | `\vartheta` ϑ | ✗ | ✗ | ✗ | ✓ | ~ | ✗ | `\vartheta` | own form in the engine since `8ace193`, labelled `\theta` |
@@ -410,16 +414,16 @@ they need a multi-row layout).
 | `\Psi` Ψ | ✗ | ✗ | ✗ | ✓ | ~ | ✗ | `\Psi` | the engine writes it since `8ace193` |
 | `\Xi` Ξ | ✗ | ✗ | ✗ | ✓ | ~ | ✗ | `\Xi` | the engine writes it since `39bb8c4` |
 | `\Upsilon` Υ | ✗ | ✗ | ✗ | ✓ | ~ | ✗ | `\Upsilon` | the engine writes it since `39bb8c4` |
-| Α Β Ε Ζ Η Ι Κ Μ Ν Ο Ρ Τ Χ | ✓ | ✓ | ✓ | ✓ | ~ | ✓ | `\char\"0391` … `\char\"03A7`; Κ: `\Kappa` | read as Latin capitals (PR below); the engine rejects `\char` and `\Kappa` |
+| Α Β Ε Ζ Η Ι Κ Μ Ν Ο Ρ Τ Χ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | `\char\"0391` … `\char\"03A7`; Κ: `\Kappa` | read as Latin capitals by recognition and, since `5e3ac96`, by the engine |
 | ϒ (`\varUpsilon`) | ✗ | ✗ | ✗ | ✓ | ✗ | ✗ | no key | the engine writes it as Υ since `39bb8c4` |
-| Ɛ | ✗ | ✗ | ✗ | ✗ | ~ | ✗ | `\char\"0190` | Latin capital open E (U+0190), not Greek |
+| Ɛ | ✗ | ✗ | ✗ | ✓ | ~ | ✗ | `\char\"0190` | Latin capital open E (U+0190), not Greek; the engine draws it since `5e3ac96`, labelled Ɛ (outside v1) |
 
 Greek capitals drawn like Latin ones (Α Β Ε Ζ Η Ι Κ Μ Ν Ο Ρ Τ Χ) are not
 separate symbols. Ink cannot tell them apart, so they are canonicalised to
 the Latin capital, and lowercase omicron to `o`. The formula editor writes
 them as `\char"0391` and so on, and Κ as `\Kappa`. The recognition
-canonicaliser now reads all of these. The engine still rejects them, and
-that fix has been sent to the engine agent.
+canonicaliser now reads all of these, and so does the engine since
+`5e3ac96` (cursive #37).
 
 ## Round-trip findings
 
@@ -445,7 +449,7 @@ to recognition:
    this up with its engine bump.
 2. **Editor spellings**: `\exponentialE`, `\mathrm{d}`, `\char"0391`,
    `\Kappa`, `\omicron`, `\lvert`, `\operatorname{…}`. Recognition now
-   accepts them; the engine accepts some and was sent the rest.
+   accepts them, and so does the engine since `5e3ac96`.
 3. **`f^{\prime}`**: the prime key writes a superscript prime. Recognition
    reads `f^\prime` as `f ^ { ' }`, a deliberate and tested canonical form,
    but it reads handwritten `f'` as `f '`. The two never compare equal.
@@ -472,7 +476,8 @@ to recognition:
   were sent to the engine agent, which owns `inkcommons-cursive`. Merged
   since: #26 (empty boxes), #28 (Greek), #30 (primes, ∘), #31 (vectors and
   the editor's symbols), #32 (double prime), #33 (logic, sets, calculus),
-  #34 (Greek), #35 (matrices).
+  #34 (Greek), #35 (matrices), #36 (number sets, accents, negations),
+  #37 (`\char` spellings, Greek capitals).
 
 ### Can enter M8.11e without touching its rules
 
