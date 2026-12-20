@@ -690,3 +690,4 @@ end
     @test !m811f_choose(RULES, w)["adopt"]
 end
 end
+include("noise.jl")
