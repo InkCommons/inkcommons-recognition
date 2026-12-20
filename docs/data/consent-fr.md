@@ -1,6 +1,6 @@
 # Étude sur l’écriture manuscrite · Information et consentement
 
-Version 1.0 du 2026-12-20
+Version 1.1 du 2026-12-20
 
 **Responsable du traitement** — Sébastien Celles, mainteneur d’InkCommons,
 à titre personnel. Contact : `s.celles+inkcommons@gmail.com`.
@@ -26,6 +26,19 @@ et le type de pointeur, le papier affiché, les lectures du logiciel et vos
 choix. Depuis l’e-mail : votre adresse, la date et l’objet, gardés à part
 des tracés pour gérer vos choix et vos demandes. Nous ne gardons ni le
 texte de l’e-mail ni une autre pièce jointe.
+
+Si vous le souhaitez, vous pouvez aussi indiquer la langue dans laquelle
+vous avez appris à écrire, le pays où vous avez appris à écrire (à l’école
+primaire) et la main avec laquelle vous écrivez. Ces trois questions sont
+facultatives et « Je préfère ne pas répondre » est la réponse par défaut.
+Nous ne demandons jamais votre nationalité, votre langue maternelle, vos
+origines ni l’endroit où vous vivez. Vos réponses figurent dans le ZIP que
+vous nous envoyez. Votre navigateur les garde aussi sur cet appareil pour
+la prochaine fois, et vous pouvez les effacer. Ces réponses servent
+uniquement à vérifier que nos tests couvrent des écritures variées et à
+mesurer les erreurs de reconnaissance par groupe. Un groupe de moins de
+5 personnes est fusionné dans « autre ». Elles ne servent jamais à vous
+identifier ni à choisir qui peut contribuer.
 
 **Réservé aux personnes majeures.** Pour contribuer, vous devez avoir au
 moins 18 ans et être majeur là où vous vivez. Si vous êtes mineur,
@@ -134,3 +147,7 @@ En envoyant le ZIP, je confirme avoir au moins 18 ans, être légalement
 adulte là où je vis et fournir ma propre écriture.
 
 [Protocole et sources](contribution-protocol.md#primary-sources)
+
+Modifications — 1.1 (2026-12-20) : trois questions facultatives sur la
+façon dont vous avez appris à écrire (langue, pays, main). 1.0
+(2026-12-20) : première version.

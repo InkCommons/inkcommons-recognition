@@ -308,7 +308,7 @@ path or hostname: they go in this file only.
 private_root = "/path/to/private"                # or $INKCOMMONS_PRIVATE
 recognition_checkout = "/path/to/inkcommons-recognition"   # optional, maths and multi-line
 rebuild_math = true                              # default; maths and multi-line corpora
-notice = "1.0"                                   # optional; notice version recorded in new consent register entries
+notice = "1.1"                                   # optional; notice version recorded in new consent register entries
 # Capture ids or folders under captures/ holding the maintainer's own ink:
 # evaluation and training allowed privately, never published. Top-level key,
 # so before the first [table].
