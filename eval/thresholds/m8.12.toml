@@ -22,7 +22,7 @@
 # data into its training keeps what M8.11d read of the old layout without
 # costing real ink.
 primary_measure = "share of real dev formulas within 2 errors, v1 formulas (R_v1)"
-decision = "non-inferiority to the base on R_v1, then guards; gains claimed only as section [statistics] allows"
+decision = "non-inferiority to the base on R_v1 (only large regressions resolvable, see [power]), then guards; gains claimed only as [selection] allows"
 
 [engine]
 # inkcommons-cursive main at this commit (the pin of Cargo.toml at
@@ -196,28 +196,55 @@ synthetic_v2 = "math-m812:valid"          # V2: grammar 3, current engine
 # fresh dev set.
 
 [statistics]
-# Unit: the formula. For each arm and formula, the within-2 outcome of each
-# seed; the arm's per-formula score is the mean over its 3 seeds.
-# Difference between two arms: paired bootstrap over the formulas of the
-# set (10,000 draws, seed 8120) of the difference in mean score, 95 %
-# interval. Sign test: exact, two-sided, on the formulas where the
-# majority-of-seeds outcome (within 2 errors in at least 2 of 3 seeds)
-# differs. Between-seed spread: the standard deviation over seeds of each
-# arm's within-2 share, always reported; a difference smaller than it is
-# not a result.
-bootstrap_draws = 10000
-bootstrap_seed = 8120
+# ADR 0041, 3.3, with the noise measured by cycle 0
+# (eval/reports/cycle0-noise-and-set-sizes.md, ml/scripts/noise.jl). Unit:
+# the formula; the "within 2 errors" outcome from label-graph errors
+# (`inkrec score-math --per-file`, `noise.jl formula-errors`).
+# - Sign test: `noise.jl sign --k 0,1,2`, exact two-sided, on the formulas
+#   where the two models' majority-of-seeds outcome (within 2 errors in at
+#   least 2 of 3 seeds) differs.
+# - Paired interval: per formula, each arm's mean outcome over its 3 seeds;
+#   paired bootstrap over the formulas of the set of the difference in mean
+#   rate, 10,000 draws, seed 20261220 (noise.jl's), 95 % interval.
+# - Between-seed spread: `noise.jl seeds --metric within2`, always
+#   reported. Cycle 0 on the 60 formulas of D: two seeds of one arm
+#   disagree on 10-18 % of the formulas, and the SD of the within-2 rate
+#   between seeds is 1.0-3.3 points. A difference of 1 or 2 formulas, or
+#   below twice the larger seed SD of the two arms, is not a result.
+# - Several arms: the order of the decision comparisons is fixed, (1)
+#   v_mix - base, (2) v_new - base, each at alpha 0.025 (Bonferroni).
+draws = 10000
+seed = 20261220
 interval = 0.95
-# Order of the decision comparisons, fixed: (1) v_mix - base, (2) v_new -
-# base, each at alpha = 0.025 (Bonferroni over the two eligible arms).
 alpha_per_comparison = 0.025
+
+[power]
+# What R can and cannot show (computed with the exact sign test at 80 %
+# power, as cycle 0's power-formulas; plainly stated in the report):
+# - R_v1 (76 formulas): at the discordant shares cycle 0 observed between
+#   neighbouring models (20-30 %), the minimum detectable difference is
+#   about 15-20 points (11-15 formulas) at alpha 0.025; at 10 % no
+#   difference up to 10 points is detectable. The 95 % interval of a
+#   difference is about +-7 to +-10 points. So on v1 formulas only a large
+#   regression (about 8 formulas or more) can be excluded or shown;
+#   smaller losses or gains cannot be told from noise at this size (cycle
+#   0: 200 formulas per half for +10 points, 400-800 for +5).
+# - R_v2 (5 formulas): too few for any rate. The base and c1 cannot read
+#   them (outside their vocabulary), so the gain there is large by
+#   construction; it is reported as counts, with the synthetic V2 gate
+#   ([selection] 2a) as the measure of v2 coverage.
+mdd_r_v1_points = [15, 20]       # at 20 % and 30 % discordance, alpha 0.025
+r_v1_interval_half_width_points = [7, 10]
 
 [selection]
 # 1. Non-inferiority on R_v1 against the base: the lower bound of the 95 %
-#    interval of (arm - base) above -margin. The margin is 4 formulas of 76
-#    (5.3 points), about the between-seed spread M8.11d and M8.11e showed on
-#    D; a smaller margin cannot be resolved on 76 formulas (ADR 0041, 2.4).
-non_inferiority_margin_formulas = 4
+#    paired interval of (arm - base) above -10 points (8 formulas of 76),
+#    the regression this set can resolve ([power]); and no sign test at
+#    p < 0.025 in favour of the base. A smaller margin cannot be resolved
+#    on 76 formulas; the report says that smaller losses are not excluded.
+non_inferiority_margin_points = 10.0
+#    The arm's mean within-2 rate on R_v1 is also reported against the
+#    base's with the seed spreads, as a description, not a decision.
 # 2. Guards (synthetic: both layouts, stated explicitly):
 #    a. Current layout, with a floor: V1n exact rate at least c1's minus
 #       2.0 points (c1 is the v1-vocabulary model on this layout at the
@@ -236,12 +263,16 @@ v2_new_class_recall_min = 0.80
 #       (per-class confusions), the old layout is judged to matter and the
 #       margin is narrowed for the next cycle.
 v1_old_layout_max_drop_points = 10.0
-#    c. Real ink per category (R_v1, list 5 categories and lists 2 and 4 as
-#       their own groups; small categories in numbers of formulas): no
-#       group of at least 5 formulas loses more than 2 formulas within two
-#       errors (majority of seeds) against the base.
+#    c. Real ink per category, as error counts (ADR 0041, 3.3): groups are
+#       the list 5 categories, list 2 and the list 4 dev half. For each
+#       group, the sum of label-graph errors of its formulas (mean over
+#       seeds, a wrong structure counted as the formula's symbol count)
+#       may rise by at most max(3, 25 % of the base's sum) against the
+#       base, and at most 2 of its formulas may leave "within 2 errors"
+#       (majority of seeds). These limits are coarse: with 2 to 3 formulas
+#       per list 5 category only a collapse shows.
 category_max_loss_formulas = 2
-category_min_size = 5
+category_max_error_rise = { absolute = 3, relative = 0.25 }
 # 3. Winner, in the order of [statistics]: v_mix if it passes 1 and 2;
 #    else v_new if it passes; else no model, the base stays. If both pass,
 #    v_new replaces v_mix only if v_new - v_mix on R_v1 has a 95 % interval
@@ -249,7 +280,9 @@ category_min_size = 5
 # 4. Release seed (only if a model is proposed): the winner's seed with the
 #    highest within-2 share on R_v1 (uses R once more; the report says so).
 # A gain over the base is claimed, beyond non-inferiority, only if the
-# interval on R_v1 excludes zero and the sign test gives p < 0.025.
+# interval on R_v1 excludes zero, the sign test gives p < 0.025 (at least
+# 6 fixed and none broken, or the equivalent), and the difference exceeds
+# twice the seed SD; [power] says how unlikely that is at this size.
 
 [decoding]
 # Registered decoding arm, decided on R with the release seed and prior:
@@ -263,7 +296,8 @@ category_min_size = 5
 #           first; it never builds a reading. It counts no violation on the
 #           220 references of lists 1 to 4 and math-eval-v1.
 # Kept if, against the default (single model, structure off, as M8.11e
-# kept), the sign test on R at p < 0.05 favours it and no group of [selection]
+# kept), the sign test on R at p < 0.05 favours it (at least 6 fixed and
+# none broken, or the equivalent) and no group of [selection]
 # 2c loses more than 2 formulas. It may be read on the M8.11d models later
 # as a separate diagnostic (ADR 0041, cycle 2); it is not part of M8.11e,
 # whose rule is frozen.
@@ -287,10 +321,11 @@ logic = ["\\forall", "\\exists", "\\nexists", "\\neg", "\\Rightarrow", "\\Leftar
 # or extracted; reserved for this reading) and the list 5 test split (38
 # formulas: 29 v1, 9 v2). The frozen configuration and the base are read
 # side by side, with the statistics of [statistics] on the v1 formulas
-# (T_v1, 69 formulas); the 9 v2 formulas are reported apart. The proposal
-# stands if the non-inferiority of [selection] 1 holds on T_v1 (margin 4
-# formulas); a gain is claimed only as [selection] allows. Nobody reads
+# (T_v1, 69 formulas, the same limits of [power]); the 9 v2 formulas are
+# reported apart. The proposal stands if the non-inferiority of [selection]
+# 1 holds on T_v1 (margin 10 points); a gain is claimed only as
+# [selection] allows. Nobody reads
 # these splits before. Publishing any model needs the maintainer's explicit
 # go (trained on private ink).
 lists = ["4:test", "5:test"]
-non_inferiority_margin_formulas = 4
+non_inferiority_margin_points = 10.0
