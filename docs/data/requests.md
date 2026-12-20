@@ -8,20 +8,16 @@ participant notice, reviewed separately.
 
 ## At intake
 
-1. File the ZIP with the sender's address, the date received, the subject
-   and the version of the participant notice in force, currently `1.0`:
-   `inkinbox ingest --from … --received … --subject … --notice 1.1`.
-   The register keeps a notice version only when it is given. The upload
-   page has sender fields but no notice field: after filing a ZIP from the
-   page, set the version by hand (step 4).
-2. Check that the report says the sender was recorded, then delete the
-   e-mail.
-3. A ZIP filed earlier without any register entry:
-   `inkinbox consent add <SHA-256 of the ZIP> --from … --received … --subject … --notice 1.1`.
-4. An entry that exists without a notice version: `consent add` refuses a
-   ZIP that already has an entry, so edit the register by hand, as in
-   [editing the register by hand](#editing-the-register-by-hand): add
-   `"notice": "1.0"` to that entry.
+1. Drop or choose the ZIP, enter the sender details, check the notice
+   version in force at intake and send. The command-line equivalent is
+   `inkinbox ingest --from … --received … --subject … --notice VERSION ZIP`.
+2. Check the sender confirmation before deleting the e-mail.
+3. If you omitted the address, open the filed ZIP in *Captures* and choose
+   *Add sender address*. For a session this covers all runs. To supply all
+   details for a ZIP without any entry, use
+   `inkinbox consent add SHA256 --from … --received … --subject … --notice VERSION`.
+4. A late address leaves the notice unchanged or unknown. If you know the
+   applicable version, use `inkinbox consent notice ENTRY VERSION` to record it.
 
 ## When a request arrives
 

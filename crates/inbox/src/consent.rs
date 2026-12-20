@@ -446,6 +446,113 @@ fn filed_from(log: &[Value], upload: &str) -> Vec<Filed> {
         .collect()
 }
 
+/// Only these flags cross the HTTP boundary. Resolve a session run back to
+/// the original upload so that one e-mail still covers all its filed runs.
+#[derive(Serialize)]
+pub(crate) struct SenderSlot {
+    recorded: bool,
+    session: bool,
+    #[serde(skip)]
+    upload: String,
+    #[serde(skip)]
+    entry: Option<usize>,
+}
+
+pub(crate) fn sender_slot(
+    l: &store::Loaded,
+    log: &[Value],
+    register: &Register,
+) -> Option<SenderSlot> {
+    if !l.verified || !matches!(l.source, store::Source::Zip { .. }) {
+        return None;
+    }
+    let place = format!("captures/{}", l.id);
+    let row = log.iter().rev().find(|r| {
+        r["status"] == "accepted" && r["destination"] == place && r["sha256"] == l.sha256
+    })?;
+    let session = !row["session"].is_null();
+    let source = if session {
+        let id = row["session"]["id"].as_str()?;
+        log.iter().rev().find(|s| {
+            s["status"] == "session"
+                && s["session"] == id
+                && s["runs"].as_array().is_some_and(|runs| {
+                    runs.iter()
+                        .any(|r| r["destination"] == place && r["run"] == row["session"]["run"])
+                })
+        })?
+    } else {
+        row
+    };
+    let upload = source["sha256"].as_str()?;
+    let filed = filed_from(log, upload);
+    if !filed
+        .iter()
+        .any(|c| c.place == place && c.sha256 == l.sha256)
+        || (session && source["runs"].as_array()?.len() != filed.len())
+    {
+        return None;
+    }
+    let mut slot = SenderSlot {
+        recorded: false,
+        session,
+        upload: upload.into(),
+        entry: None,
+    };
+    for (i, e) in register.entries.iter().enumerate() {
+        let matches_upload = e.upload.as_ref().is_some_and(|u| u.sha256 == upload);
+        let overlaps = e.captures.iter().any(|c| {
+            filed
+                .iter()
+                .any(|f| f.place == c.place || f.sha256 == c.sha256)
+        });
+        if !matches_upload && !overlaps {
+            continue;
+        }
+        // Fail closed on overlapping or partial records and pending erasure.
+        if slot.entry.is_some()
+            || !matches_upload
+            || e.restricted
+            || e.erasure.is_some()
+            || e.sender_hash.is_some()
+            || e.captures.len() != filed.len()
+            || !filed.iter().all(|f| {
+                e.captures
+                    .iter()
+                    .any(|c| c.place == f.place && c.sha256 == f.sha256)
+            })
+        {
+            return None;
+        }
+        slot.entry = Some(i);
+        slot.recorded = e.sender.is_some();
+    }
+    Some(slot)
+}
+
+/// Fill a missing address only. The caller has reopened the capture and
+/// checked its digest. Never backdate the current notice onto an old ZIP.
+pub(crate) fn add_sender(
+    ctx: &Context,
+    l: &store::Loaded,
+    address: String,
+    by: &str,
+) -> Result<(), String> {
+    let mut register = load(&ctx.private_root)?;
+    let slot = sender_slot(l, &ingest::read_log(ctx), &register)
+        .filter(|s| !s.recorded)
+        .ok_or("no available sender slot")?;
+    if let Some(i) = slot.entry {
+        let e = &mut register.entries[i];
+        e.sender = Some(address);
+        e.history.push(event(by, "sender-added", ""));
+        save(&ctx.private_root, &register)
+    } else {
+        let sender = Sender::new(Some(&address), None, None, None)?;
+        record(ctx, &slot.upload, &sender, by).map(|_| ())
+    }
+}
+
 /// Record the sender of an uploaded ZIP already filed (`sha256` of the ZIP
 /// as uploaded). Returns the new entry's id. The address and subject never
 /// leave the register.
@@ -472,7 +579,7 @@ pub fn record(ctx: &Context, upload: &str, sender: &Sender, by: &str) -> Result<
     let file = log
         .iter()
         .rev()
-        .find(|r| r["sha256"] == upload.as_str())
+        .find(|r| r["sha256"] == upload.as_str() && r["status"] != "rejected")
         .and_then(|r| r["file"].as_str())
         .unwrap_or("capture.zip")
         .to_string();

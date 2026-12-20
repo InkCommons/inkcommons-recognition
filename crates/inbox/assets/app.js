@@ -16,7 +16,12 @@ const strings = {
     privacy: 'Private service. Nothing leaves this machine. Publication of any ink needs a separate explicit go.',
     sender: 'Sender of the e-mail (optional)', senderFrom: 'Sender address', senderReceived: 'Date received',
     senderSubject: 'Subject', senderNotice: 'Notice version',
-    senderHelp: 'Kept only in the private consent register, to answer the writer’s requests; never in the log. Applies to the ZIPs sent next.',
+    pendingZips: 'ZIPs ready to send', sendZips: 'Send ZIPs', sendWithout: 'Send without an address', cancelZips: 'Cancel selection',
+    senderHelp: 'Select ZIPs, then check the sender before sending. These details apply to every ZIP listed above and stay in the private consent register. You can add a missing address later on the capture page.',
+    addSender: 'Add sender address', saveSender: 'Save address', senderSaved: 'Sender address recorded',
+    oneSender: 'Saved only in the private register for this ZIP. Check the address before saving. It cannot be replaced here.',
+    sessionSender: 'One address covers all runs in this session ZIP. Check it before saving to the private register. It cannot be replaced here.',
+    senderFailed: 'Could not confirm the save. Check the address and reload this capture before trying again.',
     registered: 'sender recorded', notRegistered: 'sender not recorded',
     accepted: 'accepted', quarantined: 'quarantined', rejected: 'rejected', sending: 'sending…',
     signedIn: 'Signed in as', badToken: 'Sign-in failed', none: 'none', evaluation: 'evaluation',
@@ -96,7 +101,12 @@ const strings = {
     privacy: 'Service privé. Rien ne quitte cette machine. Toute publication d’encre demande un accord explicite à part.',
     sender: 'Expéditeur du courriel (facultatif)', senderFrom: 'Adresse de l’expéditeur', senderReceived: 'Date de réception',
     senderSubject: 'Objet', senderNotice: 'Version de la notice',
-    senderHelp: 'Gardé seulement dans le registre de consentement privé, pour répondre aux demandes de la personne ; jamais dans le journal. S’applique aux ZIP envoyés ensuite.',
+    pendingZips: 'ZIP en attente d’envoi', sendZips: 'Envoyer les ZIP', sendWithout: 'Envoyer sans adresse', cancelZips: 'Annuler la sélection',
+    senderHelp: 'Déposez les ZIP, puis vérifiez l’expéditeur avant de les envoyer. Ces informations s’appliquent à tous les ZIP listés et restent dans le registre privé de consentement. Vous pourrez ajouter une adresse manquante sur la fiche de la capture.',
+    addSender: 'Ajouter l’adresse de l’expéditeur', saveSender: 'Enregistrer l’adresse', senderSaved: 'Adresse de l’expéditeur enregistrée',
+    oneSender: 'L’adresse sera conservée uniquement dans le registre privé pour ce ZIP. Vérifiez-la avant de valider, vous ne pourrez pas la remplacer ici.',
+    sessionSender: 'Cette adresse sera associée à toutes les étapes du ZIP de session dans le registre privé. Vérifiez-la avant de valider, vous ne pourrez pas la remplacer ici.',
+    senderFailed: 'Enregistrement non confirmé. Vérifiez l’adresse et rechargez la fiche avant de réessayer.',
     registered: 'expéditeur enregistré', notRegistered: 'expéditeur non enregistré',
     accepted: 'accepté', quarantined: 'en quarantaine', rejected: 'refusé', sending: 'envoi…',
     signedIn: 'Connecté en tant que', badToken: 'Échec de connexion', none: 'aucun', evaluation: 'évaluation',
@@ -267,6 +277,7 @@ function uses(u) {
 // Session and views.
 
 function show(view) {
+  if (view !== 'detail') resetSender();
   for (const id of ['upload', 'list', 'detail']) $(id).hidden = id !== view;
 }
 
@@ -497,32 +508,71 @@ async function rawForm(file) {
 
 // The sender of the e-mail, when given, goes to the private consent register
 // in a JSON body (never in a URL), linked to the ZIP's SHA-256.
-async function register(sha256, note) {
-  const body = {
-    sha256, from: $('sender-from').value.trim(), received: $('sender-received').value,
-    subject: $('sender-subject').value.trim(), notice: $('sender-notice').value.trim(),
-  };
+async function register(sha256, sender, note) {
+  const body = { sha256, ...sender };
   if (!body.from && !body.received && !body.subject) return;
   try {
     await api('api/consent', {
       method: 'POST', body: JSON.stringify(body),
       headers: headers({ 'Content-Type': 'application/json', 'X-CSRF-Token': csrf }),
     });
-    note.append(note.textContent ? '; ' : '', t('registered'));
-  } catch (e) {
-    note.append(note.textContent ? '; ' : '', `${t('notRegistered')}: ${e.message}`);
+    if (sender.from) note.append(note.textContent ? '; ' : '', t('registered'));
+    return true;
+  } catch {
+    note.append(note.textContent ? '; ' : '', t('notRegistered'));
     note.className = 'error';
   }
 }
 
-async function send(all) {
-  const inkml = all.filter(f => f.name.toLowerCase().endsWith('.inkml'));
+// Only confirmation sends a ZIP. Raw InkML keeps its own review form.
+let pendingZips = [];
+
+function displayBatch() {
+  $('pending-zips').replaceChildren(...pendingZips.map(f => el('li', f.name)));
+  $('pending-title').hidden = $('pending-zips').hidden = $('batch-actions').hidden = !pendingZips.length;
+  updateSendLabel();
+}
+
+function updateSendLabel() {
+  $('submit-zips').textContent = t($('sender-from').value.trim() ? 'sendZips' : 'sendWithout');
+}
+
+function clearBatch() {
+  pendingZips = [];
+  $('sender-from').value = $('sender-received').value = $('sender-subject').value = '';
+  displayBatch();
+}
+
+async function stageFiles(files) {
+  const inkml = files.filter(f => f.name.toLowerCase().endsWith('.inkml'));
+  pendingZips.push(...files.filter(f => !inkml.includes(f)));
+  displayBatch();
   for (const f of inkml) await rawForm(f);
-  const files = all.filter(f => !inkml.includes(f));
-  if (!files.length) return;
+}
+
+async function submitBatch(event) {
+  event.preventDefault();
+  if (!signedIn || !pendingZips.length || $('submit-zips').disabled) return;
+  const files = pendingZips;
+  const sender = {
+    from: $('sender-from').value.trim(), received: $('sender-received').value,
+    subject: $('sender-subject').value.trim(), notice: $('sender-notice').value.trim(),
+  };
+  // Snapshot once. The next selection may belong to another writer.
+  clearBatch();
+  $('submit-zips').disabled = true;
+  try {
+    await send(files, sender, csrf);
+  } finally {
+    $('submit-zips').disabled = false;
+  }
+}
+
+async function send(files, sender, sessionCsrf) {
   const table = $('results');
   table.hidden = false;
   for (const file of files) {
+    if (!signedIn || sessionCsrf !== csrf) return;
     const row = table.tBodies[0].insertRow(0);
     cell(row, file.name);
     const status = cell(row, t('sending'));
@@ -543,7 +593,16 @@ async function send(all) {
         reasons.textContent = r.runs.map(x => `${x.run} ${x.kind}: ${t(x.status)}`).join('; ');
         for (const x of r.runs) folder.append(folderLink(x.destination), ' ');
       } else folder.append(folderLink(r.destination));
-      if (r.status !== 'rejected' && r.sha256) await register(r.sha256, reasons);
+      if (!signedIn || sessionCsrf !== csrf) return;
+      if (r.status !== 'rejected' && r.sha256) {
+        const saved = await register(r.sha256, sender, reasons);
+        const capture = folder.querySelector('a');
+        if (capture && (!saved || !sender.from)) {
+          const link = el('a', t('addSender'));
+          link.href = capture.href;
+          reasons.append(reasons.textContent ? ' ' : '', link);
+        }
+      }
     } catch (e) {
       status.textContent = t('rejected');
       status.className = 'rejected';
@@ -1724,7 +1783,45 @@ function card(data, s) {
   return div;
 }
 
+// Bind the form to one loaded page. Discard drafts and ignore stale replies
+// when changing captures, paging, switching credentials or leaving the view.
+let captureRevision = 0;
+function resetSender() {
+  captureRevision++;
+  $('add-sender').open = false;
+  $('add-sender').hidden = $('sender-saved').hidden = true;
+  $('capture-sender').reset();
+  $('sender-error').textContent = '';
+  $('capture-from').disabled = $('save-sender').disabled = false;
+}
+
+async function saveSender(event) {
+  event.preventDefault();
+  if (!signedIn || !current || $('add-sender').hidden || $('save-sender').disabled) return;
+  const revision = captureRevision;
+  const { id, sha256 } = current.meta;
+  const from = $('capture-from').value.trim();
+  $('capture-from').disabled = $('save-sender').disabled = true;
+  $('sender-error').textContent = '';
+  try {
+    const saved = await api('api/capture/sender', {
+      method: 'POST', body: JSON.stringify({ id, sha256, from }),
+      headers: headers({ 'Content-Type': 'application/json', 'X-CSRF-Token': csrf }),
+    });
+    if (revision !== captureRevision) return;
+    if (saved.recorded !== true) throw new Error();
+    resetSender();
+    $('sender-saved').hidden = false;
+  } catch {
+    if (revision !== captureRevision) return;
+    $('sender-error').textContent = t('senderFailed');
+    $('capture-from').disabled = $('save-sender').disabled = false;
+  }
+}
+
 async function capturePage(id, page) {
+  resetSender();
+  const revision = captureRevision;
   stopReplays();
   $('detail-error').textContent = '';
   $('detail-title').textContent = id;
@@ -1737,11 +1834,16 @@ async function capturePage(id, page) {
   try {
     data = await api(`api/capture?id=${encodeURIComponent(id)}&page=${page}`, { headers: headers() });
   } catch (e) {
+    if (revision !== captureRevision) return;
     $('detail-error').textContent = e.message;
     $('meta').replaceChildren();
     return;
   }
+  if (revision !== captureRevision) return;
   current = data;
+  $('sender-saved').hidden = !data.sender?.recorded;
+  $('add-sender').hidden = data.sender?.recorded !== false;
+  $('sender-scope').textContent = t(data.sender?.session ? 'sessionSender' : 'oneSender');
   dl($('dates'), dateRows(data.dates));
   dl($('meta'), metaRows(data.meta));
   if (renderAnalysis(data.analysis, data)) startPolling(id);
@@ -1867,6 +1969,7 @@ document.addEventListener('DOMContentLoaded', () => {
     lang = lang === 'fr' ? 'en' : 'fr';
     sessionStorage.setItem('lang', lang);
     translate();
+    updateSendLabel();
     for (const target of document.querySelectorAll('.replay-settings')) settingsControls(target);
     route().catch(() => {});
   });
@@ -1875,10 +1978,13 @@ document.addEventListener('DOMContentLoaded', () => {
   const logout = $('logout');
   if (logout.getAttribute('href')) logout.hidden = false;
   logout.addEventListener('click', () => {
+    clearBatch();
+    signedIn = false;
     token = '';
     sessionStorage.removeItem('token');
   });
   $('forget').addEventListener('click', () => {
+    clearBatch();
     token = '';
     csrf = '';
     signedIn = false;
@@ -1897,18 +2003,22 @@ document.addEventListener('DOMContentLoaded', () => {
     sessionStorage.setItem('token', token);
     session();
   });
+  $('zip-batch').addEventListener('submit', submitBatch);
+  $('sender-from').addEventListener('input', updateSendLabel);
+  $('cancel-zips').addEventListener('click', clearBatch);
   const drop = $('drop');
   drop.addEventListener('dragover', event => { event.preventDefault(); drop.classList.add('over'); });
   drop.addEventListener('dragleave', () => drop.classList.remove('over'));
   drop.addEventListener('drop', event => {
     event.preventDefault();
     drop.classList.remove('over');
-    send([...event.dataTransfer.files]);
+    stageFiles([...event.dataTransfer.files]);
   });
   $('files').addEventListener('change', event => {
-    send([...event.target.files]);
+    stageFiles([...event.target.files]);
     event.target.value = '';
   });
+  $('capture-sender').addEventListener('submit', saveSender);
   $('analyse').addEventListener('click', analyse);
   for (const b of document.querySelectorAll('#routing [data-route]')) {
     b.addEventListener('click', () => decide(b.dataset.route));

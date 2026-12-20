@@ -1773,6 +1773,7 @@ fn the_sender_goes_to_the_consent_register_only() {
                       "subject": "[InkCommons] Contribution – words – 2026-01-01"});
     assert_eq!(post(body.clone(), "wrong").status, 403);
     let bad = post(json!({"sha256": sha, "from": "not an address"}), &r.csrf);
+    assert!(!bad.body.contains("not an address"));
     assert_eq!(bad.status, 400, "{}", bad.body);
     assert_eq!(
         post(json!({"sha256": sha, "extra": 1}), &r.csrf).status,
@@ -1820,4 +1821,149 @@ fn the_capture_page_shows_a_corrected_input_method_with_the_original() {
     );
     let session = get(&r, "/api/session");
     assert_eq!(session.json()["notice"], "");
+}
+
+fn add_sender(r: &Running, id: &str, sha: &str, address: &str, csrf: &str) -> Reply {
+    request(
+        r,
+        "POST",
+        "/api/capture/sender",
+        &proxied(&[
+            ("Content-Type", "application/json"),
+            ("Origin", &format!("http://{}", r.addr)),
+            ("X-CSRF-Token", csrf),
+        ]),
+        json!({"id":id,"sha256":sha,"from":address})
+            .to_string()
+            .as_bytes(),
+    )
+}
+
+#[test]
+fn missing_sender_can_be_added_once_without_echoing_it_or_changing_the_capture() {
+    let (r, ids) = start_filed("late-sender", &[words_zip(true, true, true, false)], |_| {});
+    let id = &ids[0];
+    let page = || get(&r, &format!("/api/capture?id={id}"));
+    let first = page().json();
+    let sha = first["meta"]["sha256"].as_str().unwrap();
+    assert_eq!(first["sender"], json!({"recorded":false,"session":false}));
+    let post = |addr: &str| add_sender(&r, id, sha, addr, &r.csrf);
+    let addr = "Writer@Example.org";
+    assert_eq!(add_sender(&r, id, sha, addr, "wrong").status, 403);
+    assert_eq!(
+        add_sender(&r, id, &"0".repeat(64), addr, &r.csrf).status,
+        409
+    );
+    let invalid = post("invalid@");
+    assert_eq!(invalid.status, 400);
+    assert!(!invalid.body.contains("invalid@"));
+    assert!(!r.root.join("consent/register.json").exists());
+    let ok = post(addr);
+    assert_eq!(ok.status, 200, "{}", ok.body);
+    assert_eq!(ok.json(), json!({"recorded":true}));
+    let after = page();
+    assert!(!after.body.to_lowercase().contains("example.org"));
+    let mut expected = first.clone();
+    expected["sender"]["recorded"] = json!(true);
+    assert_eq!(after.json(), expected);
+    assert_eq!(post("someone@example.org").status, 409);
+    let register = inkcommons_inbox::consent::load(&r.root).unwrap();
+    assert_eq!(register.entries.len(), 1);
+    assert_eq!(
+        register.entries[0].sender.as_deref(),
+        Some("writer@example.org")
+    );
+    assert!(register.entries[0].notice.is_none());
+    assert!(!std::fs::read_to_string(r.root.join("ingest/log.jsonl"))
+        .unwrap()
+        .to_lowercase()
+        .contains("example.org"));
+}
+
+#[test]
+fn missing_sender_keeps_existing_details_and_refuses_restricted_entries() {
+    use inkcommons_inbox::{consent, ingest};
+    let (r, ids) = start_filed(
+        "partial-sender",
+        &[words_zip(true, true, true, false)],
+        |_| {},
+    );
+    let ctx = ingest::Context::new(r.root.clone());
+    let id = &ids[0];
+    let page = || get(&r, &format!("/api/capture?id={id}")).json();
+    let sha = page()["meta"]["sha256"].as_str().unwrap().to_owned();
+    let details =
+        consent::Sender::new(None, Some("2026-01-03"), Some("Letter"), Some("1.0")).unwrap();
+    let entry = consent::record(&ctx, &sha, &details, "earlier").unwrap();
+    let mut reg = consent::load(&r.root).unwrap();
+    reg.entries[0].restricted = true;
+    consent::save(&r.root, &reg).unwrap();
+    let post = || add_sender(&r, id, &sha, "writer@example.org", &r.csrf);
+    assert!(page()["sender"].is_null());
+    assert_eq!(post().status, 409);
+    reg.entries[0].restricted = false;
+    consent::save(&r.root, &reg).unwrap();
+    assert_eq!(page()["sender"]["recorded"], false);
+    assert_eq!(post().status, 200);
+    let after = consent::load(&r.root).unwrap();
+    assert_eq!(after.entries.len(), 1);
+    let e = &after.entries[0];
+    assert_eq!(e.id, entry);
+    assert_eq!(e.sender.as_deref(), Some("writer@example.org"));
+    assert_eq!(e.recorded_by, "earlier");
+    assert_eq!(e.received.as_deref(), Some("2026-01-03"));
+    assert_eq!(e.subject.as_deref(), Some("Letter"));
+    assert_eq!(e.notice.as_deref(), Some("1.0"));
+    assert_eq!(e.history.last().unwrap().event, "sender-added");
+    assert!(!serde_json::to_string(&e.history)
+        .unwrap()
+        .contains("writer@example.org"));
+}
+
+#[test]
+fn missing_sender_on_a_session_run_covers_the_original_upload() {
+    let (r, ids) = start_filed("session-sender", &[session_zip()], |_| {});
+    let id = &ids[0];
+    let page = get(&r, &format!("/api/capture?id={id}")).json();
+    assert_eq!(page["sender"], json!({"recorded":false,"session":true}));
+    let sha = page["meta"]["sha256"].as_str().unwrap();
+    assert_eq!(
+        add_sender(&r, id, sha, "author@example.org", &r.csrf).status,
+        200
+    );
+    let reg = inkcommons_inbox::consent::load(&r.root).unwrap();
+    assert_eq!(reg.entries.len(), 1);
+    let e = &reg.entries[0];
+    assert_ne!(e.upload.as_ref().unwrap().sha256, sha);
+    assert_eq!(e.captures.len(), 3);
+    for c in &e.captures {
+        if let Some(other) = c.place.strip_prefix("captures/") {
+            let detail = get(&r, &format!("/api/capture?id={other}")).json();
+            assert_eq!(detail["sender"], json!({"recorded":true,"session":true}));
+        }
+    }
+}
+
+#[test]
+fn missing_sender_reopens_the_zip_after_the_page_is_cached() {
+    let (r, ids) = start_filed(
+        "changed-sender",
+        &[words_zip(true, true, true, false)],
+        |_| {},
+    );
+    let id = &ids[0];
+    let page = get(&r, &format!("/api/capture?id={id}")).json();
+    let sha = page["meta"]["sha256"].as_str().unwrap();
+    let zip = std::fs::read_dir(r.root.join("captures").join(id))
+        .unwrap()
+        .flatten()
+        .map(|e| e.path())
+        .find(|p| p.extension().is_some_and(|s| s == "zip"))
+        .unwrap();
+    std::fs::write(zip, b"changed").unwrap();
+    assert_eq!(
+        add_sender(&r, id, sha, "author@example.org", &r.csrf).status,
+        409
+    );
+    assert!(!r.root.join("consent/register.json").exists());
 }

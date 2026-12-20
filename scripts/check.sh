@@ -91,6 +91,7 @@ node crates/wasm/js/site-capture-zips.mjs "$synth_dir/site-zips"
 diff -r "$synth_dir/site-zips" crates/inbox/tests/data/site
 # The inbox page's ink geometry: pressure width and line boxes.
 node crates/inbox/js/ink-geometry-test.mjs
+node crates/inbox/js/zip-batch-test.mjs
 
 step "Fixtures up to date"
 cargo run --quiet --locked -p inkcommons-fixtures
