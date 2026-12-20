@@ -1,0 +1,206 @@
+# Contributor path prompts of the website (`/recognition/path/`, steps 1 to
+# 4), list `inkcommons-path-prompts` version 1 (path-v1). Adult contributors
+# write them step by step on the Evaluate page (`?path=1` to `?path=4`), one
+# run per step, in list order. See docs/data/path-prompts.md.
+#
+# Written by the InkCommons project and dedicated to the public domain under
+# CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/). No
+# quotations, no brand names, no personal data.
+#
+# Every prompt has an `id` (`p` and three digits, never renumbered or
+# reused), a `step` (1 to 4), a `part` (the steps' parts, in writing order:
+# step 1 `letters` then `joins`, step 2 `digits` then `signs`, step 3 `words`
+# then `sentences`, step 4 `units` then `numbers`), a `category` of the text
+# prompt pools (`letters`, `words`, `sentences`, `numbers` or `symbols`), an
+# optional `language` (`und`, the default, for both pages, or `en` or `fr`),
+# an optional `output_type` (by default `text` for letters, words and
+# sentences, `number` for numbers, `inline-math` for symbols) and its `text`.
+#
+# These prompts are for training and for the writer's immediate feedback.
+# They are not a held-out set: none of them is a text of the held-out line
+# list (line-heldout-v1), which stays out of the path.
+#
+# `inkrec path-prompts` checks the list: characters of the pinned model's
+# alphabet allowed by the output type, NFC, trimmed, without double spaces,
+# at most 64 characters, parts in order, no text twice in a step and
+# language, no held-out line text, 12 to 40 prompts per step and language.
+# Prompts in `future` need characters the model cannot write yet: the pages
+# never offer them.
+list = "inkcommons-path-prompts"
+version = 1
+
+prompt = [
+  # Step 1, isolated letters: round, looped, descending and crossed shapes.
+  { id = "p001", step = 1, part = "letters", category = "letters", text = "a" },
+  { id = "p002", step = 1, part = "letters", category = "letters", text = "b" },
+  { id = "p003", step = 1, part = "letters", category = "letters", text = "d" },
+  { id = "p004", step = 1, part = "letters", category = "letters", text = "e" },
+  { id = "p005", step = 1, part = "letters", category = "letters", text = "f" },
+  { id = "p006", step = 1, part = "letters", category = "letters", text = "g" },
+  { id = "p007", step = 1, part = "letters", category = "letters", text = "k" },
+  { id = "p008", step = 1, part = "letters", category = "letters", text = "o" },
+  { id = "p009", step = 1, part = "letters", category = "letters", text = "p" },
+  { id = "p010", step = 1, part = "letters", category = "letters", text = "q" },
+  { id = "p011", step = 1, part = "letters", category = "letters", text = "r" },
+  { id = "p012", step = 1, part = "letters", category = "letters", text = "s" },
+  { id = "p013", step = 1, part = "letters", category = "letters", text = "t" },
+  { id = "p014", step = 1, part = "letters", category = "letters", text = "v" },
+  { id = "p015", step = 1, part = "letters", category = "letters", text = "x" },
+  { id = "p016", step = 1, part = "letters", category = "letters", text = "z" },
+  { id = "p017", step = 1, part = "letters", category = "letters", text = "A" },
+  { id = "p018", step = 1, part = "letters", category = "letters", text = "G" },
+  { id = "p019", step = 1, part = "letters", category = "letters", text = "M" },
+  { id = "p020", step = 1, part = "letters", category = "letters", text = "R" },
+  # Step 1, joined groups: high exits (o v w b), loops (b l h k f), doubles.
+  { id = "p021", step = 1, part = "joins", category = "letters", text = "on" },
+  { id = "p022", step = 1, part = "joins", category = "letters", text = "ou" },
+  { id = "p023", step = 1, part = "joins", category = "letters", text = "oi" },
+  { id = "p024", step = 1, part = "joins", category = "letters", text = "vo" },
+  { id = "p025", step = 1, part = "joins", category = "letters", text = "wa" },
+  { id = "p026", step = 1, part = "joins", category = "letters", text = "be" },
+  { id = "p027", step = 1, part = "joins", category = "letters", text = "bi" },
+  { id = "p028", step = 1, part = "joins", category = "letters", text = "br" },
+  { id = "p029", step = 1, part = "joins", category = "letters", text = "le" },
+  { id = "p030", step = 1, part = "joins", category = "letters", text = "he" },
+  { id = "p031", step = 1, part = "joins", category = "letters", text = "ke" },
+  { id = "p032", step = 1, part = "joins", category = "letters", text = "fe" },
+  { id = "p033", step = 1, part = "joins", category = "letters", text = "es" },
+  { id = "p034", step = 1, part = "joins", category = "letters", text = "ss" },
+  { id = "p035", step = 1, part = "joins", category = "letters", text = "ll" },
+  { id = "p036", step = 1, part = "joins", category = "letters", text = "tt" },
+  # Step 2, digits: each digit, the confusable 1 4 7 9, decimals.
+  { id = "p037", step = 2, part = "digits", category = "numbers", text = "1" },
+  { id = "p038", step = 2, part = "digits", category = "numbers", text = "4" },
+  { id = "p039", step = 2, part = "digits", category = "numbers", text = "7" },
+  { id = "p040", step = 2, part = "digits", category = "numbers", text = "9" },
+  { id = "p041", step = 2, part = "digits", category = "numbers", text = "0" },
+  { id = "p042", step = 2, part = "digits", category = "numbers", text = "2" },
+  { id = "p043", step = 2, part = "digits", category = "numbers", text = "3" },
+  { id = "p044", step = 2, part = "digits", category = "numbers", text = "5" },
+  { id = "p045", step = 2, part = "digits", category = "numbers", text = "6" },
+  { id = "p046", step = 2, part = "digits", category = "numbers", text = "8" },
+  { id = "p047", step = 2, part = "digits", category = "numbers", text = "14" },
+  { id = "p048", step = 2, part = "digits", category = "numbers", text = "47" },
+  { id = "p049", step = 2, part = "digits", category = "numbers", text = "79" },
+  { id = "p050", step = 2, part = "digits", category = "numbers", text = "91" },
+  { id = "p051", step = 2, part = "digits", category = "numbers", text = "1 4 7 9" },
+  { id = "p052", step = 2, part = "digits", category = "numbers", text = "0,5" },
+  { id = "p053", step = 2, part = "digits", category = "numbers", text = "1,75" },
+  { id = "p054", step = 2, part = "digits", category = "numbers", text = "4,09" },
+  { id = "p055", step = 2, part = "digits", category = "numbers", text = "7,1" },
+  { id = "p056", step = 2, part = "digits", category = "numbers", text = "19,4" },
+  # Step 2, signs: operators, relations, punctuation alone and in use.
+  { id = "p057", step = 2, part = "signs", category = "symbols", text = "+" },
+  { id = "p058", step = 2, part = "signs", category = "symbols", text = "-" },
+  { id = "p059", step = 2, part = "signs", category = "symbols", text = "=" },
+  { id = "p060", step = 2, part = "signs", category = "symbols", text = "×" },
+  { id = "p061", step = 2, part = "signs", category = "symbols", text = "<" },
+  { id = "p062", step = 2, part = "signs", category = "symbols", text = ">" },
+  { id = "p063", step = 2, part = "signs", category = "symbols", text = "%" },
+  { id = "p064", step = 2, part = "signs", category = "symbols", text = "!", output_type = "auto" },
+  { id = "p065", step = 2, part = "signs", category = "symbols", text = "?", output_type = "auto" },
+  { id = "p066", step = 2, part = "signs", category = "symbols", text = "1 + 4 = 5" },
+  { id = "p067", step = 2, part = "signs", category = "symbols", text = "9 - 7 = 2" },
+  { id = "p068", step = 2, part = "signs", category = "symbols", text = "7 × 4" },
+  { id = "p069", step = 2, part = "signs", category = "symbols", text = "4 < 9" },
+  # Step 3, words, in each language: everyday words, accents, double letters.
+  { id = "p070", step = 3, part = "words", category = "words", language = "fr", text = "lumière" },
+  { id = "p071", step = 3, part = "words", category = "words", language = "fr", text = "quartier" },
+  { id = "p072", step = 3, part = "words", category = "words", language = "fr", text = "horaire" },
+  { id = "p073", step = 3, part = "words", category = "words", language = "fr", text = "réunion" },
+  { id = "p074", step = 3, part = "words", category = "words", language = "fr", text = "facture" },
+  { id = "p075", step = 3, part = "words", category = "words", language = "fr", text = "boulangerie" },
+  { id = "p076", step = 3, part = "words", category = "words", language = "fr", text = "chemin" },
+  { id = "p077", step = 3, part = "words", category = "words", language = "fr", text = "équipe" },
+  { id = "p078", step = 3, part = "words", category = "words", language = "fr", text = "printemps" },
+  { id = "p079", step = 3, part = "words", category = "words", language = "fr", text = "voiture" },
+  { id = "p080", step = 3, part = "words", category = "words", language = "fr", text = "courrier" },
+  { id = "p081", step = 3, part = "words", category = "words", language = "fr", text = "semaine" },
+  { id = "p082", step = 3, part = "words", category = "words", language = "fr", text = "marché" },
+  { id = "p083", step = 3, part = "words", category = "words", language = "fr", text = "musique" },
+  { id = "p084", step = 3, part = "words", category = "words", language = "fr", text = "rendez-vous" },
+  { id = "p085", step = 3, part = "words", category = "words", language = "fr", text = "fromage" },
+  { id = "p086", step = 3, part = "words", category = "words", language = "en", text = "kitchen" },
+  { id = "p087", step = 3, part = "words", category = "words", language = "en", text = "journey" },
+  { id = "p088", step = 3, part = "words", category = "words", language = "en", text = "window" },
+  { id = "p089", step = 3, part = "words", category = "words", language = "en", text = "library" },
+  { id = "p090", step = 3, part = "words", category = "words", language = "en", text = "meeting" },
+  { id = "p091", step = 3, part = "words", category = "words", language = "en", text = "weather" },
+  { id = "p092", step = 3, part = "words", category = "words", language = "en", text = "station" },
+  { id = "p093", step = 3, part = "words", category = "words", language = "en", text = "receipt" },
+  { id = "p094", step = 3, part = "words", category = "words", language = "en", text = "garden" },
+  { id = "p095", step = 3, part = "words", category = "words", language = "en", text = "morning" },
+  { id = "p096", step = 3, part = "words", category = "words", language = "en", text = "neighbour" },
+  { id = "p097", step = 3, part = "words", category = "words", language = "en", text = "schedule" },
+  { id = "p098", step = 3, part = "words", category = "words", language = "en", text = "bicycle" },
+  { id = "p099", step = 3, part = "words", category = "words", language = "en", text = "market" },
+  { id = "p100", step = 3, part = "words", category = "words", language = "en", text = "follow-up" },
+  { id = "p101", step = 3, part = "words", category = "words", language = "en", text = "bridge" },
+  # Step 3, sentences, in each language: everyday sentences with punctuation.
+  { id = "p102", step = 3, part = "sentences", category = "sentences", language = "fr", text = "Le marché ouvre tôt le samedi." },
+  { id = "p103", step = 3, part = "sentences", category = "sentences", language = "fr", text = "Pouvez-vous fermer la porte ?" },
+  { id = "p104", step = 3, part = "sentences", category = "sentences", language = "fr", text = "Nous prendrons le prochain bus." },
+  { id = "p105", step = 3, part = "sentences", category = "sentences", language = "fr", text = "La réunion est reportée à jeudi." },
+  { id = "p106", step = 3, part = "sentences", category = "sentences", language = "fr", text = "Il fait beau, sortons un peu." },
+  { id = "p107", step = 3, part = "sentences", category = "sentences", language = "fr", text = "J’ai oublié mon parapluie." },
+  { id = "p108", step = 3, part = "sentences", category = "sentences", language = "fr", text = "Quelle belle vue sur le lac !" },
+  { id = "p109", step = 3, part = "sentences", category = "sentences", language = "fr", text = "Le café est prêt, venez vite." },
+  { id = "p110", step = 3, part = "sentences", category = "sentences", language = "fr", text = "Elle lit le journal chaque matin." },
+  { id = "p111", step = 3, part = "sentences", category = "sentences", language = "fr", text = "Merci pour votre aide précieuse." },
+  { id = "p112", step = 3, part = "sentences", category = "sentences", language = "en", text = "The market opens early on Saturday." },
+  { id = "p113", step = 3, part = "sentences", category = "sentences", language = "en", text = "Could you close the door, please?" },
+  { id = "p114", step = 3, part = "sentences", category = "sentences", language = "en", text = "We will take the next bus." },
+  { id = "p115", step = 3, part = "sentences", category = "sentences", language = "en", text = "The meeting moved to Thursday." },
+  { id = "p116", step = 3, part = "sentences", category = "sentences", language = "en", text = "It’s sunny, let’s go for a walk." },
+  { id = "p117", step = 3, part = "sentences", category = "sentences", language = "en", text = "I left my umbrella at home." },
+  { id = "p118", step = 3, part = "sentences", category = "sentences", language = "en", text = "What a lovely view of the lake!" },
+  { id = "p119", step = 3, part = "sentences", category = "sentences", language = "en", text = "Coffee is ready, come quickly." },
+  { id = "p120", step = 3, part = "sentences", category = "sentences", language = "en", text = "She reads the paper every morning." },
+  { id = "p121", step = 3, part = "sentences", category = "sentences", language = "en", text = "Thank you for your kind help." },
+  # Step 4, numbers with units. A decimal unit is written in each page's
+  # convention, so it has a French and an English prompt.
+  { id = "p122", step = 4, part = "units", category = "symbols", language = "fr", text = "3,5 km" },
+  { id = "p123", step = 4, part = "units", category = "symbols", language = "en", text = "3.5 km" },
+  { id = "p124", step = 4, part = "units", category = "symbols", text = "20 °C" },
+  { id = "p125", step = 4, part = "units", category = "symbols", text = "-4 °C" },
+  { id = "p126", step = 4, part = "units", category = "symbols", language = "fr", text = "1,5 L" },
+  { id = "p127", step = 4, part = "units", category = "symbols", language = "en", text = "1.5 L" },
+  { id = "p128", step = 4, part = "units", category = "symbols", text = "250 g" },
+  { id = "p129", step = 4, part = "units", category = "symbols", text = "75 kg" },
+  { id = "p130", step = 4, part = "units", category = "symbols", text = "12 cm" },
+  { id = "p131", step = 4, part = "units", category = "symbols", language = "fr", text = "0,8 m" },
+  { id = "p132", step = 4, part = "units", category = "symbols", language = "en", text = "0.8 m" },
+  { id = "p133", step = 4, part = "units", category = "symbols", text = "100 km/h" },
+  { id = "p134", step = 4, part = "units", category = "symbols", text = "45 min" },
+  { id = "p135", step = 4, part = "units", category = "symbols", text = "2 h 30" },
+  { id = "p136", step = 4, part = "units", category = "symbols", language = "fr", text = "18 %" },
+  { id = "p137", step = 4, part = "units", category = "symbols", language = "en", text = "18%" },
+  { id = "p138", step = 4, part = "units", category = "symbols", language = "fr", text = "9,99 €" },
+  { id = "p139", step = 4, part = "units", category = "symbols", language = "en", text = "€9.99" },
+  { id = "p140", step = 4, part = "units", category = "symbols", language = "fr", text = "37,5 °C" },
+  { id = "p141", step = 4, part = "units", category = "symbols", language = "en", text = "37.5 °C" },
+  { id = "p142", step = 4, part = "units", category = "symbols", text = "500 mL" },
+  { id = "p143", step = 4, part = "units", category = "symbols", text = "230 V" },
+  { id = "p144", step = 4, part = "units", category = "symbols", language = "fr", text = "4 × 2,5 m" },
+  { id = "p145", step = 4, part = "units", category = "symbols", language = "en", text = "4 × 2.5 m" },
+  { id = "p146", step = 4, part = "units", category = "symbols", language = "fr", text = "1,2 kg" },
+  { id = "p147", step = 4, part = "units", category = "symbols", language = "en", text = "1.2 kg" },
+  # Step 4, numbers: grouped thousands and decimals, shown in the page's
+  # convention (a decimal comma in French, a point in English).
+  { id = "p148", step = 4, part = "numbers", category = "numbers", text = "1 250" },
+  { id = "p149", step = 4, part = "numbers", category = "numbers", text = "12 500" },
+  { id = "p150", step = 4, part = "numbers", category = "numbers", text = "0,75" },
+  { id = "p151", step = 4, part = "numbers", category = "numbers", text = "2,05" },
+  { id = "p152", step = 4, part = "numbers", category = "numbers", text = "10,5" },
+  { id = "p153", step = 4, part = "numbers", category = "numbers", text = "-12,5" },
+  { id = "p154", step = 4, part = "numbers", category = "numbers", text = "1 000 000" },
+  { id = "p155", step = 4, part = "numbers", category = "numbers", text = "3,333" },
+]
+
+# Waiting for a model whose alphabet has the plus-minus sign: never offered.
+future = [
+  { id = "p156", step = 2, part = "signs", category = "symbols", text = "±" },
+  { id = "p157", step = 2, part = "signs", category = "symbols", text = "x ± 1" },
+  { id = "p158", step = 4, part = "units", category = "symbols", language = "fr", text = "12 ± 0,5 mm" },
+  { id = "p159", step = 4, part = "units", category = "symbols", language = "en", text = "12 ± 0.5 mm" },
+]

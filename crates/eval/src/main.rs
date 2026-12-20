@@ -16,6 +16,7 @@
 //! inkrec text-prompts data/prompts/text-v2 out.js
 //! inkrec multiline-prompts data/prompts/multiline-v1.toml out.js
 //! inkrec line-prompts data/prompts/line-heldout-v1.toml out.js
+//! inkrec path-prompts data/prompts/path-v1.toml out.js
 //! inkrec math-regions pairs_dir context_dir corpus split [--truth-lines] [--out summary.json] [--misses misses.tsv]
 //! inkrec batch model.safetensors corpus valid out [--mark-order off|strokes|split] [--school-order | --letter-order] [--output-type TYPE] [--numeric-log-prob LOGP] [--symbol-lm prose:DIR|FILE ORDER WEIGHT WORD_BONUS CHAR_BONUS class|plain] [--tta default|stretch:F,shear:F,... [--tta-pool N]] [--open-lexicon DIR PENALTY] [--beam WIDTH [--lm DIR ORDER WEIGHT WORD_BONUS [CHAR_BONUS] | --lexicon DIR COST]]
 //! inkrec score references.tsv hypotheses.tsv [--per-sample]
@@ -194,6 +195,7 @@ fn main() -> ExitCode {
         ["text-prompts", dir, out] => text_prompts(dir, out),
         ["multiline-prompts", list, out] => multiline_prompts(list, out),
         ["line-prompts", list, out] => line_prompts(list, out),
+        ["path-prompts", list, out] => path_prompts(list, out),
         ["math-regions", pairs, context, root, split, ref flags @ ..] => {
             let mut truth_lines = false;
             let mut out = None;
@@ -459,6 +461,16 @@ fn line_prompts(list: &str, out: &str) -> Result<(), String> {
     let bytes = std::fs::read(list).map_err(|e| format!("{list}: {e}"))?;
     let text = String::from_utf8(bytes.clone()).map_err(|e| format!("{list}: {e}"))?;
     let module = inkcommons_eval::line_prompts::site_module(&text, &sha256(&bytes))
+        .map_err(|errors| format!("{list}:\n{}", errors.join("\n")))?;
+    std::fs::write(out, module).map_err(|e| format!("{out}: {e}"))?;
+    println!("{out}");
+    Ok(())
+}
+
+/// Check the contributor path prompt list and write the site copy.
+fn path_prompts(list: &str, out: &str) -> Result<(), String> {
+    let text = std::fs::read_to_string(list).map_err(|e| format!("{list}: {e}"))?;
+    let module = inkcommons_eval::path_prompts::site_module(&text)
         .map_err(|errors| format!("{list}:\n{}", errors.join("\n")))?;
     std::fs::write(out, module).map_err(|e| format!("{out}: {e}"))?;
     println!("{out}");

@@ -453,6 +453,28 @@ fn a_numbers_session_from_the_site_is_accepted() {
     assert_eq!(r["input"], "finger");
 }
 
+/// Step 1 of the contributor path (docs/data/path-prompts.md), as the
+/// site's Evaluate page writes it with `?path=1` (site-capture-zips.mjs): a
+/// drawn run of path-v1, in list order, seed 0.
+const SITE_PATH: &[u8] = include_bytes!("data/site/path-letters.zip");
+
+#[test]
+fn a_contributor_path_step_from_the_site_is_accepted() {
+    let ctx = context("site-path");
+    let r = ingest_bytes(&ctx, SITE_PATH, "inkcommons-evaluate.zip", "carol");
+    assert_eq!(r["status"], "accepted", "{r}");
+    assert_eq!(r["kind"], "words");
+    assert_eq!(r["set"], "path-letters");
+    assert_eq!(r["samples"], 3);
+    let files = zip::read(SITE_PATH, &zip::Limits::default()).unwrap();
+    let manifest: Value = serde_json::from_slice(&files["manifest.json"]).unwrap();
+    let list = inkcommons_eval::path_prompts::repository();
+    assert_eq!(
+        inkcommons_eval::path_prompts::check_draw(&manifest, &list),
+        Ok(1)
+    );
+}
+
 #[test]
 fn site_fields_are_checked_as_collection_mjs_checks_them() {
     type Edit = fn(&mut Value);
