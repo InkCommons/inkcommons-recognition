@@ -100,6 +100,9 @@ th, td { border-bottom: 1px solid var(--rule); padding: .3rem .5rem; text-align:
 .quarantined { color: var(--warn); font-weight: 600; }
 .rejected, .error { color: var(--error); font-weight: 600; }
 #totals span { display: inline-block; margin-right: 1.5rem; }
+#writers { margin: .5rem 0 1rem; }
+#writer-tables { display: flex; flex-wrap: wrap; gap: 1.5rem; align-items: flex-start; }
+table.writer-table caption { text-align: left; font-weight: 600; padding-bottom: .2rem; }
 footer { margin: 3rem 0 1rem; color: var(--muted); font-size: .85rem; }
 #views { margin: 1rem 0 0; gap: 1rem; }
 #views a { font-weight: 600; }

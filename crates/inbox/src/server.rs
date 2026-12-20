@@ -821,6 +821,10 @@ pub fn handle(app: &App, req: &mut Request) -> Reply {
             Ok(_) => json_reply(200, &ingest::recent(&app.ctx, app.serve.recent)),
             Err((s, m)) => error(s, m),
         },
+        (Method::Get, "/api/writers") => match authenticate(app, req, &seen) {
+            Ok(_) => json_reply(200, &crate::writers::table(&app.ctx)),
+            Err((s, m)) => error(s, m),
+        },
         (Method::Post, "/api/upload") => match authenticate(app, req, &seen) {
             Ok(user) => match same_origin(app, req, &seen) {
                 Ok(()) => upload(app, req, &user),

@@ -18,4 +18,5 @@ pub mod registry;
 pub mod server;
 pub mod store;
 pub mod util;
+pub mod writers;
 pub mod zip;

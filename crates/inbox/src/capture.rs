@@ -4,7 +4,7 @@
 //! repository's parser; nothing in the archive is executed or followed.
 use inkcommons_eval::{
     capture_times, decimals, line_prompts, math_prompts, math_reading, multiline_prompts,
-    multiline_score,
+    multiline_score, writer_profile,
 };
 use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
@@ -97,6 +97,10 @@ pub struct Capture {
     /// Maths only: split of the prompt list (`test`, `valid`, or `eval-extra`
     /// for the Evaluate page's list, never used for selection or testing).
     pub split: Option<&'static str>,
+    /// Optional writer profile (ADR 0042): `None` when the manifest does not
+    /// have the key (not asked); an empty profile when the writer skipped
+    /// every question.
+    pub writer: Option<writer_profile::Profile>,
 }
 
 impl Capture {
@@ -706,6 +710,7 @@ fn words(files: &BTreeMap<String, Vec<u8>>, m: &Map<String, Value>) -> Check<Cap
                 "licence",
                 "publishable",
                 "run",
+                "writer",
             ],
         ),
         "manifest fields",
@@ -719,6 +724,7 @@ fn words(files: &BTreeMap<String, Vec<u8>>, m: &Map<String, Value>) -> Check<Cap
                 "input",
                 "draw",
                 "run",
+                "writer",
             ]
             .iter()
             .all(|k| !has(m, k)),
@@ -740,6 +746,7 @@ fn words(files: &BTreeMap<String, Vec<u8>>, m: &Map<String, Value>) -> Check<Cap
     let (credit, name, evaluation, training) = contributor(m)?;
     let licence = licence(m, evaluation, false)?;
     let (input, guessed) = input(m)?;
+    let writer = writer_profile::of_manifest(m)?;
     if let Some(d) = m.get("draw") {
         draw(d)?;
     }
@@ -875,6 +882,7 @@ fn words(files: &BTreeMap<String, Vec<u8>>, m: &Map<String, Value>) -> Check<Cap
         pressure: totals.pressure,
         pen_as_mouse: totals.pen_as_mouse,
         split: None,
+        writer,
     })
 }
 
@@ -894,6 +902,7 @@ fn math(files: &BTreeMap<String, Vec<u8>>, m: &Map<String, Value>) -> Check<Capt
                 "contributor",
                 "licence",
                 "publishable",
+                "writer",
                 "confirmation",
                 "samples",
             ],
@@ -929,6 +938,7 @@ fn math(files: &BTreeMap<String, Vec<u8>>, m: &Map<String, Value>) -> Check<Capt
     let (credit, name, evaluation, training) = contributor(m)?;
     let licence = licence(m, evaluation, true)?;
     let (input, guessed) = input(m)?;
+    let writer = writer_profile::of_manifest(m)?;
     let entries = m["samples"].as_array().ok_or("samples")?;
     ensure(
         !entries.is_empty() && entries.len() + 2 == files.len(),
@@ -1059,6 +1069,7 @@ fn math(files: &BTreeMap<String, Vec<u8>>, m: &Map<String, Value>) -> Check<Capt
         pressure: totals.pressure,
         pen_as_mouse: totals.pen_as_mouse,
         split,
+        writer,
     })
 }
 
@@ -1082,6 +1093,7 @@ fn multiline(files: &BTreeMap<String, Vec<u8>>, m: &Map<String, Value>) -> Check
                 "contributor",
                 "licence",
                 "publishable",
+                "writer",
                 "confirmation",
                 "samples",
             ],
@@ -1116,6 +1128,7 @@ fn multiline(files: &BTreeMap<String, Vec<u8>>, m: &Map<String, Value>) -> Check
     let (credit, name, evaluation, training) = contributor(m)?;
     let licence = licence(m, evaluation, true)?;
     let (input, guessed) = input(m)?;
+    let writer = writer_profile::of_manifest(m)?;
     let entries = m["samples"].as_array().ok_or("samples")?;
     ensure(
         !entries.is_empty() && entries.len() + 2 == files.len(),
@@ -1262,6 +1275,7 @@ fn multiline(files: &BTreeMap<String, Vec<u8>>, m: &Map<String, Value>) -> Check
         pressure: totals.pressure,
         pen_as_mouse: totals.pen_as_mouse,
         split: Some(split),
+        writer,
     })
 }
 
@@ -1285,6 +1299,7 @@ fn line(files: &BTreeMap<String, Vec<u8>>, m: &Map<String, Value>) -> Check<Capt
                 "contributor",
                 "licence",
                 "publishable",
+                "writer",
                 "confirmation",
                 "samples",
             ],
@@ -1323,6 +1338,7 @@ fn line(files: &BTreeMap<String, Vec<u8>>, m: &Map<String, Value>) -> Check<Capt
     let (credit, name, evaluation, training) = contributor(m)?;
     let licence = licence(m, evaluation, true)?;
     let (input, guessed) = input(m)?;
+    let writer = writer_profile::of_manifest(m)?;
     let entries = m["samples"].as_array().ok_or("samples")?;
     ensure(
         !entries.is_empty() && entries.len() + 2 == files.len(),
@@ -1442,6 +1458,7 @@ fn line(files: &BTreeMap<String, Vec<u8>>, m: &Map<String, Value>) -> Check<Capt
         pressure: totals.pressure,
         pen_as_mouse: totals.pen_as_mouse,
         split: Some(if split == "test" { "test" } else { "valid" }),
+        writer,
     })
 }
 

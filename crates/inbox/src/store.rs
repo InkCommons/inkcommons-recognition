@@ -447,6 +447,8 @@ pub fn meta(l: &Loaded) -> Value {
         "uses": uses(c),
         "credit": c.credit,
         "split": c.split,
+        // Optional writer profile (ADR 0042): null when not asked.
+        "writer": c.writer.as_ref().map(|w| w.to_json()),
         "prompts": m.get("prompts"),
         "draw": m.get("draw").map(|d| json!({"pool": d["pool"], "category": d["category"], "count": d["count"]})),
         "run": c.run.as_ref().map(|r| json!({"set": r.set, "count": r.count, "exact": r.exact, "cer": r.cer})),

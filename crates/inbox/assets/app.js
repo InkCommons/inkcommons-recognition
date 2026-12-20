@@ -61,7 +61,13 @@ const strings = {
       'the model’s reading there, not the truth: check and correct it.', noTruth: 'No truth annotation in the file.',
     typeText: 'text', typeNumber: 'numbers', typeFormula: 'formula (LaTeX)', lines: 'Lines',
     singleLine: 'single line', multiLine: 'multi-line', session: 'Session', sessionRun: 'run',
-    sessionRemoved: 'removed before export', myInk: 'it’s my ink (maintainer, private)',
+    sessionRemoved: 'removed before export', writer: 'Writer profile', 'other-language': 'another language', writerNotAsked: 'not asked',
+    writerSkipped: 'skipped (prefer not to say)', writerLanguage: 'learned to write in', writerLearnedIn: 'learned in',
+    writerHand: 'hand', writerCoverage: 'Writer profile coverage', fieldLanguage: 'Language learned in',
+    fieldLearnedIn: 'Country learned in', fieldHandedness: 'Writing hand', groupValue: 'Answer', uploads: 'Uploads',
+    writers: 'Writers', 'not asked': 'not asked', 'not stated': 'not stated', left: 'left', right: 'right', both: 'both',
+    writerCoverageHelp: 'Private counts. A report outside this page merges groups under 5 writers into “other”.',
+    myInk: 'it’s my ink (maintainer, private)',
     allowEval: 'evaluation allowed', allowTrain: 'training allowed', ccby: 'CC BY 4.0 licence accepted',
     fileIt: 'File it', filed: 'Filed in', traces: 'traces', nPoints: 'points', timed: 'with time',
     untimedFile: 'no time channel', tooLarge: 'file too large', rawInkml: 'raw InkML (generated manifest)',
@@ -139,7 +145,13 @@ const strings = {
       'la lecture du modèle, pas la vérité : relisez et corrigez.', noTruth: 'Pas d’annotation « truth » dans le fichier.',
     typeText: 'texte', typeNumber: 'nombres', typeFormula: 'formule (LaTeX)', lines: 'Lignes',
     singleLine: 'une ligne', multiLine: 'plusieurs lignes', session: 'Session', sessionRun: 'série',
-    sessionRemoved: 'retirés avant l’export', myInk: 'c’est mon encre (mainteneur, privée)',
+    sessionRemoved: 'retirés avant l’export', writer: 'Profil du scripteur', 'other-language': 'une autre langue', writerNotAsked: 'non demandé',
+    writerSkipped: 'sans réponse (préfère ne pas répondre)', writerLanguage: 'a appris à écrire en', writerLearnedIn: 'appris en/au',
+    writerHand: 'main', writerCoverage: 'Couverture du profil des scripteurs', fieldLanguage: 'Langue d’apprentissage',
+    fieldLearnedIn: 'Pays d’apprentissage', fieldHandedness: 'Main d’écriture', groupValue: 'Réponse', uploads: 'Envois',
+    writers: 'Scripteurs', 'not asked': 'non demandé', 'not stated': 'sans réponse', left: 'gauche', right: 'droite', both: 'les deux',
+    writerCoverageHelp: 'Comptes privés. Un rapport hors de cette page fusionne les groupes de moins de 5 scripteurs dans « autre ».',
+    myInk: 'c’est mon encre (mainteneur, privée)',
     allowEval: 'évaluation permise', allowTrain: 'entraînement permis', ccby: 'licence CC BY 4.0 acceptée',
     fileIt: 'Classer', filed: 'Classé dans', traces: 'traits', nPoints: 'points', timed: 'avec le temps',
     untimedFile: 'pas de canal temps', tooLarge: 'fichier trop gros', rawInkml: 'InkML brut (manifeste généré)',
@@ -359,6 +371,7 @@ async function recent() {
     totals.append(el('span', `${t(group)}: ` +
       Object.entries(groups[group] || {}).map(([k, v]) => `${k} ${v}`).join(', ')));
   }
+  await writerTables().catch(() => {});
 }
 
 // ---------------------------------------------------------------------------
@@ -1369,6 +1382,49 @@ function pointers(m) {
   return m.pen_as_mouse_strokes ? `${counts} (${m.pen_as_mouse_strokes} ${t('penAsMouse')})` : counts;
 }
 
+// A language or country code with its name in the page language, if the browser knows it.
+function codeName(type, code) {
+  try {
+    const name = new Intl.DisplayNames([lang], { type }).of(code);
+    return name && name !== code ? `${name} (${code})` : code;
+  } catch { return code; }
+}
+
+function profileValue(field, v) {
+  if (field === 'language') return v === 'other' ? t('other-language') : codeName('language', v);
+  if (field === 'learnedIn') return codeName('region', v);
+  return t(v);
+}
+
+// The writer profile of a capture (ADR 0042): not asked, skipped, or its answers.
+function writerText(w) {
+  if (!w) return t('writerNotAsked');
+  const parts = [['language', 'writerLanguage'], ['learnedIn', 'writerLearnedIn'], ['handedness', 'writerHand']]
+    .filter(([f]) => w[f]).map(([f, k]) => `${t(k)} ${profileValue(f, w[f])}`);
+  return parts.length ? parts.join(' · ') : t('writerSkipped');
+}
+
+async function writerTables() {
+  const data = await api('api/writers', { headers: headers() });
+  const target = $('writer-tables');
+  target.replaceChildren();
+  for (const [field, key] of [['language', 'fieldLanguage'], ['learnedIn', 'fieldLearnedIn'], ['handedness', 'fieldHandedness']]) {
+    const table = el('table', null, 'writer-table');
+    table.createCaption().textContent = t(key);
+    const head = table.createTHead().insertRow();
+    for (const h of ['groupValue', 'writers', 'uploads', 'samples']) head.append(el('th', t(h)));
+    const body = table.createTBody();
+    for (const r of data.fields?.[field] ?? []) {
+      const row = body.insertRow();
+      cell(row, ['not asked', 'not stated'].includes(r.value) ? t(r.value) : profileValue(field, r.value));
+      cell(row, r.writers);
+      cell(row, r.uploads);
+      cell(row, r.samples);
+    }
+    target.append(table);
+  }
+}
+
 function metaRows(m) {
   const input = m.input?.guessed && m.input.guessed !== m.input.method
     ? `${m.input.method} (${t('guessed')}: ${m.input.guessed})` : m.input?.method;
@@ -1400,6 +1456,7 @@ function metaRows(m) {
     // A run of a session ZIP: the session id, its place, samples removed by the writer.
     ['session', m.session ? `${m.session.id} · ${t('sessionRun')} ${m.session.index}/${m.session.runs}` +
       (m.session.removed ? ` · ${m.session.removed} ${t('sessionRemoved')}` : '') : null],
+    ['writer', writerText(m.writer)],
   ];
 }
 

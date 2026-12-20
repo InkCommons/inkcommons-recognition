@@ -241,6 +241,7 @@ fn session(files: &BTreeMap<String, String>, counts: &mut Counts) -> Result<Vec<
         "contributor",
         "licence",
         "publishable",
+        "writer",
         "confirmation",
         "samples",
     ];
@@ -249,6 +250,9 @@ fn session(files: &BTreeMap<String, String>, counts: &mut Counts) -> Result<Vec<
         object.keys().all(|k| keys.contains(&k.as_str())),
         "manifest fields",
     )?;
+    // The optional writer profile (ADR 0042) is checked, never copied into
+    // the corpus.
+    inkcommons_eval::writer_profile::of_manifest(object)?;
     check(
         m["version"] == 1 && m["kind"] == "math" && m["language"] == "und",
         "manifest version",
@@ -1156,6 +1160,43 @@ mod tests {
     #[test]
     fn crc_matches_the_reference_value() {
         assert_eq!(crc32(b"123456789"), 0xcbf4_3926);
+    }
+
+    #[test]
+    fn the_writer_profile_is_checked_and_left_out_of_the_corpus() {
+        let dev = |writer: Value| {
+            let mut m: Value =
+                serde_json::from_str(include_str!("../tests/data/math-capture/dev/manifest.json"))
+                    .unwrap();
+            m["writer"] = writer;
+            let files = BTreeMap::from([
+                ("manifest.json".to_string(), m.to_string()),
+                (
+                    "refs.tsv".to_string(),
+                    include_str!("../tests/data/math-capture/dev/refs.tsv").into(),
+                ),
+                (
+                    "formula-0001.inkml".to_string(),
+                    include_str!("../tests/data/math-capture/dev/formula-0001.inkml").into(),
+                ),
+                (
+                    "formula-0002.inkml".to_string(),
+                    include_str!("../tests/data/math-capture/dev/formula-0002.inkml").into(),
+                ),
+            ]);
+            session(&files, &mut Counts::default()).map_err(|e| e.to_string())
+        };
+        let out = dev(json!({"version": 1, "learnedIn": "DE", "handedness": "left"})).unwrap();
+        let row = index_row(&out[0], 1, "00000001").to_string();
+        assert!(
+            !row.contains("learnedIn") && !row.contains("handedness"),
+            "{row}"
+        );
+        assert!(dev(json!({"version": 1})).is_ok());
+        let err = dev(json!({"version": 1, "handedness": "ambidextrous"}))
+            .err()
+            .unwrap();
+        assert!(err.contains("writer handedness"), "{err}");
     }
 
     #[test]

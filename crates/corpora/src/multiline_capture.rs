@@ -118,6 +118,7 @@ fn session(files: &BTreeMap<String, String>, counts: &mut Counts) -> Result<Vec<
         "contributor",
         "licence",
         "publishable",
+        "writer",
         "confirmation",
         "samples",
     ];
@@ -126,6 +127,9 @@ fn session(files: &BTreeMap<String, String>, counts: &mut Counts) -> Result<Vec<
         object.keys().all(|k| keys.contains(&k.as_str())),
         "manifest fields",
     )?;
+    // The optional writer profile (ADR 0042) is checked, never copied into
+    // the corpus.
+    inkcommons_eval::writer_profile::of_manifest(object)?;
     check(
         m["version"] == 1 && m["kind"] == "multiline" && m["confirmation"] == "sample",
         "manifest version",

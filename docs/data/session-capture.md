@@ -48,6 +48,10 @@ no directory entries, fixed dates. Names are `manifest.json` or
 - The six **shared keys** (`device`, `input`, `units`, `contributor`,
   `licence`, `publishable`) have the meaning and the checks of the
   single-run formats. They are stated once, here, and never in a run.
+- The optional **writer profile** (`writer`,
+  [writer-profile.md](writer-profile.md), ADR 0042) is shared the same
+  way when present: stated once here, copied to every run, refused in a
+  run manifest. Absent, the runs have none.
 - `session`: 16 lowercase hex digits, chosen at random by the page. The
   intake links the runs' captures with it.
 - `runs`: 1 to 64 entries in order. `dir` is `run-01`, `run-02`, … in that

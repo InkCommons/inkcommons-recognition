@@ -657,6 +657,8 @@ pub fn load(dir: &Path, file: &str, derived_manifest: bool, own: bool) -> Result
         // A raw InkML has no pointer type.
         pen_as_mouse: 0,
         split: None,
+        // A raw InkML file has no writer profile.
+        writer: None,
     };
     let mut files = BTreeMap::new();
     files.insert(format!("{id}.inkml"), bytes);

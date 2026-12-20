@@ -8,6 +8,7 @@
 //! [`expand`] checks the session and gives back, for each run, the files of
 //! the equivalent single-run capture, its manifest completed with the shared
 //! keys, so every reader checks and routes a run with its single-run rules.
+//! The optional writer profile (`writer`, ADR 0042) is shared the same way.
 
 use serde_json::{Map, Value};
 use std::collections::BTreeMap;
@@ -21,6 +22,11 @@ pub const SHARED: [&str; 6] = [
     "licence",
     "publishable",
 ];
+
+/// Shared keys a session may leave out: the writer profile (ADR 0042). When
+/// present it is stated once, here, and copied into every run; absent, the
+/// runs have none ("not asked").
+pub const OPTIONAL_SHARED: [&str; 1] = ["writer"];
 
 /// The run kinds a session may hold, as named in `runs[].kind`: `words` is
 /// the capture format without a `kind` key.
@@ -83,8 +89,11 @@ pub fn expand(files: &BTreeMap<String, Vec<u8>>) -> Result<Session, String> {
     ensure(is_session(&manifest), "kind")?;
     let known = ["version", "kind", "session", "removed", "runs"];
     ensure(
-        m.keys()
-            .all(|k| known.contains(&k.as_str()) || SHARED.contains(&k.as_str())),
+        m.keys().all(|k| {
+            known.contains(&k.as_str())
+                || SHARED.contains(&k.as_str())
+                || OPTIONAL_SHARED.contains(&k.as_str())
+        }),
         "manifest keys",
     )?;
     ensure(m.get("version") == Some(&Value::from(1)), "version")?;
@@ -164,7 +173,11 @@ pub fn expand(files: &BTreeMap<String, Vec<u8>>) -> Result<Session, String> {
             .cloned()
             .ok_or_else(|| format!("{dir}: manifest is not an object"))?;
         // The run states none of the shared keys: one consent for the session.
-        if let Some(k) = SHARED.iter().find(|k| r.contains_key(**k)) {
+        if let Some(k) = SHARED
+            .iter()
+            .chain(&OPTIONAL_SHARED)
+            .find(|k| r.contains_key(**k))
+        {
             return Err(format!("{dir}: {k} belongs to the session manifest"));
         }
         let declared = match r.get("kind") {
@@ -178,6 +191,11 @@ pub fn expand(files: &BTreeMap<String, Vec<u8>>) -> Result<Session, String> {
         }
         for key in SHARED {
             r.insert(key.into(), m[key].clone());
+        }
+        for key in OPTIONAL_SHARED {
+            if let Some(v) = m.get(key) {
+                r.insert(key.into(), v.clone());
+            }
         }
         let completed = serde_json::to_vec(&Value::Object(r)).map_err(|e| e.to_string())?;
         run_files.insert("manifest.json".into(), completed);
@@ -251,6 +269,30 @@ mod tests {
         assert_eq!(m["publishable"], true);
         assert!(s.runs[0].files.contains_key("refs.tsv"));
         assert!(!m.as_object().unwrap().contains_key("runs"));
+        // No writer profile in the session: none in the runs.
+        assert!(!m.as_object().unwrap().contains_key("writer"));
+    }
+
+    #[test]
+    fn the_writer_profile_is_shared_once() {
+        let runs = [
+            ("run-01", json!({"version": 2, "list": "fr", "samples": []})),
+            (
+                "run-02",
+                json!({"version": 1, "kind": "math", "samples": []}),
+            ),
+        ];
+        let mut m = base();
+        m["writer"] = json!({"version": 1, "handedness": "left"});
+        let s = expand(&session(m, &runs)).unwrap();
+        for run in &s.runs {
+            let r: Value = serde_json::from_slice(&run.files["manifest.json"]).unwrap();
+            assert_eq!(r["writer"], json!({"version": 1, "handedness": "left"}));
+        }
+        let mut stated = runs.clone();
+        stated[0].1["writer"] = json!({"version": 1});
+        let err = expand(&session(base(), &stated)).unwrap_err();
+        assert!(err.contains("writer belongs to the session"), "{err}");
     }
 
     #[test]

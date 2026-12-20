@@ -494,11 +494,17 @@ creates no entry or approval.
    reference text.
    Ask for the input method as described in
    [input method and readings](#input-method-and-readings).
-   Offer optional broad device class (tablet, phone, pen display, other),
-   handedness, age band (18–29, 30–49, 50+) and writing system or school
-   handwriting model if known, to check test coverage. Use fixed choices
-   with a skip option. Never request real names, school names, dates of
-   birth, location, device IDs or contact details in the dataset. A credit
+   Offer the optional writer profile of
+   [ADR 0042](../adr/0042-writer-profile.md)
+   ([format](writer-profile.md)): the language in which the writer learned
+   to write, the country where they learned to write (primary school) and
+   the hand they write with, to check test coverage and report errors per
+   group. Use fixed choices with "prefer not to say" preselected, state the
+   purpose next to the questions, and never make an answer a condition of
+   contributing. Groups under 5 writers are merged into "other" in any
+   report. No age band. Never request real names, nationality, native
+   language, origin, school names, dates of birth, current location or
+   residence, device IDs or contact details in the dataset. A credit
    name is optional, chosen by the writer and kept only in the register. Disable IP,
    header and payload logging, including at the host.
 4. **Issue a private receipt.** Generate a random writer key and an independent

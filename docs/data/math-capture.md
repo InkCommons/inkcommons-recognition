@@ -244,7 +244,9 @@ free text without personal or brand information. A manifest without
 `licence` and `publishable` have the same form and rule as in the word
 capture (ADR 0025), which writes `licence` only when it is accepted.
 `contributor` is the object of the word capture (ADR 0025); a named credit
-adds `name`, which intake moves to the consent register. Each InkML document
+adds `name`, which intake moves to the consent register. The optional
+`writer` profile ([writer-profile.md](writer-profile.md), ADR 0042) is
+allowed with its own closed lists and stays out of the corpus. Each InkML document
 uses the capture profile (X, Y, T, F channels, `inkcommons-profile`
 annotation) with these annotations: `truth` holds the canonical LaTeX,
 `source` is `inkcommons-math-capture`, `language` is `und` and `prompt` holds
