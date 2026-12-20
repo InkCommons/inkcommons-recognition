@@ -39,7 +39,7 @@ inksynth build-special --texts FILE --exclude-nluk-tokens FILE --out FILE [--see
 inksynth math --out data/generated/<name> [--config FILE] [--seed N] [--limit N]
 inksynth math-capture --out NEW_DIR --prompts m01,m02 [options]
 inksynth multiline-capture --out NEW_DIR --prompts p01,p09 [options]
-inksynth numeric-texts --out DATA_DIR [--seed N]
+inksynth numeric-texts --out DATA_DIR [--seed N | --extended]
 inksynth long-number-texts --out DATA_DIR [--seed N]";
 
 #[derive(Default)]
@@ -378,6 +378,8 @@ fn sample(
     let shapes = delayed.as_ref().and_then(|d| d.features);
     let pen = writer.pen(hand);
     let layout = |text: &str, print: bool| {
+        let spelling = numeric::pen_text(&source.id, text, seed);
+        let text = spelling.as_ref();
         if print {
             layout_school_with_options(text, seed, &pen, &style, &robust::print_features())
         } else if let Some(features) = &shapes {

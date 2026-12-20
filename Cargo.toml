@@ -11,4 +11,4 @@ repository = "https://github.com/InkCommons/inkcommons-recognition"
 rust-version = "1.85"
 
 [workspace.dependencies]
-inkcommons-cursive = { git = "https://github.com/InkCommons/inkcommons-cursive", rev = "7a5a3e9fde8961f373aae0b9a1e311b378b88722", default-features = false }
+inkcommons-cursive = { git = "https://github.com/InkCommons/inkcommons-cursive", rev = "70245e9b2f72606c13245925eecc9f82ece55368", default-features = false }
