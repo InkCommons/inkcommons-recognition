@@ -45,11 +45,13 @@ Adults only, in practice:
   act of sending under that notice; the register never stores a date of
   birth or an identity document.
 - **If a contribution may come from a minor** (content, writer's message
-  or later notice): run `inkinbox request ADDRESS restrict --confirm` at
-  once so it leaves every training manifest, then
-  `inkinbox request ADDRESS erase --confirm`
-  ([requests runbook](requests.md)), and reply to the sender without
-  asking for proof of age. Models already trained are not recalled, as
+  or later notice): erase it at once with
+  `inkinbox request ADDRESS erase --confirm --reason rejected`
+  ([requests runbook](requests.md)), not `restrict`, which only stops
+  training. `erase` starts by blocking every use: it marks the entries
+  restricted, so no training run selects them, then removes every copy it
+  can reach, verifies and records the proof. Work through its checklist
+  and reply to the sender without asking for proof of age. Models already trained are not recalled, as
   for any withdrawal; the next training run no longer sees the ink.
 
 Maintainer decisions of 2026-12-19, applied in notice version 1.0:
