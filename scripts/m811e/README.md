@@ -19,4 +19,5 @@ staged there for this run, nothing else private):
 - `fetch.sh` copies checkpoints back and checks hashes;
 - `cleanup.sh` deletes the remote copy and verifies the deletion.
 
-Selection and every decision wait for the set 4 dev half, as the rule says.
+Selection: `scripts/m8.11e.sh` (dev readings, steps 1 to 5) and
+`ml/scripts/m8_11e_select.jl`; report `eval/reports/m8.11e-coverage.md`.
