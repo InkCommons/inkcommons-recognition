@@ -5,7 +5,7 @@ use crate::{sha256, CliResult as Result};
 use inkcommons_eval::math::{compare, compare_layout};
 use inkcommons_math::{lg, Edge, GraphSymbol, LabelGraph, Symbol};
 use inkcommons_recognizer::math_parse::{
-    best_graph, candidate_graph, recognize_n_ranked, Rescoring,
+    best_graph, candidate_graph, recognize_n_checked, Rescoring,
 };
 use inkcommons_recognizer::math_prior::LatexPrior;
 use inkcommons_recognizer::symbol_mlp::{StrokeModel, SymbolMlp};
@@ -35,7 +35,9 @@ pub(crate) fn load(dir: &Path, name: &str) -> Result<SymbolMlp> {
 /// the n-best lists are merged by LaTeX, scored by the mean of the members'
 /// scores. With `structure`, a penalty `P` in `[0, 1]`, candidates are
 /// ranked after multiplying their score by `P` per structure violation
-/// ([`inkcommons_recognizer::math_structure`]).
+/// ([`inkcommons_recognizer::math_structure`]). With `syntax`, a penalty
+/// in `[0, 1]` applied after it per syntax violation (M8.12 syntactic
+/// validity arm; 0 puts syntactically valid readings first).
 #[allow(clippy::too_many_arguments)]
 pub fn run(
     pairs: &Path,
@@ -49,6 +51,7 @@ pub fn run(
     prior: Option<(&Path, f32)>,
     fuse: bool,
     structure: Option<f32>,
+    syntax: Option<f32>,
 ) -> Result<()> {
     if !matches!(split, "train" | "valid" | "test") {
         return Err("split must be train, valid or test".into());
@@ -90,6 +93,7 @@ pub fn run(
     };
     let model = StrokeModel::ensemble(members)?;
     let (mut ref_violations, mut hyp_violations) = (0usize, 0usize);
+    let (mut ref_syntax, mut hyp_syntax) = (0usize, 0usize);
     let id = Model {
         id: "inkcommons-math-stroke-model".into(),
         version: "m8.9-local".into(),
@@ -192,7 +196,7 @@ pub fn run(
             };
             let started = Instant::now();
             let read = |m: &StrokeModel| {
-                recognize_n_ranked(
+                recognize_n_checked(
                     m,
                     &doc.ink,
                     &region.strokes,
@@ -200,6 +204,7 @@ pub fn run(
                     candidates,
                     rescoring.as_ref(),
                     structure,
+                    syntax,
                 )
                 .map_err(|e| format!("{path}: line {l}: {e}"))
             };
@@ -239,6 +244,9 @@ pub fn run(
             if inkcommons_recognizer::math_structure::violations(&reference) > 0 {
                 ref_violations += 1;
             }
+            if inkcommons_recognizer::math_structure::syntax_violations(&reference) > 0 {
+                ref_syntax += 1;
+            }
             let elapsed = started.elapsed().as_secs_f64();
             seconds += elapsed;
             slowest = slowest.max(elapsed);
@@ -256,6 +264,9 @@ pub fn run(
             let hypothesis = best_graph(&result).ok_or("no candidate")?;
             if inkcommons_recognizer::math_structure::violations(&hypothesis) > 0 {
                 hyp_violations += 1;
+            }
+            if inkcommons_recognizer::math_structure::syntax_violations(&hypothesis) > 0 {
+                hyp_syntax += 1;
             }
             offered += result.candidates.len();
             for (k, candidate) in result.candidates.iter().enumerate() {
@@ -315,7 +326,9 @@ pub fn run(
         "top_k_exact": found.iter().map(|&f| f as f64 / lines.max(1) as f64).collect::<Vec<_>>(),
         "model_shown": shown_counts, "members": pair_dirs.len(), "fuse_nbest": fuse,
         "structure_penalty": structure, "references_with_violations": ref_violations,
-        "hypotheses_with_violations": hyp_violations,
+        "hypotheses_with_violations": hyp_violations, "syntax_penalty": syntax,
+        "references_with_syntax_violations": ref_syntax,
+        "hypotheses_with_syntax_violations": hyp_syntax,
     });
     fs::write(out.join("latex.tsv"), latex)?;
     fs::write(out.join("run.json"), serde_json::to_vec_pretty(&run)?)?;
