@@ -236,6 +236,9 @@ pub fn depth(row: &Row) -> usize {
                 scripts.sub.as_ref(),
                 scripts.sup.as_ref(),
             ]),
+            Node::Decorated { body, scripts, .. } => {
+                inner(&[Some(body), scripts.sub.as_ref(), scripts.sup.as_ref()])
+            }
         })
         .max()
         .unwrap_or(0)
@@ -1214,7 +1217,9 @@ mod tests {
             }
         }
         assert_eq!(templates.len(), GRAMMAR_1_TEMPLATES);
-        let missing: Vec<_> = Symbol::all()
+        // The grammars of this file write vocabulary v1.
+        let missing: Vec<_> = inkcommons_math::Version::V1
+            .symbols()
             .map(Symbol::latex)
             .filter(|l| !seen.contains(l))
             .collect();

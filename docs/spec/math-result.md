@@ -28,7 +28,7 @@ arrays. Additional keys and null values are invalid.
 | --- | --- | --- |
 | `kind` | string | Exactly `math`. Distinguishes this contract from text results. |
 | `version` | integer | Exactly `1`. |
-| `vocabulary` | string | Exactly `inkcommons-math/1`, the vocabulary of symbol labels and relations. |
+| `vocabulary` | string | `inkcommons-math/1` or `inkcommons-math/2` ([ADR 0039](../adr/0039-math-vocabulary-v2.md)), the vocabulary of the model's symbol labels. Every label is in it. A v1 result is also valid as v2. |
 | `partial` | boolean | As in result v1. A later snapshot replaces the whole previous one. |
 | `model.id`, `model.version` | strings | As in result v1. |
 | `candidates` | array | Best hypothesis first. Empty means no reading. |

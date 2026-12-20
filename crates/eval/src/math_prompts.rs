@@ -6,7 +6,7 @@
 //! and the copies used by the capture and evaluate pages of the website. See
 //! `docs/data/math-capture.md`.
 
-use inkcommons_math::{latex, LabelGraph};
+use inkcommons_math::{latex, LabelGraph, Version};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::collections::BTreeSet;
@@ -108,6 +108,16 @@ pub fn licence_in(list: &str, version: u32) -> Option<&'static str> {
 }
 
 const CC0: &str = "CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/)";
+
+/// The maths vocabulary a list version was written for. Its formulas are
+/// normalised under that version (ADR 0039): the capture lists math-v1 to
+/// math-v4 and the Evaluate page's list are vocabulary v1, later lists v2.
+pub fn vocabulary_in(list: &str, version: u32) -> Version {
+    match (list, version) {
+        (LIST_ID, 1..=4) | (EVAL_LIST_ID, 1) => Version::V1,
+        _ => Version::V2,
+    }
+}
 
 /// Every list of this repository, as `(identifier, version)`.
 pub const LISTS: [(&str, u32); 5] = [
@@ -271,7 +281,7 @@ pub fn parse(text: &str) -> Result<Prompts, Vec<String>> {
                 list_split
             }
         };
-        match latex::normalize(&entry.latex) {
+        match latex::normalize_version(&entry.latex, vocabulary_in(list, file.version)) {
             Ok(canonical) => {
                 if !forms.insert(canonical.clone()) {
                     errors.push(format!("{id}: same formula as an earlier prompt"));
@@ -376,6 +386,23 @@ mod tests {
             .iter()
             .any(|e| e.starts_with("q3: ") && !e.contains("expected")));
         assert!(parse("version = 2\nprompt = []\n").is_err());
+    }
+
+    #[test]
+    fn existing_lists_are_vocabulary_v1() {
+        for (list, version) in LISTS {
+            assert_eq!(
+                vocabulary_in(list, version),
+                Version::V1,
+                "{list} {version}"
+            );
+            // Their canonical forms are the same under v2: none has a prime
+            // superscript, the only canonical change of v2.
+            for p in list_in(list, version).unwrap().prompts {
+                assert_eq!(latex::normalize(&p.latex).unwrap(), p.canonical, "{}", p.id);
+            }
+        }
+        assert_eq!(vocabulary_in(LIST_ID, 5), Version::V2);
     }
 
     #[test]

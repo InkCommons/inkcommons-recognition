@@ -1,6 +1,14 @@
 # Maths symbol coverage: the formula editor's on-screen maths keyboard
 
 - Status: audit of 2026-12-19, no training. Plan and staging at the end.
+- Update 2026-12-20: [ADR 0039](adr/0039-math-vocabulary-v2.md) is
+  accepted and [vocabulary v2](spec/math-vocabulary.md#vocabulary-v2) is
+  implemented: the 55 classes below, decorations by `Below` and `Above`,
+  `\vec` and `\overrightarrow` as the two canonical spellings of one
+  arrow, bold and `\|` read as vectors and norms, and primes after their
+  base. The Vocabulary column now reads ✓ for every v2 symbol; the tables
+  below still show the audit of v1. The grammar (`inksynth-math-3`) and
+  the prior follow in their own PR, then the training M8.12.
 - Scope: the symbols the on-screen maths keyboard of the formula editor in
   the website demo offers, and vectors as used in French secondary school
   and physics.
@@ -454,7 +462,7 @@ to recognition:
 3. **`f^{\prime}`**: the prime key writes a superscript prime. Recognition
    reads `f^\prime` as `f ^ { ' }`, a deliberate and tested canonical form,
    but it reads handwritten `f'` as `f '`. The two never compare equal.
-   **Decision needed** for v2: make `^{\prime}`, `^{\prime\prime}` and
+   **Decided** in ADR 0039 and done in v2: `^{\prime}`, `^{\prime\prime}` and
    `^{\doubleprime}` normalise to plain primes. That changes a canonical
    form, so it waits for a vocabulary version. Until then `\doubleprime`
    and `″` read as two primes in a group: `f^{\doubleprime}` is
@@ -506,9 +514,12 @@ that adds no output class, if its rule file allows it:
 
 ### M8.12: vocabulary v2 and a new training
 
-These are new output classes. They need [ADR 0039](adr/0039-math-vocabulary-v2.md) (proposed) to be accepted, a v2 spec,
-`inksynth-math-2` templates, a rebuilt prior, and the engine glyphs first,
-because the synthetic ink comes from the engine.
+These are new output classes. [ADR 0039](adr/0039-math-vocabulary-v2.md)
+is accepted (2026-12-20) and the v2 spec, canonicaliser and label-graph
+rules are done. Still to come: `inksynth-math-3` templates (the name
+`inksynth-math-2` is M8.11e's), a rebuilt prior, and the training. The
+engine glyphs are done (all 55 classes draw at `inkcommons-cursive`
+`5e3ac96`).
 
 | Group | New symbols |
 | --- | --- |

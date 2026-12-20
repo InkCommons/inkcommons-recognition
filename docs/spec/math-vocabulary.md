@@ -1,7 +1,8 @@
-# Maths vocabulary, LaTeX subset and label graphs v1
+# Maths vocabulary, LaTeX subset and label graphs v1 and v2
 
 - Task: [M8.3 · #102](https://github.com/InkCommons/inkcommons-recognition/issues/102)
-- Decision: [ADR 0022](../adr/0022-mathematical-expressions-scope.md)
+- Decision: [ADR 0022](../adr/0022-mathematical-expressions-scope.md),
+  v2: [ADR 0039](../adr/0039-math-vocabulary-v2.md)
 - Implementation: [`crates/math`](../../crates/math) (`inkcommons-math`)
 
 These formats are internal to InkCommons maths work. Formula generation
@@ -136,7 +137,8 @@ Rules:
 
 Matrices, systems, `cases`, accents, vector arrows, `\text` and other
 constructs outside the [initial scope](../adr/0022-mathematical-expressions-scope.md#1-scope)
-are rejected. They are not dropped silently.
+are rejected by v1. v2 reads vector arrows, `\overline` and `\underline`
+([below](#vocabulary-v2)). They are not dropped silently.
 
 ## Canonical LaTeX
 
@@ -241,8 +243,102 @@ R, s2, s3, Right, 1.0
 Using this format does not imply using CROHME data. Both CROHME and
 MathWriting are rejected in [`data/datasets.toml`](../../data/datasets.toml).
 
+## Vocabulary v2
+
+Vocabulary v2 (`inkcommons-math/2`, [ADR 0039](../adr/0039-math-vocabulary-v2.md),
+task M8.12) is the current version. It is a superset of v1: the 118 symbols
+above keep their order and spellings, and 55 symbols follow them, 173 in
+all. A v1 label graph is a valid v2 graph. A model declares the version of
+its output layer in its result (`vocabulary`); a v1 result is also a valid
+v2 result.
+
+| Class | Count | Labels |
+| --- | --- | --- |
+| Decoration | 4 | `\overrightarrow \overleftarrow \overline \underline` |
+| Delimiter | 2 | `\lVert \rVert` (norm bars) |
+| Operator | 5 | `\wedge \cup \cap \complement \partial` |
+| Relation | 12 | `\perp \Rightarrow \Leftarrow \Leftrightarrow \leftarrow \leftrightarrow \in \notin \ni \not\ni \subset \subseteq` |
+| Logic | 4 | `\exists \nexists \forall \neg` |
+| Latin | 2 | `\imath \jmath` (dotless, for unit vectors) |
+| Large operator | 1 | `\iint` (limits like `\int`) |
+| Function | 3 | `\arcsin \arccos \arctan` |
+| Punctuation | 2 | `; :` |
+| Greek | 20 | `\zeta \eta \iota \kappa \nu \xi \upsilon \chi \psi \vartheta \varpi \varrho \varsigma \Gamma \Theta \Lambda \Xi \Upsilon \Phi \Psi` |
+
+The exact order is the table in `crates/math/src/vocabulary.rs` (and the
+label list of `schema/math-result.v1.json`). `\not\ni`, `\notin` and
+`\nexists` are one symbol each, whose ink has several strokes, like `\neq`.
+
+### Decorations
+
+A decoration is one symbol over or under a group, a new layout node:
+
+```text
+atom       = … | decoration
+decoration = ("\vec" | "\overrightarrow" | "\overleftarrow" | "\overline"
+             | "\underline" | "\mathbf" | "\boldsymbol") argument
+```
+
+In the label graph the decoration links to the first symbol of its group by
+`Below` (`\overrightarrow`, `\overleftarrow`, `\overline`) or `Above`
+(`\underline`). Scripts attach to the decorated group, by `Sub` and `Sup`
+on the decoration: `\vec { e } _ { x }`. Reading order is the decoration,
+its group, then its subscript and superscript. In MathML the group and the
+mark form `<mover accent="true">` (`<munder accentunder="true">` for the
+underline), the mark carrying `data-symbol`.
+
+The ink of a short and a long arrow is the same gesture, so there is one
+label, `\overrightarrow`. Canonical LaTeX writes `\vec { u }` when the
+group has one symbol and `\overrightarrow { A B }` otherwise.
+
+Validity rules, in addition to those of v1:
+
+- a decoration has its group (`Below`, or `Above` for `\underline`), not
+  the other one, and no `Inside`; it may have `Sub` and `Sup`;
+- `\iint`, like `\int`, may have `Above` and `Below` limits, which map to
+  the canonical `Sub` and `Sup`;
+- `-` keeps its v1 rule: a bar with only `Below` is an incomplete fraction,
+  not an overline.
+
+### Input spellings of v2
+
+Read on input, never written:
+
+| Input | Canonical |
+| --- | --- |
+| `\vec{AB}`, `\overrightarrow{u}` | `\overrightarrow { A B }`, `\vec { u }` |
+| `\mathbf{u}`, `\boldsymbol{u}`, `\vec{\mathbf{u}}` | `\vec { u }` (bold has no handwritten form: a bold letter is a vector) |
+| `\|`, `\Vert`, `‖` | `\lVert` when no norm is open, then `\rVert`; after `\left` and `\right`, as they say |
+| `\vec{i}`, `\vec{j}` | `\vec { \imath }`, `\vec { \jmath }` |
+| `\lnot`, `\owns`, `\not\owns`, `\not\in`, `\not\exists`, `\not=` | `\neg`, `\ni`, `\not\ni`, `\notin`, `\nexists`, `\neq` |
+| `\larr`, `\gets`, `\lArr`, `\impliedby`, `\lrarr`, `\lrArr`, `\iff`, `\implies`, `\land`, `\colon` | `\leftarrow`, `\leftarrow`, `\Leftarrow`, `\Leftarrow`, `\leftrightarrow`, `\Leftrightarrow`, `\Leftrightarrow`, `\Rightarrow`, `\wedge`, `:` |
+| `\operatorname{arcsin}` and the like | `\arcsin` |
+| `ϵ`, `ϕ` and the Unicode characters of the new symbols | their command |
+| `^{\prime}`, `^{\prime\prime}`, `^{\doubleprime}` | primes after the base, `f '` |
+
+The prime rule is the only canonical change: v1 reads `f^\prime` as
+`f ^ { ' }`, v2 as `f '`, as handwriting is read. `\;` and `\:` stay
+spacing commands; the symbols are the characters `;` and `:`.
+
+### Reading earlier references
+
+`latex::parse` and `latex::normalize` read v2. `latex::parse_version`
+reads a version exactly as specified: v1 rejects every v2 command and
+character, and keeps the v1 prime form. A prompt list is normalised under
+the version it was written for (`inkrec math-prompts`: lists math-v1 to
+math-v4 and math-eval-v1 are v1, later lists v2). No current list has a
+prime superscript, so their canonical forms are the same under both.
+
+Corpus manifests name their vocabulary; feature extraction for training
+(`inkrec math-symbols`, `math-pairs`) uses its classes, so a v1 corpus
+still trains a 118-class model.
+
+Out of v2 ([ADR 0039](../adr/0039-math-vocabulary-v2.md#5-out-of-v2)):
+column vectors and matrices, bold on output, `\varkappa`, `\varUpsilon`,
+Ɛ, `*`, and separate classes for `\varepsilon` and `\varphi`.
+
 ## Versioning
 
-This is vocabulary v1. Adding a symbol at the end of the list, or an alias, is compatible.
+This spec defines vocabularies v1 and v2. Adding a symbol at the end of the list, or an alias, is compatible.
 Removing or renaming a symbol, changing a canonical spelling or a relation
 mapping is not, and needs a new version and a note in the ADR log.

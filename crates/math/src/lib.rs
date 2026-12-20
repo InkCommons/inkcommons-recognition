@@ -1,5 +1,5 @@
-//! Maths formats for InkCommons Recognition: symbol vocabulary v1, the LaTeX
-//! subset v1 with its canonical form, layout trees, symbol label graphs and
+//! Maths formats for InkCommons Recognition: symbol vocabularies v1 and v2, the
+//! LaTeX subsets with their canonical form, layout trees, symbol label graphs and
 //! the presentation MathML of maths result v1.
 //!
 //! These formats are internal. Generation, metrics and the recogniser share
@@ -29,4 +29,4 @@ mod vocabulary;
 
 pub use graph::{Edge, GraphError, GraphSymbol, LabelGraph, Relation};
 pub use tree::{Node, Row, Scripts};
-pub use vocabulary::{ScriptPlacement, Symbol, SymbolClass, SymbolInfo, VOCABULARY};
+pub use vocabulary::{ScriptPlacement, Symbol, SymbolClass, SymbolInfo, Version, VOCABULARY};

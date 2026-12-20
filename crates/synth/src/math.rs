@@ -208,6 +208,37 @@ pub fn engine_row(row: &Row) -> Vec<FormulaNode> {
     engine_row_with(row, false)
 }
 
+/// Whether the pinned engine can draw a layout: vocabulary v2 decorations
+/// (`\vec`, `\overline`) wait for the engine of the M8.12 grammar.
+pub fn drawable(row: &Row) -> Result<()> {
+    fn any(row: &Row) -> bool {
+        let scripts = |s: &inkcommons_math::Scripts| {
+            s.sub.as_ref().is_some_and(any) || s.sup.as_ref().is_some_and(any)
+        };
+        row.0.iter().any(|node| match node {
+            Node::Decorated { .. } => true,
+            Node::Symbol { scripts: s, .. } => scripts(s),
+            Node::Fraction {
+                numerator,
+                denominator,
+                ..
+            } => any(numerator) || any(denominator),
+            Node::Root {
+                index,
+                radicand,
+                scripts: s,
+                ..
+            } => index.as_ref().is_some_and(any) || any(radicand) || scripts(s),
+        })
+    }
+    if any(row) {
+        return Err(
+            "decorations (vocabulary v2) are not drawn by the pinned cursive engine".into(),
+        );
+    }
+    Ok(())
+}
+
 /// The engine's tree for a layout tree. With `letters`, each function name
 /// becomes its plain letters, the scripts on the last one, so that the
 /// engine writes them as separate letters.
@@ -259,6 +290,7 @@ fn engine_row_with(row: &Row, letters: bool) -> Vec<FormulaNode> {
                 sub: opt(&scripts.sub),
                 sup: opt(&scripts.sup),
             }],
+            Node::Decorated { .. } => unreachable!("rejected by `drawable`"),
         })
         .collect()
 }
@@ -399,6 +431,7 @@ fn text_line(text: &str, language: &str, seed: u64, options: &FormulaOptions) ->
 fn line(row: &Row, seed: u64, options: &FormulaOptions, letters: bool) -> Result<Line> {
     let graph = LabelGraph::from_tree(row);
     let latex = latex::canonical(row);
+    drawable(row)?;
     let mut gesture = layout_formula(&engine_row_with(row, letters), seed, options)
         .map_err(|e| format!("{latex}: {e:?}"))?;
     // The graph symbol of each engine symbol: engine symbols are numbered in

@@ -26,7 +26,6 @@
 
 use crate::math::{
     MathAlternative, MathCandidate, MathRecognition, MathRelation, MathSymbol, MATH_RESULT_VERSION,
-    MATH_VOCABULARY,
 };
 use crate::stroke_graph::pair_labels;
 use crate::symbol::SYMBOL_MAX_STROKES;
@@ -96,7 +95,14 @@ fn allowed(symbol: Symbol, relation: Relation, taken: &[bool; 6]) -> bool {
         return false;
     }
     let latex = symbol.latex();
-    let limits = matches!(latex, "\\sum" | "\\prod" | "\\lim" | "\\int");
+    // v2: a decoration takes its group on one side, and scripts.
+    if let Some(body) = symbol.decorated_by() {
+        return match relation {
+            Relation::Right | Relation::Sup | Relation::Sub => true,
+            r => r == body,
+        };
+    }
+    let limits = matches!(latex, "\\sum" | "\\prod" | "\\lim") || symbol.is_integral();
     match relation {
         Relation::Right => true,
         Relation::Inside => latex == "\\sqrt",
@@ -206,6 +212,13 @@ fn graph(groups: &[Group], edges: Vec<Edge>) -> LabelGraph {
     }
 }
 
+/// Whether a class needs a group to be valid: the root sign and the v2
+/// decorations.
+fn takes_group(class: usize) -> bool {
+    let symbol = Symbol::from_index(class).expect("vocabulary index");
+    symbol.latex() == "\\sqrt" || symbol.decorated_by().is_some()
+}
+
 fn ranked(probabilities: &[f32]) -> Vec<usize> {
     let mut order: Vec<usize> = (0..probabilities.len()).collect();
     order.sort_by(|&a, &b| {
@@ -238,23 +251,26 @@ fn layout(
                         .map(|e| (e.parent, e.child, e.relation)),
                 );
             }
-            Err(GraphError::MissingRadicand { symbol }) => {
+            Err(
+                GraphError::MissingRadicand { symbol } | GraphError::MissingDecorated { symbol },
+            ) => {
                 let group = &mut groups[symbol];
                 let current = group.label;
                 group.label = ranked(&group.probabilities)
                     .into_iter()
-                    .find(|&k| k != current && Symbol::from_index(k).unwrap().latex() != "\\sqrt")
+                    .find(|&k| k != current && !takes_group(k))
                     .expect("more than one class");
             }
             Err(_) => break,
         }
     }
-    // One row, left to right. Roots become their best other label.
+    // One row, left to right. Roots and decorations become their best
+    // other label.
     for group in groups.iter_mut() {
-        if Symbol::from_index(group.label).unwrap().latex() == "\\sqrt" {
+        if takes_group(group.label) {
             group.label = ranked(&group.probabilities)
                 .into_iter()
-                .find(|&k| Symbol::from_index(k).unwrap().latex() != "\\sqrt")
+                .find(|&k| !takes_group(k))
                 .expect("more than one class");
         }
     }
@@ -733,7 +749,7 @@ pub fn recognize_n_ranked(
     }
     Ok(MathRecognition {
         version: MATH_RESULT_VERSION,
-        vocabulary: MATH_VOCABULARY.to_string(),
+        vocabulary: model.vocabulary().name().to_string(),
         partial: false,
         model: id.clone(),
         candidates: readings,
@@ -907,6 +923,72 @@ mod tests {
     /// Zero weights give uniform scores: no merge, the first class for
     /// every stroke and no preferred relation. The result is still a valid
     /// maths result over the input strokes.
+    /// A model declares the vocabulary of its context classes: v1 models
+    /// keep working after v2 (ADR 0039).
+    #[test]
+    fn results_declare_the_model_vocabulary() {
+        use crate::stroke_graph::{CONTEXT_FEATURES, PAIR_FEATURES};
+        use crate::symbol_mlp::tests::export_with;
+        use crate::symbol_mlp::{SymbolMlp, SYMBOL_MLP_ARCHITECTURE};
+        use inkcommons_math::Version;
+        let zero = |outputs: usize, inputs: usize, kind: &str| {
+            export_with(
+                &[(
+                    outputs,
+                    inputs,
+                    vec![0.; outputs * inputs],
+                    vec![0.; outputs],
+                )],
+                SYMBOL_MLP_ARCHITECTURE,
+                "inkcommons-stroke-graph",
+                &format!(r#","kind":"{kind}""#),
+            )
+        };
+        let labels = pair_labels();
+        let pair_text: String = labels.iter().map(|l| format!("{l}\n")).collect();
+        let parts = |version: Version| {
+            let symbol_text: String = version
+                .symbols()
+                .map(|s| format!("{}\n", s.latex()))
+                .collect();
+            (
+                SymbolMlp::from_bytes(
+                    &zero(labels.len(), PAIR_FEATURES, "pairs"),
+                    pair_text.as_bytes(),
+                )
+                .unwrap(),
+                SymbolMlp::from_bytes(
+                    &zero(version.len(), CONTEXT_FEATURES, "context"),
+                    symbol_text.as_bytes(),
+                )
+                .unwrap(),
+            )
+        };
+        let model = |version: Version| {
+            let (p, c) = parts(version);
+            StrokeModel::new(p, c).unwrap()
+        };
+        let stroke = |x: f32| crate::Stroke {
+            points: vec![crate::Point::new(x, 0.), crate::Point::new(x + 1., 1.)],
+        };
+        let ink = Ink {
+            strokes: vec![stroke(0.), stroke(5.)],
+        };
+        let id = Model {
+            id: "test".into(),
+            version: "1".into(),
+        };
+        for version in Version::ALL {
+            let m = model(version);
+            assert_eq!(m.vocabulary(), version);
+            let result = recognize_n(&m, &ink, &[0, 1], &id, 5).unwrap();
+            assert_eq!(result.vocabulary, version.name());
+            result.validate_for(&ink).unwrap();
+        }
+        // Members of an ensemble share one vocabulary.
+        assert!(StrokeModel::ensemble(vec![parts(Version::V1), parts(Version::V2)]).is_err());
+    }
+
     #[test]
     fn uniform_models_still_give_a_valid_reading() {
         use crate::stroke_graph::{CONTEXT_FEATURES, PAIR_FEATURES};
@@ -1018,5 +1100,18 @@ mod tests {
         assert!(!allowed(sum, Relation::Above, &sup));
         assert!(!allowed(bar, Relation::Above, &sup));
         assert!(!allowed(x, Relation::Sup, &sup));
+        // v2 decorations: the group on one side, scripts, nothing inside.
+        let arrow = Symbol::from_latex("\\overrightarrow").unwrap();
+        let under = Symbol::from_latex("\\underline").unwrap();
+        let iint = Symbol::from_latex("\\iint").unwrap();
+        assert!(allowed(arrow, Relation::Below, &none));
+        assert!(!allowed(arrow, Relation::Above, &none));
+        assert!(!allowed(arrow, Relation::Inside, &none));
+        assert!(allowed(arrow, Relation::Sub, &none));
+        assert!(allowed(under, Relation::Above, &none));
+        assert!(!allowed(under, Relation::Below, &none));
+        assert!(allowed(iint, Relation::Below, &none));
+        assert!(takes_group(arrow.index()) && takes_group(root.index()));
+        assert!(!takes_group(x.index()));
     }
 }

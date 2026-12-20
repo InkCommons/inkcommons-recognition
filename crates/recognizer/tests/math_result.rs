@@ -1,7 +1,8 @@
 #![cfg(feature = "serde")]
 
 use inkcommons_recognizer::math::{
-    MathAnnotation, MathRecognition, Relation, MATH_RESULT_VERSION, MATH_VOCABULARY,
+    MathAnnotation, MathRecognition, Relation, MATH_RESULT_VERSION, MATH_VOCABULARIES,
+    MATH_VOCABULARY,
 };
 use inkcommons_recognizer::{Ink, InkRange, Point, Stroke};
 use serde_json::Value;
@@ -156,7 +157,20 @@ fn ink_ranges_are_disjoint_and_non_empty() {
 fn envelope() {
     assert!(edited(FINAL, |v| v["kind"] = "text".into()).is_err());
     assert!(edited(FINAL, |v| v["version"] = 2.into()).is_err());
-    assert!(edited(FINAL, |v| v["vocabulary"] = "inkcommons-math/2".into()).is_err());
+    assert!(edited(FINAL, |v| v["vocabulary"] = "inkcommons-math/3".into()).is_err());
+    // A v1 result is also a valid v2 result (ADR 0039).
+    assert!(edited(FINAL, |v| v["vocabulary"] = "inkcommons-math/2".into()).is_ok());
+    // Labels must be in the declared vocabulary.
+    let v2_label = |v: &mut Value| {
+        v["candidates"][0]["symbols"][0]["alternatives"] =
+            serde_json::json!([{"label": "\\forall", "score": 0.0}])
+    };
+    assert!(edited(FINAL, v2_label).is_err());
+    assert!(edited(FINAL, |v| {
+        v2_label(v);
+        v["vocabulary"] = "inkcommons-math/2".into();
+    })
+    .is_ok());
     assert!(edited(FINAL, |v| v["extra"] = 1.into()).is_err());
     assert!(edited(FINAL, |v| v["candidates"][0]["unassigned"] = Value::Null).is_err());
     assert!(edited(FINAL, |v| v["model"]["id"] = " ".into()).is_err());
@@ -235,5 +249,9 @@ fn schema_lists_the_vocabulary_and_relations() {
         strings(&schema["$defs"]["relation"]["properties"]["relation"]["enum"]),
         relations
     );
-    assert_eq!(schema["properties"]["vocabulary"]["const"], MATH_VOCABULARY);
+    assert_eq!(
+        strings(&schema["properties"]["vocabulary"]["enum"]),
+        MATH_VOCABULARIES
+    );
+    assert_eq!(MATH_VOCABULARIES[0], MATH_VOCABULARY);
 }

@@ -86,6 +86,7 @@ pub fn prepare(root: &Path, out: &Path) -> Result<()> {
     if manifest["version"] != 1 || manifest["kind"] != "math" {
         return Err("expected a maths corpus manifest".into());
     }
+    let version = crate::symbols::corpus_vocabulary(&manifest)?;
     let labels = pair_labels();
     let index_of: BTreeMap<&str, usize> = labels
         .iter()
@@ -130,7 +131,7 @@ pub fn prepare(root: &Path, out: &Path) -> Result<()> {
                 let mut owner = vec![usize::MAX; region.strokes.len()];
                 let mut members: Vec<Vec<u32>> = Vec::new();
                 for (k, symbol) in truth.symbols.iter().enumerate() {
-                    if Symbol::from_latex(&symbol.label).is_none() {
+                    if !Symbol::from_latex(&symbol.label).is_some_and(|s| version.contains(s)) {
                         return Err(at(&format!("unknown label {}", symbol.label)).into());
                     }
                     let mut own: Vec<u32> = symbol.ink.iter().map(|r| r.stroke).collect();
@@ -212,8 +213,8 @@ pub fn prepare(root: &Path, out: &Path) -> Result<()> {
         "features_version": STROKE_GRAPH_VERSION, "pair_values": PAIR_FEATURES,
         "context_values": CONTEXT_FEATURES, "time_neighbours": TIME_NEIGHBOURS,
         "space_neighbours": SPACE_NEIGHBOURS,
-        "vocabulary": inkcommons_recognizer::math::MATH_VOCABULARY,
-        "pair_labels": labels, "classes": Symbol::all().map(Symbol::latex).collect::<Vec<_>>(),
+        "vocabulary": version.name(),
+        "pair_labels": labels, "classes": version.symbols().map(Symbol::latex).collect::<Vec<_>>(),
         "corpus": root, "manifest_sha256": sha256(&source),
         "engine_commit": manifest["engine_commit"], "grammar": manifest["grammar"],
         "indexes": indexes, "counts": counts, "pair_counts": pair_counts,
