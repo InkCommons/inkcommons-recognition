@@ -453,11 +453,36 @@ fn main_inner() -> Result<ExitCode, String> {
             let config = Config::load(&path)?;
             let root = config.private_root()?;
             let r = registry::load(&root)?;
+            let ctx = context(&config)?;
+            // Train routes of samples whose text is a held-out test or dev
+            // prompt (recorded before this guard) are never listed.
+            let mut sealed_ids: std::collections::BTreeMap<String, Vec<String>> =
+                std::collections::BTreeMap::new();
+            let mut left_out = 0;
             // Training routes of captures whose writer withdrew training are left out.
             for ((capture, sha), samples) in registry::effective_for_training(&root, &r)? {
                 for (sample, current) in samples {
                     if route.is_some_and(|want| want != current.route) {
                         continue;
+                    }
+                    if current.route == registry::Route::Train {
+                        if !sealed_ids.contains_key(&capture) {
+                            let l = inkcommons_inbox::store::open(&ctx, &capture).map_err(|e| {
+                                format!("{capture}: routed to training but unreadable: {e}")
+                            })?;
+                            let ids = l
+                                .capture
+                                .samples
+                                .iter()
+                                .filter(|s| registry::sealed(s).is_some())
+                                .map(|s| s.id.clone())
+                                .collect();
+                            sealed_ids.insert(capture.clone(), ids);
+                        }
+                        if sealed_ids[&capture].contains(&sample) {
+                            left_out += 1;
+                            continue;
+                        }
                     }
                     println!(
                         "{}",
@@ -468,6 +493,11 @@ fn main_inner() -> Result<ExitCode, String> {
                         })
                     );
                 }
+            }
+            if left_out > 0 {
+                eprintln!(
+                    "{left_out} training route(s) left out: texts of held-out test or dev prompts"
+                );
             }
             Ok(ExitCode::SUCCESS)
         }

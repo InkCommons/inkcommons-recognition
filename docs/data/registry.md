@@ -54,7 +54,7 @@ The page and the server check every decision against the capture:
 | Route | Allowed when |
 | --- | --- |
 | `eval` | the contributor ticked *evaluation* (`contributor.uses.evaluation`); the split is given explicitly |
-| `train` | the contributor ticked *training*; not for maths captures on a test or dev prompt list, nor for multi-line or held-out line captures; not for samples currently in the `test` or `dev` split (clear them first) |
+| `train` | the contributor ticked *training*; not for maths captures on a test or dev prompt list, nor for multi-line or held-out line captures, nor for samples whose text is that of a held-out test or dev prompt; not for samples currently in the `test` or `dev` split (clear them first) |
 | `exclude`, `clear` | always |
 
 - **Splits.** `eval-private` is the everyday private evaluation set. `test`
@@ -80,6 +80,14 @@ The page and the server check every decision against the capture:
   evaluation only: never marked for training. Every sample of a capture is
   on a prompt of the capture's split, so its only evaluation split is `dev`
   or `test`.
+- **Held-out texts are sealed in every capture.** A sample whose prompt or
+  text equals (up to spaces) the text of a test or dev prompt of a maths
+  list, the held-out line list or the multi-line list is never marked for
+  training, whatever the kind of capture (custom words list, Evaluate
+  session, path step) and whatever the contributor ticked. It may go to
+  evaluation. The refusal names the sample and the prompt.
+  `registry list --route train` also leaves such samples out, and says
+  how many, if an older or hand-edited decision names them.
 - **The maintainer's own ink.** Captures listed in `own_captures` in the
   configuration ([ingest.md](ingest.md#configuration)) count as allowing
   evaluation and training, privately. They are never published.

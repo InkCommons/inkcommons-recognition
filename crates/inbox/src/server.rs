@@ -402,10 +402,18 @@ fn captures(app: &App, url: &str) -> Reply {
 /// and the prompt list. The server checks the same rules on every decision.
 fn allowed(l: &Loaded) -> Value {
     let c = &l.capture;
+    let sealed: Vec<&str> = c
+        .samples
+        .iter()
+        .filter(|s| registry::sealed(s).is_some())
+        .map(|s| s.id.as_str())
+        .collect();
     let train_reason = if !c.training {
         Some("the contributor did not allow training")
     } else if registry::reserved(c).is_some() {
         Some("reserved test or dev prompt list")
+    } else if !c.samples.is_empty() && sealed.len() == c.samples.len() {
+        Some("texts of held-out test or dev prompts: evaluation only")
     } else {
         None
     };
@@ -415,6 +423,8 @@ fn allowed(l: &Loaded) -> Value {
         "splits": registry::eval_splits(c),
         "train": train_reason.is_none(),
         "train_reason": train_reason,
+        // Samples whose text is a held-out test or dev prompt: never training.
+        "sealed": sealed,
     })
 }
 
