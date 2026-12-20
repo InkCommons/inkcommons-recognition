@@ -1,7 +1,7 @@
 # 0039 · Maths vocabulary v2: vectors and the editor's keyboard
 
-- Status: proposed (not accepted: waits for the maintainer)
-- Date: 2026-12-19
+- Status: accepted (2026-12-20, maintainer decision)
+- Date: 2026-12-19 (proposed), 2026-12-20 (accepted)
 - Task: M8.12 (vocabulary v2), from the
   [maths symbol coverage audit](../maths-symbol-coverage.md)
 
@@ -28,7 +28,7 @@ Adding output classes changes the model's output layer. It needs a new
 training and cannot enter a run whose rules are already registered, such as
 M8.11e.
 
-## Decision (proposed)
+## Decision
 
 ### 1. A vocabulary v2, a superset of v1
 
@@ -137,3 +137,17 @@ These are left for later, each with its own ADR:
   relations, so label-graph metrics need no change.
 - Accepting the proposal changes nothing by itself. Each step above is its
   own PR.
+
+## Implementation notes
+
+Recorded when step 2 was implemented ([spec v2](../spec/math-vocabulary.md#vocabulary-v2)):
+
+- The grammar of step 3 is `inksynth-math-3`: the name `inksynth-math-2`
+  was taken by M8.11e, whose corpora must stay reproducible.
+- `\lrArr` is the double arrow ⇔ in the input tools that define it, so it
+  reads as `\Leftrightarrow`; the single arrow's spelling is `\lrarr`. The
+  table in section 4 pairs `\lrArr` with `\leftrightarrow`; the reader
+  follows the tools' meaning. The maintainer may reverse this.
+- Unlisted but unambiguous input spellings are also read: `\implies`,
+  `\impliedby`, `\iff`, `\gets`, `\land`, `\not\in`, `\not\exists`,
+  `\not=`, and the Unicode characters of the new symbols.

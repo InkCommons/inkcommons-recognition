@@ -178,6 +178,7 @@ pub fn main(mut args: impl Iterator<Item = String>) -> Result<()> {
             .get(id)
             .ok_or_else(|| format!("{id}: unknown prompt"))?;
         let row = latex::parse(&prompt.canonical)?;
+        crate::math::drawable(&row).map_err(|e| format!("{id}: {e}"))?;
         let gesture = layout_formula(&engine_row(&row), seed + i as u64, &options)
             .map_err(|e| format!("{id}: {e:?}"))?;
         let mut traces: Vec<Vec<String>> = Vec::new();

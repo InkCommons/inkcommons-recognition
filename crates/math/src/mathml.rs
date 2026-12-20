@@ -78,6 +78,22 @@ fn node(node: &Node, next: &mut usize) -> String {
             };
             attach(base, scripts, ScriptPlacement::Corner, next)
         }
+        Node::Decorated {
+            decoration,
+            body,
+            scripts,
+            ..
+        } => {
+            // Reading order puts the decoration first, MathML the group.
+            let mark = token(*decoration, take(next));
+            let body = argument(body, next);
+            let base = if decoration.is("\\underline") {
+                format!("<munder accentunder=\"true\">{body}{mark}</munder>")
+            } else {
+                format!("<mover accent=\"true\">{body}{mark}</mover>")
+            };
+            attach(base, scripts, ScriptPlacement::Corner, next)
+        }
     }
 }
 
@@ -101,7 +117,7 @@ fn token(symbol: Symbol, index: usize) -> String {
     let element = match symbol.class() {
         SymbolClass::Digit => "mn",
         SymbolClass::Latin | SymbolClass::Greek | SymbolClass::Function => "mi",
-        _ if symbol.is("\\lim") || symbol.is("\\infty") => "mi",
+        _ if symbol.is("\\lim") || symbol.is("\\infty") || symbol.is("\\partial") => "mi",
         _ => "mo",
     };
     let text = escape(symbol.text());

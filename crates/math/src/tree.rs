@@ -46,15 +46,25 @@ pub enum Node {
         scripts: Scripts,
         span: Option<Range<usize>>,
     },
+    /// v2: a decoration symbol (`\overrightarrow`, `\overleftarrow`,
+    /// `\overline`, `\underline`) over or under a group. Scripts attach to
+    /// the decorated group: `\vec{e}_x`.
+    Decorated {
+        decoration: Symbol,
+        body: Row,
+        scripts: Scripts,
+        span: Option<Range<usize>>,
+    },
 }
 
 impl Node {
     /// Source span, if the node was read from LaTeX.
     pub fn span(&self) -> Option<&Range<usize>> {
         match self {
-            Node::Symbol { span, .. } | Node::Fraction { span, .. } | Node::Root { span, .. } => {
-                span.as_ref()
-            }
+            Node::Symbol { span, .. }
+            | Node::Fraction { span, .. }
+            | Node::Root { span, .. }
+            | Node::Decorated { span, .. } => span.as_ref(),
         }
     }
 
@@ -85,6 +95,17 @@ impl Node {
             } => Node::Root {
                 index: index.as_ref().map(Row::without_spans),
                 radicand: radicand.without_spans(),
+                scripts: scripts.without_spans(),
+                span: None,
+            },
+            Node::Decorated {
+                decoration,
+                body,
+                scripts,
+                ..
+            } => Node::Decorated {
+                decoration: *decoration,
+                body: body.without_spans(),
                 scripts: scripts.without_spans(),
                 span: None,
             },
@@ -132,6 +153,9 @@ impl Row {
                         + radicand.symbol_count()
                         + scripts(s)
                 }
+                Node::Decorated {
+                    body, scripts: s, ..
+                } => 1 + body.symbol_count() + scripts(s),
             })
             .sum()
     }

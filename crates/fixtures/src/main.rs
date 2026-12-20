@@ -6,7 +6,7 @@ use serde_json::{json, Value};
 use std::path::Path;
 
 /// Formulas covering every structure of the layout tree. Every vocabulary
-/// symbol is added on its own.
+/// symbol is added on its own (decorations over `x`).
 const LAYOUTS: &[&str] = &[
     r"x ^ { 2 } + 1",
     r"x _ { i } ^ { 2 } - y _ { i j }",
@@ -22,6 +22,13 @@ const LAYOUTS: &[&str] = &[
     r"\{ x , y \} | y | < 2 , z > 0 .",
     r"f ' ( x ) \neq \cos ( \pi \cdot x ) \times \log y \div \ln z / \exp w !",
     r"\sqrt { \sum _ { i } ^ { n } x _ { i } ^ { 2 } } \leq [ \alpha \pm \beta ]",
+    // Vocabulary v2 (ADR 0039): decorations, one arrow with two spellings.
+    r"\vec { u } + \overrightarrow { A B } = \vec { e } _ { x }",
+    r"\lVert \vec { u } \rVert ^ { 2 } = \vec { u } \cdot \vec { u }",
+    r"\overline { z + 1 } = \overline { z } + 1 , \underline { x } ^ { 2 }",
+    r"\overleftarrow { B A } \perp \vec { \imath } \wedge \vec { \jmath }",
+    r"\forall \epsilon > 0 , \exists \delta > 0 : x \in E \Rightarrow f ( x ) \notin F",
+    r"\iint _ { D } \frac { \partial f } { \partial x } d x d y",
 ];
 
 fn layout(latex: &str) -> Value {
@@ -53,16 +60,18 @@ fn main() {
         std::fs::write(&path, document).expect("write fixture");
         println!("{}", path.display());
     }
-    let layouts: Vec<Value> = LAYOUTS
-        .iter()
-        .copied()
-        .map(layout)
-        .chain(
-            Symbol::all()
-                .filter(|s| s.latex() != r"\sqrt")
-                .map(|s| layout(s.latex())),
-        )
-        .collect();
+    let layouts: Vec<Value> =
+        LAYOUTS
+            .iter()
+            .copied()
+            .map(layout)
+            .chain(Symbol::all().filter(|s| s.latex() != r"\sqrt").map(
+                |s| match s.decorated_by() {
+                    Some(_) => layout(&format!("{} {{ x }}", s.latex())),
+                    None => layout(s.latex()),
+                },
+            ))
+            .collect();
     let path = out.join("math-layouts.json");
     // One layout per line keeps diffs readable.
     let lines: Vec<String> = layouts.iter().map(Value::to_string).collect();

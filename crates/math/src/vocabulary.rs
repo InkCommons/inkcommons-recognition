@@ -1,4 +1,7 @@
-//! Symbol vocabulary v1. See `docs/spec/math-vocabulary.md`.
+//! Symbol vocabularies v1 and v2. See `docs/spec/math-vocabulary.md`.
+//!
+//! v2 (ADR 0039) is a superset of v1: the 118 symbols of v1 keep their
+//! order and spellings, and the 55 symbols of v2 follow them.
 
 use core::fmt;
 
@@ -14,6 +17,73 @@ pub enum SymbolClass {
     LargeOperator,
     Function,
     Punctuation,
+    /// v2: a mark over or under a group, `\overrightarrow`, `\overline`.
+    Decoration,
+    /// v2: quantifiers and negation, `\forall \exists \nexists \neg`.
+    Logic,
+}
+
+/// A version of the vocabulary. Each version is a prefix of the next one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum Version {
+    /// 118 symbols, `inkcommons-math/1`.
+    V1,
+    /// 173 symbols, `inkcommons-math/2` (ADR 0039).
+    V2,
+}
+
+impl Version {
+    /// Every version, oldest first.
+    pub const ALL: [Version; 2] = [Version::V1, Version::V2];
+    /// The version read and written by default.
+    pub const CURRENT: Version = Version::V2;
+
+    /// Number of symbols.
+    pub fn len(self) -> usize {
+        match self {
+            Version::V1 => 118,
+            Version::V2 => VOCABULARY.len(),
+        }
+    }
+
+    /// Never true: kept for the `len` convention.
+    pub fn is_empty(self) -> bool {
+        false
+    }
+
+    /// Name in results and manifests, `inkcommons-math/1`.
+    pub fn name(self) -> &'static str {
+        match self {
+            Version::V1 => "inkcommons-math/1",
+            Version::V2 => "inkcommons-math/2",
+        }
+    }
+
+    pub fn from_name(name: &str) -> Option<Version> {
+        Version::ALL.into_iter().find(|v| v.name() == name)
+    }
+
+    /// The version with exactly `len` symbols, such as a model's class count.
+    pub fn from_len(len: usize) -> Option<Version> {
+        Version::ALL.into_iter().find(|v| v.len() == len)
+    }
+
+    /// The symbols of this version, in vocabulary order.
+    pub fn symbols(self) -> impl Iterator<Item = Symbol> {
+        (0..self.len()).map(|i| Symbol(i as u8))
+    }
+
+    pub fn contains(self, symbol: Symbol) -> bool {
+        symbol.index() < self.len()
+    }
+
+    /// The oldest version that has `symbol`.
+    pub fn of(symbol: Symbol) -> Version {
+        Version::ALL
+            .into_iter()
+            .find(|v| v.contains(symbol))
+            .expect("every symbol is in the current version")
+    }
 }
 
 /// One entry of the vocabulary.
@@ -32,7 +102,8 @@ const fn s(latex: &'static str, text: &'static str, class: SymbolClass) -> Symbo
 
 use SymbolClass::*;
 
-/// The vocabulary in a fixed order. The index of an entry is stable within v1.
+/// The vocabulary in a fixed order. The index of an entry never changes:
+/// v1 is the first 118 entries, v2 all of them.
 pub static VOCABULARY: &[SymbolInfo] = &[
     s("0", "0", Digit),
     s("1", "1", Digit),
@@ -152,6 +223,69 @@ pub static VOCABULARY: &[SymbolInfo] = &[
     s("\\exp", "exp", Function),
     s(",", ",", Punctuation),
     s(".", ".", Punctuation),
+    // v2 (ADR 0039). Vectors.
+    s("\\overrightarrow", "→", Decoration),
+    s("\\overleftarrow", "←", Decoration),
+    s("\\lVert", "‖", Delimiter),
+    s("\\rVert", "‖", Delimiter),
+    s("\\wedge", "∧", Operator),
+    s("\\perp", "⊥", Relation),
+    s("\\imath", "ı", Latin),
+    s("\\jmath", "ȷ", Latin),
+    s(";", ";", Punctuation),
+    // Logic and arrows.
+    s("\\Rightarrow", "⇒", Relation),
+    s("\\Leftarrow", "⇐", Relation),
+    s("\\Leftrightarrow", "⇔", Relation),
+    s("\\leftarrow", "←", Relation),
+    s("\\leftrightarrow", "↔", Relation),
+    s("\\exists", "∃", Logic),
+    s("\\nexists", "∄", Logic),
+    s("\\forall", "∀", Logic),
+    s("\\neg", "¬", Logic),
+    // Sets.
+    s("\\in", "∈", Relation),
+    s("\\notin", "∉", Relation),
+    s("\\ni", "∋", Relation),
+    s("\\not\\ni", "∌", Relation),
+    s("\\cup", "∪", Operator),
+    s("\\cap", "∩", Operator),
+    s("\\subset", "⊂", Relation),
+    s("\\subseteq", "⊆", Relation),
+    s("\\complement", "∁", Operator),
+    // Decorations.
+    s("\\overline", "‾", Decoration),
+    s("\\underline", "_", Decoration),
+    // Calculus.
+    s("\\partial", "∂", Operator),
+    s("\\iint", "∬", LargeOperator),
+    // Functions.
+    s("\\arcsin", "arcsin", Function),
+    s("\\arccos", "arccos", Function),
+    s("\\arctan", "arctan", Function),
+    // Punctuation.
+    s(":", ":", Punctuation),
+    // Greek.
+    s("\\zeta", "ζ", Greek),
+    s("\\eta", "η", Greek),
+    s("\\iota", "ι", Greek),
+    s("\\kappa", "κ", Greek),
+    s("\\nu", "ν", Greek),
+    s("\\xi", "ξ", Greek),
+    s("\\upsilon", "υ", Greek),
+    s("\\chi", "χ", Greek),
+    s("\\psi", "ψ", Greek),
+    s("\\vartheta", "ϑ", Greek),
+    s("\\varpi", "ϖ", Greek),
+    s("\\varrho", "ϱ", Greek),
+    s("\\varsigma", "ς", Greek),
+    s("\\Gamma", "Γ", Greek),
+    s("\\Theta", "Θ", Greek),
+    s("\\Lambda", "Λ", Greek),
+    s("\\Xi", "Ξ", Greek),
+    s("\\Upsilon", "Υ", Greek),
+    s("\\Phi", "Φ", Greek),
+    s("\\Psi", "Ψ", Greek),
 ];
 
 /// A symbol of the vocabulary.
@@ -244,15 +378,27 @@ impl Symbol {
             'Τ' => "T",
             'Χ' => "X",
             'ο' => "o",
+            // Other forms of v1 letters.
+            'ϵ' => "\\epsilon",
+            'ϕ' => "\\phi",
             _ => {
                 if c.is_ascii() {
                     let mut buf = [0u8; 4];
                     return Symbol::from_latex(c.encode_utf8(&mut buf))
                         .filter(|s| s.latex().len() == 1);
                 }
+                // Greek letters of v1 and every v2 symbol written as one
+                // character. Decorations are commands, and `‖` is read by
+                // the LaTeX reader as an opening or closing norm bar.
                 return VOCABULARY
                     .iter()
-                    .position(|info| info.class == Greek && info.text.chars().eq([c]))
+                    .enumerate()
+                    .position(|(i, info)| {
+                        (info.class == Greek || i >= Version::V1.len())
+                            && info.class != Decoration
+                            && info.class != Delimiter
+                            && info.text.chars().eq([c])
+                    })
                     .map(|i| Symbol(i as u8));
             }
         };
@@ -265,6 +411,23 @@ impl Symbol {
             "\\sum" | "\\prod" | "\\lim" => ScriptPlacement::Limits,
             _ => ScriptPlacement::Corner,
         }
+    }
+
+    /// v2: the relation that links a decoration to the first symbol of
+    /// the group it decorates, `Below` for marks over the group and `Above`
+    /// for `\\underline`. `None` for every other symbol.
+    pub fn decorated_by(self) -> Option<crate::Relation> {
+        match self.latex() {
+            "\\overrightarrow" | "\\overleftarrow" | "\\overline" => Some(crate::Relation::Below),
+            "\\underline" => Some(crate::Relation::Above),
+            _ => None,
+        }
+    }
+
+    /// Whether `\\int`-like: corner scripts, and `Above` and `Below` limits
+    /// accepted as the same layout.
+    pub fn is_integral(self) -> bool {
+        matches!(self.latex(), "\\int" | "\\iint")
     }
 
     /// Label in `.lg` files. Identical to [`Symbol::latex`] except for the

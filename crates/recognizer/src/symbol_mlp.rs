@@ -296,12 +296,18 @@ impl StrokeModel {
         if pairs.labels() != pair_labels() {
             return Err(invalid("unexpected pair labels"));
         }
-        if !context
-            .labels()
-            .iter()
-            .map(String::as_str)
-            .eq(Symbol::all().map(Symbol::latex))
-        {
+        // The context labels are one vocabulary version in order: v1 models
+        // keep working after v2 (ADR 0039).
+        let known = inkcommons_math::Version::from_len(context.labels().len())
+            .filter(|v| {
+                context
+                    .labels()
+                    .iter()
+                    .map(String::as_str)
+                    .eq(v.symbols().map(Symbol::latex))
+            })
+            .is_some();
+        if !known {
             return Err(invalid("context labels differ from the vocabulary"));
         }
         Ok(Self {
@@ -319,6 +325,9 @@ impl StrokeModel {
         };
         for (p, c) in members {
             let one = Self::new(p, c)?;
+            if !out.context.is_empty() && one.vocabulary() != out.vocabulary() {
+                return Err(invalid("ensemble members use different vocabularies"));
+            }
             out.pairs.extend(one.pairs);
             out.context.extend(one.context);
         }
@@ -326,6 +335,12 @@ impl StrokeModel {
             return Err(invalid("an ensemble needs at least one member"));
         }
         Ok(out)
+    }
+
+    /// The vocabulary version of the context model's classes.
+    pub fn vocabulary(&self) -> inkcommons_math::Version {
+        inkcommons_math::Version::from_len(self.context[0].labels().len())
+            .expect("checked by StrokeModel::new")
     }
 
     /// Class probabilities of the region strokes `(a, b)`, `a < b`, as for

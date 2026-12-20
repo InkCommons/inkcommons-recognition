@@ -9,7 +9,10 @@
   "properties": {
     "kind": { "const": "math" },
     "version": { "const": 1 },
-    "vocabulary": { "const": "inkcommons-math/1" },
+    "vocabulary": {
+      "enum": ["inkcommons-math/1", "inkcommons-math/2"],
+      "description": "Vocabulary of the model: v2 (ADR 0039) is a superset of v1. Every label must be in it."
+    },
     "partial": { "type": "boolean", "description": "True while the entire snapshot can be replaced." },
     "model": { "$ref": "recognition-result.v1.json#/properties/model" },
     "candidates": {
@@ -87,7 +90,7 @@
       }
     },
     "label": {
-      "description": "Canonical token of vocabulary inkcommons-math/1.",
+      "description": "Canonical token of vocabulary inkcommons-math/2. Labels after \".\" are v2 only: a result that declares inkcommons-math/1 uses the first 118.",
       "enum": [
         "0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "a", "b", "c", "d", "e", "f", "g", "h", "i",
         "j", "k", "l", "m", "n", "o", "p", "q", "r", "s", "t", "u", "v", "w", "x", "y", "z", "A", "B",
@@ -97,7 +100,15 @@
         "\\Sigma", "\\Pi", "\\Omega", "+", "-", "\\pm", "\\times", "\\div", "\\cdot", "/", "!", "'",
         "=", "\\neq", "<", ">", "\\leq", "\\geq", "\\approx", "\\to", "(", ")", "[", "]", "\\{", "\\}",
         "|", "\\sqrt", "\\sum", "\\prod", "\\int", "\\lim", "\\infty", "\\sin", "\\cos", "\\tan",
-        "\\log", "\\ln", "\\exp", ",", "."
+        "\\log", "\\ln", "\\exp", ",", ".",
+        "\\overrightarrow", "\\overleftarrow", "\\lVert", "\\rVert", "\\wedge", "\\perp", "\\imath",
+        "\\jmath", ";", "\\Rightarrow", "\\Leftarrow", "\\Leftrightarrow", "\\leftarrow",
+        "\\leftrightarrow", "\\exists", "\\nexists", "\\forall", "\\neg", "\\in", "\\notin", "\\ni",
+        "\\not\\ni", "\\cup", "\\cap", "\\subset", "\\subseteq", "\\complement", "\\overline",
+        "\\underline", "\\partial", "\\iint", "\\arcsin", "\\arccos", "\\arctan", ":", "\\zeta",
+        "\\eta", "\\iota", "\\kappa", "\\nu", "\\xi", "\\upsilon", "\\chi", "\\psi", "\\vartheta",
+        "\\varpi", "\\varrho", "\\varsigma", "\\Gamma", "\\Theta", "\\Lambda", "\\Xi", "\\Upsilon",
+        "\\Phi", "\\Psi"
       ]
     },
     "score": { "type": "number", "minimum": 0, "maximum": 1 }

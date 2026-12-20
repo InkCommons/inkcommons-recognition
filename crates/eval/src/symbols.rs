@@ -1,7 +1,7 @@
 //! `inkrec math-symbols`: isolated symbol features from a synthetic maths
 //! corpus (`inksynth math`), one file pair per split.
 use crate::{sha256, CliResult as Result};
-use inkcommons_math::Symbol;
+use inkcommons_math::{Symbol, Version};
 use inkcommons_recognizer::symbol::{symbol_features, SYMBOL_FEATURES, SYMBOL_FEATURES_VERSION};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
@@ -20,7 +20,9 @@ pub fn prepare(root: &Path, out: &Path) -> Result<()> {
     if manifest["version"] != 1 || manifest["kind"] != "math" {
         return Err("expected an inksynth math manifest".into());
     }
-    let labels: BTreeMap<&str, usize> = Symbol::all()
+    let version = corpus_vocabulary(&manifest)?;
+    let labels: BTreeMap<&str, usize> = version
+        .symbols()
         .enumerate()
         .map(|(i, s)| (s.latex(), i))
         .collect();
@@ -93,12 +95,22 @@ pub fn prepare(root: &Path, out: &Path) -> Result<()> {
     let run = json!({
         "inkrec": env!("CARGO_PKG_VERSION"), "features": "inkcommons-symbol",
         "features_version": SYMBOL_FEATURES_VERSION, "values": SYMBOL_FEATURES,
-        "vocabulary": inkcommons_recognizer::math::MATH_VOCABULARY,
-        "classes": Symbol::all().map(Symbol::latex).collect::<Vec<_>>(),
+        "vocabulary": version.name(),
+        "classes": version.symbols().map(Symbol::latex).collect::<Vec<_>>(),
         "corpus": root, "manifest_sha256": sha256(&source), "engine_commit": manifest["engine_commit"],
         "grammar": manifest["grammar"], "indexes": indexes, "counts": counts,
         "class_counts": per_class, "sha256": hashes,
     });
     fs::write(out.join("manifest.json"), serde_json::to_vec_pretty(&run)?)?;
     Ok(())
+}
+
+/// The vocabulary a corpus manifest declares; corpora written before
+/// vocabulary v2 (ADR 0039) without the field are v1.
+pub fn corpus_vocabulary(manifest: &Value) -> Result<Version> {
+    match manifest.get("vocabulary").and_then(Value::as_str) {
+        None => Ok(Version::V1),
+        Some(name) => Version::from_name(name)
+            .ok_or_else(|| format!("unknown maths vocabulary {name}").into()),
+    }
 }

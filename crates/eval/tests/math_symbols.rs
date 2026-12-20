@@ -132,5 +132,7 @@ fn symbols_are_extracted_with_document_strokes() {
     assert_eq!(manifest["counts"]["train"], 3);
     assert_eq!(manifest["values"], SYMBOL_FEATURES);
     assert_eq!(manifest["class_counts"]["x"], serde_json::json!([1, 0, 0]));
+    // The corpus manifest declares vocabulary v1: its classes are v1's.
+    assert_eq!(manifest["vocabulary"], "inkcommons-math/1");
     assert_eq!(manifest["classes"].as_array().unwrap().len(), 118);
 }
