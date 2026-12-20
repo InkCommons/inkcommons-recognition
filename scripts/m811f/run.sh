@@ -6,9 +6,9 @@
 # Julia, after ../watch.sh. Writes ../run.pid first, then ../platform.log,
 # ../progress.log, ../outputs.sha256 and ../done.
 #
-# Each Julia process runs under nice -n 19 and taskset: 10 CPUs and 10 BLAS
-# threads when no VM runs and MemAvailable >= 12 GiB, otherwise 4 CPUs, 4
-# threads and a 4 GB heap hint (the watcher pauses it above 6 GB). The mode
+# Each Julia process runs under nice -n 19 and taskset with a 4 GB heap hint:
+# 10 CPUs and 10 BLAS threads when no VM runs and MemAvailable >= 12 GiB,
+# otherwise 4 CPUs and 4 threads (the watcher pauses it above 6 GB). The mode
 # is written to ../threads; when the watcher stops a process to change mode,
 # the step restarts from its checkpoint. Resumable: a finished model
 # (run.json) or sample file is skipped. Only public formula text is staged:
@@ -59,7 +59,10 @@ step() { # name args...
   local name=$1 failures=0 code n heap
   shift
   while :; do
-    if [ "$(vms)" = 0 ] && (( $(available) >= 12 * gib )); then n=10 heap=8G; else n=4 heap=4G; fi
+    # The same 4 GB heap hint in both modes keeps the job under the 6 GB
+    # ceiling, so its own memory does not push MemAvailable under 12 GiB.
+    heap=4G
+    if [ "$(vms)" = 0 ] && (( $(available) >= 12 * gib )); then n=10; else n=4; fi
     echo "$n" > "$top/threads"
     log "$name: $n threads"
     OPENBLAS_NUM_THREADS=$n taskset -c 0-$((n - 1)) nice -n 19 "$JULIA" -t1 --gcthreads=1 \

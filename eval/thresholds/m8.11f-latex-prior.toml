@@ -56,7 +56,8 @@ samples = 30000             # per variant, seed 12, temperature 1, at most 96 to
 # Version 2 file format (interpolated Kneser-Ney), order 4. Pruning: the
 # smallest min_count in this list whose file is at most max_bytes.
 order = 4
-min_counts = [1, 2, 3, 5, 8]
+# The BY-SA corpus (6M formulas) needs 32: 46 MB at 1, 11 MB at 8, 4.7 MB at 32.
+min_counts = [1, 2, 3, 5, 8, 16, 32, 64]
 max_bytes = 5000000
 # Arms, read on dev with each weight:
 #   none       no prior (reference only)

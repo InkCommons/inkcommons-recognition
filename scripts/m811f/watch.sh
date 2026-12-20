@@ -11,9 +11,10 @@
 #     < 6 GiB, when the job's RSS exceeds 6 GiB in reduced mode, or while
 #     ./HOLD exists; resume when MemAvailable > 8 GiB, the RSS is back under
 #     the cap and there is no ./HOLD;
-#   - in full mode, as soon as a VM runs or MemAvailable < 12 GiB, stop the
-#     current Julia process (TERM): run.sh restarts it in reduced mode from
-#     its last checkpoint;
+#   - in full mode, as soon as a VM runs or after 30 s with MemAvailable
+#     < 12 GiB (not for a passing allocation peak), stop the current Julia
+#     process (TERM): run.sh restarts it in reduced mode from its last
+#     checkpoint;
 #   - in reduced mode, after 15 min without a VM and with MemAvailable
 #     >= 12 GiB, stop it the same way so that it restarts in full mode.
 # Every action is logged in ./watch.log. Ends when ./done exists, and never
@@ -21,7 +22,7 @@
 set -u
 dir=$(cd "$(dirname "$0")" && pwd)
 gib=$((1024 * 1024))
-paused=0 clear=0
+paused=0 clear=0 short=0
 group() { awk '$1 == "pgid" { print $2 }' "$dir/run.pid" 2>/dev/null | tail -1; }
 julia() { awk '$1 == "julia" { print $2 }' "$dir/run.pid" 2>/dev/null | tail -1; }
 vms() { ps -eo comm= | grep -c -E '^qemu' || true; }
@@ -47,9 +48,10 @@ while [ ! -e "$dir/done" ]; do
   fi
   roomy=0; [ "$vm" = 0 ] && [ "$kib" -ge $((12 * gib)) ] && roomy=1
   if [ "$roomy" = 1 ]; then clear=$((clear + 10)); else clear=0; fi
+  if [ "$kib" -lt $((12 * gib)) ]; then short=$((short + 10)); else short=0; fi
   p=$(julia)
   if [ -n "$p" ] && kill -0 "$p" 2>/dev/null && [ "$paused" = 0 ]; then
-    if [ "$mode" = 10 ] && [ "$roomy" = 0 ]; then
+    if [ "$mode" = 10 ] && { [ "$vm" != 0 ] || [ "$short" -ge 30 ]; }; then
       kill -TERM "$p"
       echo "$(date -u) restart in reduced mode: VMs $vm, MemAvailable $kib KiB" >> "$dir/watch.log"
     elif [ "$mode" = 4 ] && [ "$clear" -ge 900 ]; then
