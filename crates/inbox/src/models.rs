@@ -96,6 +96,24 @@ pub const PINNED: &[Pinned] = &[
             LMS[2],
         ],
     },
+    // M2.10, arm r30, seed 7 (eval/reports/m2.10-real.md), tag m2.10-preview:
+    // the M2.9 preview fine-tuned with 30 % real ink of one writer.
+    // Same alphabet and LMs as M2.9.
+    Pinned {
+        tag: "m2.10-preview",
+        revision: "c864e49dde807e672387cb8f9a6e5f5ab3cf75cf",
+        family: Family::Line,
+        files: &[
+            (
+                "model.safetensors",
+                "5c3a2c1097428c2fbae88b7da9ba7a6939bca05f2740de89235ceb3bdb46e354",
+            ),
+            ALPHABET,
+            LMS[0],
+            LMS[1],
+            LMS[2],
+        ],
+    },
     Pinned {
         tag: "m8.11-math-preview",
         revision: "28e3724d979ec36786a3932243dabdf2bb0dfc29",

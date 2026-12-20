@@ -294,7 +294,7 @@ logout_url = ""              # optional sign-out link of the proxy, see below
 [analysis]
 model_cache = "/path/to/model-cache"   # pinned model bundles; unset: no analysis
 threads = 2                  # default; 1 or 2, more is refused
-line_models = ["m2.8-preview", "m2.9-preview"]   # default, words captures
+line_models = ["m2.9-preview", "m2.10-preview"]   # default, words captures
 math_model = "m8.11d-math-preview"               # default, maths captures
 math_prior = "m8.11c-math-prior"                 # default; "" for none
 math_prior_weight = 0.25                         # default, the M8.11c choice
@@ -641,7 +641,7 @@ the page: no reading of them is sent to it, stored or not.
 
 **Analyse** runs the current models on the capture, on this machine:
 
-- **words captures**: the line models of `line_models` (M2.8 and M2.9 by
+- **words captures**: the line models of `line_models` (M2.9 and M2.10 by
   default) with the site's decoder and defaults (`crates/wasm`): each
   sample's reading type (from the sample, else from its stored reading),
   the language's character LM for `auto` and `text`, the maths LM for

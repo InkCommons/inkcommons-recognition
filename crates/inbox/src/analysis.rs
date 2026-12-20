@@ -1,7 +1,7 @@
 //! Light, local analysis of a filed capture: the current models read every
 //! sample, and each reading is scored against the confirmed reference.
 //!
-//! - Words captures: the line models (M2.8, M2.9 by default) with the
+//! - Words captures: the line models (M2.9, M2.10 by default) with the
 //!   decoder settings of the site (`crates/wasm/src/lib.rs`): per sample
 //!   output type, the language's character LM for `auto` and `text`, the
 //!   maths LM for `inline-math` and `alphanumeric`, marks in stroke order,
@@ -59,7 +59,7 @@ impl Default for Settings {
         Self {
             model_cache: None,
             threads: 2,
-            line_models: vec!["m2.8-preview".into(), "m2.9-preview".into()],
+            line_models: vec!["m2.9-preview".into(), "m2.10-preview".into()],
             math_model: "m8.11d-math-preview".into(),
             math_prior: Some("m8.11c-math-prior".into()),
             math_prior_weight: 0.25,
