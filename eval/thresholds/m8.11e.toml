@@ -126,6 +126,13 @@ tie_points = 1.0
 # 4. Prior weight for the checkpoint: the weight of [prior] with the highest
 #    S on D; within 1.0 point of the best, 0.25 if it is among them, else the
 #    one closest to 0.25.
+# 4a. Prior arm (amendment 1, committed after training and before list 4
+#    is read; see [prior_arm]): on the checkpoint of step 3 at the weight
+#    of step 4, P2 against the M8.11f prior p-text at the same weight, read
+#    on the list 4 dev half only (single model, structure off). p-text
+#    replaces P2 only if it reads at least 1 more formula within two errors
+#    there and its S there is not lower; otherwise, or on a tie, P2 stays.
+#    The prior kept here is the prior of step 5.
 # 5. Decoding arms (pre-registered from the exploration of 2026-12-19, which
 #    found them on list 2, so they are decided on the list 4 dev half only,
 #    20 formulas), with the chosen prior and weight:
@@ -140,6 +147,31 @@ tie_points = 1.0
 #    states it next to the gain.
 decoding_min_gain_formulas = 1
 structure_penalty = 0.5
+
+[prior_arm]
+# Amendment 1 (2026-12-20), committed after the 18 models were trained and
+# before any reading of list 4, at the coordinator's request after M8.11f
+# (eval/reports/m8.11f-latex-prior.md). No dev reading of M8.11e had been
+# made. p-text: order-4 interpolated Kneser-Ney prior (format v2, `inkrec
+# latex-prior OUT 4 1`, main 0db11e3) from the permissive M8.11f text (grammar
+# math-v1 train, MIT; MATH problems, MIT; open textbooks, CC BY 4.0; arXiv,
+# CC BY 4.0 or CC0), every formula of lists 1 to 4 and of math-eval-v1
+# removed by canonical form (whole formulas only: an n-gram prior still
+# scores pieces of them learnt from other formulas, as it does for P2).
+# It was picked on list 2 by M8.11f, so list 2 says nothing more about it:
+# the arm is decided on the list 4 dev half alone, on the selected
+# checkpoint only (one extra reading). On list 2 its
+# gain over the trigram prior was small and mixed (S +1.13, +1 formula
+# within two errors, -2 within one error, -2 structure); the report gives
+# both readings of the list 4 dev half whatever the outcome. The file stays
+# local and is not committed; shipping it in a reader needs the
+# maintainer's go and its attribution file (CC BY sources).
+p2_sha256 = "8d29b81629c229a4584d6ef30e7e2c1a68e0e1b9004397f3ff121e4e4d5bbe9b"
+candidate = "p-text"
+candidate_sha256 = "d904fd9241927c98db321efbe9529a538fd3747b154ce0a56f64545cda6dc40c"
+min_gain_formulas = 1     # within two errors, on the list 4 dev half
+s_not_lower = true
+tie = "P2"
 
 [categories]
 # Category token recall on the list 4 dev half, from the canonical LaTeX of
