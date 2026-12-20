@@ -11,6 +11,7 @@
 //! The ink passed to a [`Recognizer`] is read only. Results refer to strokes and
 //! points by index so callers can store them next to the original InkML.
 
+pub mod bowl;
 mod ctc;
 pub use ctc::debug;
 pub mod decode;

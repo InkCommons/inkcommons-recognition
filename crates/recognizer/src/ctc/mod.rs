@@ -1,5 +1,6 @@
 //! One complete line, with no recurrent state shared across requests.
 mod augment;
+mod bowls;
 mod encoder;
 pub(crate) use encoder::add_product;
 mod incremental;
