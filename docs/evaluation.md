@@ -426,6 +426,16 @@ pages of `inksynth math` with `text_lines` (see the
 LaTeX, whether it was matched, the labels of its missing symbols, the count
 of extra strokes and the missing page ordinals.
 
+## Improvement protocol
+
+[ADR 0041](adr/0041-improvement-protocol.md) (accepted) describes how a
+change to the generator or the recogniser is judged an improvement: one
+primary measure per experiment, a rule registered before training, at least
+three seeds per arm, paired resampling intervals for error-rate differences,
+exact sign tests for formula rates, thresholds in numbers of errors for
+small categories and a single test reading. It applies to rules registered
+after it; rules already under `eval/thresholds/` keep their own wording.
+
 ## Report format
 
 Write one Markdown file per experiment under [eval/reports](../eval/reports/).
