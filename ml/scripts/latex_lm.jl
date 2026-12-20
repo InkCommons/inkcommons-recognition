@@ -4,7 +4,7 @@
 #
 #   julia --project=ml/test ml/scripts/latex_lm.jl train --base DIR --out DIR \
 #       --corpus FILE... [--seed 11] [--block 128] [--batch 8] [--rate 1e-4]
-#       [--max-tokens 4000000] [--valid-share 0.02] [--checkpoint-minutes 10]
+#       [--max-tokens 1000000] [--valid-share 0.02] [--checkpoint-minutes 10]
 #   julia --project=ml/test ml/scripts/latex_lm.jl sample --base DIR --model DIR \
 #       --out FILE --count N [--seed 12] [--batch 64] [--max-len 96]
 #
@@ -56,7 +56,7 @@ function train(o)
     base, out = opt(o, "base", ""), opt(o, "out", "")
     seed = num(o, "seed", 11, Int)
     block, batch = num(o, "block", 128, Int), num(o, "batch", 8, Int)
-    rate, max_tokens = num(o, "rate", 1e-4, Float32), num(o, "max-tokens", 4_000_000, Int)
+    rate, max_tokens = num(o, "rate", 1e-4, Float32), num(o, "max-tokens", 1_000_000, Int)
     valid_share = num(o, "valid-share", 0.02, Float64)
     every = num(o, "checkpoint-minutes", 10, Float64) * 60
     isdir(out) || mkpath(out)
@@ -75,15 +75,16 @@ function train(o)
     rng = Xoshiro(seed)
     shuffle!(rng, train_lines)
     # Encode shuffled lines only up to the token budget (plus one batch).
+    # (`toks`, not `ids`: a closure would share the caller's variable.)
     function stream(ls, budget)
-        ids = Int[]
+        toks = Int[]
         for l in ls
-            length(ids) >= budget && break
-            push!(ids, eos)
-            append!(ids, LatexLM.encode(tok, l))
+            length(toks) >= budget && break
+            push!(toks, eos)
+            append!(toks, LatexLM.encode(tok, l))
         end
-        push!(ids, eos)
-        return ids
+        push!(toks, eos)
+        return toks
     end
     ids = stream(train_lines, max_tokens + (block + 1) * (batch + 1))
     shuffle!(Xoshiro(seed + 1), valid)

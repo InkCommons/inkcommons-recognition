@@ -46,7 +46,7 @@ is removed.
 
 `run.sh` downloads the base model at the revision pinned in
 `data/models.toml` and checks the hashes, trains one model per variant
-(the permissive model sees only permissive text), then draws 100,000
+(the permissive model sees only permissive text), then draws 30,000
 samples from each. The fine-tuned weights stay on the host and are deleted
 by `cleanup.sh`: only samples and logs come back, and nothing goes to the
 Hub.

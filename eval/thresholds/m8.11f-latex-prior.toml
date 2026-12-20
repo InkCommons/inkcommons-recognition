@@ -41,9 +41,13 @@ seed = 11
 block = 128
 batch = 8
 rate = 1e-4
-max_tokens = 4000000
+# Budget from a 60-step benchmark on GEEKR9 (10 threads): 6.5 s per step of
+# 1,024 tokens, 64 samples in about 10 s; validation loss 2.21 to 1.23 in
+# 60 steps. 1M tokens (977 steps) and 30,000 samples keep the two variants
+# near 6 hours.
+max_tokens = 1000000
 valid_share = 0.02          # lines held out by hash, for the training log only
-samples = 100000            # per variant, seed 12, temperature 1, at most 96 tokens
+samples = 30000             # per variant, seed 12, temperature 1, at most 96 tokens
 # Samples are canonicalised like the corpus (outside the subset dropped,
 # held-out forms dropped) but not deduplicated: repeats carry the model's
 # distribution.
