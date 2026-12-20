@@ -243,6 +243,9 @@ M8.5a do not wait for the shared contract of M8.2.
 | M8.13 | Semantic export from the label graph: Strict Content MathML with OpenMath Content Dictionary symbols and MathJSON, several interpretations or abstention on ambiguity, tested on hand-built cases | here `crates/`, `docs/spec/` | M8.2, M8.9 |
 | M8.14 | Maths prompts for volunteer contributions under the M1.5 protocol, with a licence that allows commercial use and per-symbol confirmation by the writer | here `docs/`, capture page | M1.5, M8.3 |
 
+Note (2026-12-20): in the ROADMAP the model card task above is now M8.16;
+M8.12 names the maths vocabulary v2 run (ADR 0039, `eval/thresholds/m8.12.toml`).
+
 **Exit criteria:** a synthetic-only maths model runs in a browser on M5.2
 regions with known label graph and expression rates, and the same metrics
 on at least one approved real maths test set that allows commercial use.
