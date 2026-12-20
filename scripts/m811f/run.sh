@@ -66,7 +66,13 @@ step() { # name args...
     if [ "$(vms)" = 0 ] && (( $(available) >= 12 * gib )); then n=10; else n=4; fi
     echo "$n" > "$top/threads"
     log "$name: $n threads"
-    OPENBLAS_NUM_THREADS=$n taskset -c 0-$((n - 1)) nice -n 19 "$JULIA" -t1 --gcthreads=1 \
+    # CPUS (for example 0,2,4,6,8,10,12,14: one thread per physical core)
+    # overrides the CPU list; the thread count follows it, at most n.
+    cpus=0-$((n - 1))
+    if [ -n "${CPUS:-}" ]; then
+      cpus=$(echo "$CPUS" | cut -d, -f1-"$n"); n=$(echo "$cpus" | tr , '\n' | wc -l)
+    fi
+    OPENBLAS_NUM_THREADS=$n taskset -c "$cpus" nice -n 19 "$JULIA" -t1 --gcthreads=1 \
       --startup-file=no --heap-size-hint=$heap --project=ml/test "$@" < /dev/null &
     echo "julia $! $name" >> "$top/run.pid"
     wait $!; code=$?
