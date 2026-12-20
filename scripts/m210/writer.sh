@@ -19,6 +19,13 @@ private=${INKCOMMONS_PRIVATE:-$HOME/inkcommons-private}
 case $(realpath -m "$out") in "$(realpath "$private")"/*) ;; *) echo "OUT must be under $private" >&2; exit 1;; esac
 [ -e "$out" ] && { echo "$out exists" >&2; exit 1; }
 list=$(inkinbox registry list --route train)
+# Writers who withdrew training (consent register, docs/data/requests.md):
+# `registry list` already leaves their captures out; refuse if one shows up,
+# and fail if this inkinbox cannot say (older than the register).
+restricted=$(inkinbox consent restricted) || { echo "cannot read the restrictions of the consent register" >&2; exit 1; }
+jq -e -s --slurpfile r <(printf '%s\n' "$restricted" | jq -c 'select(.zip_sha256)') \
+  'map(select(.zip_sha256 as $s | $r | map(.zip_sha256) | index($s))) | length == 0' <<<"$list" >/dev/null ||
+  { echo "a capture whose writer withdrew training is routed to training" >&2; exit 1; }
 captures=$(jq -r 'select(.capture | test("-words-")) | .capture' <<<"$list" | sort -u)
 [ -n "$captures" ] || { echo "no word capture routed to training" >&2; exit 1; }
 jq -e -s 'map(select(.capture | test("-line-"))) | length == 0' <<<"$list" >/dev/null ||

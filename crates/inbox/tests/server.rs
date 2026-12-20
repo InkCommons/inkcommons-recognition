@@ -1699,3 +1699,64 @@ fn session_runs_show_their_session() {
     assert_eq!(d["meta"]["session"]["index"], 2);
     assert_eq!(d["meta"]["session"]["runs"], 3);
 }
+
+#[test]
+fn the_sender_goes_to_the_consent_register_only() {
+    let r = start("srv-consent", Serve::default());
+    let origin = format!("http://{}", r.addr);
+    let zip = words_zip(true, true, true, false);
+    let up = request(
+        &r,
+        "POST",
+        "/api/upload?name=capture.zip",
+        &proxied(&[
+            ("Content-Type", "application/zip"),
+            ("Origin", &origin),
+            ("X-CSRF-Token", &r.csrf),
+        ]),
+        &zip,
+    );
+    assert_eq!(up.status, 200, "{}", up.body);
+    let sha = up.json()["sha256"].as_str().unwrap().to_string();
+    let post = |body: Value, csrf: &str| {
+        request(
+            &r,
+            "POST",
+            "/api/consent",
+            &proxied(&[
+                ("Content-Type", "application/json"),
+                ("Origin", &origin),
+                ("X-CSRF-Token", csrf),
+            ]),
+            body.to_string().as_bytes(),
+        )
+    };
+    let body = json!({"sha256": sha, "from": "Writer@Example.org", "received": "2026-01-02",
+                      "subject": "[InkCommons] Contribution – words – 2026-01-01"});
+    assert_eq!(post(body.clone(), "wrong").status, 403);
+    let bad = post(json!({"sha256": sha, "from": "not an address"}), &r.csrf);
+    assert_eq!(bad.status, 400, "{}", bad.body);
+    assert_eq!(
+        post(json!({"sha256": sha, "extra": 1}), &r.csrf).status,
+        400
+    );
+    let ok = post(body.clone(), &r.csrf);
+    assert_eq!(ok.status, 200, "{}", ok.body);
+    assert!(!ok.body.contains("example.org") && !ok.body.contains("Contribution"));
+    assert!(ok.json()["entry"].as_str().unwrap().starts_with("r-"));
+    assert_eq!(post(body, &r.csrf).status, 422, "one entry per ZIP");
+    let register = std::fs::read_to_string(r.root.join("consent/register.json")).unwrap();
+    assert!(register.contains("\"writer@example.org\""), "{register}");
+    assert_eq!(
+        inkcommons_inbox::util::mode(&r.root.join("consent/register.json")).unwrap(),
+        0o600
+    );
+    assert_eq!(
+        inkcommons_inbox::util::mode(&r.root.join("consent")).unwrap(),
+        0o700
+    );
+    let log = std::fs::read_to_string(r.root.join("ingest/log.jsonl")).unwrap();
+    assert!(!log.contains("example.org") && !log.contains("Contribution"));
+    let recent = request(&r, "GET", "/api/recent", &proxied(&[]), b"");
+    assert!(!recent.body.contains("example.org"));
+}

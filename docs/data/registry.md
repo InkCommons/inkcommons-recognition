@@ -114,3 +114,14 @@ Each line has `capture`, `zip_sha256`, `sample`, `route`, `split`, `at` and
 `$INKCOMMONS_PRIVATE/captures/`, checks `zip_sha256`, and reads the sample
 `<sample>.inkml` from the ZIP. From Rust, `inkcommons_inbox::registry::load`
 and `effective` give the same view.
+
+**Withdrawn training.** `registry list` leaves out the `train` routes of
+every capture whose writer withdrew training or asked for erasure
+(restricted in the consent register, [requests.md](requests.md)); other
+routes stay. `inkinbox registry route --route train` and the page refuse
+such a capture. `inkinbox consent restricted` prints the restricted
+captures (`place`, `capture`, `zip_sha256`, no personal data), and a kit
+that builds a training manifest checks against it and stops when it cannot
+run it, as `scripts/m210/writer.sh` does. From Rust,
+`registry::effective_for_training` gives the filtered view and fails when
+the consent register cannot be read.

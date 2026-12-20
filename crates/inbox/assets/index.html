@@ -43,6 +43,16 @@
       <label class="button"><span data-i18n="choose">choose files</span>
         <input type="file" id="files" accept=".zip,application/zip,.inkml,application/inkml+xml" multiple></label>
     </div>
+    <fieldset id="sender">
+      <legend data-i18n="sender">Sender of the e-mail (optional)</legend>
+      <label><span data-i18n="senderFrom">Sender address</span>
+        <input type="email" id="sender-from" autocomplete="off" maxlength="254"></label>
+      <label><span data-i18n="senderReceived">Date received</span>
+        <input type="date" id="sender-received"></label>
+      <label><span data-i18n="senderSubject">Subject</span>
+        <input type="text" id="sender-subject" autocomplete="off" maxlength="300"></label>
+      <p data-i18n="senderHelp">Kept only in the private consent register, to answer the writer’s requests; never in the log. Applies to the ZIPs sent next.</p>
+    </fieldset>
     <div id="raw-forms"></div>
     <table id="results" hidden>
       <thead><tr><th data-i18n="file">File</th><th data-i18n="status">Status</th>

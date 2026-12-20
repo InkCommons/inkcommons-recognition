@@ -122,8 +122,11 @@ fn save(private_root: &Path, r: &Registry) -> Result<(), String> {
     util::replace(&path(private_root), text.as_bytes()).map_err(|e| e.to_string())
 }
 
+/// Current routes by capture id and ZIP SHA-256, then sample.
+pub type Routes = BTreeMap<(String, String), BTreeMap<String, Current>>;
+
 /// Current route of every sample, by capture id and ZIP SHA-256, then sample.
-pub fn effective(r: &Registry) -> BTreeMap<(String, String), BTreeMap<String, Current>> {
+pub fn effective(r: &Registry) -> Routes {
     let mut out: BTreeMap<(String, String), BTreeMap<String, Current>> = BTreeMap::new();
     for d in &r.decisions {
         let samples = out
@@ -321,6 +324,37 @@ pub fn check(r: &Registry, l: &Loaded, req: &Request) -> Result<Vec<String>, Str
     Ok(samples)
 }
 
+/// Remove every decision `erased` selects (an erasure). With `write` false,
+/// only count them. Returns the number of decisions removed.
+pub fn remove(
+    private_root: &Path,
+    erased: impl Fn(&Decision) -> bool,
+    write: bool,
+) -> Result<usize, String> {
+    let mut r = load(private_root)?;
+    let before = r.decisions.len();
+    r.decisions.retain(|d| !erased(d));
+    let removed = before - r.decisions.len();
+    if write && removed > 0 {
+        save(private_root, &r)?;
+    }
+    Ok(removed)
+}
+
+/// Current routes without the training routes of captures whose writer
+/// withdrew training (restricted in the consent register). What training
+/// manifests read; fails if the consent register cannot be read.
+pub fn effective_for_training(private_root: &Path, r: &Registry) -> Result<Routes, String> {
+    let blocked = crate::consent::restricted_shas(private_root)?;
+    let mut all = effective(r);
+    for ((_, sha), samples) in all.iter_mut() {
+        if blocked.contains(sha) {
+            samples.retain(|_, c| c.route != Route::Train);
+        }
+    }
+    Ok(all)
+}
+
 /// Check and record a decision. Returns the decision written.
 pub fn decide(
     private_root: &Path,
@@ -330,6 +364,11 @@ pub fn decide(
 ) -> Result<Decision, String> {
     let mut r = load(private_root)?;
     let samples = check(&r, l, req)?;
+    if req.route == Route::Train
+        && crate::consent::restricted_shas(private_root)?.contains(&l.sha256)
+    {
+        return Err("the writer withdrew training (consent register): not for training".into());
+    }
     let (_, at) = util::now();
     let d = Decision {
         at,
