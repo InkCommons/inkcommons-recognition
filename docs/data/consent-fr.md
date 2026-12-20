@@ -1,6 +1,6 @@
 # Étude sur l’écriture manuscrite · Information et consentement
 
-Version 1.0 du 2026-12-19
+Version 1.0 du 2026-12-20
 
 **Responsable du traitement** — Sébastien Celles, mainteneur d’InkCommons,
 à titre personnel. Contact : `s.celles+inkcommons@gmail.com`.
@@ -78,9 +78,8 @@ modèles.
 - Le ZIP et le registre des consentements sont conservés sur un serveur
   personnel du responsable, en France. Pour un entraînement, une copie
   temporaire va sur un ordinateur personnel du responsable, en France,
-  et est effacée à la fin de chaque entraînement. Les sauvegardes
-  chiffrées du serveur expirent au plus tard 30 jours après un effacement.
-  <!-- QUESTION AU MAINTENEUR : sauvegardes (existence, lieu, durée). À confirmer ou corriger avant publication ; supprimer ce commentaire. -->
+  et est effacée à la fin de chaque entraînement. Il n’en existe pas de
+  sauvegarde.
 - En dehors de ces fournisseurs de messagerie, le temps de l’acheminement
   et jusqu’à l’effacement de l’e-mail, personne d’autre ne reçoit vos
   tracés.

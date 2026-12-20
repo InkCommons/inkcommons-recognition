@@ -162,7 +162,7 @@ terms of models trained on volunteer ink, and the CC BY credit wording.
 
 [by]: https://creativecommons.org/licenses/by/4.0/legalcode.en
 
-## Amendment 1 · Notice version 1.0 (2026-12-19)
+## Amendment 1 · Notice version 1.0 (decided 2026-12-19, published 2026-12-20)
 
 Maintainer decisions of 2026-12-19, applied in the
 [participant notice version 1.0](../data/consent-en.md) and the

@@ -62,7 +62,8 @@ collection address.
 
 3. **Work through the checklist** that `restrict` or `erase` prints:
    mailbox (inbox, archive, trash), training runs and frozen manifests,
-   copies on the compute machine, backups (reapply before any restore),
+   copies on the compute machine (the private root has no backup, so the
+   checklist's backup line needs no action),
    credits file, publications.
 
 4. **Reply** to the writer to confirm what was done, from the collection

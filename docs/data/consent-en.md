@@ -1,6 +1,6 @@
 # Volunteer handwriting study · Information and consent
 
-Version 1.0 of 2026-12-19
+Version 1.0 of 2026-12-20
 
 **Controller** — Sébastien Celles, InkCommons maintainer, as a private
 individual. Contact: `s.celles+inkcommons@gmail.com`.
@@ -69,8 +69,7 @@ Samples used for training are no longer used to test those models.
 - The ZIP and the consent register are kept on a personal server of the
   controller, in France. For training, a temporary copy goes to a personal
   computer of the controller, in France, and is deleted at the end of each
-  run. Encrypted server backups expire at most 30 days after an erasure.
-  <!-- QUESTION FOR THE MAINTAINER: backups (whether any, where, how long). Confirm or correct before publication; remove this comment. -->
+  run. There is no backup of them.
 - Apart from these e-mail providers, while the e-mail is in transit and
   until it is deleted, nobody else receives your samples.
 - We keep your contributions for **3 years after your last

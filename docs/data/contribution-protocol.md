@@ -4,7 +4,7 @@
 2026-12-19 (see [collection by e-mail](#collection-by-e-mail)). The site
 has no server: writers export a ZIP on the capture or evaluation page and
 send it themselves. The participant notice is final, version 1.0 of
-2026-12-19, in [English](consent-en.md) and [French](consent-fr.md); the
+2026-12-20, in [English](consent-en.md) and [French](consent-fr.md); the
 two versions are equivalent. The parts of this protocol about a receipt,
 an online withdrawal page and an intake server remain a draft for any
 future intake with a server. This protocol is not legal advice.
@@ -566,7 +566,7 @@ channel.
 | Temporary copies for training or evaluation runs | Delete at the end of each run and check the deletion. |
 | Consent register entry (proof of consent, of choices and of withdrawal) | While the contribution is kept, in full. After erasure, `inkinbox request … erase` reduces it to a minimal entry without ink or name: dates, notice version (when recorded), choices, the erasure and a keyed hash of the sender address. Keep that as long as needed to prove consent or withdrawal, at most 5 years after the end of processing (the French limitation period for civil claims), then erase it by hand at the yearly review: `inkinbox` does not expire reduced entries. |
 | Rights correspondence | Delete the e-mails once the request is closed and recorded in the register. |
-| Encrypted backups | Expire at most 30 days after an erasure. Reapply erasures before restoring. To be confirmed by the maintainer. |
+| Backups | None: the private root (captures, intake records and consent register) has no backup, so an erasure leaves nothing to purge later (maintainer answer of 2026-12-20). If a backup is ever added, update the notice first and reapply every erasure before any restore. |
 
 Before each publication, assess singling out, linkage and inference using
 reasonably available information, including differences between releases
@@ -733,9 +733,9 @@ training any more. Nothing is erased and evaluation continues.
 
 **By hand**, from the checklist the command prints: the mailbox (inbox,
 archive, trash), kit work directories and frozen manifests (replaced by a
-revised version), temporary copies on the compute machine, backups
-(reapply the erasure before any restore), the credits file when the credit
-was named, then the reply to the writer. Models already trained and
+revised version), temporary copies on the compute machine, the credits file when the credit
+was named, then the reply to the writer. The private root has no backup, so
+an erasure leaves nothing to purge later. Models already trained and
 published anonymous statistics stay, as the notice says.
 
 **Access and portability.** `inkinbox request ADDRESS export OUT` writes,
