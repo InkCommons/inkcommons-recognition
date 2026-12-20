@@ -4,13 +4,18 @@
 - Scope: the symbols the on-screen maths keyboard of the formula editor in
   the website demo offers, and vectors as used in French secondary school
   and physics.
-- Update: the Engine column follows `inkcommons-cursive` at `0b4ac02`
-  (#30). Since `8ace193` (#28): own forms for ϵ ϑ ϕ ϖ ϱ ς, labelled as their
+- Update: the Engine column follows `inkcommons-cursive` at `a3a432d`
+  (#32). Since `8ace193` (#28): own forms for ϵ ϑ ϕ ϖ ϱ ς, labelled as their
   v1 letter, and ψ Γ Θ Λ Φ Ψ in the formula path. Since `1831a5c` (#26): an
   empty group or an editor placeholder is an empty box. Since `0b4ac02`: a
   prime is a full-size stroke at the top right of its base, `f^{\prime}` is
   drawn like `f'`, and `\circ` ∘ (not a keyboard row) is drawn beyond v1.
-  No count changes. Other layers are unchanged.
+  Since `94097dd` (#31): the vector work of (a) below, with `\vec`,
+  `\overrightarrow`, `\overleftarrow`, `\overline`, `\underline`, ‖, ∧,
+  ⊥, ı, ȷ, `;` and `:` in formulas, ∗ for `\ast`, and `\mathrm{abs}(x)`
+  written between bars. Since `a3a432d` (#32): `\doubleprime` and ″ are two
+  primes. None of these is in vocabulary v1, so synthetic training still
+  leaves them out. Other layers are unchanged.
 - Bases audited: this repository at `045152f` (vocabulary v1,
   `inksynth-math-1`, the M8.11c prior), `inkcommons-cursive` at `6cc067b` (the
   website embeds `60cc5a8d`, which has the same symbol list), and
@@ -44,7 +49,7 @@ Vectors, 16 constructs:
 | Vocabulary v1 and canonicaliser | 0 | 2 | 14 |
 | Synthetic grammar (inksynth-math-1) | 0 | 2 | 14 |
 | LaTeX prior (M8.11c) | 0 | 2 | 14 |
-| Cursive engine (formula path) | 0 | 3 | 13 |
+| Cursive engine (formula path) | 14 | 1 | 1 |
 | Formula editor round trip | 0 | 11 | 5 |
 | Capture prompt lists | 0 | 0 | 16 |
 
@@ -55,8 +60,8 @@ The other keyboard symbols, 81 rows:
 | Vocabulary v1 and canonicaliser | 35 | 4 | 42 |
 | Synthetic grammar (inksynth-math-1) | 35 | 3 | 43 |
 | LaTeX prior (M8.11c) | 35 | 3 | 43 |
-| Cursive engine (formula path) | 47 | 15 | 19 |
-| Formula editor round trip | 33 | 46 | 2 |
+| Cursive engine (formula path) | 52 | 13 | 16 |
+| Formula editor round trip | 34 | 45 | 2 |
 | Capture prompt lists | 27 | 0 | 54 |
 
 In short:
@@ -68,7 +73,9 @@ In short:
   spec places accents, vector arrows, matrices and environments outside v1.
 - The **cursive engine** draws the same set in its formula path. Since
   `8ace193` it also draws the Greek variant forms, plus ψ Γ Θ Λ Φ Ψ. The
-  other missing Greek letters have glyphs only in its plain-text path.
+  other missing Greek letters have glyphs only in its plain-text path. Since
+  `94097dd` it draws 14 of the 16 vector constructs; only the column vector
+  is missing, and bold is still drawn plain.
 - The **formula editor** offers almost everything, but most of what it
   writes is rejected downstream. It sends the LaTeX to the engine without
   any rewriting, and the engine is the website's only canonicaliser.
@@ -85,21 +92,21 @@ writes `\vec`, `\overrightarrow` and `\overleftarrow`, and the norm as
 
 | Construct | Vocab. | Grammar | Prior | Engine | Editor | Lists | Editor key and LaTeX |
 | --- | :-: | :-: | :-: | :-: | :-: | :-: | --- |
-| `\vec{u}` | ✗ | ✗ | ✗ | ✗ | ~ | ✗ | long-press option on the `\overrightarrow` key; kept as `\vec{u}` |
-| `\overrightarrow{AB}` | ✗ | ✗ | ✗ | ✗ | ~ | ✗ | `\overrightarrow{#@}` |
-| `\overleftarrow{AB}` | ✗ | ✗ | ✗ | ✗ | ~ | ✗ | Shift: `\overleftarrow{#@}` |
-| `\lVert\vec{u}\rVert`, `\lVert\overrightarrow{AB}\rVert` | ✗ | ✗ | ✗ | ✗ | ~ | ✗ | `\left\Vert#0\right\Vert`; `\|`, `\Vert`, `\lVert` kept as typed |
-| `\vec{u}\cdot\vec{v}` | ~ | ~ | ~ | ~ | ~ | ✗ | `\cdot` key; only the dot is supported |
-| `\vec{u}\wedge\vec{v}` | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | no key (nearest: `\land`) |
-| `\vec{u}\times\vec{v}` | ~ | ~ | ~ | ~ | ~ | ✗ | `\times`; only the cross is supported |
-| `\vec{0}` | ✗ | ✗ | ✗ | ✗ | ~ | ✗ | `\vec` option over `0` |
-| `\vec{\imath}` `\vec{\jmath}` `\vec{k}` | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | no key for ı ȷ (the `i` key gives `\imaginaryI`) |
-| `\vec{e}_x` | ✗ | ✗ | ✗ | ✗ | ~ | ✗ | `\vec` option plus the subscript key |
+| `\vec{u}` | ✗ | ✗ | ✗ | ✓ | ~ | ✗ | long-press option on the `\overrightarrow` key; kept as `\vec{u}` |
+| `\overrightarrow{AB}` | ✗ | ✗ | ✗ | ✓ | ~ | ✗ | `\overrightarrow{#@}` |
+| `\overleftarrow{AB}` | ✗ | ✗ | ✗ | ✓ | ~ | ✗ | Shift: `\overleftarrow{#@}` |
+| `\lVert\vec{u}\rVert`, `\lVert\overrightarrow{AB}\rVert` | ✗ | ✗ | ✗ | ✓ | ~ | ✗ | `\left\Vert#0\right\Vert`; `\|`, `\Vert`, `\lVert` kept as typed |
+| `\vec{u}\cdot\vec{v}` | ~ | ~ | ~ | ✓ | ~ | ✗ | `\cdot` key; recognition reads only the dot |
+| `\vec{u}\wedge\vec{v}` | ✗ | ✗ | ✗ | ✓ | ✗ | ✗ | no key (nearest: `\land`) |
+| `\vec{u}\times\vec{v}` | ~ | ~ | ~ | ✓ | ~ | ✗ | `\times`; recognition reads only the cross |
+| `\vec{0}` | ✗ | ✗ | ✗ | ✓ | ~ | ✗ | `\vec` option over `0` |
+| `\vec{\imath}` `\vec{\jmath}` `\vec{k}` | ✗ | ✗ | ✗ | ✓ | ✗ | ✗ | no key for ı ȷ (the `i` key gives `\imaginaryI`) |
+| `\vec{e}_x` | ✗ | ✗ | ✗ | ✓ | ~ | ✗ | `\vec` option plus the subscript key |
 | `\begin{pmatrix}x\\y\end{pmatrix}` | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | no matrix key; the editor menu is turned off |
-| `(x\,;y)` | ✗ | ✗ | ✗ | ✗ | ~ | ✗ | `;` is Shift on `,`; no `\,` key |
-| `\overrightarrow{AB}=\overrightarrow{AC}+\overrightarrow{CB}` | ✗ | ✗ | ✗ | ✗ | ~ | ✗ | as `\overrightarrow` |
-| `\vec{u}\perp\vec{v}` | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | no `\perp` key |
-| `\vec{u}=k\vec{v}` | ✗ | ✗ | ✗ | ✗ | ~ | ✗ | as `\vec` |
+| `(x\,;y)` | ✗ | ✗ | ✗ | ✓ | ~ | ✗ | `;` is Shift on `,`; no `\,` key |
+| `\overrightarrow{AB}=\overrightarrow{AC}+\overrightarrow{CB}` | ✗ | ✗ | ✗ | ✓ | ~ | ✗ | as `\overrightarrow` |
+| `\vec{u}\perp\vec{v}` | ✗ | ✗ | ✗ | ✓ | ✗ | ✗ | no `\perp` key |
+| `\vec{u}=k\vec{v}` | ✗ | ✗ | ✗ | ✓ | ~ | ✗ | as `\vec` |
 | `\mathbf{u}`, `\boldsymbol{u}` | ✗ | ✗ | ✗ | ~ | ✗ | ✗ | no key (bold menu turned off); the engine drops the bold |
 
 What exists, layer by layer:
@@ -118,7 +125,9 @@ What exists, layer by layer:
   upper barb as one stroke, then the lower barb. No ∧, ⊥, ‖ or ȷ. ı exists
   only in the text path, and so does `;`. There is no multi-row layout
   (parentheses do stretch to the height of their content). `\mathbf{u}` is
-  drawn as `u`, and the bold is lost without a warning.
+  drawn as `u`, and the bold is lost without a warning. (Audit state. Since
+  `94097dd`, cursive #31, the engine has all of this except the multi-row
+  layout and the bold; see (a).)
 - **Editor.** See the table. Its context menu is turned off in the demo,
   so its insert-matrix and bold entries are not available.
 - **Lists.** Zero prompts. A vector prompt cannot be added to a checked list
@@ -166,6 +175,10 @@ Drafted as [ADR 0039](adr/0039-math-vocabulary-v2.md), status proposed.
    coordinates are written on one line: `\vec{u} ( 3 ; - 2 )`.
 
 ### (a) Cursive engine work (sent to the engine agent)
+
+Done in `inkcommons-cursive` #31 (`94097dd`), except the column vector. The
+label graph puts the group Below the mark (Above for `\underline`), as in
+the vocabulary v2 draft.
 
 1. An accent node for `\vec`, `\overrightarrow` and `\overleftarrow`, and
    with the same mechanics `\overline` and `\underline`. It measures the
@@ -291,8 +304,8 @@ they need a multi-row layout).
 
 | Symbol | Vocab. | Grammar | Prior | Engine | Editor | Lists | Editor emits | Note |
 | --- | :-: | :-: | :-: | :-: | :-: | :-: | --- | --- |
-| `\|x\|` (absolute value) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | `\left\vert#0\right\vert` | the other abs key, `\mathrm{abs}\left(#0\right)`, is rejected by recognition and spelt « abs » by the engine |
-| `\lVert x\rVert` (norm) | ✗ | ✗ | ✗ | ✗ | ~ | ✗ | `\left\Vert#0\right\Vert` |  |
+| `\|x\|` (absolute value) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | `\left\vert#0\right\vert` | the other abs key, `\mathrm{abs}\left(#0\right)`, is rejected by recognition; the engine writes it between two bars since `94097dd` |
+| `\lVert x\rVert` (norm) | ✗ | ✗ | ✗ | ✓ | ~ | ✗ | `\left\Vert#0\right\Vert` | the engine writes it since `94097dd` |
 | `\mid` | ~ | ~ | ~ | ~ | ✗ | ✗ | no key | alias of `\|`: one bar symbol |
 
 ### Arrows, logic
@@ -321,10 +334,10 @@ they need a multi-row layout).
 
 | Symbol | Vocab. | Grammar | Prior | Engine | Editor | Lists | Editor emits | Note |
 | --- | :-: | :-: | :-: | :-: | :-: | :-: | --- | --- |
-| `\overrightarrow{AB}` `\overleftarrow{AB}` | ✗ | ✗ | ✗ | ✗ | ~ | ✗ | `\overrightarrow{#@}`, Shift: `\overleftarrow{#@}` | see Vectors |
-| `\overline{x}` `\underline{x}` | ✗ | ✗ | ✗ | ✗ | ~ | ✗ | `\overline{#@}`, `\underline{#@}` |  |
+| `\overrightarrow{AB}` `\overleftarrow{AB}` | ✗ | ✗ | ✗ | ✓ | ~ | ✗ | `\overrightarrow{#@}`, Shift: `\overleftarrow{#@}` | see Vectors |
+| `\overline{x}` `\underline{x}` | ✗ | ✗ | ✗ | ✓ | ~ | ✗ | `\overline{#@}`, `\underline{#@}` | the engine writes them since `94097dd` |
 | `f'` | ✓ | ✓ | ✓ | ✓ | ~ | ✓ | `#@^{\prime}` | recognition reads `f ^ { ' }`, while handwriting is read `f '` (decision below); since `0b4ac02` the engine draws `f^{\prime}` like `f'` |
-| `f''` | ✓ | ✓ | ✓ | ✓ | ~ | ✗ | `#@^{\doubleprime}` | recognition reads `\doubleprime` as `{ ' ' }` (input only); the engine still rejects it (sent to the engine) |
+| `f''` | ✓ | ✓ | ✓ | ✓ | ✓ | ✗ | `#@^{\doubleprime}` | both read `\doubleprime` as two primes, `f ^ { ' ' }` (recognition #233, engine `a3a432d`) |
 
 ### Calculus
 
@@ -340,10 +353,10 @@ they need a multi-row layout).
 | Symbol | Vocab. | Grammar | Prior | Engine | Editor | Lists | Editor emits | Note |
 | --- | :-: | :-: | :-: | :-: | :-: | :-: | --- | --- |
 | `,` | ✓ | ✓ | ✓ | ✓ | ✓ | ✗ | `,` |  |
-| `;` | ✗ | ✗ | ✗ | ~ | ~ | ✗ | Shift on `,`: `;` | the engine has it in the text path only |
-| `:` `::` | ✗ | ✗ | ✗ | ~ | ~ | ✗ | `\colon`, `\Colon`, option `:` | the engine draws `:` as ÷ |
+| `;` | ✗ | ✗ | ✗ | ✓ | ~ | ✗ | Shift on `,`: `;` | the engine writes it in formulas since `94097dd` |
+| `:` `::` | ✗ | ✗ | ✗ | ~ | ~ | ✗ | `\colon`, `\Colon`, option `:` | the engine writes `:` and `\colon` as two dots since `94097dd`; `\Colon` is rejected |
 | `\cdot` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | `\cdot` |  |
-| `*` | ✗ | ✗ | ✗ | ~ | ~ | ✗ | Shift on `\cdot`: `\ast` | the engine draws it as × |
+| `*` | ✗ | ✗ | ✗ | ✓ | ~ | ✗ | Shift on `\cdot`: `\ast` | the engine writes ∗ since `94097dd` |
 
 ### Greek lowercase
 
@@ -437,9 +450,11 @@ to recognition:
    and `″` read as two primes in a group: `f^{\doubleprime}` is
    `f ^ { ' ' }`, the same as `f^{\prime\prime}`. The editor writes a
    triple prime as `^{\prime\prime\prime}`, already read.
-4. **The engine draws `:` as ÷ and `*` as ×**, and writes
-   `\mathrm{abs}(x)` as the letters « abs ». Recognition rejects
-   `\mathrm{abs}` and `\operatorname{arcsin}` rather than spell them out.
+4. **`:`, `*` and `\mathrm{abs}`.** Up to engine `0b4ac02` the engine drew
+   `:` as ÷ and `*` as ×, and wrote `\mathrm{abs}(x)` as the letters « abs ».
+   Since `94097dd` it writes `:` as two dots, `*` as ∗ and `\mathrm{abs}(x)`
+   between bars. Recognition rejects `\mathrm{abs}` and
+   `\operatorname{arcsin}` rather than spell them out.
 
 ## Staging
 
@@ -449,7 +464,9 @@ to recognition:
   v1 symbols. No canonical form of v1 changes, and every prompt list
   normalises as before.
 - Engine: the vector work and the list of missing glyphs, aliases and bugs
-  were sent to the engine agent, which owns `inkcommons-cursive`.
+  were sent to the engine agent, which owns `inkcommons-cursive`. Merged
+  since: #26 (empty boxes), #28 (Greek), #30 (primes, ∘), #31 (vectors and
+  the editor's symbols), #32 (double prime).
 
 ### Can enter M8.11e without touching its rules
 
