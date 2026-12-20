@@ -7,8 +7,11 @@
   `\vec` and `\overrightarrow` as the two canonical spellings of one
   arrow, bold and `\|` read as vectors and norms, and primes after their
   base. The Vocabulary column now reads ✓ for every v2 symbol; the tables
-  below still show the audit of v1. The grammar (`inksynth-math-3`) and
-  the prior follow in their own PR, then the training M8.12.
+  below still show the audit of v1. Grammar `inksynth-math-3`
+  (`crates/synth/src/formula/v2.rs`, config `data/synth/math-m812.toml`)
+  writes every v2 symbol in eleven computed templates, drawn by the engine
+  at `7a5a3e9`; the prior is rebuilt from its corpus in the M8.12 run
+  (`eval/thresholds/m8.12.toml`).
 - Scope: the symbols the on-screen maths keyboard of the formula editor in
   the website demo offers, and vectors as used in French secondary school
   and physics.

@@ -29,7 +29,7 @@
   "samples": [
     {
       "confirmed": true,
-      "endedAt": "2026-12-19T09:00:02.307Z",
+      "endedAt": "2026-12-19T09:00:02.274Z",
       "file": "formula-0001.inkml",
       "guides": {
         "baselineY": 107.7,
@@ -53,7 +53,7 @@
     },
     {
       "confirmed": true,
-      "endedAt": "2026-12-19T09:01:03.506Z",
+      "endedAt": "2026-12-19T09:01:03.377Z",
       "file": "formula-0002.inkml",
       "guides": {
         "baselineY": 107.7,
