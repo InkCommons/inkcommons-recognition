@@ -51,3 +51,18 @@ fn tta_lists_are_checked() {
         "{err}"
     );
 }
+
+#[test]
+fn paired_bowl_comparison_requires_compatible_beam_options() {
+    for flags in [
+        &["--compare-bowls"][..],
+        &["--compare-bowls", "--output-type", "number", "--beam", "4"],
+        &["--tta", "default", "--compare-bowls", "--beam", "4"],
+        &["--compare-bowls", "--beam", "1"],
+    ] {
+        let (ok, err) = batch(flags);
+        assert!(!ok && err.contains("--compare-bowls"), "{err}");
+    }
+    let (ok, err) = batch(&["--compare-bowls", "--output-type", "text", "--beam", "4"]);
+    assert!(!ok && !err.contains("--compare-bowls"), "{err}");
+}
