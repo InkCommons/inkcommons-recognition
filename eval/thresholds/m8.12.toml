@@ -29,6 +29,12 @@
 # ([selection] 2d, 3), a slot for an order-normalisation decoding arm
 # ([decoding.order]) and a diagnostic count of R by writing order
 # ([data.order]). The three decision comparisons share alpha 0.05.
+#
+# Amendment 2 (2026-12-20, before any corpus, model or dev reading): the
+# order exploration (training-role ink and synthetic ink only; no dev or
+# test set read) froze the out-of-order test ([data.order]) and the order
+# normalisation ([decoding.order], registered); the generator weights of
+# [synthetic.order] follow the shares it measured on real ink.
 
 [hypothesis]
 # A model of vocabulary v2, fine-tuned from M8.11d on synthetic formulas of
@@ -98,9 +104,16 @@ max_share_shift = 0.03
 # apply, by relative weight: the bar of one fraction after its numerator
 # and denominator (0.3) or before its numerator (0.1); the part after one
 # relation of the main baseline first, then the part before it, then the
-# relation (0.3); one script before its base (0.15); the last stroke of one
+# relation (0.1); one script before its base (0.3); the last stroke of one
 # or two multi-stroke symbols at the end of the line, as a late dot, bar or
-# correction (0.15). Strokes keep their shapes and durations; a stroke that
+# correction (0.35). Amendment 2: weights from the real shares measured by
+# the order test on the 76 R_v1 formulas (stroke times only, no reading:
+# late bar 28, delayed stroke 6, script before base 4, left part later 0;
+# 10 out of order) and on 82 training-role formulas (22, 7, 5, 1): a right
+# member first is rare (1 in 158), delayed strokes and scripts before
+# their base about 4-8 % each, and on synthetic ink these two orders cost
+# the M8.11d reader the most (exact 274 -> 19 and 97 -> 4 lines), a late
+# bar almost nothing (amendment 1 had 0.3, 0.15, 0.15). Strokes keep their shapes and durations; a stroke that
 # no longer follows its predecessor waits 250 to 900 ms. Order draws come
 # from their own stream: the corpus is a paired twin of math-m812 (same
 # pages, writers, points and labels; test
@@ -108,7 +121,7 @@ max_share_shift = 0.03
 # the generated corpus (`order_lines`) are recorded at START. Lines with no
 # applicable variation stay in order, so the reordered share is below 0.5.
 probability = 0.5
-weights = { bar_late = 0.3, bar_first = 0.1, member_first = 0.3, script_first = 0.15, delayed = 0.15 }
+weights = { bar_late = 0.3, bar_first = 0.1, member_first = 0.1, script_first = 0.3, delayed = 0.35 }
 
 [diagnosis]
 # Why every M8.11e arm failed its V1 guard (eval/reports/m8.11e-coverage.md,
@@ -245,13 +258,24 @@ synthetic_v2o = "math-m812-order:valid"   # V2o (amendment 1): V2's pages, half 
 # Amendment 1, diagnostic count, never selecting: R_v1 split into formulas
 # written in order and out of order, with each arm's count within 2 errors
 # (majority of seeds) on each part (`r_v1_order` in selection.json; column
-# `order` of r-groups.tsv). The out-of-order test is the one agent 03fa0a76
-# builds from the ink alone (stroke times and positions, never the
-# reading), on training-role ink; it is frozen here by a dated amendment
-# before the first dev reading. If none is frozen by then, the count is
-# not made on this dev reading (a definition chosen after seeing R would be
-# post hoc) and the report says so.
-out_of_order_test = "pending"
+# `order` of r-groups.tsv). Amendment 2: the test is eval/order/r-order.jl
+# (`julia r-order.jl PREFIX CORPUS SPLIT OUT.tsv`), from stroke boxes and
+# writing order only, never the reading or the reference. With sc the
+# median stroke size (max of width and height): a bar is one stroke at
+# least 0.8 sc wide, at most 0.2 of its width high, with strokes centred
+# above and below it; a stroke j (not a bar) jumps back if an earlier
+# stroke starts more than 0.1 sc right of j's right end, except when both
+# are centred in the same bar span widened by 0.2 sc (numerator, then
+# denominator). At the first stroke of each run of jumps, an event:
+# script-before-base (the nearest earlier stroke on the right within 1 sc,
+# smaller than 0.8 of j, above or below j's middle), else left-part-later
+# (run of 3 strokes or more), else delayed-stroke; late-bar (a bar written
+# after a stroke above it) is reported apart. Out of order: any event
+# other than late-bar. Checked on 82 training-role formulas (13 out; the
+# right-side-first demo out, the in-order demo in). Known miss: a late
+# opening delimiter overlapping its content.
+out_of_order_test = "eval/order/r-order.jl"
+out_of_order_test_sha256 = "14d36ada223f20511604730691eacd67eea17f568ccc8bd7dfcdf0d48b903b6e"
 
 [statistics]
 # ADR 0041, 3.3, with the noise measured by cycle 0
@@ -378,19 +402,35 @@ syntax_penalty = 0.0
 alpha = 0.05
 
 [decoding.order]
-# Amendment 1, slot: an inference-time order normalisation (strokes put in
-# a spatial order before reading), explored by agent 03fa0a76 on
-# training-role ink only. Registered here, with its exact definition, by a
-# dated amendment before the first dev reading, only if that exploration
-# supports it (a gain on its synthetic out-of-order ink without a loss on
-# in-order ink). Decided after the syntax arm, on top of the kept syntax
-# setting, with the release seed and prior, by the rule of the syntax arm
-# (sign test on R at p < 0.05, at least 6 fixed and none broken or the
-# equivalent; no group of [selection] 2c loses more than 2 formulas), and
-# only if it breaks none of the in-order formulas of [data.order] more than
-# it fixes. If not registered before the first dev reading, it is not
-# part of M8.12.
-status = "pending"
+# Amendment 1 slot, registered by amendment 2: order-fix v3, an
+# inference-time order normalisation (eval/order/order-fix-v3.jl, mode
+# `fix`, function fixorder). It rewrites only the input stroke order of
+# each region (inkcommons-math `regions[].strokes`) of a copy of the dev
+# corpora; models, features and ink are untouched. With sc the median
+# stroke size and m = 0.3 sc: strokes, in writing order, join the current
+# cluster when their box meets the cluster's box widened by m, else start
+# a new one (writing order kept inside a cluster); each new cluster C is
+# inserted before the first placed cluster J lying right of it (centre of J
+# right of C's right end and J's left end right of C's centre) whose
+# vertical overlap with C exceeds -0.5 sc, else appended.
+# Evidence (M8.11d r05 seed 9, M8.11c prior 0.25, synthetic math-m811e
+# valid, 404 lines, exact lines original / permuted / permuted and fixed):
+# right side first 240 / 100 / 217 (326 lines), late bar 54 / 53 / 50
+# (78), script before base 97 / 4 / 49 (146), delayed last stroke 274 /
+# 19 / 193 (390); in-order lines 283 -> 275 (8 broken, all limits under
+# \lim, \sum or \prod, none fixed). Real training-role ink (80 formulas):
+# 3 reordered, no formula changed; the right-side-first demo goes from a
+# wrong structure to exact. v3 was chosen before v4's numbers were seen.
+# Decided on R after the syntax arm, on top of the kept syntax setting,
+# with the winner, release seed and prior: kept if the sign test on R
+# favours it at p < 0.05 (at least 6 fixed and none broken, or the
+# equivalent), no group of [selection] 2c loses more than 2 formulas, and
+# among the in-order formulas of [data.order] it breaks no more than it
+# fixes (the synthetic in-order cost above makes this the binding check).
+status = "registered"
+script = "eval/order/order-fix-v3.jl"
+script_sha256 = "8ba0d1afa2df931360f28c5e1afc6c92b3d1fd56a7cefb38a7c84c091761d4f4"
+mode = "fix"
 alpha = 0.05
 
 [categories]
