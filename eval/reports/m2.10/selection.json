@@ -1,0 +1,1353 @@
+{
+ "accepted": true,
+ "arms": {
+  "baseline": {
+   "cer": 18.2,
+   "cer_by_category": {
+    "letters": 15.625,
+    "numbers": 10.126582278481013,
+    "sentences": 12.903225806451612,
+    "symbols": 59.32203389830509,
+    "words": 13.414634146341463
+   },
+   "cer_numbers_no_space": 6.25,
+   "eligible": true
+  },
+  "f00": {
+   "cer": 17.333333333333332,
+   "cer_by_category": {
+    "letters": 15.625,
+    "numbers": 8.016877637130802,
+    "sentences": 13.306451612903226,
+    "symbols": 53.67231638418079,
+    "words": 13.008130081300813
+   },
+   "cer_numbers_no_space": 6.25,
+   "eligible": true,
+   "guard_ok": true,
+   "seeds": {
+    "17": 17.0,
+    "27": 18.2,
+    "7": 16.8
+   }
+  },
+  "r05": {
+   "cer": 12.066666666666668,
+   "cer_by_category": {
+    "letters": 17.708333333333332,
+    "numbers": 2.9535864978902957,
+    "sentences": 10.080645161290322,
+    "symbols": 32.20338983050848,
+    "words": 10.162601626016261
+   },
+   "cer_numbers_no_space": 0.5208333333333334,
+   "eligible": true,
+   "guard_ok": true,
+   "seeds": {
+    "17": 11.6,
+    "27": 12.2,
+    "7": 12.4
+   }
+  },
+  "r15": {
+   "cer": 10.733333333333334,
+   "cer_by_category": {
+    "letters": 18.75,
+    "numbers": 5.063291139240507,
+    "sentences": 9.543010752688172,
+    "symbols": 23.163841807909606,
+    "words": 7.723577235772358
+   },
+   "cer_numbers_no_space": 0.5208333333333334,
+   "eligible": true,
+   "guard_ok": true,
+   "seeds": {
+    "17": 10.6,
+    "27": 11.6,
+    "7": 10.0
+   }
+  },
+  "r30": {
+   "cer": 9.533333333333333,
+   "cer_by_category": {
+    "letters": 17.708333333333332,
+    "numbers": 5.063291139240506,
+    "sentences": 7.526881720430107,
+    "symbols": 25.423728813559322,
+    "words": 5.284552845528456
+   },
+   "cer_numbers_no_space": 0.5208333333333334,
+   "eligible": true,
+   "guard_ok": true,
+   "seeds": {
+    "17": 9.8,
+    "27": 10.0,
+    "7": 8.8
+   }
+  }
+ },
+ "checkpoint": "r30-7",
+ "decoding": {
+  "base": {
+   "arms": {
+    "lexicon": {
+     "cer": 19.2,
+     "eligible": false
+    },
+    "lexicon_tta": {
+     "cer": 16.8,
+     "eligible": false
+    },
+    "plain": {
+     "cer": 18.2,
+     "eligible": true
+    },
+    "tta": {
+     "cer": 16.8,
+     "eligible": false
+    }
+   },
+   "winner": "plain"
+  },
+  "r30-7": {
+   "arms": {
+    "lexicon": {
+     "cer": 9.6,
+     "eligible": false
+    },
+    "lexicon_tta": {
+     "cer": 7.6,
+     "eligible": false
+    },
+    "plain": {
+     "cer": 8.8,
+     "eligible": true
+    },
+    "tta": {
+     "cer": 7.4,
+     "eligible": true
+    }
+   },
+   "winner": "tta"
+  }
+ },
+ "decoding_winner": "tta",
+ "dev_samples": 40,
+ "gain_from_real_ink": true,
+ "guard": {
+  "base": {
+   "m210/long-numbers": 2.6842837273991655,
+   "m29/numeric": 3.7110834371108345,
+   "m29/robust": 3.3844526705446856
+  },
+  "f00-17": {
+   "m210/long-numbers": 0.3337969401947149,
+   "m29/numeric": 2.4906600249066004,
+   "m29/robust": 2.300370174510841
+  },
+  "f00-27": {
+   "m210/long-numbers": 0.26425591098748263,
+   "m29/numeric": 2.515566625155666,
+   "m29/robust": 2.2540983606557377
+  },
+  "f00-7": {
+   "m210/long-numbers": 0.09735744089012517,
+   "m29/numeric": 2.291407222914072,
+   "m29/robust": 2.22104706504495
+  },
+  "r05-17": {
+   "m210/long-numbers": 0.5424200278164116,
+   "m29/numeric": 2.4408468244084682,
+   "m29/robust": 2.5185087255420413
+  },
+  "r05-27": {
+   "m210/long-numbers": 0.8623087621696801,
+   "m29/numeric": 3.1382316313823164,
+   "m29/robust": 2.716816499206769
+  },
+  "r05-7": {
+   "m210/long-numbers": 0.3477051460361613,
+   "m29/numeric": 2.4906600249066004,
+   "m29/robust": 2.4854574299312535
+  },
+  "r15-17": {
+   "m210/long-numbers": 0.7232267037552156,
+   "m29/numeric": 2.6650062266500623,
+   "m29/robust": 2.6110523532522474
+  },
+  "r15-27": {
+   "m210/long-numbers": 0.6536856745479833,
+   "m29/numeric": 2.515566625155666,
+   "m29/robust": 2.478847170809096
+  },
+  "r15-7": {
+   "m210/long-numbers": 0.6397774687065368,
+   "m29/numeric": 2.4906600249066004,
+   "m29/robust": 2.730037017451084
+  },
+  "r30-17": {
+   "m210/long-numbers": 0.8623087621696801,
+   "m29/numeric": 2.9887920298879203,
+   "m29/robust": 3.146483342147012
+  },
+  "r30-27": {
+   "m210/long-numbers": 0.7510431154381085,
+   "m29/numeric": 2.6899128268991284,
+   "m29/robust": 2.8291909042834478
+  },
+  "r30-7": {
+   "m210/long-numbers": 0.5563282336578581,
+   "m29/numeric": 2.316313823163138,
+   "m29/robust": 2.9481755684822843
+  }
+ },
+ "models": {
+  "base": {
+   "cer": 18.2,
+   "cer_by_category": {
+    "letters": 15.625,
+    "numbers": 10.126582278481013,
+    "sentences": 12.903225806451612,
+    "symbols": 59.32203389830509,
+    "words": 13.414634146341463
+   },
+   "cer_numbers_no_space": 6.25,
+   "chars_by_category": {
+    "letters": 32,
+    "numbers": 79,
+    "sentences": 248,
+    "symbols": 59,
+    "words": 82
+   },
+   "exact": 10,
+   "final_digit_missing": 0,
+   "numbers": 8,
+   "samples": 40
+  },
+  "f00-17": {
+   "cer": 17.0,
+   "cer_by_category": {
+    "letters": 15.625,
+    "numbers": 7.594936708860759,
+    "sentences": 12.5,
+    "symbols": 54.23728813559322,
+    "words": 13.414634146341463
+   },
+   "cer_numbers_no_space": 6.25,
+   "chars_by_category": {
+    "letters": 32,
+    "numbers": 79,
+    "sentences": 248,
+    "symbols": 59,
+    "words": 82
+   },
+   "exact": 12,
+   "final_digit_missing": 0,
+   "numbers": 8,
+   "samples": 40
+  },
+  "f00-27": {
+   "cer": 18.2,
+   "cer_by_category": {
+    "letters": 15.625,
+    "numbers": 10.126582278481013,
+    "sentences": 14.112903225806452,
+    "symbols": 54.23728813559322,
+    "words": 13.414634146341463
+   },
+   "cer_numbers_no_space": 7.8125,
+   "chars_by_category": {
+    "letters": 32,
+    "numbers": 79,
+    "sentences": 248,
+    "symbols": 59,
+    "words": 82
+   },
+   "exact": 9,
+   "final_digit_missing": 0,
+   "numbers": 8,
+   "samples": 40
+  },
+  "f00-7": {
+   "cer": 16.8,
+   "cer_by_category": {
+    "letters": 15.625,
+    "numbers": 6.329113924050633,
+    "sentences": 13.306451612903226,
+    "symbols": 52.54237288135593,
+    "words": 12.195121951219512
+   },
+   "cer_numbers_no_space": 4.6875,
+   "chars_by_category": {
+    "letters": 32,
+    "numbers": 79,
+    "sentences": 248,
+    "symbols": 59,
+    "words": 82
+   },
+   "exact": 10,
+   "final_digit_missing": 0,
+   "numbers": 8,
+   "samples": 40
+  },
+  "lexicon:base": {
+   "cer": 19.2,
+   "cer_by_category": {
+    "letters": 31.25,
+    "numbers": 10.126582278481013,
+    "sentences": 13.709677419354838,
+    "symbols": 59.32203389830509,
+    "words": 10.975609756097562
+   },
+   "cer_numbers_no_space": 6.25,
+   "chars_by_category": {
+    "letters": 32,
+    "numbers": 79,
+    "sentences": 248,
+    "symbols": 59,
+    "words": 82
+   },
+   "exact": 7,
+   "final_digit_missing": 0,
+   "numbers": 8,
+   "samples": 40
+  },
+  "lexicon:f00-17": {
+   "cer": 18.6,
+   "cer_by_category": {
+    "letters": 25.0,
+    "numbers": 7.594936708860759,
+    "sentences": 15.725806451612904,
+    "symbols": 54.23728813559322,
+    "words": 9.75609756097561
+   },
+   "cer_numbers_no_space": 6.25,
+   "chars_by_category": {
+    "letters": 32,
+    "numbers": 79,
+    "sentences": 248,
+    "symbols": 59,
+    "words": 82
+   },
+   "exact": 11,
+   "final_digit_missing": 0,
+   "numbers": 8,
+   "samples": 40
+  },
+  "lexicon:f00-27": {
+   "cer": 18.8,
+   "cer_by_category": {
+    "letters": 21.875,
+    "numbers": 10.126582278481013,
+    "sentences": 15.725806451612904,
+    "symbols": 54.23728813559322,
+    "words": 9.75609756097561
+   },
+   "cer_numbers_no_space": 7.8125,
+   "chars_by_category": {
+    "letters": 32,
+    "numbers": 79,
+    "sentences": 248,
+    "symbols": 59,
+    "words": 82
+   },
+   "exact": 9,
+   "final_digit_missing": 0,
+   "numbers": 8,
+   "samples": 40
+  },
+  "lexicon:f00-7": {
+   "cer": 17.6,
+   "cer_by_category": {
+    "letters": 28.125,
+    "numbers": 6.329113924050633,
+    "sentences": 14.919354838709678,
+    "symbols": 52.54237288135593,
+    "words": 7.317073170731708
+   },
+   "cer_numbers_no_space": 4.6875,
+   "chars_by_category": {
+    "letters": 32,
+    "numbers": 79,
+    "sentences": 248,
+    "symbols": 59,
+    "words": 82
+   },
+   "exact": 11,
+   "final_digit_missing": 0,
+   "numbers": 8,
+   "samples": 40
+  },
+  "lexicon:r05-17": {
+   "cer": 11.8,
+   "cer_by_category": {
+    "letters": 18.75,
+    "numbers": 1.2658227848101267,
+    "sentences": 10.887096774193548,
+    "symbols": 35.59322033898305,
+    "words": 4.878048780487805
+   },
+   "cer_numbers_no_space": 0.0,
+   "chars_by_category": {
+    "letters": 32,
+    "numbers": 79,
+    "sentences": 248,
+    "symbols": 59,
+    "words": 82
+   },
+   "exact": 19,
+   "final_digit_missing": 0,
+   "numbers": 8,
+   "samples": 40
+  },
+  "lexicon:r05-27": {
+   "cer": 12.2,
+   "cer_by_category": {
+    "letters": 21.875,
+    "numbers": 3.7974683544303796,
+    "sentences": 10.887096774193548,
+    "symbols": 30.508474576271187,
+    "words": 7.317073170731708
+   },
+   "cer_numbers_no_space": 0.0,
+   "chars_by_category": {
+    "letters": 32,
+    "numbers": 79,
+    "sentences": 248,
+    "symbols": 59,
+    "words": 82
+   },
+   "exact": 18,
+   "final_digit_missing": 0,
+   "numbers": 8,
+   "samples": 40
+  },
+  "lexicon:r05-7": {
+   "cer": 13.2,
+   "cer_by_category": {
+    "letters": 25.0,
+    "numbers": 3.7974683544303796,
+    "sentences": 11.290322580645162,
+    "symbols": 30.508474576271187,
+    "words": 10.975609756097562
+   },
+   "cer_numbers_no_space": 1.5625,
+   "chars_by_category": {
+    "letters": 32,
+    "numbers": 79,
+    "sentences": 248,
+    "symbols": 59,
+    "words": 82
+   },
+   "exact": 14,
+   "final_digit_missing": 0,
+   "numbers": 8,
+   "samples": 40
+  },
+  "lexicon:r15-17": {
+   "cer": 11.0,
+   "cer_by_category": {
+    "letters": 28.125,
+    "numbers": 5.063291139240507,
+    "sentences": 9.67741935483871,
+    "symbols": 25.423728813559322,
+    "words": 3.658536585365854
+   },
+   "cer_numbers_no_space": 0.0,
+   "chars_by_category": {
+    "letters": 32,
+    "numbers": 79,
+    "sentences": 248,
+    "symbols": 59,
+    "words": 82
+   },
+   "exact": 17,
+   "final_digit_missing": 0,
+   "numbers": 8,
+   "samples": 40
+  },
+  "lexicon:r15-27": {
+   "cer": 11.8,
+   "cer_by_category": {
+    "letters": 28.125,
+    "numbers": 6.329113924050633,
+    "sentences": 10.887096774193548,
+    "symbols": 22.033898305084747,
+    "words": 6.097560975609756
+   },
+   "cer_numbers_no_space": 0.0,
+   "chars_by_category": {
+    "letters": 32,
+    "numbers": 79,
+    "sentences": 248,
+    "symbols": 59,
+    "words": 82
+   },
+   "exact": 14,
+   "final_digit_missing": 0,
+   "numbers": 8,
+   "samples": 40
+  },
+  "lexicon:r15-7": {
+   "cer": 9.8,
+   "cer_by_category": {
+    "letters": 25.0,
+    "numbers": 3.7974683544303796,
+    "sentences": 8.870967741935484,
+    "symbols": 22.033898305084747,
+    "words": 3.658536585365854
+   },
+   "cer_numbers_no_space": 1.5625,
+   "chars_by_category": {
+    "letters": 32,
+    "numbers": 79,
+    "sentences": 248,
+    "symbols": 59,
+    "words": 82
+   },
+   "exact": 18,
+   "final_digit_missing": 0,
+   "numbers": 8,
+   "samples": 40
+  },
+  "lexicon:r30-17": {
+   "cer": 9.8,
+   "cer_by_category": {
+    "letters": 28.125,
+    "numbers": 7.594936708860759,
+    "sentences": 6.854838709677419,
+    "symbols": 25.423728813559322,
+    "words": 2.4390243902439024
+   },
+   "cer_numbers_no_space": 1.5625,
+   "chars_by_category": {
+    "letters": 32,
+    "numbers": 79,
+    "sentences": 248,
+    "symbols": 59,
+    "words": 82
+   },
+   "exact": 16,
+   "final_digit_missing": 0,
+   "numbers": 8,
+   "samples": 40
+  },
+  "lexicon:r30-27": {
+   "cer": 10.2,
+   "cer_by_category": {
+    "letters": 28.125,
+    "numbers": 3.7974683544303796,
+    "sentences": 8.064516129032258,
+    "symbols": 27.11864406779661,
+    "words": 3.658536585365854
+   },
+   "cer_numbers_no_space": 0.0,
+   "chars_by_category": {
+    "letters": 32,
+    "numbers": 79,
+    "sentences": 248,
+    "symbols": 59,
+    "words": 82
+   },
+   "exact": 17,
+   "final_digit_missing": 0,
+   "numbers": 8,
+   "samples": 40
+  },
+  "lexicon:r30-7": {
+   "cer": 9.6,
+   "cer_by_category": {
+    "letters": 25.0,
+    "numbers": 3.7974683544303796,
+    "sentences": 8.46774193548387,
+    "symbols": 23.728813559322035,
+    "words": 2.4390243902439024
+   },
+   "cer_numbers_no_space": 0.0,
+   "chars_by_category": {
+    "letters": 32,
+    "numbers": 79,
+    "sentences": 248,
+    "symbols": 59,
+    "words": 82
+   },
+   "exact": 19,
+   "final_digit_missing": 0,
+   "numbers": 8,
+   "samples": 40
+  },
+  "lexicon_tta:base": {
+   "cer": 16.8,
+   "cer_by_category": {
+    "letters": 31.25,
+    "numbers": 11.39240506329114,
+    "sentences": 10.080645161290322,
+    "symbols": 57.6271186440678,
+    "words": 7.317073170731708
+   },
+   "cer_numbers_no_space": 7.8125,
+   "chars_by_category": {
+    "letters": 32,
+    "numbers": 79,
+    "sentences": 248,
+    "symbols": 59,
+    "words": 82
+   },
+   "exact": 8,
+   "final_digit_missing": 0,
+   "numbers": 8,
+   "samples": 40
+  },
+  "lexicon_tta:f00-17": {
+   "cer": 15.2,
+   "cer_by_category": {
+    "letters": 18.75,
+    "numbers": 8.860759493670885,
+    "sentences": 10.483870967741936,
+    "symbols": 55.932203389830505,
+    "words": 4.878048780487805
+   },
+   "cer_numbers_no_space": 7.8125,
+   "chars_by_category": {
+    "letters": 32,
+    "numbers": 79,
+    "sentences": 248,
+    "symbols": 59,
+    "words": 82
+   },
+   "exact": 12,
+   "final_digit_missing": 0,
+   "numbers": 8,
+   "samples": 40
+  },
+  "lexicon_tta:f00-27": {
+   "cer": 16.2,
+   "cer_by_category": {
+    "letters": 21.875,
+    "numbers": 10.126582278481013,
+    "sentences": 11.290322580645162,
+    "symbols": 57.6271186440678,
+    "words": 4.878048780487805
+   },
+   "cer_numbers_no_space": 7.8125,
+   "chars_by_category": {
+    "letters": 32,
+    "numbers": 79,
+    "sentences": 248,
+    "symbols": 59,
+    "words": 82
+   },
+   "exact": 10,
+   "final_digit_missing": 0,
+   "numbers": 8,
+   "samples": 40
+  },
+  "lexicon_tta:f00-7": {
+   "cer": 15.8,
+   "cer_by_category": {
+    "letters": 21.875,
+    "numbers": 7.594936708860759,
+    "sentences": 11.290322580645162,
+    "symbols": 55.932203389830505,
+    "words": 6.097560975609756
+   },
+   "cer_numbers_no_space": 6.25,
+   "chars_by_category": {
+    "letters": 32,
+    "numbers": 79,
+    "sentences": 248,
+    "symbols": 59,
+    "words": 82
+   },
+   "exact": 11,
+   "final_digit_missing": 0,
+   "numbers": 8,
+   "samples": 40
+  },
+  "lexicon_tta:r05-17": {
+   "cer": 9.8,
+   "cer_by_category": {
+    "letters": 21.875,
+    "numbers": 3.7974683544303796,
+    "sentences": 7.258064516129032,
+    "symbols": 32.20338983050848,
+    "words": 2.4390243902439024
+   },
+   "cer_numbers_no_space": 1.5625,
+   "chars_by_category": {
+    "letters": 32,
+    "numbers": 79,
+    "sentences": 248,
+    "symbols": 59,
+    "words": 82
+   },
+   "exact": 17,
+   "final_digit_missing": 0,
+   "numbers": 8,
+   "samples": 40
+  },
+  "lexicon_tta:r05-27": {
+   "cer": 10.4,
+   "cer_by_category": {
+    "letters": 21.875,
+    "numbers": 5.063291139240507,
+    "sentences": 7.258064516129032,
+    "symbols": 30.508474576271187,
+    "words": 6.097560975609756
+   },
+   "cer_numbers_no_space": 0.0,
+   "chars_by_category": {
+    "letters": 32,
+    "numbers": 79,
+    "sentences": 248,
+    "symbols": 59,
+    "words": 82
+   },
+   "exact": 15,
+   "final_digit_missing": 0,
+   "numbers": 8,
+   "samples": 40
+  },
+  "lexicon_tta:r05-7": {
+   "cer": 10.6,
+   "cer_by_category": {
+    "letters": 25.0,
+    "numbers": 3.7974683544303796,
+    "sentences": 8.064516129032258,
+    "symbols": 28.8135593220339,
+    "words": 6.097560975609756
+   },
+   "cer_numbers_no_space": 0.0,
+   "chars_by_category": {
+    "letters": 32,
+    "numbers": 79,
+    "sentences": 248,
+    "symbols": 59,
+    "words": 82
+   },
+   "exact": 16,
+   "final_digit_missing": 0,
+   "numbers": 8,
+   "samples": 40
+  },
+  "lexicon_tta:r15-17": {
+   "cer": 8.2,
+   "cer_by_category": {
+    "letters": 21.875,
+    "numbers": 3.7974683544303796,
+    "sentences": 6.048387096774194,
+    "symbols": 25.423728813559322,
+    "words": 1.2195121951219512
+   },
+   "cer_numbers_no_space": 0.0,
+   "chars_by_category": {
+    "letters": 32,
+    "numbers": 79,
+    "sentences": 248,
+    "symbols": 59,
+    "words": 82
+   },
+   "exact": 21,
+   "final_digit_missing": 0,
+   "numbers": 8,
+   "samples": 40
+  },
+  "lexicon_tta:r15-27": {
+   "cer": 9.0,
+   "cer_by_category": {
+    "letters": 25.0,
+    "numbers": 6.329113924050633,
+    "sentences": 6.048387096774194,
+    "symbols": 23.728813559322035,
+    "words": 3.658536585365854
+   },
+   "cer_numbers_no_space": 0.0,
+   "chars_by_category": {
+    "letters": 32,
+    "numbers": 79,
+    "sentences": 248,
+    "symbols": 59,
+    "words": 82
+   },
+   "exact": 13,
+   "final_digit_missing": 0,
+   "numbers": 8,
+   "samples": 40
+  },
+  "lexicon_tta:r15-7": {
+   "cer": 8.6,
+   "cer_by_category": {
+    "letters": 21.875,
+    "numbers": 3.7974683544303796,
+    "sentences": 6.451612903225806,
+    "symbols": 25.423728813559322,
+    "words": 2.4390243902439024
+   },
+   "cer_numbers_no_space": 1.5625,
+   "chars_by_category": {
+    "letters": 32,
+    "numbers": 79,
+    "sentences": 248,
+    "symbols": 59,
+    "words": 82
+   },
+   "exact": 19,
+   "final_digit_missing": 0,
+   "numbers": 8,
+   "samples": 40
+  },
+  "lexicon_tta:r30-17": {
+   "cer": 8.4,
+   "cer_by_category": {
+    "letters": 28.125,
+    "numbers": 6.329113924050633,
+    "sentences": 5.241935483870968,
+    "symbols": 25.423728813559322,
+    "words": 0.0
+   },
+   "cer_numbers_no_space": 0.0,
+   "chars_by_category": {
+    "letters": 32,
+    "numbers": 79,
+    "sentences": 248,
+    "symbols": 59,
+    "words": 82
+   },
+   "exact": 18,
+   "final_digit_missing": 0,
+   "numbers": 8,
+   "samples": 40
+  },
+  "lexicon_tta:r30-27": {
+   "cer": 8.0,
+   "cer_by_category": {
+    "letters": 25.0,
+    "numbers": 5.063291139240507,
+    "sentences": 4.435483870967742,
+    "symbols": 27.11864406779661,
+    "words": 1.2195121951219512
+   },
+   "cer_numbers_no_space": 0.0,
+   "chars_by_category": {
+    "letters": 32,
+    "numbers": 79,
+    "sentences": 248,
+    "symbols": 59,
+    "words": 82
+   },
+   "exact": 19,
+   "final_digit_missing": 0,
+   "numbers": 8,
+   "samples": 40
+  },
+  "lexicon_tta:r30-7": {
+   "cer": 7.6,
+   "cer_by_category": {
+    "letters": 25.0,
+    "numbers": 2.5316455696202533,
+    "sentences": 5.241935483870968,
+    "symbols": 23.728813559322035,
+    "words": 1.2195121951219512
+   },
+   "cer_numbers_no_space": 0.0,
+   "chars_by_category": {
+    "letters": 32,
+    "numbers": 79,
+    "sentences": 248,
+    "symbols": 59,
+    "words": 82
+   },
+   "exact": 21,
+   "final_digit_missing": 0,
+   "numbers": 8,
+   "samples": 40
+  },
+  "r05-17": {
+   "cer": 11.6,
+   "cer_by_category": {
+    "letters": 18.75,
+    "numbers": 1.2658227848101267,
+    "sentences": 9.274193548387096,
+    "symbols": 35.59322033898305,
+    "words": 8.536585365853659
+   },
+   "cer_numbers_no_space": 0.0,
+   "chars_by_category": {
+    "letters": 32,
+    "numbers": 79,
+    "sentences": 248,
+    "symbols": 59,
+    "words": 82
+   },
+   "exact": 17,
+   "final_digit_missing": 0,
+   "numbers": 8,
+   "samples": 40
+  },
+  "r05-27": {
+   "cer": 12.2,
+   "cer_by_category": {
+    "letters": 12.5,
+    "numbers": 3.7974683544303796,
+    "sentences": 11.290322580645162,
+    "symbols": 30.508474576271187,
+    "words": 9.75609756097561
+   },
+   "cer_numbers_no_space": 0.0,
+   "chars_by_category": {
+    "letters": 32,
+    "numbers": 79,
+    "sentences": 248,
+    "symbols": 59,
+    "words": 82
+   },
+   "exact": 18,
+   "final_digit_missing": 0,
+   "numbers": 8,
+   "samples": 40
+  },
+  "r05-7": {
+   "cer": 12.4,
+   "cer_by_category": {
+    "letters": 21.875,
+    "numbers": 3.7974683544303796,
+    "sentences": 9.67741935483871,
+    "symbols": 30.508474576271187,
+    "words": 12.195121951219512
+   },
+   "cer_numbers_no_space": 1.5625,
+   "chars_by_category": {
+    "letters": 32,
+    "numbers": 79,
+    "sentences": 248,
+    "symbols": 59,
+    "words": 82
+   },
+   "exact": 14,
+   "final_digit_missing": 0,
+   "numbers": 8,
+   "samples": 40
+  },
+  "r15-17": {
+   "cer": 10.6,
+   "cer_by_category": {
+    "letters": 21.875,
+    "numbers": 5.063291139240507,
+    "sentences": 8.870967741935484,
+    "symbols": 25.423728813559322,
+    "words": 6.097560975609756
+   },
+   "cer_numbers_no_space": 0.0,
+   "chars_by_category": {
+    "letters": 32,
+    "numbers": 79,
+    "sentences": 248,
+    "symbols": 59,
+    "words": 82
+   },
+   "exact": 17,
+   "final_digit_missing": 0,
+   "numbers": 8,
+   "samples": 40
+  },
+  "r15-27": {
+   "cer": 11.6,
+   "cer_by_category": {
+    "letters": 18.75,
+    "numbers": 6.329113924050633,
+    "sentences": 10.483870967741936,
+    "symbols": 22.033898305084747,
+    "words": 9.75609756097561
+   },
+   "cer_numbers_no_space": 0.0,
+   "chars_by_category": {
+    "letters": 32,
+    "numbers": 79,
+    "sentences": 248,
+    "symbols": 59,
+    "words": 82
+   },
+   "exact": 15,
+   "final_digit_missing": 0,
+   "numbers": 8,
+   "samples": 40
+  },
+  "r15-7": {
+   "cer": 10.0,
+   "cer_by_category": {
+    "letters": 15.625,
+    "numbers": 3.7974683544303796,
+    "sentences": 9.274193548387096,
+    "symbols": 22.033898305084747,
+    "words": 7.317073170731708
+   },
+   "cer_numbers_no_space": 1.5625,
+   "chars_by_category": {
+    "letters": 32,
+    "numbers": 79,
+    "sentences": 248,
+    "symbols": 59,
+    "words": 82
+   },
+   "exact": 17,
+   "final_digit_missing": 0,
+   "numbers": 8,
+   "samples": 40
+  },
+  "r30-17": {
+   "cer": 9.8,
+   "cer_by_category": {
+    "letters": 18.75,
+    "numbers": 7.594936708860759,
+    "sentences": 6.854838709677419,
+    "symbols": 25.423728813559322,
+    "words": 6.097560975609756
+   },
+   "cer_numbers_no_space": 1.5625,
+   "chars_by_category": {
+    "letters": 32,
+    "numbers": 79,
+    "sentences": 248,
+    "symbols": 59,
+    "words": 82
+   },
+   "exact": 16,
+   "final_digit_missing": 0,
+   "numbers": 8,
+   "samples": 40
+  },
+  "r30-27": {
+   "cer": 10.0,
+   "cer_by_category": {
+    "letters": 18.75,
+    "numbers": 3.7974683544303796,
+    "sentences": 8.46774193548387,
+    "symbols": 27.11864406779661,
+    "words": 4.878048780487805
+   },
+   "cer_numbers_no_space": 0.0,
+   "chars_by_category": {
+    "letters": 32,
+    "numbers": 79,
+    "sentences": 248,
+    "symbols": 59,
+    "words": 82
+   },
+   "exact": 19,
+   "final_digit_missing": 0,
+   "numbers": 8,
+   "samples": 40
+  },
+  "r30-7": {
+   "cer": 8.8,
+   "cer_by_category": {
+    "letters": 15.625,
+    "numbers": 3.7974683544303796,
+    "sentences": 7.258064516129032,
+    "symbols": 23.728813559322035,
+    "words": 4.878048780487805
+   },
+   "cer_numbers_no_space": 0.0,
+   "chars_by_category": {
+    "letters": 32,
+    "numbers": 79,
+    "sentences": 248,
+    "symbols": 59,
+    "words": 82
+   },
+   "exact": 20,
+   "final_digit_missing": 0,
+   "numbers": 8,
+   "samples": 40
+  },
+  "tta:base": {
+   "cer": 16.8,
+   "cer_by_category": {
+    "letters": 15.625,
+    "numbers": 11.39240506329114,
+    "sentences": 10.887096774193548,
+    "symbols": 57.6271186440678,
+    "words": 10.975609756097562
+   },
+   "cer_numbers_no_space": 7.8125,
+   "chars_by_category": {
+    "letters": 32,
+    "numbers": 79,
+    "sentences": 248,
+    "symbols": 59,
+    "words": 82
+   },
+   "exact": 9,
+   "final_digit_missing": 0,
+   "numbers": 8,
+   "samples": 40
+  },
+  "tta:f00-17": {
+   "cer": 15.4,
+   "cer_by_category": {
+    "letters": 15.625,
+    "numbers": 8.860759493670885,
+    "sentences": 10.887096774193548,
+    "symbols": 55.932203389830505,
+    "words": 6.097560975609756
+   },
+   "cer_numbers_no_space": 7.8125,
+   "chars_by_category": {
+    "letters": 32,
+    "numbers": 79,
+    "sentences": 248,
+    "symbols": 59,
+    "words": 82
+   },
+   "exact": 13,
+   "final_digit_missing": 0,
+   "numbers": 8,
+   "samples": 40
+  },
+  "tta:f00-27": {
+   "cer": 16.2,
+   "cer_by_category": {
+    "letters": 15.625,
+    "numbers": 10.126582278481013,
+    "sentences": 10.887096774193548,
+    "symbols": 57.6271186440678,
+    "words": 8.536585365853659
+   },
+   "cer_numbers_no_space": 7.8125,
+   "chars_by_category": {
+    "letters": 32,
+    "numbers": 79,
+    "sentences": 248,
+    "symbols": 59,
+    "words": 82
+   },
+   "exact": 10,
+   "final_digit_missing": 0,
+   "numbers": 8,
+   "samples": 40
+  },
+  "tta:f00-7": {
+   "cer": 15.0,
+   "cer_by_category": {
+    "letters": 15.625,
+    "numbers": 7.594936708860759,
+    "sentences": 9.67741935483871,
+    "symbols": 55.932203389830505,
+    "words": 8.536585365853659
+   },
+   "cer_numbers_no_space": 6.25,
+   "chars_by_category": {
+    "letters": 32,
+    "numbers": 79,
+    "sentences": 248,
+    "symbols": 59,
+    "words": 82
+   },
+   "exact": 11,
+   "final_digit_missing": 0,
+   "numbers": 8,
+   "samples": 40
+  },
+  "tta:r05-17": {
+   "cer": 10.2,
+   "cer_by_category": {
+    "letters": 15.625,
+    "numbers": 3.7974683544303796,
+    "sentences": 8.064516129032258,
+    "symbols": 32.20338983050848,
+    "words": 4.878048780487805
+   },
+   "cer_numbers_no_space": 1.5625,
+   "chars_by_category": {
+    "letters": 32,
+    "numbers": 79,
+    "sentences": 248,
+    "symbols": 59,
+    "words": 82
+   },
+   "exact": 16,
+   "final_digit_missing": 0,
+   "numbers": 8,
+   "samples": 40
+  },
+  "tta:r05-27": {
+   "cer": 10.2,
+   "cer_by_category": {
+    "letters": 12.5,
+    "numbers": 5.063291139240507,
+    "sentences": 7.258064516129032,
+    "symbols": 30.508474576271187,
+    "words": 8.536585365853659
+   },
+   "cer_numbers_no_space": 0.0,
+   "chars_by_category": {
+    "letters": 32,
+    "numbers": 79,
+    "sentences": 248,
+    "symbols": 59,
+    "words": 82
+   },
+   "exact": 16,
+   "final_digit_missing": 0,
+   "numbers": 8,
+   "samples": 40
+  },
+  "tta:r05-7": {
+   "cer": 10.2,
+   "cer_by_category": {
+    "letters": 18.75,
+    "numbers": 3.7974683544303796,
+    "sentences": 6.854838709677419,
+    "symbols": 28.8135593220339,
+    "words": 9.75609756097561
+   },
+   "cer_numbers_no_space": 0.0,
+   "chars_by_category": {
+    "letters": 32,
+    "numbers": 79,
+    "sentences": 248,
+    "symbols": 59,
+    "words": 82
+   },
+   "exact": 16,
+   "final_digit_missing": 0,
+   "numbers": 8,
+   "samples": 40
+  },
+  "tta:r15-17": {
+   "cer": 8.2,
+   "cer_by_category": {
+    "letters": 18.75,
+    "numbers": 3.7974683544303796,
+    "sentences": 6.048387096774194,
+    "symbols": 25.423728813559322,
+    "words": 2.4390243902439024
+   },
+   "cer_numbers_no_space": 0.0,
+   "chars_by_category": {
+    "letters": 32,
+    "numbers": 79,
+    "sentences": 248,
+    "symbols": 59,
+    "words": 82
+   },
+   "exact": 21,
+   "final_digit_missing": 0,
+   "numbers": 8,
+   "samples": 40
+  },
+  "tta:r15-27": {
+   "cer": 8.4,
+   "cer_by_category": {
+    "letters": 12.5,
+    "numbers": 6.329113924050633,
+    "sentences": 6.048387096774194,
+    "symbols": 23.728813559322035,
+    "words": 4.878048780487805
+   },
+   "cer_numbers_no_space": 0.0,
+   "chars_by_category": {
+    "letters": 32,
+    "numbers": 79,
+    "sentences": 248,
+    "symbols": 59,
+    "words": 82
+   },
+   "exact": 16,
+   "final_digit_missing": 0,
+   "numbers": 8,
+   "samples": 40
+  },
+  "tta:r15-7": {
+   "cer": 8.4,
+   "cer_by_category": {
+    "letters": 15.625,
+    "numbers": 3.7974683544303796,
+    "sentences": 6.048387096774194,
+    "symbols": 25.423728813559322,
+    "words": 4.878048780487805
+   },
+   "cer_numbers_no_space": 1.5625,
+   "chars_by_category": {
+    "letters": 32,
+    "numbers": 79,
+    "sentences": 248,
+    "symbols": 59,
+    "words": 82
+   },
+   "exact": 21,
+   "final_digit_missing": 0,
+   "numbers": 8,
+   "samples": 40
+  },
+  "tta:r30-17": {
+   "cer": 7.6,
+   "cer_by_category": {
+    "letters": 12.5,
+    "numbers": 6.329113924050633,
+    "sentences": 4.838709677419355,
+    "symbols": 25.423728813559322,
+    "words": 2.4390243902439024
+   },
+   "cer_numbers_no_space": 0.0,
+   "chars_by_category": {
+    "letters": 32,
+    "numbers": 79,
+    "sentences": 248,
+    "symbols": 59,
+    "words": 82
+   },
+   "exact": 21,
+   "final_digit_missing": 0,
+   "numbers": 8,
+   "samples": 40
+  },
+  "tta:r30-27": {
+   "cer": 8.8,
+   "cer_by_category": {
+    "letters": 18.75,
+    "numbers": 5.063291139240507,
+    "sentences": 6.451612903225806,
+    "symbols": 27.11864406779661,
+    "words": 2.4390243902439024
+   },
+   "cer_numbers_no_space": 0.0,
+   "chars_by_category": {
+    "letters": 32,
+    "numbers": 79,
+    "sentences": 248,
+    "symbols": 59,
+    "words": 82
+   },
+   "exact": 19,
+   "final_digit_missing": 0,
+   "numbers": 8,
+   "samples": 40
+  },
+  "tta:r30-7": {
+   "cer": 7.4,
+   "cer_by_category": {
+    "letters": 12.5,
+    "numbers": 2.5316455696202533,
+    "sentences": 6.048387096774194,
+    "symbols": 23.728813559322035,
+    "words": 2.4390243902439024
+   },
+   "cer_numbers_no_space": 0.0,
+   "chars_by_category": {
+    "letters": 32,
+    "numbers": 79,
+    "sentences": 248,
+    "symbols": 59,
+    "words": 82
+   },
+   "exact": 22,
+   "final_digit_missing": 0,
+   "numbers": 8,
+   "samples": 40
+  }
+ },
+ "rule": "eval/thresholds/m2.10-real.toml (amendment 1)",
+ "seed": 7,
+ "winner": "r30"
+}
