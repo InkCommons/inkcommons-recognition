@@ -18,7 +18,7 @@
 //! inkrec line-prompts data/prompts/line-heldout-v1.toml out.js
 //! inkrec path-prompts data/prompts/path-v1.toml out.js
 //! inkrec math-regions pairs_dir context_dir corpus split [--truth-lines] [--out summary.json] [--misses misses.tsv]
-//! inkrec batch model.safetensors corpus valid out [--mark-order off|strokes|split] [--school-order | --letter-order] [--output-type TYPE] [--numeric-log-prob LOGP] [--symbol-lm prose:DIR|FILE ORDER WEIGHT WORD_BONUS CHAR_BONUS class|plain] [--tta default|stretch:F,shear:F,... [--tta-pool N]] [--open-lexicon DIR PENALTY] [--beam WIDTH [--lm DIR ORDER WEIGHT WORD_BONUS [CHAR_BONUS] | --lexicon DIR COST]]
+//! inkrec batch model.safetensors corpus valid out [--mark-order off|strokes|split] [--compare-bowls] [--school-order | --letter-order] [--output-type TYPE] [--numeric-log-prob LOGP] [--symbol-lm prose:DIR|FILE ORDER WEIGHT WORD_BONUS CHAR_BONUS class|plain] [--tta default|stretch:F,shear:F,... [--tta-pool N]] [--open-lexicon DIR PENALTY] [--beam WIDTH [--lm DIR ORDER WEIGHT WORD_BONUS [CHAR_BONUS] | --lexicon DIR COST]]
 //! inkrec score references.tsv hypotheses.tsv [--per-sample]
 //! inkrec score-marks references.tsv hypotheses.tsv
 //! inkrec score-lines refs.tsv hypotheses.tsv [--per-sample]
@@ -292,7 +292,7 @@ fn main() -> ExitCode {
              inkrec math-recognize <pairs_dir> <context_dir> <corpus> <split> <out> [--candidates N] [--list V] [--prior FILE WEIGHT]\n\
              inkrec math-prior <corpus[,corpus...]> <split> <out.tsv> [--exclude-held-out | --exclude-held-out-and-diagnostic]\n\
              inkrec batch <model.safetensors> <corpus> <split> <out> \
-             [--mark-order off|strokes|split] [--school-order | --letter-order] [--output-type TYPE] [--numeric-log-prob LOGP] [--symbol-lm prose:DIR|FILE ORDER WEIGHT WORD_BONUS CHAR_BONUS class|plain] [--tta default|stretch:F,shear:F,... [--tta-pool N]] [--open-lexicon DIR PENALTY] [--beam WIDTH [--lm DIR ORDER WEIGHT WORD_BONUS [CHAR_BONUS] | --lexicon DIR COST]]\n\
+             [--mark-order off|strokes|split] [--compare-bowls] [--school-order | --letter-order] [--output-type TYPE] [--numeric-log-prob LOGP] [--symbol-lm prose:DIR|FILE ORDER WEIGHT WORD_BONUS CHAR_BONUS class|plain] [--tta default|stretch:F,shear:F,... [--tta-pool N]] [--open-lexicon DIR PENALTY] [--beam WIDTH [--lm DIR ORDER WEIGHT WORD_BONUS [CHAR_BONUS] | --lexicon DIR COST]]\n\
              (--tta: test-time augmentation, about 5x slower with default; --open-lexicon: --output-type text only)\n\
              inkrec score <references.tsv> <hypotheses.tsv> [--per-sample]\n\
              inkrec score-lines <refs.tsv> <hypotheses.tsv> [--per-sample]\n\

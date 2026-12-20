@@ -17,7 +17,7 @@ The report records SHA-256 digests of the three model files. The experiment is d
 ## Reading the report
 
 - `line` gives the complete unmodified line. `strokes` follows pen order. For each measured stroke, `rows[0]` is the unmodified letter in isolation. Context, spacing and normalisation can all change the result.
-- `optical` uses beam search without language scoring or insertion bonuses. `auto` and `text` use the French LM with order 4, weight 0.35, word bonus 1.5 and character bonus 1. All three use a beam of four, four candidates and no test-time augmentation. Text excludes digits. An empty string is a blank reading. A missing candidate is null.
+- `optical` uses beam search without language scoring or insertion bonuses. `bonuses` adds a word bonus of 1.5 and character bonus of 1. `auto` and `text` keep both bonuses and add the French LM with order 4 and weight 0.35. All four use a beam of four, four candidates and no test-time augmentation. Text excludes digits. An empty string is a blank reading. A missing candidate is null.
 - `logGOverY` is the natural log CTC likelihood of exactly g minus that of exactly y, summed over alignments before language scoring. Positive favours g. `logGOverNine` compares g and 9 the same way. These contrasts still work when neither letter wins. They are not confidence percentages.
 - `contact` records an exact crossing or touch between the incoming arc and the return from the bowl bottom to its tip. The segments can touch before reaching the tip, even with a nonzero tip gap.
 - `tipGap` measures the distance from the returning tip to the closest point on the incoming arc, divided by the vertical distance from tip to bowl bottom. Zero means contact at the tip. It is not a binary test for intersections elsewhere.
@@ -33,7 +33,7 @@ Compare the measured gap and score at each step. Neither intervention guarantees
 
 ## Optional decoder experiment
 
-`CtcRecognizer::recognize_with_bowls(ink, options, beam)` uses the ordinary model and beam. The report calls it for `autoWithBowls`. The usual decoder and model inputs are unchanged. No model was trained. The thresholds below are exploratory.
+`CtcRecognizer::recognize_with_bowls(ink, options, beam)` uses the ordinary model and beam. Each mode also has a `WithBowls` reading, for example `autoWithBowls`. The usual decoder and model inputs are unchanged. No model was trained. The thresholds below are exploratory.
 
 - Measure the original samples in screen coordinates. `upperArea` and `lowerArea` are signed areas closed by a straight segment, divided by each part's bounding box area. Positive means clockwise. `recovery` measures how much of the descent the pen climbs back up before lifting. A nonzero area alone does not establish a closed loop.
 - Require an upper area at most −0.15, a lower area at least 0.10 and recovery at least 0.35. Support g on contact or a gap at most 0.35. Support y without contact at a gap of at least 0.65. This leaves an undecided region.
@@ -76,6 +76,86 @@ The four changes were all corrections from 9 to g at 80% return (arch indices 27
 All 801 cases containing 9 retained their baseline reading. This includes 57 cases that were already wrong. The paired arches had no direct g/y substitution in the baseline. All 486 g samples were read correctly, 315 of 324 y samples were read correctly and the other nine returned no text. A reranker cannot repair an empty beam.
 
 This run demonstrates neither a general accuracy gain nor adequate coverage of real g/y errors. Keep the option experimental. Unit tests with deliberately close candidates check both directions, near closure, the undecided range, digit protection and alignment preservation.
+
+## Comparing language scoring and geometry
+
+Use the same frozen weights for both passes. Repeat the synthetic command above
+with no flag (Auto), then with `--optical`, `--bonuses` and `--text` after
+the LM path. The LM file is parsed in every run. Only Auto and Text use it
+for decoding. All eight sweeps use the same cases. Compare modes within a
+checkpoint before comparing checkpoints.
+
+For real words, use the [PluColl deposit by Lambert Schomaker](https://zenodo.org/records/7894283)
+([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)), converted to
+NLUK v1 with seed 1729. The reader reverses the upward Y axis in memory.
+Only the English validation index is read, with 245 words from seven
+writers and 1,792 reference characters. There are 56 words containing
+lowercase g or y and no examples of 9. Use the English LM with its
+training sidecar from M2.4c. Its SHA-256 is
+`2d53e7af2e08c7309b2a335cd645fda1766395a162db6f207e69aa1bbe3539d3`.
+The M2.8 weights have SHA-256
+`1dba15855c0857e03d73d835f5e6ba1c6c1e04087c786ee0942fd7948860fdd3`.
+Both checkpoints use the alphabet and French LM above.
+
+```sh
+cargo build --release --locked -p inkcommons-eval --bin inkrec
+# Use a fresh private output root for each checkpoint.
+compare() {
+  name=$1
+  shift
+  target/release/inkrec batch "$MODEL/model.safetensors" "$PLUCOLL" valid \
+    "$OUT/$name" --mark-order strokes --compare-bowls "$@"
+}
+compare optical --beam 4
+compare bonuses --beam 4 --lm "$LM" 4 0 1.5 1
+compare auto --beam 4 --lm "$LM" 4 0.35 1.5 1
+compare text --output-type text --beam 4 --lm "$LM" 4 0.35 1.5 1
+```
+
+The `bowl_comparison` counters in each `run.json` report the paired
+outcome. Retain the output files locally. In the bonuses run the LM
+weight is zero. No test split was opened.
+
+### English validation words
+
+| Mode | M2.8 exact | M2.8 edits | M2.10 exact | M2.10 edits |
+| --- | ---: | ---: | ---: | ---: |
+| Optical | 51 | 364 | 63 | 376 |
+| Bonuses | 51 | 384 | 62 | 393 |
+| Auto | 74 | 323 | 71 | 344 |
+| Text | 77 | 320 | 73 | 336 |
+
+The tie-break changed zero first choices across the eight runs. None
+of the word errors was a single g/y swap. Other errors in the same word
+can obscure such a confusion. This split cannot measure the correction
+rate for isolated g/y errors or the risk to digits. Auto hypotheses were
+byte-identical to ordinary batch output for each checkpoint.
+
+### Synthetic controls across both checkpoints
+
+The table separates the 4,674 cases without a 9 from the 801 cases containing a 9. Text excludes digits by design. The first two count columns give exact readings before and after the geometric tie-break. Swaps count errors where the only difference from the reference is a lowercase g in place of y or vice versa.
+
+| Model | Mode | Without 9 | With 9 | Single g/y swaps | Fixes | Regressions |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| M2.8 | optical | 4189 → 4189 | 464 → 464 | 0 → 0 | 0 | 0 |
+| M2.8 | bonuses | 4347 → 4347 | 523 → 523 | 1 → 1 | 0 | 0 |
+| M2.8 | auto | 4171 → 4171 | 563 → 563 | 0 → 0 | 0 | 0 |
+| M2.8 | text | 4252 → 4252 | 0 → 0 | 0 → 0 | 0 | 0 |
+| M2.10 | optical | 4422 → 4422 | 690 → 690 | 0 → 0 | 0 | 0 |
+| M2.10 | bonuses | 4484 → 4484 | 703 → 703 | 0 → 0 | 0 | 0 |
+| M2.10 | auto | 4417 → 4421 | 744 → 744 | 1 → 1 | 4 | 0 |
+| M2.10 | text | 4545 → 4545 | 0 → 0 | 0 → 0 | 0 | 0 |
+
+The Auto sweep on M2.10 reproduced every baseline and adjusted reading in
+the original 5,475 rows. The only corrections were the four early pen
+lifts above. The single direct swap in that Auto run was `9 kg` read as
+`9 ky` (Manuscript, seed 5, skew). Inspection of the four candidates shows
+the correct text was absent and the k and y shared one stroke. Even a
+perfect isolated-letter test could not select the missing candidate.
+
+These checks support keeping the tie-break opt-in. The word and synthetic
+results rank the checkpoints differently. Compare on a separate set of
+natural, joined handwriting and true digits before making a default change.
 
 ## Limits
 

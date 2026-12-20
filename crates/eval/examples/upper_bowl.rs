@@ -1,9 +1,10 @@
 //! Diagnostic for one-stroke, isolated French g/y samples. No training or ink writes.
 //! Usage and measurement limits in eval/reports/upper-bowl.md.
+use inkcommons_eval::bowl_comparison::french_modes;
 use inkcommons_recognizer::bowl::{detect, Bowl, Evidence, MAX_POINTS};
-use inkcommons_recognizer::decode::{BeamOptions, LanguageModel, OutputType};
+use inkcommons_recognizer::decode::LanguageModel;
 use inkcommons_recognizer::preprocess::preprocess;
-use inkcommons_recognizer::{CtcRecognizer, Ink, Options, Point, Stroke};
+use inkcommons_recognizer::{CtcRecognizer, Ink, Point, Stroke};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::error::Error;
@@ -13,33 +14,12 @@ type Result<T> = std::result::Result<T, Box<dyn Error>>;
 
 fn read(model: &CtcRecognizer, lm: &LanguageModel, ink: &Ink) -> Result<Value> {
     let mut readings = json!({});
-    for (key, output_type, language) in [
-        ("optical", OutputType::Auto, None),
-        ("auto", OutputType::Auto, Some(lm)),
-        ("text", OutputType::Text, Some(lm)),
-    ] {
-        let options = Options {
-            languages: vec!["fr".into()],
-            output_type,
-            max_candidates: 4,
-            ..Default::default()
-        };
-        let beam = BeamOptions {
-            width: 4,
-            lm: language,
-            lm_order: 4,
-            lm_weight: 0.35,
-            word_bonus: if language.is_some() { 1.5 } else { 0.0 },
-            char_bonus: if language.is_some() { 1.0 } else { 0.0 },
-            ..Default::default()
-        };
+    for (key, options, beam) in french_modes(lm) {
         let result = model.recognize_with_beam(ink, &options, beam)?;
-        readings[key] = json!(result.candidates.first().map(|c| &c.text));
-        if key == "auto" {
-            let adjusted = model.recognize_with_bowls(ink, &options, beam)?;
-            adjusted.validate_for(ink)?;
-            readings["autoWithBowls"] = json!(adjusted.best().map(|c| &c.text));
-        }
+        readings[key] = json!(result.best().map(|c| &c.text));
+        let adjusted = model.recognize_with_bowls(ink, &options, beam)?;
+        adjusted.validate_for(ink)?;
+        readings[format!("{key}WithBowls")] = json!(adjusted.best().map(|c| &c.text));
     }
     Ok(readings)
 }

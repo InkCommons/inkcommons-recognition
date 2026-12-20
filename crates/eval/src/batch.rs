@@ -1,6 +1,7 @@
 //! Evaluate one frozen inksynth or PluColl NLUK split in index order.
 use crate::truth_order::TruthOrder;
 use crate::{images, lm, sha256, CliResult as Result};
+use inkcommons_eval::bowl_comparison::BowlComparison;
 use inkcommons_inkml::profile;
 use inkcommons_recognizer::decode::{
     BeamOptions, LanguageModel, Lexicon, OutputType, SymbolLm, NUMERIC_LOG_PROB,
@@ -42,6 +43,7 @@ enum Reader {
 
 pub fn run(weights: &Path, corpus: &Path, split: &str, out: &Path, flags: &[&str]) -> Result<()> {
     // Stroke order switches come first and are recorded in run.json.
+    let mut compare_bowls = false;
     let mut mark_order = MarkOrder::Off;
     let mut truth_order = None;
     let mut output_type = OutputType::Auto;
@@ -53,6 +55,10 @@ pub fn run(weights: &Path, corpus: &Path, split: &str, out: &Path, flags: &[&str
     let mut flags = flags;
     loop {
         flags = match flags {
+            ["--compare-bowls", rest @ ..] => {
+                compare_bowls = true;
+                rest
+            }
             ["--mark-order", mode, rest @ ..] => {
                 mark_order = match *mode {
                     "off" => MarkOrder::Off,
@@ -112,6 +118,26 @@ pub fn run(weights: &Path, corpus: &Path, split: &str, out: &Path, flags: &[&str
     if open_lexicon.is_some() && output_type != OutputType::Text {
         return Err("--open-lexicon applies to --output-type text only".into());
     }
+    let (width, extras) = match flags {
+        [] => (1, &[][..]),
+        ["--beam", width, rest @ ..] => (width.parse()?, rest),
+        _ => return Err("expected --beam WIDTH".into()),
+    };
+    if compare_bowls
+        && (width < 2
+            || !augment.is_empty()
+            || !matches!(output_type, OutputType::Auto | OutputType::Text))
+    {
+        return Err(
+            "--compare-bowls requires --beam WIDTH >= 2, auto or text output and no --tta".into(),
+        );
+    }
+    if !flags.is_empty() && width < 2 {
+        return Err("expected beam width >= 2".into());
+    }
+    let max_candidates = if compare_bowls { width.min(4) } else { 1 };
+    let mut comparison = BowlComparison::default();
+    let mut adjusted = String::new();
     let bytes = fs::read(weights)?;
     let alphabet = fs::read(weights.with_extension("alphabet.txt"))?;
     let data = fs::read(corpus.join("manifest.json"))?;
@@ -121,6 +147,9 @@ pub fn run(weights: &Path, corpus: &Path, split: &str, out: &Path, flags: &[&str
     }
     let nluk = manifest["converter"] == "inkcorpus";
     let reader = if manifest.get("images").is_some() {
+        if compare_bowls {
+            return Err("--compare-bowls requires online ink".into());
+        }
         Reader::Images(
             OfflineRecognizer::from_bytes(&bytes, &alphabet)?,
             images::inspect(corpus, &manifest)?,
@@ -162,14 +191,6 @@ pub fn run(weights: &Path, corpus: &Path, split: &str, out: &Path, flags: &[&str
         manifest["texts_sha256"].clone()
     };
 
-    let (width, extras) = match flags {
-        [] => (1, &[][..]),
-        ["--beam", width, rest @ ..] => (width.parse()?, rest),
-        _ => return Err("expected --beam WIDTH".into()),
-    };
-    if !flags.is_empty() && width < 2 {
-        return Err("expected beam width >= 2".into());
-    }
     if let Some(parent) = out.parent() {
         fs::create_dir_all(parent)?;
     }
@@ -255,7 +276,7 @@ pub fn run(weights: &Path, corpus: &Path, split: &str, out: &Path, flags: &[&str
         }
         let options = Options {
             languages: vec![decoder_lang.into()],
-            max_candidates: 1,
+            max_candidates,
             mark_order,
             output_type,
         };
@@ -342,6 +363,15 @@ pub fn run(weights: &Path, corpus: &Path, split: &str, out: &Path, flags: &[&str
             };
             let elapsed = start.elapsed().as_nanos();
             let hyp = result.best().map_or("", |c| c.text.as_str());
+            if compare_bowls {
+                // Both beams see the same candidate limit. Keep the primary
+                // hypotheses and timings untouched by the second pass.
+                let reranked = model.recognize_with_bowls(&doc.ink, &options, beam)?;
+                reranked.validate_for(&doc.ink)?;
+                let alternative = reranked.best().map_or("", |c| c.text.as_str());
+                comparison.record(&truth, hyp, alternative);
+                writeln!(adjusted, "{}\t{alternative}", row.id)?;
+            }
             record(row.id, &row.unit, &truth, hyp, elapsed)?;
         }
     }
@@ -355,7 +385,7 @@ pub fn run(weights: &Path, corpus: &Path, split: &str, out: &Path, flags: &[&str
     }
     let run = json!({
         "inkrec": env!("CARGO_PKG_VERSION"), "decoder": if width == 1 { "greedy" } else { "beam" },
-        "flags": flags, "max_candidates": 1, "resource_sha256": resources, "symbol_lm": symbol, "symbol_lm_sha256": symbol_resources, "split": split,
+        "flags": flags, "max_candidates": max_candidates, "resource_sha256": resources, "symbol_lm": symbol, "symbol_lm_sha256": symbol_resources, "split": split,
         "samples": ids.len(), "corpus": corpus, "manifest_sha256": sha256(&data),
         "index_sha256": hashes, "weights": weights, "model_sha256": sha256(&bytes),
         "alphabet_sha256": sha256(&alphabet), "flip_y": nluk,
@@ -367,6 +397,10 @@ pub fn run(weights: &Path, corpus: &Path, split: &str, out: &Path, flags: &[&str
     // Keys added only when the options are used, so runs without them keep
     // their bytes.
     let mut run = run;
+    if compare_bowls {
+        fs::write(out.join("bowls.tsv"), adjusted)?;
+        run["bowl_comparison"] = json!(comparison);
+    }
     if !augment.is_empty() {
         run["tta"] = json!(augment.iter().map(|a| format!("{a:?}")).collect::<Vec<_>>());
         run["tta_pool"] = json!(pool);

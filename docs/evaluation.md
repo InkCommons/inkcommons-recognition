@@ -206,6 +206,24 @@ The library call is `CtcRecognizer::recognize_augmented` with
 `inkcommons_recognizer::Augment`. Dev results that motivated both options
 are in the exploration report of 2026-12-19 (pull request #225).
 
+### Comparing upper loops
+
+Use `--compare-bowls` before `--beam` to compare the baseline and the
+experimental upper-loop correction on the same ink. Both passes keep up
+to four candidates, limited by the beam width. Use a width of at least
+two and Auto or Text output. Images and test-time augmentation are
+unsupported. Training and default decoding are unchanged.
+
+The usual `hyps.tsv` and timings describe the first pass. The second pass
+validates its alignments and writes `bowls.tsv` in the same order at the
+output root. Budget for two recognitions per sample. The
+`bowl_comparison` object in `run.json` records strict character edits,
+exact matches, fixes and regressions. It also counts raw top-choice changes,
+including changes between errors, and changes on references containing 9.
+A g/y swap means the raw strings differ only by one lowercase g versus y.
+See the [paired evaluation](../eval/reports/upper-bowl.md) for reproduction
+commands. Keep both sets of hypotheses private when working with personal ink.
+
 ### Scoring a pair of files
 
 Run from the repository root with one reference and hypothesis file per test set.
