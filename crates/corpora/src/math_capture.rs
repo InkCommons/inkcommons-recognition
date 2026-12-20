@@ -224,6 +224,8 @@ struct Counts {
     unpublishable_sessions: usize,
     unpublishable: usize,
     unconfirmed: usize,
+    duplicate_sessions: usize,
+    duplicate_formulas: usize,
 }
 
 fn session(files: &BTreeMap<String, String>, counts: &mut Counts) -> Result<Vec<Formula>> {
@@ -604,18 +606,66 @@ pub(crate) fn sessions(inputs: &mut Inputs, kind: &str) -> Result<Vec<BTreeMap<S
     Ok(out)
 }
 
-/// Convert every session into `out/test/`. Returns the number of formulas.
+/// Only exact re-exports of the whole run qualify. Compare file names and
+/// contents, including refs.tsv. The ZIP container and input answers may
+/// differ between a standalone export and the same run in My session.
+fn payload(files: &BTreeMap<String, String>) -> Vec<(String, String)> {
+    files
+        .iter()
+        .filter(|(name, _)| name.as_str() != "manifest.json")
+        .map(|(name, data)| (name.clone(), hash(data)))
+        .collect()
+}
+
+fn metadata(text: &str) -> Result<String> {
+    let mut m: Value = serde_json::from_str(text)?;
+    let fields = m.as_object_mut().ok_or("manifest is not an object")?;
+    fields.remove("input");
+    fields.remove("device");
+    Ok(hash(serde_json::to_vec(&m)?))
+}
+
+/// Convert every session into its prompt split. Returns the number of formulas.
 pub fn convert(inputs: &mut Inputs, out: &Path, source: Value) -> Result<usize> {
     let mut counts = Counts::default();
-    let mut formulas = Vec::new();
     let mut keys = BTreeSet::new();
+    let mut unique = BTreeMap::<_, (String, Vec<Formula>)>::new();
     for files in sessions(inputs, "math")? {
         let manifest = files.get("manifest.json").ok_or("manifest.json missing")?;
         if !keys.insert(hash(manifest)) {
             return Err("the same capture session is in the input twice".into());
         }
-        formulas.extend(session(&files, &mut counts)?);
+        let mut run = Counts::default();
+        let batch = session(&files, &mut run)?;
+        if !batch.is_empty() {
+            let key = payload(&files);
+            let meta = metadata(manifest)?;
+            if let Some((previous, kept)) = unique.get_mut(&key) {
+                if previous != &meta {
+                    return Err("conflicting metadata for the same maths capture".into());
+                }
+                // Choose a stable session id. Never guess which device was
+                // used when the two declarations disagree.
+                counts.duplicate_sessions += 1;
+                counts.duplicate_formulas += batch.len();
+                for (old, new) in kept.iter_mut().zip(batch) {
+                    if old.input != new.input {
+                        old.input = "unknown";
+                    }
+                    if new.session < old.session {
+                        old.session = new.session;
+                    }
+                }
+                continue;
+            }
+            unique.insert(key, (meta, batch));
+        }
+        counts.sessions += run.sessions;
+        counts.unpublishable_sessions += run.unpublishable_sessions;
+        counts.unpublishable += run.unpublishable;
+        counts.unconfirmed += run.unconfirmed;
     }
+    let mut formulas: Vec<_> = unique.into_values().flat_map(|(_, batch)| batch).collect();
     if counts.sessions == 0 {
         return Err("no maths capture in the input".into());
     }
@@ -734,7 +784,7 @@ fn write(
                    "split": math_prompts::split_in(list, v), "used": versions.contains(&(list, v))})
         })
         .collect();
-    let manifest = json!({
+    let mut manifest = json!({
         "version": 1,
         "kind": "math",
         "format": "math-capture",
@@ -757,6 +807,10 @@ fn write(
         "index_sha256": indexes.iter().map(|(s, i)| (s.to_string(), hash(i))).collect::<BTreeMap<_, _>>(),
         "inputs_sha256": inputs.fingerprint()?,
     });
+    if counts.duplicate_sessions > 0 {
+        manifest["excluded"]["duplicate_sessions"] = json!(counts.duplicate_sessions);
+        manifest["excluded"]["duplicate_formulas"] = json!(counts.duplicate_formulas);
+    }
     fs::write(
         out.join("manifest.json"),
         serde_json::to_string_pretty(&manifest)? + "\n",

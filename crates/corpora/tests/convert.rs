@@ -654,6 +654,92 @@ fn store_zip(dir: &Path) -> Vec<u8> {
 }
 
 #[test]
+fn maths_reexport_counts_one_run_regardless_of_the_capture_input_method() {
+    let source = Path::new("tests/data/session-capture");
+    let dir = output("math-reexport");
+    fs::create_dir_all(&dir).unwrap();
+    // The full session and a standalone export of its second run.
+    let input = dir.join("uploads");
+    fs::create_dir(&input).unwrap();
+    fs::write(input.join("a.zip"), store_zip(source)).unwrap();
+    let single = dir.join("single");
+    fs::create_dir(&single).unwrap();
+    for file in fs::read_dir(source.join("run-02")).unwrap() {
+        let file = file.unwrap();
+        fs::copy(file.path(), single.join(file.file_name())).unwrap();
+    }
+    let read = |file: &Path| -> Value { serde_json::from_slice(&fs::read(file).unwrap()).unwrap() };
+    let shared = read(&source.join("manifest.json"));
+    let file = single.join("manifest.json");
+    let mut m = read(&file);
+    for key in ["units", "contributor", "licence", "publishable"] {
+        m[key] = shared[key].clone();
+    }
+    m["device"] = "computer".into();
+    m["input"] = serde_json::json!({"method":"mouse","guessed":"mouse"});
+    let standalone = input.join("b.zip");
+    let update = |m: &Value| {
+        fs::write(&file, m.to_string()).unwrap();
+        fs::write(&standalone, store_zip(&single)).unwrap();
+    };
+    update(&m);
+    let out = output("math-reexport-out");
+    let convert = || {
+        run(
+            "math-capture",
+            "inkcommons-volunteer-math",
+            input.to_str().unwrap(),
+            &out,
+            &[],
+        )
+    };
+    let check = || {
+        convert().unwrap();
+        let manifest = read(&out.join("manifest.json"));
+        assert_eq!(manifest["formulas"], 2);
+        assert_eq!(manifest["sessions"], 1);
+        assert_eq!(manifest["excluded"]["duplicate_sessions"], 1);
+        assert_eq!(manifest["excluded"]["duplicate_formulas"], 2);
+        assert_eq!(manifest["input_methods"]["unknown"], 2);
+        let index = fs::read_to_string(out.join("valid/index.jsonl")).unwrap();
+        fs::remove_dir_all(&out).unwrap();
+        index
+    };
+    let first = check();
+    fs::rename(input.join("a.zip"), input.join("z.zip")).unwrap();
+    assert_eq!(first, check());
+
+    // A conflicting grant cannot be silently merged, and malformed input
+    // must still fail validation, even when all InkML files are identical.
+    m["contributor"]["uses"]["training"] = true.into();
+    update(&m);
+    assert!(convert().unwrap_err().contains("conflicting"));
+    assert!(!out.exists());
+    m["contributor"] = shared["contributor"].clone();
+    m["input"]["method"] = "wrong".into();
+    update(&m);
+    assert!(convert().unwrap_err().contains("invalid capture: input"));
+    assert!(!out.exists());
+    // The same prompts with different ink are independent runs.
+    m["input"]["method"] = "mouse".into();
+    for name in ["formula-0001.inkml", "formula-0002.inkml"] {
+        let path = single.join(name);
+        let mut xml = fs::read_to_string(&path).unwrap();
+        let start = xml.find("<trace xml:id=").unwrap();
+        let x = start + xml[start..].find('>').unwrap() + 1;
+        xml.replace_range(x..x + xml[x..].find(' ').unwrap(), "42");
+        fs::write(path, xml).unwrap();
+    }
+    update(&m);
+    convert().unwrap();
+    let manifest = read(&out.join("manifest.json"));
+    assert_eq!(manifest["formulas"], 4);
+    assert_eq!(manifest["sessions"], 2);
+    fs::remove_dir_all(out).unwrap();
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
 fn session_captures_convert_run_by_run_with_the_single_run_rules() {
     // The synthetic session (docs/data/session-capture.md): a words run, a
     // maths run on list 2 (dev) and a multi-line run on p01, p08 (dev) and
