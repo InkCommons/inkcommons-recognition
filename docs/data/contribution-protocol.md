@@ -39,9 +39,11 @@ Adults only, in practice:
   their own students, or anyone they grade or supervise, to contribute,
   even adults, since refusal may not feel free. Generic public links are
   fine.
-- **The register keeps the declaration.** The consent register records,
-  per contribution, the notice version and that the declaration was made
-  by sending; it never stores a date of birth or an identity document.
+- **The register keeps the notice version.** File each ZIP with
+  `--notice 1.0` (or the version in force): the consent register records
+  the notice version only when it is given. The declaration itself is the
+  act of sending under that notice; the register never stores a date of
+  birth or an identity document.
 - **If a contribution may come from a minor** (content, writer's message
   or later notice): run `inkinbox request ADDRESS restrict --confirm` at
   once so it leaves every training manifest, then
@@ -383,8 +385,10 @@ contributions arrive by e-mail at the address the maintainer chose to
 publish: **`s.celles+inkcommons@gmail.com`**.
 
 1. **On the page.** The capture page (words and maths) and the evaluation
-   page show the consent block of [credit and uses](#credit-and-uses), a
-   link to the notice in the page language and the CC BY 4.0 box. After an
+   page show the consent block of [credit and uses](#credit-and-uses), the
+   adults-only paragraph before the first prompt, the name of the notice
+   file in the page language with a link to this repository, and the
+   CC BY 4.0 box. After an
    export with at least one use and the licence
    ticked, a **Send by e-mail** step opens a `mailto:` link to the address,
    which is also shown as text for writers without a mail client. Without
@@ -407,7 +411,7 @@ publish: **`s.celles+inkcommons@gmail.com`**.
    anonymous group statistics; to withdraw, reply to the same address, and
    everything is erased except what models already learned and statistics
    already published; e-mail passes through the writer's provider's
-   servers and Gmail's. The full notice is one link away.
+   servers and Gmail's. The page names the full notice file.
 4. **Intake.** The maintainer checks the ZIP with the capture reader:
    unmodified capture format, `publishable` true and consistent with
    `licence` and `contributor.uses`. Reject anything else, as well as
@@ -558,7 +562,7 @@ channel.
 | Cancelled or rejected input | Discard immediately on cancellation or rejection, including ZIPs refused at intake. Quarantined personal exports: decide within 30 days, then erase or file. |
 | Accepted ink, metadata, references, manifests, scores, choices and credit names | 3 years after the writer's last contribution. A fixed test set needs the same ink to compare models over several releases. Review every year whether each writer's ink is still needed, and erase earlier when it is not or on withdrawal. |
 | Temporary copies for training or evaluation runs | Delete at the end of each run and check the deletion. |
-| Consent register entry (proof of consent, of choices and of withdrawal) | While the contribution is kept, in full. After erasure, reduce it to a minimal entry without ink or name: dates, notice version, choices, scope of the erasure and a keyed hash of the sender address. Keep that as long as needed to prove consent or withdrawal, at most 5 years after the end of processing (the French limitation period for civil claims), then erase it. |
+| Consent register entry (proof of consent, of choices and of withdrawal) | While the contribution is kept, in full. After erasure, `inkinbox request … erase` reduces it to a minimal entry without ink or name: dates, notice version (when recorded), choices, the erasure and a keyed hash of the sender address. Keep that as long as needed to prove consent or withdrawal, at most 5 years after the end of processing (the French limitation period for civil claims), then erase it by hand at the yearly review: `inkinbox` does not expire reduced entries. |
 | Rights correspondence | Delete the e-mails once the request is closed and recorded in the register. |
 | Encrypted backups | Expire at most 30 days after an erasure. Reapply erasures before restoring. To be confirmed by the maintainer. |
 
@@ -622,15 +626,18 @@ the collection address.
   to match. If the request comes from another address, reply to the
   original sender address to confirm before disclosing or erasing
   anything (Arts. 11–12).
-- **Access and portability** (Arts. 15, 20): send a copy of the writer's
-  ZIPs as received, which is the portable format, and of the records
-  derived from them (intake index rows, routing decisions, readings and
-  scores per sample, register entry).
+- **Access and portability** (Arts. 15, 20): `inkinbox request ADDRESS
+  export OUT` writes the writer's ZIPs as received (one per run of a
+  session), which is the portable format, with `access.json` (register
+  details, choices, history, where each capture is stored, and per sample
+  the prompt, reference, times, readings and routes) and `samples.tsv`.
 - **Rectification** (Art. 16): correct or remove the credit name in the
-  register; it applies to the next credits file.
-- **Restriction** (Art. 18): on request, exclude the ink from every later
-  training run while keeping it for evaluation, or pause all use while a
-  dispute is examined.
+  register by hand (`inkinbox` has no command for it); it applies to the
+  next credits file.
+- **Restriction** (Art. 18): `inkinbox request ADDRESS restrict
+  --confirm` excludes the ink from every later training run while keeping
+  it for evaluation. Pausing all use while a dispute is examined is done by
+  hand: route nothing from these captures until it is settled.
 - **Withdrawal and erasure** (Arts. 7(3), 17): stop all use at once and
   erase as in [erasure](#erasure).
   Earlier processing stays lawful.
@@ -641,7 +648,9 @@ the collection address.
   for complex or numerous requests, telling the writer within the first
   month. Explain any refusal with the right to complain to the CNIL or
   another supervisory authority, and to a court (Arts. 12(3)–(4), 77, 79).
-- **Record** each request and its outcome in the register, without ink.
+- **Record.** `restrict` and `erase` are dated in the entry's history, and
+  each erasure leaves a proof in `consent/erasures.jsonl`. Operator steps:
+  [requests.md](requests.md).
 
 The points below apply to a future intake with a server and receipts.
 
