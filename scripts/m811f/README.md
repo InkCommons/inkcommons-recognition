@@ -44,6 +44,21 @@ is removed.
 | 3. Copy back run.json, training logs and samples, checked against `outputs.sha256` | local | `scripts/m811f/collect.sh geekr9.home` |
 | 4. Delete the remote work directory and verify | local | `scripts/m811f/cleanup.sh geekr9.home` |
 
+### Splitting the run over two hosts (as done for M8.11f)
+
+`launch.sh` passes these variables on to the host:
+
+| Variable | Effect | Used on WULFENIX |
+| --- | --- | --- |
+| `VARIANTS` | Variants run on this host | `bysa` |
+| `STRICT=1` | The watcher also pauses the job while PSI memory `full avg10` ≥ 1 %, a nixbld process runs, or the load is above 16 (WULFENIX terms) | yes |
+| `CPUS` | CPU list, one thread per physical core | `0,2,4,6,8,10,12,14` |
+| `JULIA_FROM=path` | Use the host's own Julia rather than the Nix shell; there, Julia 1.13 was 2.6 times faster than the Nix `julia-bin` 1.12 | yes |
+
+Collect each host into its own directory, for example
+`collect.sh HOST models/m8.11f-HOST`, then copy each variant into
+`models/m8.11f/<variant>/`.
+
 `run.sh` downloads the base model at the revision pinned in
 `data/models.toml` and checks the hashes, trains one model per variant
 (the permissive model sees only permissive text), then draws 30,000

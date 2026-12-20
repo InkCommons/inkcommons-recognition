@@ -95,8 +95,12 @@ function train(o)
     vblocks = [vids[(i-1)*(block+1)+1:i*(block+1)] for i in 1:min(64, length(vids) ÷ (block + 1))]
     steps = min(nblocks ÷ batch, max_tokens ÷ (block * batch))
     order = randperm(rng, nblocks)
+    n_train, n_valid = length(train_lines), length(valid)
     logline(log, @sprintf("lines %d train / %d valid, tokens %d, blocks %d, steps %d of %d blocks of %d",
-        length(train_lines), length(valid), length(ids), nblocks, steps, batch, block))
+        n_train, n_valid, length(ids), nblocks, steps, batch, block))
+    # Drop the corpus lines: millions of strings would slow every full GC.
+    lines = train_lines = valid = ids = vids = nothing
+    GC.gc()
     ckpt, optf, statef = joinpath(out, "checkpoint.safetensors"), joinpath(out, "optimiser.safetensors"), joinpath(out, "state.json")
     ps = LatexLM.load_params(isfile(ckpt) ? ckpt : joinpath(base, "model.safetensors"), c)
     adam = LatexLM.AdamW(ps)
@@ -157,7 +161,7 @@ function train(o)
     write(joinpath(out, "run.json"), JSON.json(Dict(
         "task" => "M8.11f", "base_sha256" => sha(joinpath(base, "model.safetensors")),
         "corpus_sha256" => corpus, "seed" => seed, "block" => block, "batch" => batch, "rate" => rate,
-        "steps" => steps, "train_lines" => length(train_lines), "valid_lines" => length(valid),
+        "steps" => steps, "train_lines" => n_train, "valid_lines" => n_valid,
         "valid_loss" => v, "model_sha256" => sha(model)), 2))
     rm(ckpt; force = true); rm(optf; force = true)
     close(log)

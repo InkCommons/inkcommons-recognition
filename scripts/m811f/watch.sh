@@ -17,6 +17,10 @@
 #     checkpoint;
 #   - in reduced mode, after 15 min without a VM and with MemAvailable
 #     >= 12 GiB, stop it the same way so that it restarts in full mode.
+# With STRICT=1 (WULFENIX), the job is also paused while PSI memory
+# `full avg10` >= 1 %, a nixbld process runs or the 1-minute load is above
+# 16, and resumed when PSI is under 1 %, no nixbld process runs and the load
+# is under 14.
 # Every action is logged in ./watch.log. Ends when ./done exists, and never
 # leaves the group stopped.
 set -u
@@ -37,11 +41,19 @@ while [ ! -e "$dir/done" ]; do
   echo "$(date +%s) $kib $(full10) vms=$vm mode=$mode rss=$r hold=$hold paused=$paused" >> "$dir/memory.log"
   g=$(group)
   over=0; [ "$mode" = 4 ] && [ "$r" -gt $((6 * gib)) ] && over=1
-  if [ -n "$g" ] && [ "$paused" = 0 ] && { [ "$kib" -lt $((6 * gib)) ] || [ "$over" = 1 ] || [ "$hold" = 1 ]; }; then
+  busy=0 calm=1
+  if [ "${STRICT:-0}" = 1 ]; then
+    psi=$(full10); load=$(cut -d' ' -f1 /proc/loadavg); nix=$(ps -eo user= | grep -c '^nixbld' || true)
+    awk -v p="$psi" -v l="$load" 'BEGIN { exit !(p >= 1 || l > 16) }' && busy=1
+    [ "$nix" != 0 ] && busy=1
+    awk -v p="$psi" -v l="$load" 'BEGIN { exit !(p < 1 && l < 14) }' || calm=0
+    [ "$nix" != 0 ] && calm=0
+  fi
+  if [ -n "$g" ] && [ "$paused" = 0 ] && { [ "$kib" -lt $((6 * gib)) ] || [ "$over" = 1 ] || [ "$hold" = 1 ] || [ "$busy" = 1 ]; }; then
     kill -STOP -- "-$g" 2>/dev/null
     paused=1
-    echo "$(date -u) paused: MemAvailable $kib KiB, RSS $r KiB, mode $mode, hold $hold" >> "$dir/watch.log"
-  elif [ -n "$g" ] && [ "$paused" = 1 ] && [ "$kib" -gt $((8 * gib)) ] && [ "$over" = 0 ] && [ "$hold" = 0 ]; then
+    echo "$(date -u) paused: MemAvailable $kib KiB, RSS $r KiB, mode $mode, hold $hold, busy $busy" >> "$dir/watch.log"
+  elif [ -n "$g" ] && [ "$paused" = 1 ] && [ "$kib" -gt $((8 * gib)) ] && [ "$over" = 0 ] && [ "$hold" = 0 ] && [ "$calm" = 1 ]; then
     kill -CONT -- "-$g" 2>/dev/null
     paused=0
     echo "$(date -u) resumed: MemAvailable $kib KiB" >> "$dir/watch.log"

@@ -11,7 +11,9 @@
 #   scripts/m8.11f.sh dev               # every arm and weight on list v2 (scoring only)
 #   scripts/m8.11f.sh select            # apply the rules, write $WORK/selection.json
 #
-# WORK (default models/m8.11f) holds priors, samples and results. READER
+# ARMS (default "p-text s-text p-lm s-lm") limits dev to some new arms, for
+# example the text arms before the samples come back. WORK (default
+# models/m8.11f) holds priors, samples and results. READER
 # (default models/m8.11d/r05/9) is the frozen M8.11d pick, TRIGRAM (default
 # models/m8.11c/math-v1-train.prior.tsv) the M8.11c prior, VOLUNTEER the
 # volunteer maths corpus, MATH_V4 the list 4 copy: each is checked against
@@ -94,6 +96,7 @@ priors)
   mkdir -p "$WORK/priors"
   build_prior "$WORK/priors/p-text.tsv" "$F/permissive.txt"
   build_prior "$WORK/priors/s-text.tsv" "$F/bysa.txt"
+  [ "${ARMS:-}" = "p-text s-text" ] && exit 0
   build_prior "$WORK/priors/p-lm.tsv" "$F/permissive.txt" "$WORK/permissive/samples.canonical.txt"
   build_prior "$WORK/priors/s-lm.tsv" "$F/bysa.txt" "$WORK/bysa/samples.canonical.txt"
   (cd "$WORK/priors" && sha256sum ./*.tsv > SHA256SUMS && cat SHA256SUMS)
@@ -115,7 +118,7 @@ dev)
   read_arm none
   for w in $(list weights); do
     read_arm "trigram/$w" --prior "$TRIGRAM" "$w"
-    for a in p-text s-text p-lm s-lm; do
+    for a in ${ARMS:-p-text s-text p-lm s-lm}; do
       read_arm "$a/$w" --prior "$WORK/priors/$a.tsv" "$w"
     done
   done

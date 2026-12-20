@@ -12,7 +12,8 @@
 # is written to ../threads; when the watcher stops a process to change mode,
 # the step restarts from its checkpoint. Resumable: a finished model
 # (run.json) or sample file is skipped. Only public formula text is staged:
-# no ink, nothing private.
+# no ink, nothing private. VARIANTS (default "permissive bysa") picks the
+# variants of this host, so two hosts can share the run.
 top=$(cd .. && pwd)
 rm -f "$top/done"
 trap 'touch "$top/done"' EXIT
@@ -65,7 +66,13 @@ step() { # name args...
     if [ "$(vms)" = 0 ] && (( $(available) >= 12 * gib )); then n=10; else n=4; fi
     echo "$n" > "$top/threads"
     log "$name: $n threads"
-    OPENBLAS_NUM_THREADS=$n taskset -c 0-$((n - 1)) nice -n 19 "$JULIA" -t1 --gcthreads=1 \
+    # CPUS (for example 0,2,4,6,8,10,12,14: one thread per physical core)
+    # overrides the CPU list; the thread count follows it, at most n.
+    cpus=0-$((n - 1))
+    if [ -n "${CPUS:-}" ]; then
+      cpus=$(echo "$CPUS" | cut -d, -f1-"$n"); n=$(echo "$cpus" | tr , '\n' | wc -l)
+    fi
+    OPENBLAS_NUM_THREADS=$n taskset -c "$cpus" nice -n 19 "$JULIA" -t1 --gcthreads=1 \
       --startup-file=no --heap-size-hint=$heap --project=ml/test "$@" < /dev/null &
     echo "julia $! $name" >> "$top/run.pid"
     wait $!; code=$?
@@ -80,7 +87,7 @@ step setup -e 'using Pkg; Pkg.instantiate(); Pkg.precompile()' >> "$top/setup.lo
 du -sh "$top" >> "$top/platform.log"
 SAMPLES=${SAMPLES:-30000}
 status=0
-for variant in permissive bysa; do
+for variant in ${VARIANTS:-permissive bysa}; do
   out=models/m8.11f/$variant
   mkdir -p "$out"
   if [ ! -e "$out/run.json" ]; then
