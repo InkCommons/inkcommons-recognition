@@ -12,7 +12,8 @@
 # is written to ../threads; when the watcher stops a process to change mode,
 # the step restarts from its checkpoint. Resumable: a finished model
 # (run.json) or sample file is skipped. Only public formula text is staged:
-# no ink, nothing private.
+# no ink, nothing private. VARIANTS (default "permissive bysa") picks the
+# variants of this host, so two hosts can share the run.
 top=$(cd .. && pwd)
 rm -f "$top/done"
 trap 'touch "$top/done"' EXIT
@@ -80,7 +81,7 @@ step setup -e 'using Pkg; Pkg.instantiate(); Pkg.precompile()' >> "$top/setup.lo
 du -sh "$top" >> "$top/platform.log"
 SAMPLES=${SAMPLES:-30000}
 status=0
-for variant in permissive bysa; do
+for variant in ${VARIANTS:-permissive bysa}; do
   out=models/m8.11f/$variant
   mkdir -p "$out"
   if [ ! -e "$out/run.json" ]; then
