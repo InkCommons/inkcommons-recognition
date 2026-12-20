@@ -671,8 +671,8 @@ The points below apply to a future intake with a server and receipts.
    jobs and releases. Locate all sessions via the writer key. Erase without
    undue delay across active stores, derivatives, indexes, caches, exports,
    per-sample reports, consent links and processor copies. Apply the same
-   purge at expiry. Verify backup suppression, confirm completion to the
-   writer and record the outcome.
+   purge at expiry. Verify that no copy remains, confirm completion to
+   the writer and record the outcome.
    Document and explain any narrow legal retention exception after review.
    Never assume a research exemption (Art. 17).
 3. Notify recipients of correction, restriction or erasure unless impossible
