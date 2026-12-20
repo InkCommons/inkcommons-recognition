@@ -8,7 +8,7 @@
 #   scripts/m8.12.sh dev-list 4 CAPTURE_DIR  # dev prompts of list 4 only, as a private corpus
 #   scripts/m8.12.sh dev-list 5 CAPTURE_DIR  # dev prompts of list 5 only, as a private corpus
 #   scripts/m8.12.sh groups              # $WORK/r-groups.tsv: sample, group, vocabulary (ids only)
-#   scripts/m8.12.sh validate            # V1, V1n and V2 for every arm and seed (no prior)
+#   scripts/m8.12.sh validate            # V1, V1n, V2 and V2o for every arm and seed (no prior)
 #   scripts/m8.12.sh dev                 # R: lists 2, 4 (dev half) and 5 (dev) with the arm's prior
 #   scripts/m8.12.sh syntax              # decoding arm: R again with --syntax 0, winner and release seed
 #   scripts/m8.12.sh select              # $WORK/selection.json (aggregates only)
@@ -24,11 +24,14 @@
 # workstation keep JOBS=1 and wait for free memory first.
 # Paths (all private or local, never committed):
 #   WORK       results and model links  (default $HOME/inkcommons-private/runs/m8.12/select)
-#   M812       the 18 trained models    (default models/m8.12)
+#   M812       the 24 trained models    (default models/m8.12)
 #   M811D      the base models          (default models/m8.11d/r05)
 #   P3         the M8.12 prior          (default models/m8.12-prior.tsv)
 #   PC         the M8.11c prior         (default models/m8.11c/math-v1-train.prior.tsv)
-#   V1, V1N, V2  synthetic corpora      (default data/generated/math-v1, math-v1-e812, math-m812)
+#   V1, V1N, V2, V2O  synthetic corpora (default data/generated/math-v1, math-v1-e812, math-m812,
+#                                        math-m812-order)
+#   ORDER_TSV  sample<TAB>in|out for R by the frozen out-of-order test of
+#              rule [data.order] (default $WORK/r-order.tsv; absent: no count)
 #   VOLUNTEER  the list 2 dev corpus    (default data/generated/inkcommons-volunteer-math)
 set -euo pipefail
 RULES=eval/thresholds/m8.12.toml
@@ -40,11 +43,13 @@ PC=${PC:-models/m8.11c/math-v1-train.prior.tsv}
 V1=${V1:-data/generated/math-v1}
 V1N=${V1N:-data/generated/math-v1-e812}
 V2=${V2:-data/generated/math-m812}
+V2O=${V2O:-data/generated/math-m812-order}
+ORDER_TSV=${ORDER_TSV:-$WORK/r-order.tsv}
 VOLUNTEER=${VOLUNTEER:-data/generated/inkcommons-volunteer-math}
 BIN=${BIN:-target/release}
 JOBS=${JOBS:-1}
 SEEDS=(7 8 9)
-TRAINED=(c1 v_new v_mix)
+TRAINED=(c1 v_new v_mix v_order)
 ARMS=(base "${TRAINED[@]}")
 PC_SHA=8ef33c4a25c53f2e814130323d3a52198dbd597af9a6c2fca18e134bbcac4dd6 # M8.11c prior (m8.11d-real.toml)
 
@@ -52,7 +57,7 @@ rule() { sed -n "s/^$1 = //p" $RULES | sed 's/ *#.*//' | tr -d '"'; }
 sha() { sha256sum "$1" | cut -d' ' -f1; }
 check() { [ "$(sha "$1")" = "$2" ] || { echo "$1 differs from the rules" >&2; exit 1; }; }
 # v2 arms read with P3, c1 and the base with the M8.11c prior (rule [prior]).
-prior_of() { case $1 in v_new|v_mix) echo "$P3" ;; *) echo "$PC" ;; esac; }
+prior_of() { case $1 in v_new|v_mix|v_order) echo "$P3" ;; *) echo "$PC" ;; esac; }
 sel() { jq -r "$1" "$WORK/selection.json"; }
 models() { echo "$WORK/models/$1/$2/pairs" "$WORK/models/$1/$2/context"; }
 wait_jobs() { while [ "$(jobs -rp | wc -l)" -ge "$JOBS" ]; do wait -n; done; }
@@ -97,7 +102,7 @@ inputs)
   for s in "${SEEDS[@]}"; do for k in pairs context; do
     [ -e "$M811D/$s/$k/$k.safetensors" ] || { echo "missing $M811D/$s/$k" >&2; exit 1; }
   done; done
-  for c in "$V1/valid" "$V1N/valid" "$V2/valid" "$VOLUNTEER/valid"; do
+  for c in "$V1/valid" "$V1N/valid" "$V2/valid" "$V2O/valid" "$VOLUNTEER/valid"; do
     [ -e "$c/index.jsonl" ] || { echo "missing $c" >&2; exit 1; }
   done
   echo "inputs match the rules; P3 $(sha "$P3")"
@@ -155,11 +160,23 @@ groups)
   # vocabulary tags. Ids only, written under the private WORK.
   out=$WORK/r-groups.tsv
   python3 -I - "$VOLUNTEER/valid/index.jsonl" "$(dev_corpus 4)/valid/index.jsonl" \
-    "$(dev_corpus 5)/valid/index.jsonl" data/prompts/math-v5.toml > "$out" <<'EOF'
+    "$(dev_corpus 5)/valid/index.jsonl" data/prompts/math-v5.toml "$ORDER_TSV" > "$out" <<'EOF'
 import json, os, sys, tomllib
-l2, l4, l5, v5 = sys.argv[1:]
+l2, l4, l5, v5, order_tsv = sys.argv[1:]
 tags = {p["id"]: p for p in tomllib.load(open(v5, "rb"))["prompt"]}
-print("sample\tgroup\tvocabulary")
+# Amendment 1: the writing order of each sample, when the frozen test ran.
+order = {}
+if os.path.exists(order_tsv):
+    for line in open(order_tsv):
+        k, v = line.rstrip("\n").split("\t")
+        assert v in ("in", "out"), line
+        order[k] = v
+print("sample\tgroup\tvocabulary" + ("\torder" if order else ""))
+def emit(sample, group, vocabulary):
+    row = f"{sample}\t{group}\t{vocabulary}"
+    if order:
+        row += "\t" + order[sample]
+    print(row)
 def rows(path, prefix, want):
     if not os.path.exists(path):
         return
@@ -172,9 +189,9 @@ def rows(path, prefix, want):
         if prefix == "l5":
             t = tags[prompt]
             assert t["split"] == "dev", prompt
-            print(f"{sample}\t{t['category']}\t{t['vocabulary']}")
+            emit(sample, t["category"], t["vocabulary"])
         else:
-            print(f"{sample}\tlist{prefix[1]}\tv1")
+            emit(sample, f"list{prefix[1]}", "v1")
 rows(l2, "l2", "d")
 rows(l4, "l4", "u")
 rows(l5, "l5", "g")
@@ -189,6 +206,8 @@ validate)
     { wait_jobs; read_one "$a/$s/v1n" $(models "$a" "$s") "$V1N" valid & }
     # shellcheck disable=SC2046
     { wait_jobs; read_one "$a/$s/v2" $(models "$a" "$s") "$V2" valid & }
+    # shellcheck disable=SC2046
+    { wait_jobs; read_one "$a/$s/v2o" $(models "$a" "$s") "$V2O" valid & }
   done; done
   wait
   ;;

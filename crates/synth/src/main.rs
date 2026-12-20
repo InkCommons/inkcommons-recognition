@@ -8,6 +8,7 @@ mod images;
 mod math;
 mod multiline;
 mod numeric;
+mod order;
 mod prompts;
 mod realism;
 mod robust;

@@ -9,7 +9,9 @@
 # model of its seed, --keep last, 5 epochs at rate 2e-4 and --mix the real
 # features at 0.05: c1 on the grammar 1 features (v1), v_new on the
 # grammar 3 features (v2, context models --extend-classes yes), v_mix as
-# v_new with --replay the M8.11d features at 0.25. Every process runs under
+# v_new with --replay the M8.11d features at 0.25. The second stage
+# (amendment 1, stage.sh --order) runs the 6 jobs of v_order: v_mix on the
+# order corpus. Every process runs under
 # nice -n 19; at most 8 threads (two trainers with 1 Julia thread, 3 BLAS
 # threads and 1 GC thread each). Resumable: finished models are skipped.
 # Only features are staged: no ink, and nothing is scored here.
@@ -58,6 +60,10 @@ while read -r kind arm seed; do
     v_new) [ "$kind" = context ] && extra=(--extend-classes yes) ;;
     v_mix) [ "$kind" = context ] && extra=(--extend-classes yes)
            extra+=(--replay "$f/replay" --replay-share 0.25) ;;
+    # Amendment 1: v_mix on the order corpus (second stage, stage.sh --order).
+    v_order) features=$f/order
+             [ "$kind" = context ] && extra=(--extend-classes yes)
+             extra+=(--replay "$f/replay" --replay-share 0.25) ;;
     *) log "unknown arm $arm"; status=1; continue ;;
   esac
   nice -n 19 "$JULIA" -t1,0 --gcthreads=1 --startup-file=no --heap-size-hint=4G --project=ml \

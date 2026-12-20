@@ -7,7 +7,7 @@ set -euo pipefail
 host=$1 local=$2 work=inkcommons-m812-gen
 [ "$(ssh -o BatchMode=yes "$host" "cat ~/$work/status 2>/dev/null")" = ok ] || { echo "not finished on $host" >&2; exit 1; }
 mkdir -p "$local"
-for d in math-m812 math-m812-pairs math-m812-c1 math-m812-c1-pairs math-v1-e812; do
+for d in math-m812 math-m812-pairs math-m812-c1 math-m812-c1-pairs math-m812-order math-m812-order-pairs math-v1-e812; do
   rsync -a "$host:$work/repo/data/generated/$d" "$local/"
 done
 ssh -o BatchMode=yes "$host" "cat ~/$work/outputs.sha256" > "$local/math-m812.outputs.sha256"

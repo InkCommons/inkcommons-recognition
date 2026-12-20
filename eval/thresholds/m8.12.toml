@@ -14,6 +14,20 @@
 # kit, modelled on scripts/m811e/, is added before START and follows this
 # file); selection: ml/scripts/m8_12_select.jl, added before any dev
 # reading. This file wins over them.
+#
+# Amendment 1 (2026-12-20, before any corpus is generated, any model is
+# trained and any dev reading; free under ADR 0041): writing order. The
+# maintainer wrote f(x) = (x^2 - 1)/2 right-hand side first on the formula
+# demo; symbols and relations were found, but the reading came out in
+# writing order (`\frac{x^2 - 1}{f} f(x) =`), the denominator misread (the
+# right class 4th in the n-best). Every synthetic line is written left to
+# right in reading order; real writers draw late fraction bars, write a
+# member first, add strokes later. Added: a generator option varying the
+# writing order ([synthetic.order]), one arm differing from v_mix by that
+# option only (v_order, [arms]), its in-order guard and preference
+# ([selection] 2d, 3), a slot for an order-normalisation decoding arm
+# ([decoding.order]) and a diagnostic count of R by writing order
+# ([data.order]). The three decision comparisons share alpha 0.05.
 
 [hypothesis]
 # A model of vocabulary v2, fine-tuned from M8.11d on synthetic formulas of
@@ -54,8 +68,11 @@ control_config = "data/synth/math-m812-c1.toml"
 # V1n set: data/synth/math.toml (the V1 config, same seed) at the M8.12 pin:
 # the V1 formulas and writers, only the engine changed. Valid split only.
 v1n_config = "data/synth/math.toml"
-# All three are generated with their pair features on the synthetic-only
+# All are generated with their pair features on the synthetic-only
 # host (GEEKR9, scripts/m812/generate.sh); no private data ever goes there.
+# Order corpus (amendment 1): data/synth/math-m812-order.toml, see
+# [synthetic.order].
+order_config = "data/synth/math-m812-order.toml"
 
 [synthetic.mix]
 # Shares of pages by domain (template weights of math-m812, 70 in all).
@@ -72,6 +89,25 @@ probability_statistics = 0.06   # events (cap, cup, complement), statistics
 complex_numbers = 0.03          # conjugates
 control_engineering = 0.03      # transfer functions in p, xi, omega_0, PI, closed loop
 max_share_shift = 0.03
+
+[synthetic.order]
+# Amendment 1. math-m812-order: math-m812 with `[order]`
+# (crates/synth/src/order.rs). Half the formula lines (probability 0.5)
+# are written in another order, one variation per line among those that
+# apply, by relative weight: the bar of one fraction after its numerator
+# and denominator (0.3) or before its numerator (0.1); the part after one
+# relation of the main baseline first, then the part before it, then the
+# relation (0.3); one script before its base (0.15); the last stroke of one
+# or two multi-stroke symbols at the end of the line, as a late dot, bar or
+# correction (0.15). Strokes keep their shapes and durations; a stroke that
+# no longer follows its predecessor waits 250 to 900 ms. Order draws come
+# from their own stream: the corpus is a paired twin of math-m812 (same
+# pages, writers, points and labels; test
+# the_order_corpus_is_math_m812_in_another_order). The shares measured on
+# the generated corpus (`order_lines`) are recorded at START. Lines with no
+# applicable variation stay in order, so the reordered share is below 0.5.
+probability = 0.5
+weights = { bar_late = 0.3, bar_first = 0.1, member_first = 0.3, script_first = 0.15, delayed = 0.15 }
 
 [diagnosis]
 # Why every M8.11e arm failed its V1 guard (eval/reports/m8.11e-coverage.md,
@@ -136,19 +172,26 @@ replay_share = 0.25
 #           vocabulary), v1 model. Never eligible: it cannot read v2.
 #   v_new   grammar 3 at the current engine (new layout, new vocabulary).
 #   v_mix   v_new with 25 % of the synthetic steps from the old layout.
+#   v_order v_mix on math-m812-order instead of math-m812 (amendment 1):
+#           the same pages, writers, steps, replay, real share and init,
+#           half the lines written in another order.
 # Comparisons and the factor each isolates:
 #   c1 - base       fine-tuning on the new layout, vocabulary unchanged
 #   v_new - c1      the new vocabulary and templates, layout unchanged
 #   v_mix - v_new   mixing the old layout back in
+#   v_order - v_mix varied writing order
 c1 = { config = "data/synth/math-m812-c1.toml", vocabulary = "inkcommons-math/1", replay_share = 0.0, eligible = false }
 v_new = { config = "data/synth/math-m812.toml", vocabulary = "inkcommons-math/2", replay_share = 0.0, eligible = true }
 v_mix = { config = "data/synth/math-m812.toml", vocabulary = "inkcommons-math/2", replay_share = 0.25, eligible = true }
+v_order = { config = "data/synth/math-m812-order.toml", vocabulary = "inkcommons-math/2", replay_share = 0.25, eligible = true }
 
 [training]
 # ml/scripts/stroke_model.jl with --init (base of the same seed), --mix the
 # real features at 0.05, --replay for v_mix, --extend-classes yes for the v2
-# context models, --keep last. 3 arms x 3 seeds x (pairs, context) = 18
-# models, at the M8.11d and M8.11e settings.
+# context models, --keep last. 4 arms x 3 seeds x (pairs, context) = 24
+# models, at the M8.11d and M8.11e settings. Two stages on the training
+# host (3 GB stage ceiling): c1, v_new and v_mix (18 models), then, after
+# fetch and cleanup, v_order (6 models, scripts/m812/stage.sh --order).
 seeds = [7, 8, 9]
 pairs = { epochs = 5, batch_size = 1024, rate = 0.0002, hidden = 256 }
 context = { epochs = 5, batch_size = 256, rate = 0.0002, hidden = 256 }
@@ -189,11 +232,25 @@ real_dev = [
 synthetic_v1 = "math-v1:valid"            # V1: grammar 1, old engine (old layout)
 synthetic_v1n = "math-v1-e812:valid"      # V1n: the V1 formulas and writers at the current engine
 synthetic_v2 = "math-m812:valid"          # V2: grammar 3, current engine
+synthetic_v2o = "math-m812-order:valid"   # V2o (amendment 1): V2's pages, half the lines in another order
 # Dev wear (ADR 0041, 2.5): this rule reads R for the arm decision, the
-# syntax decoding arm and the release seed: three selections. List 2 and
+# syntax decoding arm, the release seed and, if registered, the order
+# decoding arm: up to four selections, within the limit of five. List 2 and
 # the list 4 dev half have served earlier selections (M8.11c to M8.11f):
 # after M8.12 both retire to diagnosis, and the next maths cycle needs a
 # fresh dev set.
+
+[data.order]
+# Amendment 1, diagnostic count, never selecting: R_v1 split into formulas
+# written in order and out of order, with each arm's count within 2 errors
+# (majority of seeds) on each part (`r_v1_order` in selection.json; column
+# `order` of r-groups.tsv). The out-of-order test is the one agent 03fa0a76
+# builds from the ink alone (stroke times and positions, never the
+# reading), on training-role ink; it is frozen here by a dated amendment
+# before the first dev reading. If none is frozen by then, the count is
+# not made on this dev reading (a definition chosen after seeing R would be
+# post hoc) and the report says so.
+out_of_order_test = "pending"
 
 [statistics]
 # ADR 0041, 3.3, with the noise measured by cycle 0
@@ -212,18 +269,20 @@ synthetic_v2 = "math-m812:valid"          # V2: grammar 3, current engine
 #   between seeds is 1.0-3.3 points. A difference of 1 or 2 formulas, or
 #   below twice the larger seed SD of the two arms, is not a result.
 # - Several arms: the order of the decision comparisons is fixed, (1)
-#   v_mix - base, (2) v_new - base, each at alpha 0.025 (Bonferroni).
+#   v_mix - base, (2) v_new - base, (3) v_order - base (amendment 1), each
+#   at alpha 0.05 / 3 (Bonferroni; 0.025 before amendment 1).
 draws = 10000
 seed = 20261220
 interval = 0.95
-alpha_per_comparison = 0.025
+alpha_per_comparison = 0.016667
 
 [power]
 # What R can and cannot show (computed with the exact sign test at 80 %
 # power, as cycle 0's power-formulas; plainly stated in the report):
 # - R_v1 (76 formulas): at the discordant shares cycle 0 observed between
 #   neighbouring models (20-30 %), the minimum detectable difference is
-#   about 15-20 points (11-15 formulas) at alpha 0.025; at 10 % no
+#   about 16-20 points (12-15 formulas) at alpha 0.025 and 17-21 points
+#   (13-16 formulas) at alpha 0.05 / 3 (amendment 1); at 10 % no
 #   difference up to 10 points is detectable. The 95 % interval of a
 #   difference is about +-7 to +-10 points. So on v1 formulas only a large
 #   regression (about 8 formulas or more) can be excluded or shown;
@@ -233,14 +292,14 @@ alpha_per_comparison = 0.025
 #   them (outside their vocabulary), so the gain there is large by
 #   construction; it is reported as counts, with the synthetic V2 gate
 #   ([selection] 2a) as the measure of v2 coverage.
-mdd_r_v1_points = [15, 20]       # at 20 % and 30 % discordance, alpha 0.025
+mdd_r_v1_points = [17, 21]       # at 20 % and 30 % discordance, alpha 0.05 / 3 (16-20 at 0.025)
 r_v1_interval_half_width_points = [7, 10]
 
 [selection]
 # 1. Non-inferiority on R_v1 against the base: the lower bound of the 95 %
 #    paired interval of (arm - base) above -10 points (8 formulas of 76),
 #    the regression this set can resolve ([power]); and no sign test at
-#    p < 0.025 in favour of the base. A smaller margin cannot be resolved
+#    p < alpha_per_comparison in favour of the base. A smaller margin cannot be resolved
 #    on 76 formulas; the report says that smaller losses are not excluded.
 non_inferiority_margin_points = 10.0
 #    The arm's mean within-2 rate on R_v1 is also reported against the
@@ -273,14 +332,26 @@ v1_old_layout_max_drop_points = 10.0
 #       per list 5 category only a collapse shows.
 category_max_loss_formulas = 2
 category_max_error_rise = { absolute = 3, relative = 0.25 }
+#    d. v_order only (amendment 1), in-order reading does not regress: its
+#       V2 exact rate (every line in order) at least v_mix's minus 2.0
+#       points, besides a to c.
+in_order_max_drop_points = 2.0
 # 3. Winner, in the order of [statistics]: v_mix if it passes 1 and 2;
 #    else v_new if it passes; else no model, the base stays. If both pass,
 #    v_new replaces v_mix only if v_new - v_mix on R_v1 has a 95 % interval
 #    above zero and a sign test at p < 0.05.
+#    Amendment 1, after the above: if v_order passes 1 and 2, it replaces
+#    the base when no other arm passed, or the winner when its V2o exact
+#    rate (out-of-order synthetic ink, what it was trained for) is at least
+#    order_gain_min_points above the winner's; otherwise the winner stays.
+#    R cannot resolve an order effect on its own (few out-of-order
+#    formulas, [power]); V2o is the capability measure, as V2 recall is for
+#    the new classes, and R guards real ink through 1 and 2c.
+order_gain_min_points = 5.0
 # 4. Release seed (only if a model is proposed): the winner's seed with the
 #    highest within-2 share on R_v1 (uses R once more; the report says so).
 # A gain over the base is claimed, beyond non-inferiority, only if the
-# interval on R_v1 excludes zero, the sign test gives p < 0.025 (at least
+# interval on R_v1 excludes zero, the sign test gives p < alpha_per_comparison (at least
 # 6 fixed and none broken, or the equivalent), and the difference exceeds
 # twice the seed SD; [power] says how unlikely that is at this size.
 
@@ -302,6 +373,22 @@ category_max_error_rise = { absolute = 3, relative = 0.25 }
 # as a separate diagnostic (ADR 0041, cycle 2); it is not part of M8.11e,
 # whose rule is frozen.
 syntax_penalty = 0.0
+alpha = 0.05
+
+[decoding.order]
+# Amendment 1, slot: an inference-time order normalisation (strokes put in
+# a spatial order before reading), explored by agent 03fa0a76 on
+# training-role ink only. Registered here, with its exact definition, by a
+# dated amendment before the first dev reading, only if that exploration
+# supports it (a gain on its synthetic out-of-order ink without a loss on
+# in-order ink). Decided after the syntax arm, on top of the kept syntax
+# setting, with the release seed and prior, by the rule of the syntax arm
+# (sign test on R at p < 0.05, at least 6 fixed and none broken or the
+# equivalent; no group of [selection] 2c loses more than 2 formulas), and
+# only if it breaks none of the in-order formulas of [data.order] more than
+# it fixes. If not registered before the first dev reading, it is not
+# part of M8.12.
+status = "pending"
 alpha = 0.05
 
 [categories]

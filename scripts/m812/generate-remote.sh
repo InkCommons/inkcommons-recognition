@@ -26,12 +26,16 @@ export CARGO_HOME=$PWD/../cargo CARGO_TARGET_DIR=$PWD/../target CARGO_BUILD_JOBS
 nix --extra-experimental-features 'nix-command flakes' shell nixpkgs#cargo nixpkgs#rustc nixpkgs#gcc -c \
   nice -n 19 cargo build --release --locked -p inkcommons-synth -p inkcommons-eval
 # The M8.12 corpus; c1's corpus (the same config with grammar 1); the
-# V1n set (the V1 config at this engine). Pair features for the first two.
+# order corpus (amendment 1: the same config with [order]); the V1n set
+# (the V1 config at this engine). Pair features for the first three.
 nice -n 19 ../target/release/inksynth math --out data/generated/math-m812 --config data/synth/math-m812.toml
 nice -n 19 ../target/release/inkrec math-pairs data/generated/math-m812 data/generated/math-m812-pairs
 nice -n 19 ../target/release/inksynth math --out data/generated/math-m812-c1 --config data/synth/math-m812-c1.toml
 nice -n 19 ../target/release/inkrec math-pairs data/generated/math-m812-c1 data/generated/math-m812-c1-pairs
+nice -n 19 ../target/release/inksynth math --out data/generated/math-m812-order --config data/synth/math-m812-order.toml
+nice -n 19 ../target/release/inkrec math-pairs data/generated/math-m812-order data/generated/math-m812-order-pairs
 nice -n 19 ../target/release/inksynth math --out data/generated/math-v1-e812 --config data/synth/math.toml
-(cd data/generated && find math-m812 math-m812-pairs math-m812-c1 math-m812-c1-pairs math-v1-e812 \
+(cd data/generated && find math-m812 math-m812-pairs math-m812-c1 math-m812-c1-pairs \
+  math-m812-order math-m812-order-pairs math-v1-e812 \
   -type f -print0 | sort -z | xargs -0 sha256sum) > ../outputs.sha256
 echo ok > ../status

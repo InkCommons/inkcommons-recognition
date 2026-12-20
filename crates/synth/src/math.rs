@@ -44,6 +44,10 @@ pub struct MathConfig {
     /// Absent (the default) draws nothing, so earlier corpora are unchanged.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub realism: Option<crate::realism::Realism>,
+    /// M8.12 writing-order variations of formula lines, see `order.rs`.
+    /// Absent (the default) draws nothing, so earlier corpora are unchanged.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub order: Option<crate::order::Order>,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -181,6 +185,9 @@ impl MathConfig {
         }
         if let Some(r) = &self.realism {
             r.validate()?;
+        }
+        if let Some(o) = &self.order {
+            o.validate()?;
         }
         check_bounds(&self.writer, &self.augmentation)
     }
@@ -678,6 +685,10 @@ pub fn sample(
     // same with or without it.
     let mut realism_rng = Rng::with_seed(aug_seed ^ 0x5245_414c_4953_4d00);
     let mut realistic = Vec::new();
+    // Writing order draws from its own stream too: a corpus with `[order]`
+    // is the same corpus with some lines written in another order.
+    let mut order_rng = Rng::with_seed(aug_seed ^ 0x4f52_4445_5231_3200);
+    let mut reordered: Vec<Option<&'static str>> = Vec::new();
     let aug = cfg.augmentation.draw(&mut noise);
     let [glo, ghi] = cfg.page.line_gap;
     let [plo, phi] = cfg.page.pause_ms;
@@ -724,6 +735,14 @@ pub fn sample(
             &aug,
             &mut noise,
         );
+        if let (Some(o), None) = (&cfg.order, &line.text) {
+            reordered.push(crate::order::apply(
+                &mut line.points,
+                &line.graph,
+                o,
+                &mut order_rng,
+            ));
+        }
         let (min_x, min_y, max_y) = line
             .points
             .iter()
@@ -776,6 +795,9 @@ pub fn sample(
     let mut source = source;
     if cfg.realism.is_some() {
         source["realism_lines"] = json!(realistic);
+    }
+    if cfg.order.is_some() {
+        source["order_lines"] = json!(reordered);
     }
     if cfg.formula.function_letters > 0. {
         source["function_letters"] = json!(letters);

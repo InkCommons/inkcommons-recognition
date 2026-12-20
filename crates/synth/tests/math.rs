@@ -296,3 +296,77 @@ fn m812_configs_name_their_grammar_and_vocabulary() {
     }
     fs::remove_dir_all(&dir).unwrap();
 }
+
+/// M8.12 amendment 1: the order corpus is a paired twin of math-m812. The
+/// same pages, labels and points, some lines written in another order, and
+/// times still increasing.
+#[test]
+fn the_order_corpus_is_math_m812_in_another_order() {
+    let base = Path::new("../../data/generated");
+    fs::create_dir_all(base).unwrap();
+    let dir = base.join(format!("test-math-order-{}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    let mut pages = Vec::new();
+    for (name, text) in [
+        ("m812", include_str!("../../../data/synth/math-m812.toml")),
+        (
+            "order",
+            include_str!("../../../data/synth/math-m812-order.toml"),
+        ),
+    ] {
+        let config = dir.join(format!("{name}.toml"));
+        fs::write(&config, text).unwrap();
+        let out = dir.join(name);
+        assert!(run(&out, &config, "3"), "{name}");
+        pages.push(
+            files(&out)
+                .into_iter()
+                .filter(|(f, _)| f.ends_with(".inkml"))
+                .collect::<Vec<_>>(),
+        );
+    }
+    assert_eq!(pages[0].len(), pages[1].len());
+    let mut reordered = 0;
+    for ((f, plain), (g, order)) in pages[0].iter().zip(&pages[1]) {
+        assert_eq!(f, g);
+        let (a, ta) = math::read(plain).unwrap();
+        let (b, tb) = math::read(order).unwrap();
+        let points = |ink: &inkcommons_recognizer::Ink| {
+            let mut p: Vec<(i64, i64)> = ink
+                .strokes
+                .iter()
+                .flat_map(|s| {
+                    s.points
+                        .iter()
+                        .map(|p| ((p.x * 1e3) as i64, (p.y * 1e3) as i64))
+                })
+                .collect();
+            p.sort_unstable();
+            p
+        };
+        assert_eq!(a.ink.strokes.len(), b.ink.strokes.len(), "{f}");
+        assert_eq!(points(&a.ink), points(&b.ink), "{f}");
+        let times: Vec<f32> = b
+            .ink
+            .strokes
+            .iter()
+            .flat_map(|s| s.points.iter().map(|p| p.t.unwrap()))
+            .collect();
+        assert!(times.windows(2).all(|w| w[0] <= w[1]), "{f}");
+        let (ta, tb) = (ta.unwrap(), tb.unwrap());
+        for (ra, rb) in ta.regions.iter().zip(&tb.regions) {
+            let (sa, sb) = (ra.truth.as_ref().unwrap(), rb.truth.as_ref().unwrap());
+            assert_eq!(sa.latex, sb.latex, "{f}");
+            assert_eq!(sa.relations, sb.relations, "{f}");
+        }
+        let source: Value = serde_json::from_str(b.annotation("source").unwrap()).unwrap();
+        reordered += source["order_lines"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|k| !k.is_null())
+            .count();
+    }
+    assert!(reordered > 0);
+    fs::remove_dir_all(&dir).unwrap();
+}
