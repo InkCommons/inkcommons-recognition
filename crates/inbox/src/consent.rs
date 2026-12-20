@@ -101,6 +101,10 @@ pub struct Filed {
     pub samples: u64,
     pub evaluation: bool,
     pub training: bool,
+    /// Optional writer profile of the capture (ADR 0042), as in its
+    /// manifest. Removed at erasure with the captures.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub writer: Option<Value>,
 }
 
 impl Filed {
@@ -410,6 +414,7 @@ fn filed_row(row: &Value) -> Option<Filed> {
         samples: row["samples"].as_u64().unwrap_or(0),
         evaluation: row["uses"]["evaluation"] == true,
         training: row["uses"]["training"] == true,
+        writer: row.get("writer").filter(|w| w.is_object()).cloned(),
     })
 }
 
@@ -689,12 +694,13 @@ pub fn list(ctx: &Context, r: &Register, found: &[usize]) -> Vec<String> {
         for c in &e.captures {
             let here = place_dir(ctx, &c.place).is_ok_and(|d| is_dir(&d));
             out.push(format!(
-                "  {}  {} {}, {} samples, uses {}{}",
+                "  {}  {} {}, {} samples, uses {}{}{}",
                 c.place,
                 c.status,
                 c.kind,
                 c.samples,
                 uses_text(c.evaluation, c.training),
+                writer_text(c.writer.as_ref()),
                 if here { "" } else { " (folder missing)" },
             ));
         }
@@ -713,6 +719,22 @@ pub fn list(ctx: &Context, r: &Register, found: &[usize]) -> Vec<String> {
         }
     }
     out
+}
+
+/// The writer profile of a capture for the terminal, or nothing when not asked.
+fn writer_text(w: Option<&Value>) -> String {
+    let Some(w) = w else {
+        return String::new();
+    };
+    let parts: Vec<String> = crate::writers::FIELDS
+        .iter()
+        .filter_map(|f| w[*f].as_str().map(|v| format!("{f} {v}")))
+        .collect();
+    if parts.is_empty() {
+        "; writer profile skipped".into()
+    } else {
+        format!("; writer {}", parts.join(", "))
+    }
 }
 
 fn tsv(s: &str) -> String {
@@ -790,6 +812,7 @@ pub fn export(ctx: &Context, r: &Register, found: &[usize], out: &Path) -> Resul
                 "place": c.place, "status": c.status, "kind": c.kind, "zip_sha256": c.sha256,
                 "samples_count": c.samples,
                 "uses": {"evaluation": c.evaluation, "training": c.training},
+                "writer": c.writer,
             });
             let routes: BTreeMap<String, registry::Current> = effective
                 .iter()

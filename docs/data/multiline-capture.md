@@ -103,7 +103,8 @@ the dialect of the word capture (ADR 0019) and the maths capture
   [scoring](#scoring)). When present, it has one entry per truth line (one
   for a free prompt, whose truth is one paragraph) and covers every stroke
   exactly once.
-- `input`, `contributor`, `licence`, `publishable`, `pressure` and
+- `input`, `contributor`, `licence`, `publishable`, the optional `writer`
+  profile ([writer-profile.md](writer-profile.md)), `pressure` and
   `pointerTypes` have the same form and rules as in the maths capture.
   `reading` (written only by the site's Evaluate page) holds `text`, the
   best reading with `\n` between the lines read, plus `model` and

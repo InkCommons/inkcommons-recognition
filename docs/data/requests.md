@@ -53,7 +53,9 @@ collection address.
 
    - `export` writes a new folder, mode 700: the ZIPs as received,
      `access.json` and `samples.tsv`. Send it to the requesting address
-     only, then delete the folder.
+     only, then delete the folder. `list` and `access.json` include each
+     capture's writer profile when it has one (ADR 0042); `erase` removes
+     it with the captures.
    - `restrict` and `erase` print what they would do; run them again with
      `--confirm`.
    - `erase` exits with status 3 when it finds copies it did not make

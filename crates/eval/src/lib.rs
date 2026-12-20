@@ -19,3 +19,4 @@ pub mod rulings;
 pub mod session_capture;
 pub mod text_prompts;
 pub mod texts;
+pub mod writer_profile;

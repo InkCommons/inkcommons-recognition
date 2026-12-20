@@ -47,7 +47,10 @@ For each ZIP:
      hash, split `train` or `heldout`), and the `run` summary (count equal to
      the samples, exact ≤ count, valid time, `categories` matching the
      samples), and each sample's optional page language `lang` (`fr` or
-     `en`; the text keeps either decimal separator). The rules are those of
+     `en`; the text keeps either decimal separator), and the optional
+     `writer` profile ([writer-profile.md](writer-profile.md): closed
+     lists, every member optional; every capture kind and sessions accept
+     it). The rules are those of
      `readCaptureZip` in `collection.mjs`;
      `crates/inbox/tests/data/site/` holds ZIPs written by it
      (`node crates/wasm/js/site-capture-zips.mjs`), and the check script
@@ -196,7 +199,8 @@ lowercase; the date is a calendar date; the subject is one line of at most
 300 characters. One entry per uploaded ZIP holds the sender details, the
 optional notice version, the ZIP's name and SHA-256, every capture filed
 from it (each run of a session, accepted or quarantined, with its folder
-and SHA-256), the writer's choices (credit and credit name, uses, licence),
+and SHA-256, and its writer profile when the manifest has one), the
+writer's choices (credit and credit name, uses, licence),
 a `restricted` flag and a dated history. A rejected ZIP gets no entry. The
 register is never copied to the intake log, the words index, the routing
 registry, `CONSENT.md` or a report.
@@ -456,7 +460,9 @@ The capture page shows:
   reported them, and how many `mouse` strokes had a pen's pressure; the API
   also gives `pointer_strokes_pen_aware`, where those count as `pen`),
   counts (samples, confirmed, strokes), reading
-  types, the Evaluate run and whether the SHA-256 was verified;
+  types, the Evaluate run, whether the SHA-256 was verified, and the
+  writer profile ([writer-profile.md](writer-profile.md): its answers,
+  "skipped" or "not asked");
 - **samples**, 24 per page: the ink rendered as SVG, the prompt, the
   reference when it differs, when it was written (`started_at` to
   `ended_at` in local time, with the duration; also under the title of the
@@ -479,6 +485,14 @@ height (the median stroke height weighted by ink length, as in
 `segment_lines`), so a word and a full page look alike in a card and in
 the enlarged view. The pad guides are not used for this: on ruled paper
 their x-height describes the ruling, often several times the writing.
+
+The intake page has a **Writer profile coverage** section
+(`api/writers`): for each profile member, the number of known writers
+(distinct senders in the consent register), uploads (a session counts
+once) and samples per answer, with "not stated" and "not asked" as rows
+of their own. Accepted captures only; aggregates only, exact counts for
+the maintainer. Reports outside the private store merge groups under 5
+writers (ADR 0042).
 
 ### Dates
 

@@ -96,7 +96,7 @@ variants must match the full model's.
 | --- | --- | --- | --- |
 | R1 | Text lines and numbers | Character error rate | Exact lines, word error rate, correct reading within the top 5 |
 | R2 | Formulas | Share of formulas within 2 errors | Exact, within 1 error, structure score, share of syntactically valid first candidates, correct reading within the top 5 |
-| R3 | Robustness | The same, per stratum | Size, slant, speed, device |
+| R3 | Robustness | The same, per stratum | Size, slant, speed, device, writer profile (section 2.3) |
 | R4 | Cost | Size and reading time in the browser | Existing budgets |
 
 Each measure is given per **category**, per **domain** (maths, physics,
@@ -135,6 +135,17 @@ Each set is balanced, or at least described, by: device (stylus on screen,
 pen tablet without screen, finger), domain, category, language. The dev and
 test halves of one series are written **with the same device**, or both
 devices appear in both halves.
+
+*Amendment of 2026-12-20, writing culture
+([ADR 0042](0042-writer-profile.md)).* Sets are also described by the
+writer profile: the language and the country in which writers learned to
+write, and their writing hand, each with "not stated" and "not asked" as
+groups of their own. R3 gives errors per profile group only for groups of
+at least 5 writers; smaller groups are merged into "other", and an
+"other" under 5 is reported as "fewer than 5". The profile describes and
+stratifies; it never selects writers and is not a model input. Writers
+stay assigned to groups by the keyed hash of section 2.2, never by
+profile.
 
 #### 2.4 Sizes and precision
 

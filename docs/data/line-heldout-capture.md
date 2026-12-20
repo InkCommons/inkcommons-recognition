@@ -92,6 +92,8 @@ in the dialect of the multi-line capture
 }
 ```
 
+- The optional `writer` profile ([writer-profile.md](writer-profile.md))
+  has the same form and rules as in the other captures.
 - `split` is `dev` or `test`: the page shows the prompts of that split only,
   in list order, and every sample's prompt has that split.
 - `language` is `fr`, and every sample's `lang` equals it.

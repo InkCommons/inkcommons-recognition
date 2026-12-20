@@ -315,6 +315,8 @@ fn summary(c: &Capture) -> Value {
         "pressure": c.pressure.map(|(lo, hi)| json!({"min": round(lo), "max": round(hi)})),
         // Strokes reported as mouse with a pen's pressure (capture::pen_pressure).
         "pen_as_mouse_strokes": c.pen_as_mouse,
+        // Optional writer profile (ADR 0042); absent when not asked.
+        "writer": c.writer.as_ref().map(|w| w.to_json()),
     })
 }
 
