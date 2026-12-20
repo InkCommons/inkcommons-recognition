@@ -73,12 +73,109 @@ pub struct Decision {
     pub note: String,
 }
 
+/// A capture metadata correction declared by the writer after the upload
+/// (`inkinbox registry correct`). The received ZIP and its manifest are never
+/// changed: views show the corrected value next to the original.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Correction {
+    /// UTC time, `YYYY-MM-DDTHH:MM:SSZ`.
+    pub at: String,
+    pub by: String,
+    pub capture: String,
+    pub zip_sha256: String,
+    /// The corrected field: `input` (the input method).
+    pub field: String,
+    /// Corrected value.
+    pub value: String,
+    /// Value recorded in the manifest.
+    pub original: String,
+    pub note: String,
+}
+
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Registry {
     pub version: u32,
     #[serde(default, rename = "decision")]
     pub decisions: Vec<Decision>,
+    #[serde(default, rename = "correction", skip_serializing_if = "Vec::is_empty")]
+    pub corrections: Vec<Correction>,
+}
+
+/// The latest correction of a field of a capture (these bytes), if any.
+pub fn corrected<'a>(
+    r: &'a Registry,
+    capture: &str,
+    sha: &str,
+    field: &str,
+) -> Option<&'a Correction> {
+    r.corrections
+        .iter()
+        .rev()
+        .find(|c| c.capture == capture && c.zip_sha256 == sha && c.field == field)
+}
+
+/// Record a correction of the input method declared by the writer, and add
+/// a dated line to the capture's `CONSENT.md` (or `NOTE.md`). The ZIP and its
+/// manifest stay byte-identical. Returns the correction written.
+pub fn correct_input(
+    private_root: &Path,
+    l: &Loaded,
+    value: &str,
+    note: &str,
+    by: &str,
+) -> Result<Correction, String> {
+    if !crate::capture::INPUT_METHODS.contains(&value) {
+        return Err(format!(
+            "unknown input method: one of {}",
+            crate::capture::INPUT_METHODS.join(", ")
+        ));
+    }
+    let note = note.trim();
+    if note.is_empty() || note.chars().count() > 200 || note.chars().any(char::is_control) {
+        return Err(
+            "give a --note of one line, at most 200 characters (who declared it, when)".into(),
+        );
+    }
+    let mut r = load(private_root)?;
+    let current = corrected(&r, &l.id, &l.sha256, "input")
+        .map(|c| c.value.clone())
+        .unwrap_or_else(|| l.capture.input.clone());
+    if current == value {
+        return Err(format!("the input method is already {value}"));
+    }
+    let (_, at) = util::now();
+    let c = Correction {
+        at: at.clone(),
+        by: by.to_string(),
+        capture: l.id.clone(),
+        zip_sha256: l.sha256.clone(),
+        field: "input".into(),
+        value: value.to_string(),
+        original: l.capture.input.clone(),
+        note: note.to_string(),
+    };
+    r.corrections.push(c.clone());
+    save(private_root, &r)?;
+    // The generated note next to the capture says it too.
+    for name in ["CONSENT.md", "NOTE.md"] {
+        let p = l.dir.join(name);
+        if fs::symlink_metadata(&p).is_ok_and(|m| m.is_file()) {
+            let mut text = fs::read_to_string(&p).map_err(|e| e.to_string())?;
+            if !text.ends_with('\n') {
+                text.push('\n');
+            }
+            text.push_str(&format!(
+                "- Correction {at}: input method {value}, declared by the writer after the upload \
+                 (recorded in the ZIP: {}). Note: {note}. The ZIP is unchanged.\n",
+                c.original
+            ));
+            util::replace(&p, text.as_bytes()).map_err(|e| e.to_string())?;
+            break;
+        }
+    }
+    Ok(c)
 }
 
 /// Current route of one sample.
@@ -102,6 +199,7 @@ pub fn load(private_root: &Path) -> Result<Registry, String> {
             return Ok(Registry {
                 version: VERSION,
                 decisions: Vec::new(),
+                corrections: Vec::new(),
             })
         }
         Err(e) => return Err(format!("{FILE}: {e}")),
@@ -337,17 +435,19 @@ pub fn check(r: &Registry, l: &Loaded, req: &Request) -> Result<Vec<String>, Str
     Ok(samples)
 }
 
-/// Remove every decision `erased` selects (an erasure). With `write` false,
-/// only count them. Returns the number of decisions removed.
+/// Remove every decision and correction of the captures `erased` selects
+/// (by capture id and ZIP SHA-256; an erasure). With `write` false, only
+/// count them. Returns the number of records removed.
 pub fn remove(
     private_root: &Path,
-    erased: impl Fn(&Decision) -> bool,
+    erased: impl Fn(&str, &str) -> bool,
     write: bool,
 ) -> Result<usize, String> {
     let mut r = load(private_root)?;
-    let before = r.decisions.len();
-    r.decisions.retain(|d| !erased(d));
-    let removed = before - r.decisions.len();
+    let before = r.decisions.len() + r.corrections.len();
+    r.decisions.retain(|d| !erased(&d.capture, &d.zip_sha256));
+    r.corrections.retain(|c| !erased(&c.capture, &c.zip_sha256));
+    let removed = before - r.decisions.len() - r.corrections.len();
     if write && removed > 0 {
         save(private_root, &r)?;
     }
@@ -430,6 +530,7 @@ mod tests {
                 decision(Route::Exclude, None, &["word-0002"]),
                 decision(Route::Clear, None, &["word-0001"]),
             ],
+            corrections: Vec::new(),
         };
         let e = effective(&r);
         let samples = &e[&("c".to_string(), "0".repeat(64))];
@@ -442,6 +543,7 @@ mod tests {
         let r = Registry {
             version: 1,
             decisions: vec![decision(Route::Eval, Some("eval-private"), &["word-0001"])],
+            corrections: Vec::new(),
         };
         let text = toml::to_string(&r).unwrap();
         assert!(text.contains("[[decision]]"), "{text}");

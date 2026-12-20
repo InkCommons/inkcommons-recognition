@@ -617,3 +617,283 @@ fn erase_removes_corpus_copies_in_the_checkout() {
         "{out}"
     );
 }
+
+impl Setup {
+    /// Add a top-level key to the configuration.
+    fn config_line(&self, line: &str) {
+        let text = fs::read_to_string(&self.cfg).unwrap();
+        fs::write(&self.cfg, format!("{line}\n{text}")).unwrap();
+    }
+}
+
+#[test]
+fn the_notice_version_comes_from_the_configuration_and_can_be_corrected() {
+    let s = Setup::new("notice");
+    s.config_line("notice = \"1.0\"");
+    s.ingest(
+        "a.zip",
+        &words_zip(true, true, true, false),
+        WRITER,
+        "2026-01-02",
+        SUBJECT,
+    );
+    let path = s.dir.join("b.zip");
+    fs::write(&path, words_zip(true, false, true, true)).unwrap();
+    let (code, out, err) = s.run(&[
+        "ingest",
+        path.to_str().unwrap(),
+        "--from",
+        OTHER,
+        "--notice",
+        "0.9",
+    ]);
+    assert_eq!(code, 0, "{out}{err}");
+    let r = register(&s.root());
+    assert_eq!(
+        r["entries"][0]["notice"], "1.0",
+        "default from the configuration"
+    );
+    assert_eq!(r["entries"][1]["notice"], "0.9", "--notice wins");
+    let id = r["entries"][1]["id"].as_str().unwrap().to_string();
+    let sha = r["entries"][1]["upload"]["sha256"]
+        .as_str()
+        .unwrap()
+        .to_string();
+
+    // Correct it later, by entry id or by the ZIP's SHA-256.
+    let (code, out, err) = s.run(&["consent", "notice", &id, "1.0"]);
+    assert_eq!(code, 0, "{err}");
+    assert!(out.contains("0.9 -> 1.0"), "{out}");
+    let (code, _, err) = s.run(&["consent", "notice", &sha, "1.0"]);
+    assert_ne!(code, 0);
+    assert!(err.contains("already"), "{err}");
+    let (code, _, err) = s.run(&["consent", "notice", &sha, "not a version"]);
+    assert_ne!(code, 0, "{err}");
+    let e = &register(&s.root())["entries"][1];
+    assert_eq!(e["notice"], "1.0");
+    let last = e["history"].as_array().unwrap().last().unwrap().clone();
+    assert_eq!(last["event"], "notice");
+    assert_eq!(last["detail"], "0.9 -> 1.0");
+    assert!(last["at"].as_str().unwrap().ends_with('Z'));
+
+    // A malformed default stops inkinbox.
+    s.config_line("notice = \"1 0\"");
+    let (code, _, err) = s.run(&["consent", "restricted"]);
+    assert_ne!(code, 0);
+    assert!(err.contains("notice"), "{err}");
+}
+
+#[test]
+fn terms_list_old_contributions_and_purge_old_proofs() {
+    let s = Setup::new("terms");
+    // One writer: an old contribution and a recent one, so not due.
+    s.ingest(
+        "a.zip",
+        &words_zip(true, true, true, false),
+        WRITER,
+        "2020-01-02",
+        SUBJECT,
+    );
+    s.ingest(
+        "b.zip",
+        &words_zip(true, false, true, true),
+        WRITER,
+        "2026-01-02",
+        SUBJECT,
+    );
+    // Another writer with one old contribution only: due.
+    let mut m = words_manifest(true, false, true, false);
+    m["contributor"] = serde_json::json!({"version": 1, "credit": "anonymous",
+        "uses": {"evaluation": true, "training": false}});
+    s.ingest("c.zip", &words_zip_from(&m), OTHER, "2020-01-02", SUBJECT);
+    let r = register(&s.root());
+    let old_other = r["entries"][2]["id"].as_str().unwrap().to_string();
+
+    let (code, out, _) = s.run(&["consent", "terms", "--today", "2027-06-01"]);
+    assert_eq!(code, 0);
+    assert!(
+        out.contains(&old_other) && out.contains("--reason expiry"),
+        "{out}"
+    );
+    assert_eq!(
+        out.matches("[ ]").count(),
+        1,
+        "the first writer's last contribution is recent: {out}"
+    );
+    let (_, later, _) = s.run(&["consent", "terms", "--today", "2029-06-01"]);
+    assert_eq!(later.matches("[ ]").count(), 3, "{later}");
+
+    // Erase the other writer, then purge the proof five years later.
+    let (code, out, _) = s.run(&[
+        "request",
+        "--entry",
+        &old_other,
+        "erase",
+        "--reason",
+        "expiry",
+        "--confirm",
+    ]);
+    assert_eq!(code, 0, "{out}");
+    let (_, out, _) = s.run(&["consent", "terms", "--today", "2027-06-01"]);
+    assert!(!out.contains("would purge"), "{out}");
+    let before = fs::read_to_string(s.root().join("consent/register.json")).unwrap();
+    let (code, out, _) = s.run(&["consent", "terms", "--today", "2040-01-01"]);
+    assert_eq!(code, 0);
+    assert!(
+        out.contains("would purge") && out.contains("Dry run"),
+        "{out}"
+    );
+    assert_eq!(
+        before,
+        fs::read_to_string(s.root().join("consent/register.json")).unwrap()
+    );
+    let (code, out, _) = s.run(&["consent", "terms", "--today", "2040-01-01", "--confirm"]);
+    assert_eq!(code, 0, "{out}");
+    let r = register(&s.root());
+    assert_eq!(r["entries"].as_array().unwrap().len(), 2);
+    assert!(!fs::read_to_string(s.root().join("consent/register.json"))
+        .unwrap()
+        .contains(&old_other));
+    let records = fs::read_to_string(s.root().join("consent/erasures.jsonl")).unwrap();
+    assert_eq!(
+        records.lines().count(),
+        1,
+        "only the trace of the purge: {records}"
+    );
+    assert!(records.contains("\"purge\""));
+    let (_, out, _) = s.run(&["consent", "terms", "--today", "2040-01-01", "--confirm"]);
+    assert!(!out.contains("purged"), "idempotent: {out}");
+}
+
+#[test]
+fn rename_updates_the_register_and_notes_never_the_zip() {
+    let s = Setup::new("rename");
+    let zip = words_zip(true, true, true, false);
+    let report = s.ingest("a.zip", &zip, WRITER, "2026-01-02", SUBJECT);
+    let dir = s.root().join(report["destination"].as_str().unwrap());
+    let consent_md = || fs::read_to_string(dir.join("CONSENT.md")).unwrap();
+    let before = consent_md();
+    assert!(before.contains("\"Test Writer\""));
+
+    let (code, out, _) = s.run(&["request", WRITER, "rename", "Other Writer"]);
+    assert_eq!(code, 0);
+    assert!(
+        out.contains("Dry run") && out.contains("never changed"),
+        "{out}"
+    );
+    assert_eq!(consent_md(), before);
+
+    let (code, out, _) = s.run(&["request", WRITER, "rename", "Other Writer", "--confirm"]);
+    assert_eq!(code, 0, "{out}");
+    assert!(
+        out.contains("manifest.json keeps the original credit"),
+        "{out}"
+    );
+    let after = consent_md();
+    assert!(
+        after.contains("\"Other Writer\"") && !after.contains("Test Writer"),
+        "{after}"
+    );
+    assert_eq!(after.lines().count(), before.lines().count());
+    assert_eq!(util::mode(&dir.join("CONSENT.md")).unwrap(), 0o600);
+    let stored = fs::read(dir.join(report["file"].as_str().unwrap())).unwrap();
+    assert_eq!(stored, zip, "the received ZIP is byte-identical");
+    let e = &register(&s.root())["entries"][0];
+    assert_eq!(e["choices"]["name"], "Other Writer");
+    let last = e["history"].as_array().unwrap().last().unwrap().clone();
+    assert_eq!(last["event"], "credit");
+    assert!(
+        !last.to_string().contains("Writer\""),
+        "no name in the history: {last}"
+    );
+
+    let (code, _, _) = s.run(&["request", WRITER, "rename", "--anonymous", "--confirm"]);
+    assert_eq!(code, 0);
+    let anon = consent_md();
+    assert!(
+        anon.contains("Writer credit: anonymous") && !anon.contains("Other Writer"),
+        "{anon}"
+    );
+    let e = &register(&s.root())["entries"][0];
+    assert_eq!(e["choices"]["credit"], "anonymous");
+    assert!(e["choices"].get("name").is_none());
+    let (_, out, _) = s.run(&["request", WRITER, "rename", "--anonymous", "--confirm"]);
+    assert!(out.contains("already anonymous"), "{out}");
+    let (code, _, err) = s.run(&["request", WRITER, "rename", "two\nlines"]);
+    assert_ne!(code, 0, "{err}");
+}
+
+#[test]
+fn input_corrections_keep_the_zip_and_show_both_values() {
+    let s = Setup::new("correct");
+    let zip = words_zip(true, true, true, false);
+    let report = s.ingest("a.zip", &zip, WRITER, "2026-01-02", SUBJECT);
+    let id = folder_of(&report);
+    let dir = s.root().join("captures").join(&id);
+    let (code, _, err) = s.run(&["registry", "correct", &id, "--input", "pen-tablet"]);
+    assert_ne!(code, 0);
+    assert!(err.contains("--note"), "{err}");
+    let (code, _, err) = s.run(&[
+        "registry", "correct", &id, "--input", "quill", "--note", "x",
+    ]);
+    assert_ne!(code, 0);
+    assert!(err.contains("unknown input method"), "{err}");
+    let (code, out, err) = s.run(&[
+        "registry",
+        "correct",
+        &id,
+        "--input",
+        "pen-tablet",
+        "--note",
+        "declared by the writer by e-mail",
+    ]);
+    assert_eq!(code, 0, "{err}");
+    let c: Value = serde_json::from_str(out.trim()).unwrap();
+    assert_eq!(c["original"], "stylus-screen");
+    assert_eq!(c["value"], "pen-tablet");
+    let (code, _, err) = s.run(&[
+        "registry",
+        "correct",
+        &id,
+        "--input",
+        "pen-tablet",
+        "--note",
+        "again",
+    ]);
+    assert_ne!(code, 0);
+    assert!(err.contains("already"), "{err}");
+
+    // The ZIP is unchanged, the generated note says it.
+    let stored = fs::read(dir.join(report["file"].as_str().unwrap())).unwrap();
+    assert_eq!(stored, zip);
+    let note = fs::read_to_string(dir.join("CONSENT.md")).unwrap();
+    assert!(
+        note.contains("Input method: stylus-screen"),
+        "the original line stays"
+    );
+    assert!(
+        note.contains("input method pen-tablet, declared by the writer"),
+        "{note}"
+    );
+    let registry = fs::read_to_string(s.root().join("registry.toml")).unwrap();
+    assert!(registry.contains("[[correction]]"), "{registry}");
+    // Reports: the words index and the access export.
+    let index = fs::read_to_string(s.root().join("ingest/words-index.jsonl")).unwrap();
+    let row: Value = serde_json::from_str(index.lines().next().unwrap()).unwrap();
+    assert_eq!(row["input"], "pen-tablet");
+    assert_eq!(row["input_recorded"], "stylus-screen");
+    let out = s.dir.join("export");
+    let (code, _, _) = s.run(&["request", WRITER, "export", out.to_str().unwrap()]);
+    assert_eq!(code, 0);
+    let access: Value =
+        serde_json::from_str(&fs::read_to_string(out.join("access.json")).unwrap()).unwrap();
+    let input = &access["entries"][0]["captures"][0]["input"];
+    assert_eq!(input["method"], "pen-tablet");
+    assert_eq!(input["recorded"], "stylus-screen");
+
+    // An erasure takes the correction with it.
+    let (code, out, _) = s.run(&["request", WRITER, "erase", "--confirm"]);
+    assert_eq!(code, 0, "{out}");
+    let registry = fs::read_to_string(s.root().join("registry.toml")).unwrap();
+    assert!(!registry.contains("correction"), "{registry}");
+}

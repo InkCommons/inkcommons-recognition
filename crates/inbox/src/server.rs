@@ -43,6 +43,8 @@ pub struct App {
     pub csrf: String,
     /// Validated `logout_url`, empty for no sign-out link.
     pub logout: String,
+    /// Default notice version for new consent register entries (`notice`).
+    pub notice: String,
     /// Analysis settings (`[analysis]`).
     pub analysis: Settings,
     /// Program and leading arguments that run `inkinbox analyse`; the capture
@@ -63,6 +65,7 @@ impl App {
             trusted: serve.trusted()?,
             base: serve.base()?,
             logout: serve.logout()?,
+            notice: String::new(),
             serve,
             ctx,
             token,
@@ -516,7 +519,7 @@ fn capture_page(app: &App, url: &str) -> Reply {
     json_reply(
         200,
         &json!({
-            "meta": store::meta(&l), "page": page, "pages": pages, "per_page": SAMPLES_PER_PAGE,
+            "meta": store::corrected_meta(&l, &registry), "page": page, "pages": pages, "per_page": SAMPLES_PER_PAGE,
             "dates": crate::dates::of(&l, &crate::dates::received_index(&ingest::read_log(&app.ctx)), &registry),
             "samples": samples, "routes": counts, "allowed": allowed(&l),
             "analysis": analysis_view(app, &l), "reads_test": reads_test(app, &l),
@@ -680,14 +683,15 @@ fn raw_inkml(app: &App, req: &mut Request, user: &str, file: bool) -> Reply {
 }
 
 /// Record the sender of a ZIP just uploaded in the private consent register:
-/// `{sha256, from, received, subject}`, in the body so that no proxy log
+/// `{sha256, from, received, subject, notice}` (notice defaults to the
+/// configuration's), in the body so that no proxy log
 /// holds them. The reply never repeats them.
 fn consent_entry(app: &App, req: &mut Request, user: &str) -> Reply {
     let body = match json_body(req) {
         Ok(b) => b,
         Err((s, m)) => return error(s, m),
     };
-    let allowed_keys = ["sha256", "from", "received", "subject"];
+    let allowed_keys = ["sha256", "from", "received", "subject", "notice"];
     if !body
         .as_object()
         .is_some_and(|o| o.keys().all(|k| allowed_keys.contains(&k.as_str())))
@@ -698,7 +702,10 @@ fn consent_entry(app: &App, req: &mut Request, user: &str) -> Reply {
         body["from"].as_str(),
         body["received"].as_str(),
         body["subject"].as_str(),
-        None,
+        body["notice"]
+            .as_str()
+            .filter(|n| !n.trim().is_empty())
+            .or(Some(app.notice.as_str())),
     ) {
         Ok(s) => s,
         Err(e) => return error(400, &e),
@@ -806,7 +813,7 @@ pub fn handle(app: &App, req: &mut Request) -> Reply {
                 200,
                 &json!({"user": user, "mode": format!("{:?}", app.serve.auth).to_lowercase(),
                         "csrf": app.csrf, "max_upload_mib": app.serve.max_upload_mib,
-                        "logout_url": app.logout}),
+                        "logout_url": app.logout, "notice": app.notice}),
             ),
             Err((s, m)) => error(s, m),
         },

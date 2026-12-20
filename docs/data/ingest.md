@@ -257,6 +257,38 @@ outside the private root (kit work directories, frozen manifests,
 compute machine), the credits file when the credit was named, and the
 reply to the writer. The operator steps are in [requests.md](requests.md).
 
+**Later changes to an entry or a capture.**
+
+- **Notice version.** `notice` in the configuration is recorded in every
+  new entry (command line and page; the page's *notice version* field is
+  prefilled with it). `--notice V` overrides it on the command line.
+  `inkinbox consent notice ENTRY|SHA256 VERSION` sets or corrects it on an
+  existing entry and adds a dated `notice` event (`old -> new`) to its
+  history.
+- **Credit.** `inkinbox request ADDRESS rename NAME` or `rename
+  --anonymous` changes the credit in the register and the credit line of
+  the `CONSENT.md` (or `NOTE.md`) next to each capture, with the date. The
+  received ZIP is never changed, so its `manifest.json` keeps the original
+  credit; the command says so. The history gets a `credit` event without
+  the name. Dry run without `--confirm`.
+- **Terms.** `inkinbox consent terms [--today YYYY-MM-DD]` lists the
+  entries whose contribution is more than 3 years after the writer's last
+  contribution (same sender address; an entry without an address counts
+  alone; the date received, else the day recorded), to erase with
+  `inkinbox request --entry ID erase --reason expiry`, and the reduced
+  proofs more than 5 years after their erasure. With `--confirm` it purges
+  those proofs and the erasure records older than 5 years, and appends a
+  line without content (`purge`: counts) to `consent/erasures.jsonl`. It
+  never erases a contribution itself.
+- **Capture metadata.** `inkinbox registry correct ID --input METHOD
+  --note TEXT` records an input method the writer declared after the
+  upload, as a dated `[[correction]]` in `registry.toml`
+  ([registry.md](registry.md#corrections)), and adds a line to the
+  capture's `CONSENT.md`. The ZIP and its manifest stay byte-identical. The
+  captures list, the capture page, the words index (`input`,
+  `input_recorded`) and the access export show the corrected value with
+  the recorded one. An erasure removes the corrections with the decisions.
+
 ## Configuration
 
 `inkinbox` reads `$INKCOMMONS_INGEST_CONFIG`, else
@@ -272,6 +304,7 @@ path or hostname: they go in this file only.
 private_root = "/path/to/private"                # or $INKCOMMONS_PRIVATE
 recognition_checkout = "/path/to/inkcommons-recognition"   # optional, maths and multi-line
 rebuild_math = true                              # default; maths and multi-line corpora
+notice = "1.0"                                   # optional; notice version recorded in new consent register entries
 # Capture ids or folders under captures/ holding the maintainer's own ink:
 # evaluation and training allowed privately, never published. Top-level key,
 # so before the first [table].

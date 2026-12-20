@@ -69,3 +69,31 @@ collection address.
 - After an erasure the entry keeps the proof of consent and withdrawal
   (dates, notice version, choices, scope) and a keyed hash of the address;
   a later request from that address finds it.
+
+## Other requests
+
+| Request | Command |
+| --- | --- |
+| Change or remove my credit name | `inkinbox request ADDRESS rename "NAME"` or `rename --anonymous`, check, then `--confirm` |
+| A detail of my capture was wrong (input method) | `inkinbox registry correct ID --input METHOD --note "…"` |
+
+- `rename` updates the register and the notes next to the captures; the
+  received ZIPs keep the original credit in their manifest. Apply the
+  change to the credits file at its next version.
+- `registry correct` records the correction with its date and note; the
+  ZIP stays byte-identical.
+- The notice version of an entry recorded without it, or recorded wrong:
+  `inkinbox consent notice ENTRY VERSION`.
+
+## Terms
+
+To check the terms:
+
+```sh
+inkinbox consent terms             # what is past its term
+inkinbox consent terms --confirm   # purge reduced proofs past 5 years
+```
+
+Contributions listed as past their term (3 years after the writer's last
+contribution) are erased one by one with
+`inkinbox request --entry ID erase --reason expiry`, as above.

@@ -1798,3 +1798,26 @@ fn the_sender_goes_to_the_consent_register_only() {
     let recent = request(&r, "GET", "/api/recent", &proxied(&[]), b"");
     assert!(!recent.body.contains("example.org"));
 }
+
+#[test]
+fn the_capture_page_shows_a_corrected_input_method_with_the_original() {
+    let (r, ids) = start_filed("srv-correct", &[words_zip(true, true, true, false)], |_| {});
+    let ctx = inkcommons_inbox::ingest::Context::new(r.root.clone());
+    let l = inkcommons_inbox::store::open(&ctx, &ids[0]).unwrap();
+    inkcommons_inbox::registry::correct_input(&r.root, &l, "pen-tablet", "declared later", "t")
+        .unwrap();
+    let page = get(&r, &format!("/api/capture?id={}", ids[0]));
+    assert_eq!(page.status, 200, "{}", page.body);
+    let input = &page.json()["meta"]["input"];
+    assert_eq!(input["method"], "pen-tablet");
+    assert_eq!(input["recorded"], "stylus-screen");
+    assert_eq!(input["corrected"]["note"], "declared later");
+    let list = get(&r, "/api/captures");
+    assert!(
+        list.body.contains("\"input_recorded\":\"stylus-screen\""),
+        "{}",
+        list.body
+    );
+    let session = get(&r, "/api/session");
+    assert_eq!(session.json()["notice"], "");
+}

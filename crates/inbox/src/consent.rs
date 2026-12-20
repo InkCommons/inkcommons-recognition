@@ -877,6 +877,16 @@ pub fn export(ctx: &Context, r: &Register, found: &[usize], out: &Path) -> Resul
                     }
                     cap["samples"] = json!(samples);
                     cap["files_in_zip"] = json!(s.files.keys().collect::<Vec<_>>());
+                    if let Some(recorded) = s.capture.as_ref().map(|x| x.input.clone()) {
+                        cap["input"] = match c
+                            .capture_id()
+                            .and_then(|id| registry::corrected(&reg, id, &c.sha256, "input"))
+                        {
+                            Some(x) => json!({"method": x.value, "recorded": recorded,
+                                "corrected": {"at": x.at, "note": x.note}}),
+                            None => json!({"method": recorded}),
+                        };
+                    }
                 }
             }
             captures.push(cap);
@@ -1401,9 +1411,8 @@ pub fn erase(
     // 6. Routing decisions of these captures.
     let decisions = registry::remove(
         &ctx.private_root,
-        |d| {
-            shas.contains(&d.zip_sha256)
-                || folders.contains(d.capture.split('~').next().unwrap_or_default())
+        |capture, sha| {
+            shas.contains(sha) || folders.contains(capture.split('~').next().unwrap_or_default())
         },
         opts.confirm,
     )?;
@@ -1411,8 +1420,8 @@ pub fn erase(
         o.done.push(format!(
             "registry.toml: {}",
             verb(
-                &format!("{decisions} decision(s) removed"),
-                &format!("remove {decisions} decision(s)")
+                &format!("{decisions} decision(s) or correction(s) removed"),
+                &format!("remove {decisions} decision(s) or correction(s)")
             )
         ));
     }
@@ -1517,6 +1526,289 @@ pub fn erase(
         "register entry reduced to the proof of consent and withdrawal; erasure recorded in consent/erasures.jsonl",
         "",
     ));
+    Ok(o)
+}
+
+// ---------------------------------------------------------------------------
+// Notice version, terms and rectification.
+
+/// Set or correct the notice version of an existing entry, named by its id
+/// or by the SHA-256 of its uploaded ZIP. Returns the previous version.
+pub fn set_notice(
+    ctx: &Context,
+    which: &str,
+    version: &str,
+    by: &str,
+) -> Result<Option<String>, String> {
+    let version = Sender::new(None, None, None, Some(version))?
+        .notice
+        .ok_or("give a notice version such as 1.0")?;
+    let mut r = load(&ctx.private_root)?;
+    let which = which.to_ascii_lowercase();
+    let e = r
+        .entries
+        .iter_mut()
+        .find(|e| e.id == which || e.upload.as_ref().is_some_and(|u| u.sha256 == which))
+        .ok_or("no register entry with this id or ZIP SHA-256")?;
+    if e.notice.as_deref() == Some(version.as_str()) {
+        return Err(format!("the notice version is already {version}"));
+    }
+    let old = e.notice.replace(version.clone());
+    let detail = match &old {
+        Some(o) => format!("{o} -> {version}"),
+        None => format!("set to {version}"),
+    };
+    e.history.push(event(by, "notice", &detail));
+    save(&ctx.private_root, &r)?;
+    Ok(old)
+}
+
+/// Years of keeping a contribution after the writer's last contribution.
+pub const CONTRIBUTION_YEARS: u32 = 3;
+/// Years of keeping the reduced proof after the end of processing.
+pub const PROOF_YEARS: u32 = 5;
+
+/// A date `YYYY-MM-DD` plus whole years (29 February stays as written;
+/// dates compare as text).
+fn plus_years(date: &str, years: u32) -> Option<String> {
+    let y: u32 = date.get(..4)?.parse().ok()?;
+    Some(format!("{}{}", y + years, date.get(4..10)?))
+}
+
+/// Day of an entry's contribution: the date received, else the day it was
+/// recorded.
+fn contributed(e: &Entry) -> String {
+    e.received
+        .clone()
+        .unwrap_or_else(|| e.recorded.get(..10).unwrap_or_default().to_string())
+}
+
+/// Entries past their term on `today` (`YYYY-MM-DD`): contributions more than
+/// three years after the writer's last one (same sender address; an entry
+/// without address is its own writer), to erase with `request … erase`, and
+/// reduced proofs more than five years after their erasure, purged here
+/// with `confirm`, as are erasure records older than five years.
+pub fn terms(ctx: &Context, today: &str, confirm: bool, by: &str) -> Result<Outcome, String> {
+    if !valid_date(today) {
+        return Err("--today must be YYYY-MM-DD".into());
+    }
+    let mut r = load(&ctx.private_root)?;
+    let mut o = Outcome {
+        complete: true,
+        ..Outcome::default()
+    };
+    // The writer's last contribution, by sender address.
+    let mut last: BTreeMap<String, String> = BTreeMap::new();
+    for e in r.entries.iter().filter(|e| e.erasure.is_none()) {
+        let key = e.sender.clone().unwrap_or_else(|| e.id.clone());
+        let day = contributed(e);
+        let slot = last.entry(key).or_default();
+        if day > *slot {
+            *slot = day;
+        }
+    }
+    for e in r.entries.iter().filter(|e| e.erasure.is_none()) {
+        let key = e.sender.clone().unwrap_or_else(|| e.id.clone());
+        let end = plus_years(&last[&key], CONTRIBUTION_YEARS).unwrap_or_default();
+        if end.as_str() < today {
+            o.manual.push(format!(
+                "{}: contribution of {}, writer's last contribution {} (term {end}): \
+                 erase with inkinbox request --entry {} erase --reason expiry",
+                e.id,
+                contributed(e),
+                last[&key],
+                e.id
+            ));
+        }
+    }
+    let expired = |e: &Entry| {
+        e.erasure.as_ref().is_some_and(|x| {
+            plus_years(x.at.get(..10).unwrap_or_default(), PROOF_YEARS)
+                .is_some_and(|end| end.as_str() < today)
+        })
+    };
+    let purge: Vec<String> = r
+        .entries
+        .iter()
+        .filter(|e| expired(e))
+        .map(|e| e.id.clone())
+        .collect();
+    for id in &purge {
+        o.done.push(format!(
+            "{id}: reduced proof past its term ({PROOF_YEARS} years after the erasure): {}",
+            if confirm { "purged" } else { "would purge" }
+        ));
+    }
+    let records = dir(&ctx.private_root).join(ERASURES);
+    let lines: Vec<String> = fs::read_to_string(&records)
+        .unwrap_or_default()
+        .lines()
+        .map(str::to_string)
+        .collect();
+    let keep: Vec<&String> = lines
+        .iter()
+        .filter(|l| {
+            let at = serde_json::from_str::<Value>(l).ok().and_then(|v| {
+                v["at"]
+                    .as_str()
+                    .map(|s| s.get(..10).unwrap_or_default().to_string())
+            });
+            !at.and_then(|a| plus_years(&a, PROOF_YEARS))
+                .is_some_and(|end| end.as_str() < today)
+        })
+        .collect();
+    // Earlier purge traces past their term go too, without a new trace.
+    let traces = lines
+        .iter()
+        .filter(|l| l.contains("\"purge\"") && !keep.contains(l))
+        .count();
+    let old = lines.len() - keep.len() - traces;
+    if old > 0 {
+        o.done.push(format!(
+            "consent/erasures.jsonl: {old} record(s) past their term: {}",
+            if confirm { "purged" } else { "would purge" }
+        ));
+    }
+    if confirm {
+        if !purge.is_empty() {
+            r.entries.retain(|e| !purge.contains(&e.id));
+            save(&ctx.private_root, &r)?;
+        }
+        if old + traces > 0 {
+            let text: String = keep.iter().map(|l| format!("{l}\n")).collect();
+            util::replace(&records, text.as_bytes()).map_err(|e| e.to_string())?;
+        }
+        if !purge.is_empty() || old > 0 {
+            // A trace without content that a purge happened.
+            let (_, at) = util::now();
+            util::append_line(
+                &records,
+                &json!({"at": at, "by": by, "purge": {"proofs": purge.len(), "records": old}})
+                    .to_string(),
+            )
+            .map_err(|e| e.to_string())?;
+        }
+    }
+    if o.manual.is_empty() && purge.is_empty() && old == 0 {
+        o.done.push(format!("nothing past its term on {today}"));
+    }
+    Ok(o)
+}
+
+/// Replace the credit line of a generated `CONSENT.md` or `NOTE.md`.
+fn rewrite_credit(text: &str, line: &str) -> String {
+    let mut out = String::new();
+    let mut done = false;
+    for l in text.lines() {
+        if !done && l.starts_with("- Writer credit:") {
+            out.push_str(line);
+            done = true;
+        } else {
+            out.push_str(l);
+        }
+        out.push('\n');
+    }
+    if !done {
+        out.push_str(line);
+        out.push('\n');
+    }
+    out
+}
+
+/// Change the credit of the entries: a new name, or anonymous (`None`).
+/// Updates the register and the generated notes next to the captures; the
+/// received ZIP, whose manifest keeps the original credit, is never changed.
+pub fn rename(
+    ctx: &Context,
+    r: &mut Register,
+    found: &[usize],
+    name: Option<&str>,
+    confirm: bool,
+    by: &str,
+) -> Result<Outcome, String> {
+    let name = match name.map(str::trim) {
+        Some(n) if !capture::short_text(n) => {
+            return Err("the name must be 1 to 64 characters, one line, single spaces".into())
+        }
+        n => n.map(str::to_string),
+    };
+    let mut o = Outcome {
+        complete: true,
+        ..Outcome::default()
+    };
+    let (date, _) = util::now();
+    let credit = if name.is_some() { "named" } else { "anonymous" };
+    let line = match &name {
+        Some(n) => format!(
+            "- Writer credit: named, \"{n}\" (changed on {date} at the writer's request; the \
+             manifest.json in the ZIP keeps the original credit) (private: consent register only)."
+        ),
+        None => format!(
+            "- Writer credit: anonymous (\"InkCommons volunteers\") (changed on {date} at the \
+             writer's request; the manifest.json in the ZIP keeps the original credit)."
+        ),
+    };
+    let mut changed = false;
+    for &i in found {
+        let e = &mut r.entries[i];
+        if e.erasure.is_some() {
+            o.done.push(format!("{}: erased, nothing to rename", e.id));
+            continue;
+        }
+        if e.choices.credit == credit && e.choices.name == name {
+            o.done.push(format!("{}: credit already {credit}", e.id));
+            continue;
+        }
+        for c in &e.captures {
+            let Ok(d) = place_dir(ctx, &c.place) else {
+                continue;
+            };
+            for note in ["CONSENT.md", "NOTE.md"] {
+                let p = d.join(note);
+                if !is_file(&p) {
+                    continue;
+                }
+                if confirm {
+                    let text = fs::read_to_string(&p).map_err(|e| e.to_string())?;
+                    util::replace(&p, rewrite_credit(&text, &line).as_bytes())
+                        .map_err(|e| e.to_string())?;
+                }
+                o.done.push(format!(
+                    "{}/{note}: {}",
+                    c.place,
+                    if confirm {
+                        "credit line updated"
+                    } else {
+                        "would update the credit line"
+                    }
+                ));
+            }
+        }
+        o.done.push(format!(
+            "{}: credit {} {credit} in the consent register",
+            e.id,
+            if confirm { "set to" } else { "would be set to" }
+        ));
+        if confirm {
+            e.choices.credit = credit.to_string();
+            e.choices.name = name.clone();
+            // No name in the history: it outlives an erasure.
+            e.history
+                .push(event(by, "credit", &format!("changed to {credit}")));
+            changed = true;
+        }
+    }
+    if changed {
+        save(&ctx.private_root, r)?;
+    }
+    o.done.push(
+        "The received ZIPs are never changed: their manifest.json keeps the original credit."
+            .into(),
+    );
+    o.manual = vec![
+        "Credits file: apply the change at its next version.".into(),
+        "Reply to the writer to confirm.".into(),
+    ];
     Ok(o)
 }
 

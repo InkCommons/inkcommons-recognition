@@ -363,6 +363,15 @@ pub fn list(ctx: &Context, sort: &str, descending: bool) -> Vec<Value> {
                 },
             };
             row["dates"] = dates;
+            // The writer's later correction of the input method, with the original.
+            if let Some(c) = opened
+                .as_ref()
+                .ok()
+                .and_then(|l| crate::registry::corrected(&registry, &l.id, &l.sha256, "input"))
+            {
+                row["input"] = json!(c.value);
+                row["input_recorded"] = json!(c.original);
+            }
             rows.push(row);
         }
     }
@@ -373,6 +382,17 @@ pub fn list(ctx: &Context, sort: &str, descending: bool) -> Vec<Value> {
     };
     crate::dates::sort(&mut rows, column, descending);
     rows
+}
+
+/// [`meta`] with the input method corrected by the writer, if any.
+pub fn corrected_meta(l: &Loaded, registry: &crate::registry::Registry) -> Value {
+    let mut m = meta(l);
+    if let Some(c) = crate::registry::corrected(registry, &l.id, &l.sha256, "input") {
+        m["input"]["method"] = json!(c.value);
+        m["input"]["recorded"] = json!(c.original);
+        m["input"]["corrected"] = json!({"at": c.at, "note": c.note});
+    }
+    m
 }
 
 /// Metadata of a capture for the page. No path, no contributor name.
