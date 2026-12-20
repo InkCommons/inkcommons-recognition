@@ -21,7 +21,8 @@
   `\setminus`, `\Colon`, ∇, ∮, `\sec`, `\csc` and the negated relations
   (other `\not` uses are still refused). Since `5e3ac96` (#37): `\char`
   codes, Greek capitals drawn like Latin ones read as Latin capitals, as in
-  recognition, and Ɛ. Bold stays plain by the maintainer's decision. None
+  recognition, and Ɛ. Bold is drawn plain for now, pending a maintainer
+  decision (plain, an arrow for vectors, or an underline). None
   of these is in vocabulary v1, so synthetic training still leaves them
   out. Other layers are unchanged.
 - Bases audited: this repository at `045152f` (vocabulary v1,
@@ -83,7 +84,7 @@ In short:
   `8ace193` it also draws the Greek variant forms, plus ψ Γ Θ Λ Φ Ψ.
   Since `5e3ac96` it draws all 81 keyboard rows and reads the editor's
   `\char` and `\Kappa` spellings. It draws 15 of the 16 vector constructs:
-  bold is drawn plain, by the maintainer's decision.
+  bold is drawn plain for now, pending a maintainer decision.
 - The **formula editor** offers almost everything, but most of what it
   writes is rejected downstream. It sends the LaTeX to the engine without
   any rewriting, and the engine is the website's only canonicaliser.
@@ -115,7 +116,7 @@ writes `\vec`, `\overrightarrow` and `\overleftarrow`, and the norm as
 | `\overrightarrow{AB}=\overrightarrow{AC}+\overrightarrow{CB}` | ✗ | ✗ | ✗ | ✓ | ~ | ✗ | as `\overrightarrow` |
 | `\vec{u}\perp\vec{v}` | ✗ | ✗ | ✗ | ✓ | ✗ | ✗ | no `\perp` key |
 | `\vec{u}=k\vec{v}` | ✗ | ✗ | ✗ | ✓ | ~ | ✗ | as `\vec` |
-| `\mathbf{u}`, `\boldsymbol{u}` | ✗ | ✗ | ✗ | ~ | ✗ | ✗ | no key (bold menu turned off); the engine draws it plain, by the maintainer's decision |
+| `\mathbf{u}`, `\boldsymbol{u}` | ✗ | ✗ | ✗ | ~ | ✗ | ✗ | no key (bold menu turned off); the engine draws it plain for now, pending a maintainer decision (plain, an arrow for vectors, or an underline) |
 
 What exists, layer by layer:
 
