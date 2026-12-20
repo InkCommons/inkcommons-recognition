@@ -5,7 +5,8 @@
 # arc functions, Greek letters of v2, conjugates and means (overline),
 # algorithms (assignment arrows), factorial values (digit before ! more often
 # than a letter), probabilities of events, and transfer functions of control
-# engineering (a niche family). Half of the pages write ε and φ as
+# engineering (a niche family), and quantified sentences (\forall, \exists,
+# \Rightarrow, comma-separated clauses). Half of the pages write ε and φ as
 # \varepsilon and \varphi (one form per symbol on a page; the engine draws
 # \epsilon as ϵ and \phi as ϕ), the truth being \epsilon and \phi either
 # way. The engine is pinned in Cargo.toml (inkcommons-cursive 7a5a3e9, which
@@ -13,15 +14,16 @@
 # A new seed. Frozen before any training (see
 # eval/thresholds/m8.12.toml).
 #
-# Template weights (unlisted templates weigh 1; total 70) give these shares of
+# Template weights (unlisted templates weigh 1; total 72) give these shares of
 # pages by domain, kept general: the maintainer's own field (control) is a
 # niche family like the others, not a driver.
 #   analysis (derivatives, integrals, limits, sums, trig., log., ODE,
-#     named and arc functions, partial derivatives, double integrals)  19  27 %
+#     named and arc functions, partial derivatives, double integrals)  19  26 %
 #   algebra and arithmetic (equations, fractions, powers, identities,
-#     inequalities, capital fractions, factorials)                      14  20 %
-#   geometry and vectors (coordinates, Pythagoras, vectors x3)          11  16 %
-#   logic and sets (conditions, sets, equivalences, algorithms)         11  16 %
+#     inequalities, capital fractions, factorials)                      14  19 %
+#   geometry and vectors (coordinates, Pythagoras, vectors x3)          11  15 %
+#   logic and sets (conditions, sets, equivalences, algorithms,
+#     quantified sentences)                                             13  18 %
 #   physics and chemistry notation (physics, Greek quantities x2)        7  10 %
 #   probability and statistics                                           4   6 %
 #   complex numbers (conjugates)                                         2   3 %
@@ -41,7 +43,7 @@ script_scale = [0.55, 0.9]
 grammar = "inksynth-math-3"
 variant_forms = 0.5
 function_letters = 0.5
-template_weights = { integral-bounds = 3.0, named-functions = 3.0, greek-quantities = 3.0, capital-fractions = 3.0, conditions = 3.0, vectors-plane = 3.0, vectors-algebra = 3.0, vectors-physics = 3.0, sets = 3.0, equivalences = 3.0, partial-derivatives = 2.0, double-integrals = 2.0, arc-functions = 2.0, greek-v2 = 3.0, overlines = 2.0, algorithms = 2.0, factorial-values = 2.0, probability = 3.0, control = 2.0 }
+template_weights = { integral-bounds = 3.0, named-functions = 3.0, greek-quantities = 3.0, capital-fractions = 3.0, conditions = 3.0, vectors-plane = 3.0, vectors-algebra = 3.0, vectors-physics = 3.0, sets = 3.0, equivalences = 3.0, partial-derivatives = 2.0, double-integrals = 2.0, arc-functions = 2.0, greek-v2 = 3.0, overlines = 2.0, algorithms = 2.0, factorial-values = 2.0, probability = 3.0, control = 2.0, quantified = 2.0 }
 # Lines are written one under the other, from the left margin.
 [page]
 line_gap = [0.25, 0.6]   # space between lines, in writer sizes
