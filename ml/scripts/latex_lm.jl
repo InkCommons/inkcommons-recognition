@@ -4,7 +4,7 @@
 #
 #   julia --project=ml/test ml/scripts/latex_lm.jl train --base DIR --out DIR \
 #       --corpus FILE... [--seed 11] [--block 128] [--batch 8] [--rate 1e-4]
-#       [--max-tokens 1000000] [--valid-share 0.02] [--checkpoint-minutes 10]
+#       [--micro-batch 8] [--max-tokens 1000000] [--valid-share 0.02] [--checkpoint-minutes 10]
 #   julia --project=ml/test ml/scripts/latex_lm.jl sample --base DIR --model DIR \
 #       --out FILE --count N [--seed 12] [--batch 64] [--max-len 96]
 #
@@ -56,6 +56,7 @@ function train(o)
     base, out = opt(o, "base", ""), opt(o, "out", "")
     seed = num(o, "seed", 11, Int)
     block, batch = num(o, "block", 128, Int), num(o, "batch", 8, Int)
+    micro = num(o, "micro-batch", batch, Int)
     rate, max_tokens = num(o, "rate", 1e-4, Float32), num(o, "max-tokens", 1_000_000, Int)
     valid_share = num(o, "valid-share", 0.02, Float64)
     every = num(o, "checkpoint-minutes", 10, Float64) * 60
@@ -118,11 +119,25 @@ function train(o)
     warm = 100
     for step in start+1:steps
         idx = order[(step-1)*batch+1:step*batch]
-        x = reduce(hcat, blocks[idx])
+        # Gradients summed over micro-batches: the same batch in less memory.
         # Linear warm-up, then cosine decay to a tenth of the rate.
         r = step <= warm ? rate * step / warm : rate * (0.1f0 + 0.9f0 * (1 + cos(Float32(pi) * (step - warm) / max(1, steps - warm))) / 2)
-        l, gs = Flux.withgradient(p -> LatexLM.loss(c, p, x), ps)
-        norm = LatexLM.update!(adam, ps, only(gs); rate = r)
+        l, g = 0f0, nothing
+        for part in Iterators.partition(idx, micro)
+            x = reduce(hcat, blocks[part])
+            lp, gp = Flux.withgradient(p -> LatexLM.loss(c, p, x), ps)
+            w = Float32(length(part) / batch)
+            l += w * lp
+            gp = only(gp)
+            g = g === nothing ? [q === nothing ? nothing : w .* q for q in gp] :
+                [a === nothing ? nothing : a .+ w .* q for (a, q) in zip(g, gp)]
+        end
+        norm = LatexLM.update!(adam, ps, g; rate = r)
+        # Give freed buffers back to the system, so the resident size stays
+        # under the remote host's ceiling.
+        g = nothing
+        GC.gc()
+        Sys.islinux() && ccall(:malloc_trim, Cint, (Csize_t,), 0)
         step % 20 == 0 && logline(log, @sprintf("step %d loss %.4f norm %.3f rate %.2e %s", step, l, norm, r, time()))
         if time() - last > every || step == steps
             step % 200 == 0 || step == steps ? logline(log, @sprintf("step %d valid %.4f", step, vloss())) : nothing

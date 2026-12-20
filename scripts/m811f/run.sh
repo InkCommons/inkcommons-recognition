@@ -85,7 +85,7 @@ for variant in permissive bysa; do
   mkdir -p "$out"
   if [ ! -e "$out/run.json" ]; then
     step "train $variant" ml/scripts/latex_lm.jl train --base "$base" --out "$out" \
-      --corpus "$top/corpus/$variant.txt" --seed 11 --block 128 --batch 8 --rate 1e-4 \
+      --corpus "$top/corpus/$variant.txt" --seed 11 --block 128 --batch 8 --micro-batch 4 --rate 1e-4 \
       --max-tokens 1000000 --checkpoint-minutes 5 >> "$out.log" 2>&1 ||
       { status=1; log "training $variant failed"; continue; }
     log "trained $variant"
