@@ -28,6 +28,28 @@ through anyone who can penalise refusal. Stop if age or freedom to choose is
 in doubt. Exclude children's ink even with parental permission. M5.4 needs
 its own protocol, academic partner and ethics review.
 
+Adults only, in practice:
+
+- **Every entry point says it first.** The capture pages and the
+  contributor path state "adults only" before the first prompt, and the
+  e-mail body repeats the writer's declaration (see
+  [collection by e-mail](#collection-by-e-mail)). Nothing on the site
+  targets minors: no child-oriented wording, no school-level recruitment.
+- **No recruitment through dependence.** The maintainer does not invite
+  their own students, or anyone they grade or supervise, to contribute,
+  even adults, since refusal may not feel free. Generic public links are
+  fine.
+- **The register keeps the declaration.** The consent register records,
+  per contribution, the notice version and that the declaration was made
+  by sending; it never stores a date of birth or an identity document.
+- **If a contribution may come from a minor** (content, writer's message
+  or later notice): run `inkinbox request ADDRESS restrict --confirm` at
+  once so it leaves every training manifest, then
+  `inkinbox request ADDRESS erase --confirm`
+  ([requests runbook](requests.md)), and reply to the sender without
+  asking for proof of age. Models already trained are not recalled, as
+  for any withdrawal; the next training run no longer sees the ink.
+
 Maintainer decisions of 2026-12-19, applied in notice version 1.0:
 
 - **Controller** — Sébastien Celles, the maintainer, as a private

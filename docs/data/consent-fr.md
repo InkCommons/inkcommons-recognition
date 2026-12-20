@@ -27,6 +27,12 @@ choix. Depuis l’e-mail : votre adresse, la date et l’objet, gardés à part
 des tracés pour gérer vos choix et vos demandes. Nous ne gardons ni le
 texte de l’e-mail ni une autre pièce jointe.
 
+**Réservé aux personnes majeures.** Pour contribuer, vous devez avoir au
+moins 18 ans et être majeur là où vous vivez. Si vous êtes mineur,
+n’envoyez rien, même avec l’accord d’un parent. Si nous apprenons qu’une
+contribution vient d’une personne mineure, nous l’écartons aussitôt de
+tout usage et l’effaçons, comme pour un retrait.
+
 **Votre écriture peut vous identifier même sans votre nom.** Évitez tout
 nom, signature ou renseignement personnel. Nous n’utilisons vos données ni
 pour vous identifier, ni pour les vendre, ni pour prendre une décision

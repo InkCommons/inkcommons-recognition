@@ -26,6 +26,11 @@ your address, the date and the subject, kept apart from the ink to handle
 your choices and requests. We keep neither the e-mail text nor any other
 attachment.
 
+**Adults only.** To contribute you must be at least 18 and legally an adult
+where you live. If you are a minor, send nothing, even with a parent's
+permission. If we learn that a contribution comes from a minor, we stop
+every use of it at once and erase it, as for a withdrawal.
+
 **Your handwriting can identify you even without your name.** Omit names,
 signatures and personal details. We never use these data to identify you,
 sell them or make automated decisions about you.
