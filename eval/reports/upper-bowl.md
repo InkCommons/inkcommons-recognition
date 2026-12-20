@@ -31,6 +31,46 @@ The probe finds a down-up-down movement in the upper half, ignoring reversals sm
 
 Compare the measured gap and score at each step. Neither intervention guarantees a monotone gap. Both can change slope, path length and resampling. A change in preference supplies evidence of sensitivity to the upper shape, without isolating closure from those other cues. The lower loop is never edited.
 
+## Optional decoder experiment
+
+`CtcRecognizer::recognize_with_bowls(ink, options, beam)` uses the ordinary model and beam. The report calls it for `autoWithBowls`. The usual decoder and model inputs are unchanged. No model was trained. The thresholds below are exploratory.
+
+- Measure the original samples in screen coordinates. `upperArea` and `lowerArea` are signed areas closed by a straight segment, divided by each part's bounding box area. Positive means clockwise. `recovery` measures how much of the descent the pen climbs back up before lifting. A nonzero area alone does not establish a closed loop.
+- Require an upper area at most −0.15, a lower area at least 0.10 and recovery at least 0.35. Support g on contact or a gap at most 0.35. Support y without contact at a gap of at least 0.65. This leaves an undecided region.
+- Compare the first choice to at most three alternatives, each with more than half its score. Accept only one substitution between g and y or from an isolated 9 to one of these letters. Both alignments must point to the same single stroke, shared with no other non-space character. Protect a 9 next to any non-space character. For a standalone 9 also require the optical CTC score of the whole alternative to be higher.
+- Double the first supported alternative's score, move it and its alignment together and normalise the scores again. The method cannot restore a candidate missing from the beam. It abstains outside Auto and Text, above 4,096 frames or 128 characters and on strokes above 1,024 samples.
+
+The intervention tables keep the original landmarks for measurement. The decoder independently finds landmarks on each altered stroke, so a large cut can also remove its evidence.
+
+## Paired synthetic check
+
+```sh
+cargo run --release --locked -p inkcommons-synth --example bowl_eval -- \
+  "$MODEL/model.safetensors" "$MODEL/model.alphabet.txt" \
+  "$MODEL/lm/fr-4.lm" > "$PRIVATE/synthetic.json"
+```
+
+The check compares top readings and Unicode character edit counts with the same French Auto settings in both branches. It validates every adjusted result against the input. The output includes model file digests and case identifiers.
+
+- Cursive uses all ten hands, seeds 0 through 5, fourteen strings including words and numbers, both original and skewed. For isolated g it also takes the first prefix cut leaving no contact and a gap in [0.15, 0.30], if one exists.
+- The independent curve family varies the starting angle of an ellipse, width, slant and descender depth. Its 9 ends before the upward return. The seed field here is the zero-based index of the parameter combination. These constructed cases probe the heuristic and do not estimate real-world accuracy.
+- The arch family gives g and y the same U-shaped turn and descender, varying only the incoming arc for a fixed width, slant, depth, rightward sweep and exit length. The 9 follows the closed g until it stops at the bottom of the stem. An automated check compares the shared coordinates exactly.
+
+### M2.10 results
+
+Weights `5c3a2c1097428c2fbae88b7da9ba7a6939bca05f2740de89235ceb3bdb46e354`, alphabet `ed1260366d9dd503af7c00ec5aea8cbc778be2aff827bd29d033bdeefc9ccc76`, French LM `34f6780021750194f4d3807ec12df0dd698030660124cb261b4f5cd8b59b6474`.
+
+| Family | Cases | Exact before | Exact after | Top readings changed |
+| --- | ---: | ---: | ---: | ---: |
+| Cursive, including 54 small openings | 1,734 | 1,583 | 1,583 | 0 |
+| Elliptical curves | 420 | 403 | 403 | 0 |
+| Paired arches | 891 | 857 | 857 | 0 |
+| Total | 3,045 | 2,843 | 2,843 | 0 |
+
+All 801 cases containing 9 retained their baseline reading. This includes 57 cases that were already wrong. The paired arches had no direct g/y substitution in the baseline. All 486 g samples were read correctly, 315 of 324 y samples were read correctly and the other nine returned no text. A reranker cannot repair an empty beam.
+
+This run demonstrates neither a general accuracy gain nor adequate coverage of real g/y errors. Keep the option experimental. Unit tests with deliberately close candidates check both directions, near closure, the undecided range, digit protection and alignment preservation.
+
 ## Limits
 
-The landmarks assume a left-to-right hand with a long descender. Joined letters, multi-stroke letters and lead-in hooks may produce incorrect landmarks. Inspect the input before interpreting a result. Do not derive a universal cutoff from one writer. Before changing the decoder, evaluate natural g/y pairs across writers and include real digits, particularly 9, as controls. Keep the existing held-out test set out of tuning.
+The landmarks assume a left-to-right hand with a long descender. Joined letters, multi-stroke letters and lead-in hooks may produce incorrect landmarks. Inspect the input before interpreting a result. Do not derive a universal cutoff from one writer. Before changing the default decoder, evaluate natural g/y pairs across writers and include real digits, particularly 9, as controls. Keep the existing held-out test set out of tuning.
