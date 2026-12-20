@@ -1,4 +1,5 @@
-//! Seeded page generators `inksynth-math-1` and `inksynth-math-2`. A page is
+//! Seeded page generators `inksynth-math-1`, `inksynth-math-2` and
+//! `inksynth-math-3` (vocabulary v2, templates in `formula/v2.rs`). A page is
 //! a short piece of coherent mathematics: an equation solved step by step, a
 //! derivative or an integral worked out, related identities, a formula
 //! applied to numbers. Grammar 1 computes every value, so each line is true.
@@ -8,8 +9,10 @@
 //! with the vocabulary v1 parser. They carry the project's licence and need
 //! no external source.
 
+mod v2;
+
 use fastrand::Rng;
-use inkcommons_math::{latex, Node, Row};
+use inkcommons_math::{latex, Node, Row, Version};
 use std::collections::BTreeSet;
 use std::sync::OnceLock;
 
@@ -20,6 +23,9 @@ pub const GRAMMAR: &str = "inksynth-math-1";
 /// Name of grammar 2 (M8.11e).
 pub const GRAMMAR_2: &str = "inksynth-math-2";
 
+/// Name of grammar 3 (M8.12): grammar 2 and the templates of vocabulary v2.
+pub const GRAMMAR_3: &str = "inksynth-math-3";
+
 /// A page grammar: which templates are drawn, and whether held-out formulas
 /// are refused.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -29,6 +35,9 @@ pub enum Grammar {
     /// `inksynth-math-2`: every template; a line of a held-out prompt list
     /// (maths lists 1 to 4) is left out of its page.
     Two,
+    /// `inksynth-math-3` (M8.12): every template, with those of vocabulary
+    /// v2; held-out lines are left out as in grammar 2.
+    Three,
 }
 
 impl Grammar {
@@ -36,6 +45,7 @@ impl Grammar {
         match name {
             GRAMMAR => Some(Self::One),
             GRAMMAR_2 => Some(Self::Two),
+            GRAMMAR_3 => Some(Self::Three),
             _ => None,
         }
     }
@@ -44,13 +54,23 @@ impl Grammar {
         match self {
             Self::One => GRAMMAR,
             Self::Two => GRAMMAR_2,
+            Self::Three => GRAMMAR_3,
+        }
+    }
+
+    /// The maths vocabulary the grammar writes.
+    pub fn vocabulary(self) -> Version {
+        match self {
+            Self::One | Self::Two => Version::V1,
+            Self::Three => Version::V2,
         }
     }
 
     fn templates(self) -> &'static [(&'static str, Template)] {
         match self {
             Self::One => &TEMPLATES[..GRAMMAR_1_TEMPLATES],
-            Self::Two => TEMPLATES,
+            Self::Two => &TEMPLATES[..GRAMMAR_2_TEMPLATES],
+            Self::Three => TEMPLATES,
         }
     }
 }
@@ -75,6 +95,9 @@ type Template = fn(&mut Rng) -> Vec<String>;
 
 /// Templates of grammar 1: the first entries of [`TEMPLATES`].
 const GRAMMAR_1_TEMPLATES: usize = 20;
+
+/// Templates of grammar 2: the first entries of [`TEMPLATES`].
+const GRAMMAR_2_TEMPLATES: usize = 25;
 
 const TEMPLATES: &[(&str, Template)] = &[
     ("linear-equation", linear_equation),
@@ -103,6 +126,21 @@ const TEMPLATES: &[(&str, Template)] = &[
     ("greek-quantities", greek_quantities),
     ("capital-fractions", capital_fractions),
     ("conditions", conditions),
+    // Grammar 3 only (vocabulary v2).
+    ("vectors-plane", v2::vectors_plane),
+    ("vectors-algebra", v2::vectors_algebra),
+    ("vectors-physics", v2::vectors_physics),
+    ("sets", v2::sets),
+    ("equivalences", v2::equivalences),
+    ("partial-derivatives", v2::partial_derivatives),
+    ("double-integrals", v2::double_integrals),
+    ("arc-functions", v2::arc_functions),
+    ("greek-v2", v2::greek_v2),
+    ("overlines", v2::overlines),
+    ("algorithms", v2::algorithms),
+    ("factorial-values", v2::factorial_values),
+    ("probability", v2::probability),
+    ("control", v2::control),
 ];
 
 /// Template names of a grammar, in sampling order.
@@ -163,7 +201,7 @@ pub fn sample(rng: &mut Rng, limits: Limits, weights: Option<&[f64]>, grammar: G
             .iter()
             .map(|line| latex::parse(line).unwrap_or_else(|e| panic!("{template}: {line}: {e}")))
             .collect();
-        if grammar == Grammar::Two {
+        if grammar != Grammar::One {
             // Leave out the lines that are held-out formulas; the rest of the
             // page stays.
             let keep: Vec<bool> = lines
@@ -1235,7 +1273,7 @@ mod tests {
             }
         }
         assert_eq!(templates.len(), GRAMMAR_1_TEMPLATES);
-        // The grammars of this file write vocabulary v1.
+        // Grammar 1 writes every symbol of vocabulary v1.
         let missing: Vec<_> = inkcommons_math::Version::V1
             .symbols()
             .map(Symbol::latex)
@@ -1364,12 +1402,54 @@ mod tests {
         assert_ne!(run(3), run(4));
     }
 
+    /// Grammar 3 (M8.12) draws every template, writes every symbol of
+    /// vocabulary v2, keeps lines within the limits, never draws a held-out
+    /// formula, and names vocabulary v2; grammars 1 and 2 stay v1.
+    #[test]
+    fn grammar_three_covers_vocabulary_v2() {
+        assert_eq!(Grammar::from_name(GRAMMAR_3), Some(Grammar::Three));
+        assert_eq!(template_names(Grammar::Three).count(), TEMPLATES.len());
+        assert_eq!(Grammar::One.vocabulary(), Version::V1);
+        assert_eq!(Grammar::Two.vocabulary(), Version::V1);
+        assert_eq!(Grammar::Three.vocabulary(), Version::V2);
+        let held = held_out();
+        let mut rng = Rng::with_seed(12);
+        let (mut templates, mut seen) = (BTreeSet::new(), BTreeSet::new());
+        for _ in 0..8000 {
+            let page = sample(&mut rng, LIMITS, None, Grammar::Three);
+            templates.insert(page.template);
+            for row in &page.lines {
+                assert!(row.symbol_count() <= LIMITS.max_symbols);
+                assert!(depth(row) <= LIMITS.max_depth);
+                let text = latex::canonical(row);
+                assert!(!held.contains(&text), "held-out formula drawn: {text}");
+                assert_eq!(
+                    latex::parse(&text).unwrap().without_spans(),
+                    row.without_spans()
+                );
+                for s in LabelGraph::from_tree(row).symbols {
+                    seen.insert(s.symbol.latex());
+                }
+            }
+        }
+        let missing: Vec<_> = template_names(Grammar::Three)
+            .filter(|t| !templates.contains(t))
+            .collect();
+        assert!(missing.is_empty(), "never drawn: {missing:?}");
+        let missing: Vec<_> = Version::V2
+            .symbols()
+            .map(Symbol::latex)
+            .filter(|l| !seen.contains(l))
+            .collect();
+        assert!(missing.is_empty(), "never sampled: {missing:?}");
+    }
+
     #[test]
     fn grammar_two_draws_every_template_covers_the_targets_and_no_held_out_formula() {
         assert_eq!(Grammar::from_name(GRAMMAR_2), Some(Grammar::Two));
         assert_eq!(Grammar::from_name("inksynth-math-9"), None);
         assert_eq!(template_names(Grammar::One).count(), GRAMMAR_1_TEMPLATES);
-        assert_eq!(template_names(Grammar::Two).count(), TEMPLATES.len());
+        assert_eq!(template_names(Grammar::Two).count(), GRAMMAR_2_TEMPLATES);
         let held = held_out();
         assert_eq!(held.len(), 40 + 40 + 40 + 60);
         assert_eq!(diagnostic_held_out().len(), 59);

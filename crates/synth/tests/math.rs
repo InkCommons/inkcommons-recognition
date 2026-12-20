@@ -71,7 +71,7 @@ fn pages_are_reproducible_labelled_by_line_and_split_by_page_and_hand() {
     assert_eq!(manifest["grammar"], "inksynth-math-1");
     assert_eq!(
         manifest["engine_commit"],
-        "4a2259126aa885604786e127d58437106a3b314b"
+        "7a5a3e9fde8961f373aae0b9a1e311b378b88722"
     );
     assert!(corpus["LICENSE"].starts_with("MIT License"));
 

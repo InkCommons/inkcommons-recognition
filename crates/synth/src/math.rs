@@ -12,7 +12,7 @@ use inkcommons_cursive::{
 use inkcommons_eval::texts::{self, Source};
 use inkcommons_math::{latex, LabelGraph, Node, Relation, Row};
 use inkcommons_recognizer::math::{
-    MathAnnotation, MathRegion, MathRelation, MathTruth, MathTruthSymbol, MATH_VOCABULARY,
+    MathAnnotation, MathRegion, MathRelation, MathTruth, MathTruthSymbol,
 };
 use inkcommons_recognizer::{Ink, InkRange, Point, Stroke};
 use serde::{Deserialize, Serialize};
@@ -69,6 +69,12 @@ pub struct FormulaConfig {
     /// so earlier corpora are unchanged.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub function_letters: f64,
+    /// M8.12: probability that a page writes ε as `\varepsilon` (ε), and
+    /// separately φ as `\varphi` (φ), instead of the engine's ϵ and ϕ. One
+    /// form per symbol on a page; the truth is `\epsilon` and `\phi` either
+    /// way. 0 (the default) draws nothing, so earlier corpora are unchanged.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub variant_forms: f64,
 }
 
 impl FormulaConfig {
@@ -147,7 +153,12 @@ impl MathConfig {
             .as_deref()
             .is_some_and(|g| Grammar::from_name(g).is_none())
         {
-            return Err("grammar must be inksynth-math-1 or inksynth-math-2".into());
+            return Err(
+                "grammar must be inksynth-math-1, inksynth-math-2 or inksynth-math-3".into(),
+            );
+        }
+        if !(0.0..=1.0).contains(&f.variant_forms) {
+            return Err("variant_forms must be within [0, 1]".into());
         }
         if !(0.0..=1.0).contains(&f.function_letters) {
             return Err("function_letters must be within [0, 1]".into());
@@ -191,7 +202,52 @@ pub fn split_of(latex: &str, split_seed: u64) -> usize {
 }
 
 /// Function names that a page may write letter by letter (M8.11e).
-const FUNCTIONS: &[&str] = &["\\sin", "\\cos", "\\tan", "\\ln", "\\log", "\\exp"];
+const FUNCTIONS: &[&str] = &[
+    "\\sin", "\\cos", "\\tan", "\\ln", "\\log", "\\exp", "\\arcsin", "\\arccos", "\\arctan",
+];
+
+/// How a page writes some symbols. The truth is the same either way.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Forms {
+    /// Function names written letter by letter (M8.11e).
+    pub letters: bool,
+    /// ε written as `\varepsilon` (the engine draws `\epsilon` as ϵ).
+    pub varepsilon: bool,
+    /// φ written as `\varphi` (the engine draws `\phi` as ϕ).
+    pub varphi: bool,
+}
+
+/// The engine's label for a vocabulary symbol on a page.
+fn engine_label(label: &'static str, forms: Forms) -> &'static str {
+    match label {
+        "\\epsilon" if forms.varepsilon => "\\varepsilon",
+        "\\phi" if forms.varphi => "\\varphi",
+        "\\not\\ni" => "\\notni",
+        other => other,
+    }
+}
+
+/// Whether the engine's truth label `got` is the vocabulary symbol
+/// `expected`. The engine labels one arrow `\vec`, writes `\notni`, and
+/// folds the variant Greek forms onto their letter (v1 aliases, and the
+/// v2 classes ϑ ϖ ϱ ς, which keep their own class here).
+fn same_symbol(expected: &str, got: &str) -> bool {
+    let got = match got {
+        "\\vec" => "\\overrightarrow",
+        "\\notni" => "\\not\\ni",
+        "\\varepsilon" => "\\epsilon",
+        "\\varphi" => "\\phi",
+        other => other,
+    };
+    expected == got
+        || matches!(
+            (expected, got),
+            ("\\vartheta", "\\theta")
+                | ("\\varpi", "\\pi")
+                | ("\\varrho", "\\rho")
+                | ("\\varsigma", "\\sigma")
+        )
+}
 
 /// Engine symbols written for a symbol of the layout graph: the letters of a
 /// function name when `letters`, else one.
@@ -205,45 +261,15 @@ fn engine_symbols(label: &str, letters: bool) -> usize {
 
 /// The engine's tree for a layout tree.
 pub fn engine_row(row: &Row) -> Vec<FormulaNode> {
-    engine_row_with(row, false)
-}
-
-/// Whether the pinned engine can draw a layout: vocabulary v2 decorations
-/// (`\vec`, `\overline`) wait for the engine of the M8.12 grammar.
-pub fn drawable(row: &Row) -> Result<()> {
-    fn any(row: &Row) -> bool {
-        let scripts = |s: &inkcommons_math::Scripts| {
-            s.sub.as_ref().is_some_and(any) || s.sup.as_ref().is_some_and(any)
-        };
-        row.0.iter().any(|node| match node {
-            Node::Decorated { .. } => true,
-            Node::Symbol { scripts: s, .. } => scripts(s),
-            Node::Fraction {
-                numerator,
-                denominator,
-                ..
-            } => any(numerator) || any(denominator),
-            Node::Root {
-                index,
-                radicand,
-                scripts: s,
-                ..
-            } => index.as_ref().is_some_and(any) || any(radicand) || scripts(s),
-        })
-    }
-    if any(row) {
-        return Err(
-            "decorations (vocabulary v2) are not drawn by the pinned cursive engine".into(),
-        );
-    }
-    Ok(())
+    engine_row_with(row, Forms::default())
 }
 
 /// The engine's tree for a layout tree. With `letters`, each function name
 /// becomes its plain letters, the scripts on the last one, so that the
 /// engine writes them as separate letters.
-fn engine_row_with(row: &Row, letters: bool) -> Vec<FormulaNode> {
-    let opt = |row: &Option<Row>| row.as_ref().map(|r| engine_row_with(r, letters));
+fn engine_row_with(row: &Row, forms: Forms) -> Vec<FormulaNode> {
+    let letters = forms.letters;
+    let opt = |row: &Option<Row>| row.as_ref().map(|r| engine_row_with(r, forms));
     row.0
         .iter()
         .flat_map(|node| match node {
@@ -265,7 +291,7 @@ fn engine_row_with(row: &Row, letters: bool) -> Vec<FormulaNode> {
                         .collect()
                 } else {
                     vec![FormulaNode::Symbol {
-                        label: label.to_string(),
+                        label: engine_label(label, forms).to_string(),
                         sub: opt(&scripts.sub),
                         sup: opt(&scripts.sup),
                     }]
@@ -276,8 +302,8 @@ fn engine_row_with(row: &Row, letters: bool) -> Vec<FormulaNode> {
                 denominator,
                 ..
             } => vec![FormulaNode::Fraction {
-                numerator: engine_row_with(numerator, letters),
-                denominator: engine_row_with(denominator, letters),
+                numerator: engine_row_with(numerator, forms),
+                denominator: engine_row_with(denominator, forms),
             }],
             Node::Root {
                 index,
@@ -286,11 +312,26 @@ fn engine_row_with(row: &Row, letters: bool) -> Vec<FormulaNode> {
                 ..
             } => vec![FormulaNode::Root {
                 index: opt(index),
-                radicand: engine_row_with(radicand, letters),
+                radicand: engine_row_with(radicand, forms),
                 sub: opt(&scripts.sub),
                 sup: opt(&scripts.sup),
             }],
-            Node::Decorated { .. } => unreachable!("rejected by `drawable`"),
+            Node::Decorated {
+                decoration,
+                body,
+                scripts,
+                ..
+            } => vec![FormulaNode::Accent {
+                // The canonical spelling: `\vec` over one symbol.
+                label: if decoration.latex() == "\\overrightarrow" && body.symbol_count() == 1 {
+                    "\\vec".to_string()
+                } else {
+                    decoration.latex().to_string()
+                },
+                body: engine_row_with(body, forms),
+                sub: opt(&scripts.sub),
+                sup: opt(&scripts.sup),
+            }],
         })
         .collect()
 }
@@ -428,11 +469,11 @@ fn text_line(text: &str, language: &str, seed: u64, options: &FormulaOptions) ->
 /// as the layout graph does. With `letters`, function names are written as
 /// separate letters (see [`engine_row_with`]), moved close to each other, and
 /// mapped back to one symbol of the graph.
-fn line(row: &Row, seed: u64, options: &FormulaOptions, letters: bool) -> Result<Line> {
+fn line(row: &Row, seed: u64, options: &FormulaOptions, forms: Forms) -> Result<Line> {
+    let letters = forms.letters;
     let graph = LabelGraph::from_tree(row);
     let latex = latex::canonical(row);
-    drawable(row)?;
-    let mut gesture = layout_formula(&engine_row_with(row, letters), seed, options)
+    let mut gesture = layout_formula(&engine_row_with(row, forms), seed, options)
         .map_err(|e| format!("{latex}: {e:?}"))?;
     // The graph symbol of each engine symbol: engine symbols are numbered in
     // reading order, the letters of a name one after the other.
@@ -468,7 +509,12 @@ fn line(row: &Row, seed: u64, options: &FormulaOptions, letters: bool) -> Result
     // Letters written out can number the edges in another order.
     edges.sort_unstable();
     expected_edges.sort_unstable();
-    if labels != expected || edges != expected_edges {
+    let same_labels = labels.len() == expected.len()
+        && labels
+            .iter()
+            .zip(&expected)
+            .all(|(got, e)| same_symbol(e, got));
+    if !same_labels || edges != expected_edges {
         return Err(format!("{latex}: engine symbols differ from the layout graph").into());
     }
     if letters {
@@ -556,13 +602,13 @@ const HABIT_TRIES: usize = 256;
 fn consistent(
     row: &Row,
     options: &FormulaOptions,
-    letters: bool,
+    forms: Forms,
     habits: &mut HashMap<String, u8>,
     rng: &mut Rng,
 ) -> Result<Line> {
     let mut best: Option<(usize, Line)> = None;
     for _ in 0..HABIT_TRIES {
-        let line = line(row, rng.u64(..), options, letters)?;
+        let line = line(row, rng.u64(..), options, forms)?;
         let misses = line
             .habits
             .iter()
@@ -612,6 +658,12 @@ pub fn sample(
     // Drawn only when the config asks for it, so that other corpora draw as
     // before.
     let letters = cfg.formula.function_letters > 0. && rng.f64() < cfg.formula.function_letters;
+    let variant = cfg.formula.variant_forms;
+    let forms = Forms {
+        letters,
+        varepsilon: variant > 0. && rng.f64() < variant,
+        varphi: variant > 0. && rng.f64() < variant,
+    };
     let options = FormulaOptions {
         pen: writer.pen(hand),
         hand,
@@ -642,7 +694,7 @@ pub fn sample(
             let text = &pool[rng.usize(..pool.len())];
             lines.push(text_line(text, &s.language, rng.u64(..), &options)?);
         } else {
-            lines.push(consistent(row, &options, letters, &mut habits, rng)?);
+            lines.push(consistent(row, &options, forms, &mut habits, rng)?);
             // A non-breaking space, as between a value and its unit, moves the
             // symbols after it to the right. Symbols are numbered in reading
             // order, so they are those from the first symbol of the node on.
@@ -727,6 +779,10 @@ pub fn sample(
     }
     if cfg.formula.function_letters > 0. {
         source["function_letters"] = json!(letters);
+    }
+    if cfg.formula.variant_forms > 0. {
+        source["varepsilon"] = json!(forms.varepsilon);
+        source["varphi"] = json!(forms.varphi);
     }
     let xml = inkcommons_inkml::math::write(&ink, &annotation, &[("source", &source.to_string())])?;
     Ok(Sample {
@@ -860,7 +916,7 @@ pub fn generate(
     }
     let manifest = json!({
         "version": 1, "kind": "math", "generator": env!("CARGO_PKG_VERSION"),
-        "engine_commit": engine_commit()?, "grammar": cfg.formula.grammar().name(), "vocabulary": MATH_VOCABULARY,
+        "engine_commit": engine_commit()?, "grammar": cfg.formula.grammar().name(), "vocabulary": cfg.formula.grammar().vocabulary().name(),
         "annotation": inkcommons_inkml::math::TYPE,
         "config_sha256": sha256(config), "config": cfg, "samples": count, "counts": counts,
         "hands": split_hands, "symbol_counts": symbol_counts,

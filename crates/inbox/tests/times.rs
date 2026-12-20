@@ -219,7 +219,7 @@ fn maths_with_and_without_times_are_accepted() {
     let (start, end) = sample_times(&math_v2_zip(), "formula-0001.inkml");
     assert_eq!(
         (start.as_str(), end.as_str()),
-        ("2026-12-19T09:00:00.000Z", "2026-12-19T09:00:02.307Z")
+        ("2026-12-19T09:00:00.000Z", "2026-12-19T09:00:02.274Z")
     );
 }
 

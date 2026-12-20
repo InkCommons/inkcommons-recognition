@@ -426,8 +426,8 @@ fn maths_captures_keep_only_publishable_confirmed_formulas_split_by_prompt_list(
     assert_eq!(
         times,
         [
-            ("2026-12-19T09:00:00.000Z", "2026-12-19T09:00:02.307Z"),
-            ("2026-12-19T09:01:00.000Z", "2026-12-19T09:01:03.506Z")
+            ("2026-12-19T09:00:00.000Z", "2026-12-19T09:00:02.274Z"),
+            ("2026-12-19T09:01:00.000Z", "2026-12-19T09:01:03.377Z")
         ]
     );
     assert_eq!(dev[1]["path"], "valid/00000008.inkml");

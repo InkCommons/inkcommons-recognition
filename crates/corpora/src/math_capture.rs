@@ -1101,7 +1101,7 @@ mod tests {
         let out = dev(&|_, _| {}).unwrap();
         let row = index_row(&out[0], 1, "00000001");
         assert_eq!(row["startedAt"], "2026-12-19T09:00:00.000Z");
-        assert_eq!(row["endedAt"], "2026-12-19T09:00:02.307Z");
+        assert_eq!(row["endedAt"], "2026-12-19T09:00:02.274Z");
         let stamp = "\n    <timestamp xml:id=\"start\" timeString=\"2026-12-19T09:00:00.000Z\"/>";
         // Without times anywhere: accepted, no columns.
         let out = dev(&|m, ink| {
