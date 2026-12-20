@@ -347,7 +347,22 @@ to `test/`, list 2 sessions to `valid/` (dev) and `math-eval-v1` sessions
 (`prompts.list` = `inkcommons-math-eval-prompts`) to `eval-extra/`, each with
 its own `index.jsonl`.
 Nothing is trained or tuned on the test split, whatever the training box
-says. The same session given twice is an error. Formulas are numbered after
+says. Supplying the very same manifest twice remains an error.
+
+A standalone ZIP and a session export can carry the same run with different
+input declarations. After validation, the converter counts the run once if
+all InkML files and `refs.tsv` match byte for byte with the same names, and
+the parsed manifests agree apart from `device` and `input`. Conflicting
+metadata on otherwise identical eligible runs stops conversion. This
+includes a difference in training permission. The retained session uses
+the smaller session identifier. If input methods disagree the corpus
+records `unknown`. The private register keeps any writer corrections.
+When copies are present the output manifest reports
+`excluded.duplicate_sessions` and `excluded.duplicate_formulas`. This
+whole-run check leaves raw archives intact. It does not merge partially
+overlapping runs or drawings that merely share a prompt.
+
+Formulas are numbered after
 sorting by split, session (a hash of the session manifest) and sample
 identifier, so the same inputs give
 the same bytes in any order. A later rule that sends some writers to train
