@@ -1,4 +1,4 @@
-//! Experimental features for an isolated lowercase bowl and descender.
+//! Experimental features for a lowercase bowl and descender.
 //! Measured on original, screen-oriented samples. No ink is rewritten.
 use crate::Point;
 
@@ -179,6 +179,18 @@ impl Bowl {
         })
     }
 }
+/// Optional suggestion from [crate::CtcRecognizer::recognize_with_joined_hint].
+/// This is separate from the ranked recognition and its confidence scores.
+#[derive(Clone, Debug, PartialEq)]
+pub struct JoinedHint {
+    /// Alternative for review. Only the last letter differs.
+    pub text: String,
+    /// Common suffix of the two dense alignments, in original ink coordinates.
+    pub range: crate::InkRange,
+    /// Geometry measured within that suffix.
+    pub evidence: Evidence,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
