@@ -46,6 +46,8 @@ const strings = {
       'counts as that reading. Analyse anyway?',
     saved: 'Recorded', samplesRouted: 'samples', ink: 'Ink', missing: 'missing', extra: 'extra',
     expected: 'expected', mathMetric: 'Token error rate', cer: 'CER', notAnalysed: 'not analysed',
+    diagnosticNote: 'Diagnostic list: dev samples only; test samples are read once, for a final report.',
+    byCategory: 'By category', byStep: 'By step', byVocabulary: 'By vocabulary', step: 'step',
     allowedEval: 'Evaluation allowed', allowedTrain: 'Training allowed', forbidden: 'not allowed',
     priorOn: 'LaTeX prior on, weight',
     theme: 'Theme', themeAuto: 'Auto', themeLight: 'Light', themeDark: 'Dark',
@@ -121,6 +123,8 @@ const strings = {
       'qu’une fois. L’analyser compte comme cette lecture. Analyser quand même ?',
     saved: 'Enregistré', samplesRouted: 'échantillons', ink: 'Encre', missing: 'manquant', extra: 'en trop',
     expected: 'attendu', mathMetric: 'Taux d’erreur sur les jetons', cer: 'CER', notAnalysed: 'non analysée',
+    diagnosticNote: 'Liste diagnostique : échantillons dev seulement ; les échantillons test se lisent une fois, pour un rapport final.',
+    byCategory: 'Par catégorie', byStep: 'Par étape', byVocabulary: 'Par vocabulaire', step: 'étape',
     allowedEval: 'Évaluation permise', allowedTrain: 'Entraînement permis', forbidden: 'non permis',
     priorOn: 'a priori LaTeX activé, poids',
     theme: 'Thème', themeAuto: 'Auto', themeLight: 'Clair', themeDark: 'Sombre',
@@ -1445,6 +1449,30 @@ function renderAnalysis(a, data) {
       .map(([k, v]) => `${k}: ${v.exact}/${v.samples}, ${pct(v.rate)}`).join(' · '));
     cell(row, categoryText(g.categories, 6));
   }
+  // The diagnostic list: one table per tag, every model side by side.
+  const tags = $('diagnostic');
+  tags.replaceChildren();
+  tags.hidden = !a.diagnostic || !a.aggregates;
+  if (a.diagnostic) state.textContent = [state.textContent, t('diagnosticNote')].filter(Boolean).join(' · ');
+  for (const [key, head] of [['by_category', 'byCategory'], ['by_step', 'byStep'], ['by_vocabulary', 'byVocabulary']]) {
+    const models = Object.entries(a.aggregates || {}).filter(([, g]) => g[key]);
+    if (!models.length) continue;
+    const table = el('table', null, 'diagnostic');
+    const headRow = table.createTHead().insertRow();
+    cell(headRow, t(head));
+    for (const [model] of models) cell(headRow, modelName(model));
+    const names = [...new Set(models.flatMap(([, g]) => Object.keys(g[key])))];
+    const tbody = table.createTBody();
+    for (const name of names) {
+      const row = tbody.insertRow();
+      cell(row, key === 'by_step' ? `${t('step')} ${name}` : name);
+      for (const [, g] of models) {
+        const v = g[key][name];
+        cell(row, v ? `${v.exact}/${v.samples}, ${pct(v.rate)}` : '–');
+      }
+    }
+    tags.append(table);
+  }
   return busy;
 }
 
@@ -1686,7 +1714,8 @@ async function analyse() {
   if (!current) return;
   const id = current.meta.id;
   let confirm = '';
-  if (current.reads_test) {
+  // The diagnostic list's analysis reads its dev samples only.
+  if (current.reads_test && !current.analysis?.diagnostic) {
     if (!window.confirm(t('analyseTestWarning'))) return;
     confirm = '&confirm_test=1';
   }

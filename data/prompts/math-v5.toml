@@ -1,0 +1,562 @@
+# Maths prompts for volunteer contributions, list version 5: the broad maths
+# diagnostic list (inkcommons-volunteer-math), written in one session
+# (`?set=5` on the capture page) and scored per category by inkinbox.
+#
+# Each prompt carries:
+# - `split`: `dev` (21 prompts, to the dev split `valid`; inkinbox analyses
+#   them from the capture page) or `test` (38 prompts, read once, for a final
+#   report), as in list 4;
+# - `category`: lookalikes (digit and letter look-alikes, factorials),
+#   exponents, relations, functions, physics, fractions-roots,
+#   big-operators, control (control engineering, about 5 %), logic
+#   (quantified sentences) and vectors-sets;
+# - `step`: the step of the contributor's writing path: 5 simple formulas,
+#   6 structured formulas (fractions, roots, sums, integrals, limits), 7
+#   mathematical sentences (quantifiers, sets, vectors);
+# - `vocabulary`: the maths vocabulary the formula needs, `v1` or `v2`
+#   (ADR 0039): a v1 model cannot read a v2 formula, so reports keep them
+#   apart. The tests check the tag against the canonicaliser.
+#
+# Reference = canonical form of `latex` in vocabulary v2. Decimals are
+# written with a point; the page shows them in its language. French school
+# writing: \leqslant, \geqslant, \varepsilon. Symbols outside v2 are left out
+# (the number sets \mathbb{N} to \mathbb{C}, \ell, \text, *): sets are
+# capitals (E, I, A, B). No formula repeats one of lists 1 to 4 or the
+# Evaluate list, and the synthetic grammars never write one (tests).
+# Identifiers start with `g`, in writing order: step 5, then 6, then 7.
+#
+# Written by the InkCommons project and dedicated to the public domain under
+# CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/).
+
+version = 5
+
+[[prompt]]
+id = "g01"
+split = "dev"
+category = "lookalikes"
+step = 5
+vocabulary = "v1"
+topic = "equation"
+latex = "147 + 9 = 156"
+
+[[prompt]]
+id = "g02"
+split = "dev"
+category = "lookalikes"
+step = 5
+vocabulary = "v1"
+topic = "equation"
+latex = "0.5 \\times 4 = 2"
+
+[[prompt]]
+id = "g03"
+split = "dev"
+category = "lookalikes"
+step = 5
+vocabulary = "v1"
+topic = "equation"
+latex = "z = 2"
+
+[[prompt]]
+id = "g04"
+split = "test"
+category = "lookalikes"
+step = 5
+vocabulary = "v1"
+topic = "equation"
+latex = "q = 9"
+
+[[prompt]]
+id = "g05"
+split = "test"
+category = "lookalikes"
+step = 5
+vocabulary = "v1"
+topic = "equation"
+latex = "b = 6"
+
+[[prompt]]
+id = "g06"
+split = "test"
+category = "lookalikes"
+step = 5
+vocabulary = "v1"
+topic = "equation"
+latex = "l = 1"
+
+[[prompt]]
+id = "g07"
+split = "test"
+category = "lookalikes"
+step = 5
+vocabulary = "v1"
+topic = "equation"
+latex = "x_{0} = 0"
+
+[[prompt]]
+id = "g08"
+split = "test"
+category = "lookalikes"
+step = 5
+vocabulary = "v1"
+topic = "equation"
+latex = "9! = 362880"
+
+[[prompt]]
+id = "g09"
+split = "test"
+category = "lookalikes"
+step = 5
+vocabulary = "v1"
+topic = "equation"
+latex = "n! = n \\times (n - 1)!"
+
+[[prompt]]
+id = "g10"
+split = "dev"
+category = "exponents"
+step = 5
+vocabulary = "v1"
+topic = "power"
+latex = "e^{-x^{2}}"
+
+[[prompt]]
+id = "g11"
+split = "dev"
+category = "exponents"
+step = 5
+vocabulary = "v1"
+topic = "power"
+latex = "u_{n+1} = 2u_{n} + 3"
+
+[[prompt]]
+id = "g12"
+split = "test"
+category = "exponents"
+step = 5
+vocabulary = "v1"
+topic = "power"
+latex = "a^{n} b^{n} = (ab)^{n}"
+
+[[prompt]]
+id = "g13"
+split = "test"
+category = "exponents"
+step = 5
+vocabulary = "v1"
+topic = "power"
+latex = "x_{1}^{2} + x_{2}^{2} = 1"
+
+[[prompt]]
+id = "g14"
+split = "test"
+category = "exponents"
+step = 5
+vocabulary = "v1"
+topic = "power"
+latex = "2^{-3} = \\frac{1}{8}"
+
+[[prompt]]
+id = "g15"
+split = "test"
+category = "exponents"
+step = 5
+vocabulary = "v1"
+topic = "power"
+latex = "y_{i} = a x_{i} + b"
+
+[[prompt]]
+id = "g16"
+split = "dev"
+category = "relations"
+step = 5
+vocabulary = "v1"
+topic = "equation"
+latex = "-1 < x < 1"
+
+[[prompt]]
+id = "g17"
+split = "dev"
+category = "relations"
+step = 5
+vocabulary = "v1"
+topic = "equation"
+latex = "x \\leqslant 3"
+
+[[prompt]]
+id = "g18"
+split = "test"
+category = "relations"
+step = 5
+vocabulary = "v1"
+topic = "equation"
+latex = "a \\neq b"
+
+[[prompt]]
+id = "g19"
+split = "test"
+category = "relations"
+step = 5
+vocabulary = "v1"
+topic = "equation"
+latex = "x = \\pm \\sqrt{2}"
+
+[[prompt]]
+id = "g20"
+split = "test"
+category = "relations"
+step = 5
+vocabulary = "v1"
+topic = "equation"
+latex = "e \\approx 2.718"
+
+[[prompt]]
+id = "g21"
+split = "dev"
+category = "functions"
+step = 5
+vocabulary = "v1"
+topic = "function"
+latex = "\\sin^{2} x + \\cos^{2} x = 1"
+
+[[prompt]]
+id = "g22"
+split = "dev"
+category = "functions"
+step = 5
+vocabulary = "v1"
+topic = "function"
+latex = "\\ln(\\frac{a}{b}) = \\ln a - \\ln b"
+
+[[prompt]]
+id = "g23"
+split = "test"
+category = "functions"
+step = 5
+vocabulary = "v1"
+topic = "function"
+latex = "\\ln(e^{x}) = x"
+
+[[prompt]]
+id = "g24"
+split = "test"
+category = "functions"
+step = 5
+vocabulary = "v1"
+topic = "function"
+latex = "\\tan x = \\frac{\\sin x}{\\cos x}"
+
+[[prompt]]
+id = "g25"
+split = "test"
+category = "functions"
+step = 5
+vocabulary = "v1"
+topic = "function"
+latex = "\\log 1000 = 3"
+
+[[prompt]]
+id = "g26"
+split = "dev"
+category = "physics"
+step = 5
+vocabulary = "v1"
+topic = "physics"
+latex = "E_{m} = E_{c} + E_{p}"
+
+[[prompt]]
+id = "g27"
+split = "dev"
+category = "physics"
+step = 5
+vocabulary = "v1"
+topic = "physics"
+latex = "W = F d \\cos \\alpha"
+
+[[prompt]]
+id = "g28"
+split = "test"
+category = "physics"
+step = 5
+vocabulary = "v1"
+topic = "physics"
+latex = "p V = n R T"
+
+[[prompt]]
+id = "g29"
+split = "test"
+category = "physics"
+step = 5
+vocabulary = "v1"
+topic = "physics"
+latex = "v = \\frac{\\Delta x}{\\Delta t}"
+
+[[prompt]]
+id = "g30"
+split = "test"
+category = "physics"
+step = 5
+vocabulary = "v1"
+topic = "physics"
+latex = "R_{eq} = R_{1} + R_{2}"
+
+[[prompt]]
+id = "g31"
+split = "dev"
+category = "fractions-roots"
+step = 6
+vocabulary = "v1"
+topic = "fraction"
+latex = "\\frac{1}{1 + \\frac{1}{x}}"
+
+[[prompt]]
+id = "g32"
+split = "dev"
+category = "fractions-roots"
+step = 6
+vocabulary = "v1"
+topic = "root"
+latex = "\\sqrt{x^{2} + 1}"
+
+[[prompt]]
+id = "g33"
+split = "test"
+category = "fractions-roots"
+step = 6
+vocabulary = "v1"
+topic = "root"
+latex = "\\sqrt[3]{8} = 2"
+
+[[prompt]]
+id = "g34"
+split = "test"
+category = "fractions-roots"
+step = 6
+vocabulary = "v1"
+topic = "fraction"
+latex = "\\frac{\\frac{a}{b}}{\\frac{c}{d}} = \\frac{ad}{bc}"
+
+[[prompt]]
+id = "g35"
+split = "test"
+category = "fractions-roots"
+step = 6
+vocabulary = "v1"
+topic = "root"
+latex = "\\cos \\frac{\\pi}{6} = \\frac{\\sqrt{3}}{2}"
+
+[[prompt]]
+id = "g36"
+split = "test"
+category = "fractions-roots"
+step = 6
+vocabulary = "v1"
+topic = "root"
+latex = "x = \\frac{-b - \\sqrt{\\Delta}}{2a}"
+
+[[prompt]]
+id = "g37"
+split = "dev"
+category = "big-operators"
+step = 6
+vocabulary = "v1"
+topic = "sum"
+latex = "\\sum_{k=0}^{n} 2^{k} = 2^{n+1} - 1"
+
+[[prompt]]
+id = "g38"
+split = "dev"
+category = "big-operators"
+step = 6
+vocabulary = "v1"
+topic = "limit"
+latex = "\\lim_{x \\to +\\infty} \\frac{1}{x} = 0"
+
+[[prompt]]
+id = "g39"
+split = "test"
+category = "big-operators"
+step = 6
+vocabulary = "v1"
+topic = "integral"
+latex = "\\int_{0}^{2} (3 - t) \\, dt = 4"
+
+[[prompt]]
+id = "g40"
+split = "test"
+category = "big-operators"
+step = 6
+vocabulary = "v1"
+topic = "sum"
+latex = "\\prod_{k=1}^{3} (1 + k) = 24"
+
+[[prompt]]
+id = "g41"
+split = "test"
+category = "big-operators"
+step = 6
+vocabulary = "v1"
+topic = "sum"
+latex = "\\sum_{i=1}^{4} i^{2} = 30"
+
+[[prompt]]
+id = "g42"
+split = "test"
+category = "big-operators"
+step = 6
+vocabulary = "v1"
+topic = "limit"
+latex = "\\lim_{n \\to +\\infty} (1 + \\frac{1}{n})^{n} = e"
+
+[[prompt]]
+id = "g43"
+split = "dev"
+category = "control"
+step = 6
+vocabulary = "v1"
+topic = "physics"
+latex = "H(p) = \\frac{1}{1 + \\tau p}"
+
+[[prompt]]
+id = "g44"
+split = "test"
+category = "control"
+step = 6
+vocabulary = "v1"
+topic = "physics"
+latex = "G(p) = \\frac{K}{1 + \\tau p}"
+
+[[prompt]]
+id = "g45"
+split = "test"
+category = "control"
+step = 6
+vocabulary = "v1"
+topic = "physics"
+latex = "\\omega_{0} = \\frac{1}{\\sqrt{L C}}"
+
+[[prompt]]
+id = "g46"
+split = "dev"
+category = "logic"
+step = 7
+vocabulary = "v2"
+topic = "logic"
+latex = "\\forall x \\in I,\\ f(x) \\geqslant 0"
+
+[[prompt]]
+id = "g47"
+split = "dev"
+category = "logic"
+step = 7
+vocabulary = "v2"
+topic = "logic"
+latex = "\\exists M > 0,\\ \\forall x \\in I,\\ |f(x)| \\leqslant M"
+
+[[prompt]]
+id = "g48"
+split = "dev"
+category = "logic"
+step = 7
+vocabulary = "v2"
+topic = "logic"
+latex = "\\exists!\\, x \\in I,\\ g(x) = 0"
+
+[[prompt]]
+id = "g49"
+split = "test"
+category = "logic"
+step = 7
+vocabulary = "v2"
+topic = "logic"
+latex = "\\forall \\varepsilon > 0,\\ \\exists N \\geqslant 0,\\ \\forall n \\geqslant N,\\ |u_{n} - L| < \\varepsilon"
+
+[[prompt]]
+id = "g50"
+split = "test"
+category = "logic"
+step = 7
+vocabulary = "v2"
+topic = "logic"
+latex = "\\forall (x, y) \\in E^{2},\\ f(x) = f(y) \\Rightarrow x = y"
+
+[[prompt]]
+id = "g51"
+split = "test"
+category = "logic"
+step = 7
+vocabulary = "v2"
+topic = "logic"
+latex = "\\forall \\varepsilon > 0,\\ \\exists \\delta > 0,\\ \\forall x \\in I,\\ |x - a| < \\delta \\Rightarrow |f(x) - f(a)| < \\varepsilon"
+
+[[prompt]]
+id = "g52"
+split = "test"
+category = "logic"
+step = 7
+vocabulary = "v2"
+topic = "logic"
+latex = "\\nexists x \\in E,\\ x^{2} + 1 = 0"
+
+[[prompt]]
+id = "g53"
+split = "test"
+category = "logic"
+step = 7
+vocabulary = "v2"
+topic = "logic"
+latex = "\\neg (\\forall x \\in E,\\ P(x)) \\Leftrightarrow \\exists x \\in E,\\ \\neg P(x)"
+
+[[prompt]]
+id = "g54"
+split = "dev"
+category = "vectors-sets"
+step = 7
+vocabulary = "v2"
+topic = "logic"
+latex = "\\overrightarrow{AB} + \\overrightarrow{BC} = \\overrightarrow{AC}"
+
+[[prompt]]
+id = "g55"
+split = "dev"
+category = "vectors-sets"
+step = 7
+vocabulary = "v2"
+topic = "logic"
+latex = "A \\cup B = B \\cup A"
+
+[[prompt]]
+id = "g56"
+split = "test"
+category = "vectors-sets"
+step = 7
+vocabulary = "v2"
+topic = "logic"
+latex = "\\lVert \\vec{u} \\rVert = 5"
+
+[[prompt]]
+id = "g57"
+split = "test"
+category = "vectors-sets"
+step = 7
+vocabulary = "v2"
+topic = "logic"
+latex = "\\vec{u} \\cdot \\vec{v} = 0"
+
+[[prompt]]
+id = "g58"
+split = "test"
+category = "vectors-sets"
+step = 7
+vocabulary = "v2"
+topic = "logic"
+latex = "A \\cap B \\subset A"
+
+[[prompt]]
+id = "g59"
+split = "test"
+category = "vectors-sets"
+step = 7
+vocabulary = "v2"
+topic = "logic"
+latex = "x \\notin A \\cup B \\Rightarrow x \\notin A"

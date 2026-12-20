@@ -180,7 +180,7 @@ pub fn reserved(c: &crate::capture::Capture) -> Option<&'static str> {
 }
 
 /// Whether a capture's samples carry their prompt's split: multi-line
-/// captures and maths list 4 (`math-v4`, dev and test prompts in one list).
+/// captures and maths lists 4 and 5 (`math-v4`, `math-v5`: dev and test prompts in one list).
 fn per_sample(c: &crate::capture::Capture) -> bool {
     c.kind == Kind::Multiline || c.samples.iter().any(|s| s.split.is_some())
 }
@@ -195,11 +195,24 @@ fn sample_split(s: &crate::capture::Sample) -> Option<&'static str> {
     }
 }
 
-/// A maths capture on a final test list (`math-v1`, `math-v3`), a `math-v4`
+/// A maths capture on a final test list (`math-v1`, `math-v3`), a `math-v4` or `math-v5`
 /// capture or a multi-line capture with any sample on a test prompt: read once only, by
 /// the training agent's final report, never analysed from the page.
 pub fn test_list(c: &crate::capture::Capture) -> bool {
     reserved(c) == Some("test")
+}
+
+/// A capture of the maths diagnostic list (`math-v5`): its dev samples are
+/// analysed from the page and scored per category; its test samples are
+/// never read there, they stay read once only for a final report.
+pub fn diagnostic(c: &crate::capture::Capture) -> bool {
+    c.kind == Kind::Math && c.list == "math-v5"
+}
+
+/// Whether the page's analysis may read a sample: every confirmed sample,
+/// except the test samples of a diagnostic capture.
+pub fn page_readable(c: &crate::capture::Capture, s: &crate::capture::Sample) -> bool {
+    s.confirmed && !(diagnostic(c) && s.split == Some("test"))
 }
 
 /// Evaluation splits a capture may go to. Maths prompt lists fix it: test,

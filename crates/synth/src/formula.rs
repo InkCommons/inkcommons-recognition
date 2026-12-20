@@ -112,7 +112,8 @@ pub fn template_names(grammar: Grammar) -> impl Iterator<Item = &'static str> {
 
 /// Canonical forms of every prompt of the held-out maths lists (versions 1 to
 /// 4 of `inkcommons-math-prompts`): test and dev formulas that no synthetic
-/// line of grammar 2 may be.
+/// line of grammar 2 may be. Frozen for M8.11e: list 5 is in
+/// [`diagnostic_held_out`].
 pub fn held_out() -> &'static BTreeSet<String> {
     static HELD: OnceLock<BTreeSet<String>> = OnceLock::new();
     HELD.get_or_init(|| {
@@ -123,6 +124,23 @@ pub fn held_out() -> &'static BTreeSet<String> {
                     .expect("known list")
                     .prompts
             })
+            .map(|p| p.canonical)
+            .collect()
+    })
+}
+
+/// Canonical forms of the diagnostic list (version 5 of
+/// `inkcommons-math-prompts`, dev and test prompts). Grammar 2 stays as
+/// registered for M8.11e; grammars after it must leave these out too.
+#[allow(dead_code)] // Grammar 3 (M8.12) uses it.
+pub fn diagnostic_held_out() -> &'static BTreeSet<String> {
+    static HELD: OnceLock<BTreeSet<String>> = OnceLock::new();
+    HELD.get_or_init(|| {
+        use inkcommons_eval::math_prompts;
+        math_prompts::list_in(math_prompts::LIST_ID, 5)
+            .expect("known list")
+            .prompts
+            .into_iter()
             .map(|p| p.canonical)
             .collect()
     })
@@ -1354,6 +1372,7 @@ mod tests {
         assert_eq!(template_names(Grammar::Two).count(), TEMPLATES.len());
         let held = held_out();
         assert_eq!(held.len(), 40 + 40 + 40 + 60);
+        assert_eq!(diagnostic_held_out().len(), 59);
         let mut rng = Rng::with_seed(11);
         let (mut templates, mut tokens) = (BTreeSet::new(), BTreeMap::new());
         let mut lines = 0;

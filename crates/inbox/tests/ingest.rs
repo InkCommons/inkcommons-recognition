@@ -961,6 +961,35 @@ fn list_four_captures_are_test_with_any_test_prompt_else_dev() {
 }
 
 #[test]
+fn diagnostic_list_captures_route_per_prompt_and_read_dev_samples_only() {
+    // g01 to g03 are dev prompts; g04, g05 test.
+    let ctx = context("math-v5");
+    let r = ingest_bytes(
+        &ctx,
+        &math_list_zip(5, ["g01", "g04", "g05"]),
+        "set5.zip",
+        "alice",
+    );
+    assert_eq!(r["status"], "accepted", "{r}");
+    assert_eq!(r["list"], "math-v5");
+    assert_eq!(r["split"], "test");
+    let id = r["destination"]
+        .as_str()
+        .unwrap()
+        .trim_start_matches("captures/");
+    let l = inkcommons_inbox::store::open(&ctx, id).unwrap();
+    assert!(inkcommons_inbox::registry::diagnostic(&l.capture));
+    let readable: Vec<_> = l
+        .capture
+        .samples
+        .iter()
+        .filter(|s| inkcommons_inbox::registry::page_readable(&l.capture, s))
+        .map(|s| s.prompt.as_str())
+        .collect();
+    assert_eq!(readable, ["g01"]);
+}
+
+#[test]
 fn session_zips_file_each_run_as_its_own_capture_linked_by_the_session() {
     let ctx = context("session");
     let r = ingest_bytes(&ctx, &session_zip(), "inkcommons-session.zip", "alice");

@@ -1462,6 +1462,42 @@ fn the_maths_font_is_served_from_this_origin_with_its_checksum() {
 }
 
 #[test]
+fn the_diagnostic_list_is_analysed_on_its_dev_samples_per_category() {
+    // g01 dev, g04 and g05 test: a test capture, yet analysed from the page.
+    let (r, ids) = start_filed(
+        "srv-diagnostic",
+        &[math_list_zip(5, ["g01", "g04", "g05"])],
+        |app| app.analyse_command = vec!["true".into()],
+    );
+    let id = &ids[0];
+    let ctx = inkcommons_inbox::ingest::Context::new(r.root.clone());
+    let l = inkcommons_inbox::store::open(&ctx, id).unwrap();
+    std::fs::create_dir_all(&l.analysis_dir).unwrap();
+    // Results with a reading of a test sample, put there by hand: it does
+    // not reach the page; the dev sample's does.
+    std::fs::write(
+        l.analysis_dir.join("results.json"),
+        json!({"zip_sha256": l.sha256,
+               "aggregates": {"m": {"samples": 1, "by_category": {"lookalikes": {"samples": 1, "exact": 1, "rate": 0.0}}}},
+               "samples": {"formula-0001": {"models": {"m": {"top": "x"}}},
+                           "formula-0002": {"models": {"m": {"top": "y"}}}}})
+        .to_string(),
+    )
+    .unwrap();
+    let d = get(&r, &format!("/api/capture?id={id}")).json();
+    assert_eq!(d["analysis"]["diagnostic"], true);
+    assert_eq!(d["analysis"]["enabled"], true);
+    assert!(d["analysis"]["blocked"].is_null());
+    assert_eq!(
+        d["analysis"]["aggregates"]["m"]["by_category"]["lookalikes"]["exact"],
+        1
+    );
+    assert_eq!(d["samples"][0]["analysis"]["m"]["top"], "x");
+    assert!(d["samples"][1]["analysis"].is_null());
+    assert!(d["samples"][2]["analysis"].is_null());
+}
+
+#[test]
 fn final_test_lists_are_never_analysed_from_the_page() {
     // math-v1 (test), even with every switch on and the warning confirmed.
     let (r, ids) = start_filed("srv-test-list", &[math_v1_zip()], |app| {
