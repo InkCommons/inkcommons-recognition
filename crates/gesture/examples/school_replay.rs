@@ -45,7 +45,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let manifest = json!({
         "word": word, "hands": HANDS.map(FrenchHand::name), "seed": SEED.to_string(),
         "gesture": env!("CARGO_PKG_VERSION"), "profile": 1,
-        "cursive": "7a5a3e9fde8961f373aae0b9a1e311b378b88722",
+        "cursive": "70245e9b2f72606c13245925eecc9f82ece55368",
         "pen": "preset", "style": "default", "settings": settings, "svgSlowdown": SLOWDOWN
     });
     fs::write(

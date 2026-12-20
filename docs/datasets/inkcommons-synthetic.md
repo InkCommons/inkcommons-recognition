@@ -230,6 +230,48 @@ The M2.6b corpus used the M2.4c tablet profile with 7,000 samples, seed
 2606, word probability 0.85 and the same split seed, so validation uses
 the anglaise hand and test the connected hand.
 
+## Inline measurements and comparisons (M2.7d)
+
+Use the extended numeric register **instead of** `data/texts-numeric.toml`
+when preparing a run with the seven additional targets `² ³ ± ÷ ≤ ≥ µ`.
+Both registers include the original 12,000 training prompts. The extended
+one adds 641 more. The source is the same MIT-licensed
+[numeric generator](../../crates/synth/src/numeric.rs). No external data
+or handwritten samples are needed.
+
+| Language | Added training words | Added training lines |
+| --- | ---: | ---: |
+| French | 150 | 176 |
+| English | 172 | 143 |
+
+```bash
+cargo build --locked --release -p inkcommons-synth -p inkcommons-eval
+out=data/generated/m27d
+target/release/inksynth numeric-texts --extended --out "$out"
+target/release/inkrec check-texts "$out/texts-numeric-extended.toml" --training-chars
+target/release/inksynth --config data/synth/m29/numeric.toml \
+  --texts "$out/texts-numeric-extended.toml" --out "$out/smoke" --limit 100
+```
+
+Changing the set of accepted characters during the random draw would
+move prompts between splits. The generator replays the original draw
+at seed 1729 with the original exclusions. Only then does it consider
+the 757 rows in the pending pool, including candidates rejected during
+the evaluation draw. These candidates never entered an evaluation list.
+It orders them by the SHA-256 of `1729<TAB>language<TAB>prompt`, folds
+equivalent symbols, and keeps one prompt per normalised key across both
+languages, ignoring spaces. It appends to training only. Validation,
+test and [separate evaluation](../../data/texts-numeric-eval.toml) prompts
+stay fixed. The original registers on disk remain available for old runs.
+
+Following [ADR 0026](../adr/0026-output-types.md), the training labels use
+`≤ ≥ -` for `⩽ ⩾ −`. In this register an odd sample seed draws the slanted
+lower bar on inequalities. Each sign occupies one character in the
+InkML truth and retains its span. The smoke run checks the generator.
+A training run still needs the applicable held-out token exclusions, a
+model head extended by scalar and an evaluation against the frozen splits.
+No released model changes when generating this register.
+
 ## Mark orders from truth spans
 
 `inkrec truth-order CORPUS SPLIT school|letter OUT.tsv` exports two
