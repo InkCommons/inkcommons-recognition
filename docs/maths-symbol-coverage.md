@@ -4,8 +4,8 @@
 - Scope: the symbols the on-screen maths keyboard of the formula editor in
   the website demo offers, and vectors as used in French secondary school
   and physics.
-- Update: the Engine column follows `inkcommons-cursive` at `a3a432d`
-  (#32). Since `8ace193` (#28): own forms for ϵ ϑ ϕ ϖ ϱ ς, labelled as their
+- Update: the Engine column follows `inkcommons-cursive` at `e303c0e`
+  (#35). Since `8ace193` (#28): own forms for ϵ ϑ ϕ ϖ ϱ ς, labelled as their
   v1 letter, and ψ Γ Θ Λ Φ Ψ in the formula path. Since `1831a5c` (#26): an
   empty group or an editor placeholder is an empty box. Since `0b4ac02`: a
   prime is a full-size stroke at the top right of its base, `f^{\prime}` is
@@ -14,8 +14,11 @@
   `\overrightarrow`, `\overleftarrow`, `\overline`, `\underline`, ‖, ∧,
   ⊥, ı, ȷ, `;` and `:` in formulas, ∗ for `\ast`, and `\mathrm{abs}(x)`
   written between bars. Since `a3a432d` (#32): `\doubleprime` and ″ are two
-  primes. None of these is in vocabulary v1, so synthetic training still
-  leaves them out. Other layers are unchanged.
+  primes. Since `bca0425` (#33): logic, sets, ∂, ∬ and the arc and
+  hyperbolic functions. Since `39bb8c4` (#34): ζ η ι κ ϰ ν ξ υ χ ο Ξ Υ.
+  Since `e303c0e` (#35): `pmatrix`, `bmatrix` and `vmatrix`. None of these
+  is in vocabulary v1, so synthetic training still leaves them out. Other
+  layers are unchanged.
 - Bases audited: this repository at `045152f` (vocabulary v1,
   `inksynth-math-1`, the M8.11c prior), `inkcommons-cursive` at `6cc067b` (the
   website embeds `60cc5a8d`, which has the same symbol list), and
@@ -49,7 +52,7 @@ Vectors, 16 constructs:
 | Vocabulary v1 and canonicaliser | 0 | 2 | 14 |
 | Synthetic grammar (inksynth-math-1) | 0 | 2 | 14 |
 | LaTeX prior (M8.11c) | 0 | 2 | 14 |
-| Cursive engine (formula path) | 14 | 1 | 1 |
+| Cursive engine (formula path) | 15 | 1 | 0 |
 | Formula editor round trip | 0 | 11 | 5 |
 | Capture prompt lists | 0 | 0 | 16 |
 
@@ -60,8 +63,8 @@ The other keyboard symbols, 81 rows:
 | Vocabulary v1 and canonicaliser | 35 | 4 | 42 |
 | Synthetic grammar (inksynth-math-1) | 35 | 3 | 43 |
 | LaTeX prior (M8.11c) | 35 | 3 | 43 |
-| Cursive engine (formula path) | 52 | 13 | 16 |
-| Formula editor round trip | 34 | 45 | 2 |
+| Cursive engine (formula path) | 79 | 1 | 1 |
+| Formula editor round trip | 35 | 44 | 2 |
 | Capture prompt lists | 27 | 0 | 54 |
 
 In short:
@@ -72,10 +75,11 @@ In short:
   alphabet and all of vectors. The canonicaliser rejects them by design: the
   spec places accents, vector arrows, matrices and environments outside v1.
 - The **cursive engine** draws the same set in its formula path. Since
-  `8ace193` it also draws the Greek variant forms, plus ψ Γ Θ Λ Φ Ψ. The
-  other missing Greek letters have glyphs only in its plain-text path. Since
-  `94097dd` it draws 14 of the 16 vector constructs; only the column vector
-  is missing, and bold is still drawn plain.
+  `8ace193` it also draws the Greek variant forms, plus ψ Γ Θ Λ Φ Ψ.
+  Since `e303c0e` it draws 79 of the 81 keyboard rows; `\Colon` and Ɛ
+  (`\char"0190`) are missing, and it still rejects the editor's `\char`
+  and `\Kappa` spellings. It draws 15 of the 16 vector constructs: only bold
+  is still drawn plain.
 - The **formula editor** offers almost everything, but most of what it
   writes is rejected downstream. It sends the LaTeX to the engine without
   any rewriting, and the engine is the website's only canonicaliser.
@@ -102,7 +106,7 @@ writes `\vec`, `\overrightarrow` and `\overleftarrow`, and the norm as
 | `\vec{0}` | ✗ | ✗ | ✗ | ✓ | ~ | ✗ | `\vec` option over `0` |
 | `\vec{\imath}` `\vec{\jmath}` `\vec{k}` | ✗ | ✗ | ✗ | ✓ | ✗ | ✗ | no key for ı ȷ (the `i` key gives `\imaginaryI`) |
 | `\vec{e}_x` | ✗ | ✗ | ✗ | ✓ | ~ | ✗ | `\vec` option plus the subscript key |
-| `\begin{pmatrix}x\\y\end{pmatrix}` | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | no matrix key; the editor menu is turned off |
+| `\begin{pmatrix}x\\y\end{pmatrix}` | ✗ | ✗ | ✗ | ✓ | ✗ | ✗ | no matrix key; the editor menu is turned off. The engine writes pmatrix, bmatrix and vmatrix since `e303c0e` |
 | `(x\,;y)` | ✗ | ✗ | ✗ | ✓ | ~ | ✗ | `;` is Shift on `,`; no `\,` key |
 | `\overrightarrow{AB}=\overrightarrow{AC}+\overrightarrow{CB}` | ✗ | ✗ | ✗ | ✓ | ~ | ✗ | as `\overrightarrow` |
 | `\vec{u}\perp\vec{v}` | ✗ | ✗ | ✗ | ✓ | ✗ | ✗ | no `\perp` key |
@@ -126,8 +130,8 @@ What exists, layer by layer:
   only in the text path, and so does `;`. There is no multi-row layout
   (parentheses do stretch to the height of their content). `\mathbf{u}` is
   drawn as `u`, and the bold is lost without a warning. (Audit state. Since
-  `94097dd`, cursive #31, the engine has all of this except the multi-row
-  layout and the bold; see (a).)
+  `94097dd` and `e303c0e`, cursive #31 and #35, the engine has all of this
+  except the bold; see (a).)
 - **Editor.** See the table. Its context menu is turned off in the demo,
   so its insert-matrix and bold entries are not available.
 - **Lists.** Zero prompts. A vector prompt cannot be added to a checked list
@@ -176,7 +180,8 @@ Drafted as [ADR 0039](adr/0039-math-vocabulary-v2.md), status proposed.
 
 ### (a) Cursive engine work (sent to the engine agent)
 
-Done in `inkcommons-cursive` #31 (`94097dd`), except the column vector. The
+Done in `inkcommons-cursive` #31 (`94097dd`); the column vector in #35
+(`e303c0e`). The
 label graph puts the group Below the mark (Above for `\underline`), as in
 the vocabulary v2 draft.
 
@@ -290,7 +295,7 @@ they need a multi-row layout).
 | `\sin` `\cos` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | `\sin`, `\cos` |  |
 | `\tan` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | `\tan` | in 2 of 160 prompts |
 | `\sin^{-1}` `\cos^{-1}` `\tan^{-1}` | ✓ | ✗ | ✗ | ✓ | ✓ | ✗ | Shift: `\sin^{-1}` | a function with a superscript; the grammar never writes `^ { - 1 }` after a function |
-| `\arcsin` `\arccos` `\arctan` | ✗ | ✗ | ✗ | ✗ | ~ | ✗ | `\arctan` (option only) | no key for `\arcsin`, `\arccos` |
+| `\arcsin` `\arccos` `\arctan` | ✗ | ✗ | ✗ | ✓ | ~ | ✗ | `\arctan` (option only) | no key for `\arcsin`, `\arccos`; the engine writes all three since `bca0425` |
 | `\ln` `\log` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | `\ln`, `\log` |  |
 | `\log_{10}` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | Shift: `\log_{10}` |  |
 | `\exp` | ✓ | ✓ | ✓ | ✓ | ~ | ✓ | `\exp\left(#0\right)` | 130 of 76,300 grammar lines; an empty placeholder blocks the rewrite (site fix) |
@@ -306,29 +311,29 @@ they need a multi-row layout).
 | --- | :-: | :-: | :-: | :-: | :-: | :-: | --- | --- |
 | `\|x\|` (absolute value) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | `\left\vert#0\right\vert` | the other abs key, `\mathrm{abs}\left(#0\right)`, is rejected by recognition; the engine writes it between two bars since `94097dd` |
 | `\lVert x\rVert` (norm) | ✗ | ✗ | ✗ | ✓ | ~ | ✗ | `\left\Vert#0\right\Vert` | the engine writes it since `94097dd` |
-| `\mid` | ~ | ~ | ~ | ~ | ✗ | ✗ | no key | alias of `\|`: one bar symbol |
+| `\mid` | ~ | ~ | ~ | ✓ | ✗ | ✗ | no key | alias of `\|`: one bar symbol, in recognition and the engine |
 
 ### Arrows, logic
 
 | Symbol | Vocab. | Grammar | Prior | Engine | Editor | Lists | Editor emits | Note |
 | --- | :-: | :-: | :-: | :-: | :-: | :-: | --- | --- |
 | `\to` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | `\rightarrow` | alias |
-| `\Rightarrow` | ✗ | ✗ | ✗ | ✗ | ~ | ✗ | Shift: `\Rightarrow` |  |
-| `\leftarrow` `\Leftarrow` | ✗ | ✗ | ✗ | ✗ | ~ | ✗ | `\larr`, `\lArr` | old alias names |
-| `\leftrightarrow` `\Leftrightarrow` | ✗ | ✗ | ✗ | ✗ | ~ | ✗ | `\lrArr`, `\leftrightarrow`, `\Leftrightarrow` |  |
-| `\exists` `\nexists` `\forall` | ✗ | ✗ | ✗ | ✗ | ~ | ✗ | `\exists`, `\nexists`, `\forall` |  |
-| `\neg` | ✗ | ✗ | ✗ | ✗ | ~ | ✗ | `\lnot` |  |
+| `\Rightarrow` | ✗ | ✗ | ✗ | ✓ | ~ | ✗ | Shift: `\Rightarrow` | the engine writes it since `bca0425` |
+| `\leftarrow` `\Leftarrow` | ✗ | ✗ | ✗ | ✓ | ~ | ✗ | `\larr`, `\lArr` | old alias names |
+| `\leftrightarrow` `\Leftrightarrow` | ✗ | ✗ | ✗ | ✓ | ~ | ✗ | `\lrArr`, `\leftrightarrow`, `\Leftrightarrow` |  |
+| `\exists` `\nexists` `\forall` | ✗ | ✗ | ✗ | ✓ | ~ | ✗ | `\exists`, `\nexists`, `\forall` |  |
+| `\neg` | ✗ | ✗ | ✗ | ✓ | ~ | ✗ | `\lnot` |  |
 | `!` (factorial) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | Shift on `\vert`: `!` |  |
 
 ### Sets
 
 | Symbol | Vocab. | Grammar | Prior | Engine | Editor | Lists | Editor emits | Note |
 | --- | :-: | :-: | :-: | :-: | :-: | :-: | --- | --- |
-| `\in` `\notin` | ✗ | ✗ | ✗ | ✗ | ~ | ✗ | `\in`, `\notin` |  |
-| `\ni` `\not\ni` | ✗ | ✗ | ✗ | ✗ | ~ | ✗ | `\ni`, `\not\owns` |  |
-| `A^{\complement}` | ✗ | ✗ | ✗ | ✗ | ~ | ✗ | `#@^{\complement}` | superscript form |
-| `\cup` `\cap` | ✗ | ✗ | ✗ | ✗ | ~ | ✗ | `\cup`, `\cap` |  |
-| `\subset` `\subseteq` | ✗ | ✗ | ✗ | ✗ | ~ | ✗ | `\subset`, Shift: `\subseteq` |  |
+| `\in` `\notin` | ✗ | ✗ | ✗ | ✓ | ~ | ✗ | `\in`, `\notin` |  |
+| `\ni` `\not\ni` | ✗ | ✗ | ✗ | ✓ | ~ | ✗ | `\ni`, `\not\owns` |  |
+| `A^{\complement}` | ✗ | ✗ | ✗ | ✓ | ~ | ✗ | `#@^{\complement}` | superscript form |
+| `\cup` `\cap` | ✗ | ✗ | ✗ | ✓ | ~ | ✗ | `\cup`, `\cap` |  |
+| `\subset` `\subseteq` | ✗ | ✗ | ✗ | ✓ | ~ | ✗ | `\subset`, Shift: `\subseteq` |  |
 
 ### Decorations
 
@@ -344,9 +349,9 @@ they need a multi-row layout).
 | Symbol | Vocab. | Grammar | Prior | Engine | Editor | Lists | Editor emits | Note |
 | --- | :-: | :-: | :-: | :-: | :-: | :-: | --- | --- |
 | `\int` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | `\int` |  |
-| `\iint` | ✗ | ✗ | ✗ | ✗ | ~ | ✗ | Shift: `\iint` |  |
+| `\iint` | ✗ | ✗ | ✗ | ✓ | ~ | ✗ | Shift: `\iint` |  |
 | d, `\mathrm{d}` | ~ | ✓ | ✓ | ✓ | ✓ | ✓ | `\mathrm{d}` | one `d` symbol; upright and italic are not told apart. `\mathrm{d}` is accepted (PR below) |
-| `\partial` | ✗ | ✗ | ✗ | ✗ | ~ | ✗ | `\partial` |  |
+| `\partial` | ✗ | ✗ | ✗ | ✓ | ~ | ✗ | `\partial` |  |
 
 ### Punctuation
 
@@ -374,23 +379,23 @@ they need a multi-row layout).
 | `\sigma` σ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | `\sigma` |  |
 | `\phi` φ | ✓ | ✓ | ✓ | ✓ | ✓ | ✗ | `\phi` |  |
 | `\omega` ω | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | `\omega` |  |
-| `\zeta` ζ | ✗ | ✗ | ✗ | ~ | ~ | ✗ | `\zeta` | the engine has the glyph in its text path only |
-| `\eta` η | ✗ | ✗ | ✗ | ~ | ~ | ✗ | `\eta` | the engine has the glyph in its text path only |
-| `\iota` ι | ✗ | ✗ | ✗ | ~ | ~ | ✗ | `\iota` | the engine has the glyph in its text path only |
-| `\kappa` κ | ✗ | ✗ | ✗ | ~ | ~ | ✗ | `\kappa` | the engine has the glyph in its text path only |
-| `\nu` ν | ✗ | ✗ | ✗ | ~ | ~ | ✗ | `\nu` | the engine has the glyph in its text path only |
-| `\xi` ξ | ✗ | ✗ | ✗ | ~ | ~ | ✗ | `\xi` | the engine has the glyph in its text path only |
-| `\upsilon` υ | ✗ | ✗ | ✗ | ~ | ~ | ✗ | `\upsilon` | the engine has the glyph in its text path only |
-| `\chi` χ | ✗ | ✗ | ✗ | ~ | ~ | ✗ | `\chi` | the engine has the glyph in its text path only |
+| `\zeta` ζ | ✗ | ✗ | ✗ | ✓ | ~ | ✗ | `\zeta` | the engine writes it since `39bb8c4` |
+| `\eta` η | ✗ | ✗ | ✗ | ✓ | ~ | ✗ | `\eta` | the engine writes it since `39bb8c4` |
+| `\iota` ι | ✗ | ✗ | ✗ | ✓ | ~ | ✗ | `\iota` | the engine writes it since `39bb8c4` |
+| `\kappa` κ | ✗ | ✗ | ✗ | ✓ | ~ | ✗ | `\kappa` | the engine writes it since `39bb8c4` |
+| `\nu` ν | ✗ | ✗ | ✗ | ✓ | ~ | ✗ | `\nu` | the engine writes it since `39bb8c4` |
+| `\xi` ξ | ✗ | ✗ | ✗ | ✓ | ~ | ✗ | `\xi` | the engine writes it since `39bb8c4` |
+| `\upsilon` υ | ✗ | ✗ | ✗ | ✓ | ~ | ✗ | `\upsilon` | the engine writes it since `39bb8c4` |
+| `\chi` χ | ✗ | ✗ | ✗ | ✓ | ~ | ✗ | `\chi` | the engine writes it since `39bb8c4` |
 | `\psi` ψ | ✗ | ✗ | ✗ | ✓ | ~ | ✗ | `\psi` | the engine writes it since `8ace193` |
-| `\omicron` ο | ✓ | ✓ | ✓ | ~ | ~ | ✗ | `\omicron` | read as Latin o (PR below); the engine rejects `\omicron` |
+| `\omicron` ο | ✓ | ✓ | ✓ | ✓ | ✓ | ✗ | `\omicron` | read as Latin o (PR below); the engine writes it since `39bb8c4` |
 | `\varepsilon` ϵ | ~ | ~ | ~ | ✓ | ✓ | ✗ | `\varepsilon` | alias of `\epsilon` by design (one handwritten letter); the engine draws its own form since `8ace193`, labelled `\epsilon` |
 | `\varphi` ϕ | ~ | ~ | ~ | ✓ | ✓ | ✗ | `\varphi` | alias of `\phi`; own form in the engine, labelled `\phi` |
 | `\vartheta` ϑ | ✗ | ✗ | ✗ | ✓ | ~ | ✗ | `\vartheta` | own form in the engine since `8ace193`, labelled `\theta` |
 | `\varpi` ϖ | ✗ | ✗ | ✗ | ✓ | ~ | ✗ | `\varpi` | own form in the engine, labelled `\pi` |
 | `\varrho` ϱ | ✗ | ✗ | ✗ | ✓ | ~ | ✗ | `\varrho` | own form in the engine, labelled `\rho` |
 | `\varsigma` ς | ✗ | ✗ | ✗ | ✓ | ~ | ✗ | `\varsigma` | own form in the engine, labelled `\sigma` |
-| `\varkappa` ϰ | ✗ | ✗ | ✗ | ✗ | ~ | ✗ | `\varkappa` |  |
+| `\varkappa` ϰ | ✗ | ✗ | ✗ | ✓ | ~ | ✗ | `\varkappa` | the engine writes it since `39bb8c4` |
 
 ### Greek uppercase
 
@@ -403,10 +408,10 @@ they need a multi-row layout).
 | `\Lambda` Λ | ✗ | ✗ | ✗ | ✓ | ~ | ✗ | `\Lambda` | the engine writes it since `8ace193` |
 | `\Phi` Φ | ✗ | ✗ | ✗ | ✓ | ~ | ✗ | `\Phi` | the engine writes it since `8ace193` |
 | `\Psi` Ψ | ✗ | ✗ | ✗ | ✓ | ~ | ✗ | `\Psi` | the engine writes it since `8ace193` |
-| `\Xi` Ξ | ✗ | ✗ | ✗ | ~ | ~ | ✗ | `\Xi` | the engine has the glyph in its text path only |
-| `\Upsilon` Υ | ✗ | ✗ | ✗ | ~ | ~ | ✗ | `\Upsilon` | the engine has the glyph in its text path only |
+| `\Xi` Ξ | ✗ | ✗ | ✗ | ✓ | ~ | ✗ | `\Xi` | the engine writes it since `39bb8c4` |
+| `\Upsilon` Υ | ✗ | ✗ | ✗ | ✓ | ~ | ✗ | `\Upsilon` | the engine writes it since `39bb8c4` |
 | Α Β Ε Ζ Η Ι Κ Μ Ν Ο Ρ Τ Χ | ✓ | ✓ | ✓ | ✓ | ~ | ✓ | `\char\"0391` … `\char\"03A7`; Κ: `\Kappa` | read as Latin capitals (PR below); the engine rejects `\char` and `\Kappa` |
-| ϒ (`\varUpsilon`) | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | no key |  |
+| ϒ (`\varUpsilon`) | ✗ | ✗ | ✗ | ✓ | ✗ | ✗ | no key | the engine writes it as Υ since `39bb8c4` |
 | Ɛ | ✗ | ✗ | ✗ | ✗ | ~ | ✗ | `\char\"0190` | Latin capital open E (U+0190), not Greek |
 
 Greek capitals drawn like Latin ones (Α Β Ε Ζ Η Ι Κ Μ Ν Ο Ρ Τ Χ) are not
@@ -466,7 +471,8 @@ to recognition:
 - Engine: the vector work and the list of missing glyphs, aliases and bugs
   were sent to the engine agent, which owns `inkcommons-cursive`. Merged
   since: #26 (empty boxes), #28 (Greek), #30 (primes, ∘), #31 (vectors and
-  the editor's symbols), #32 (double prime).
+  the editor's symbols), #32 (double prime), #33 (logic, sets, calculus),
+  #34 (Greek), #35 (matrices).
 
 ### Can enter M8.11e without touching its rules
 
