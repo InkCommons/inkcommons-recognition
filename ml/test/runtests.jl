@@ -95,6 +95,7 @@ include("training.jl")
 include("writer_finetune.jl")
 include("symbols.jl")
 include("stroke_model.jl")
+include("latex_lm.jl")
 
 module GapTests
 using Test
@@ -625,5 +626,67 @@ end
     # The control is never chosen.
     @test isnothing(choose(fixture(new = Dict("control" => 150))).arm)
     @test sum(last, WEIGHTS) ≈ 1
+end
+end
+
+module M811fSelectTests
+using Test, TOML
+include("../scripts/m8_11f_select.jl")
+
+const RULES = TOML.parse("""
+[priors]
+arms = ["none", "trigram", "p-text", "s-text", "p-lm", "s-lm"]
+weights = [0.15, 0.25]
+[selection]
+gain_points = 1.0
+tie_points = 1.0
+""")
+
+# S per arm and weight in points; within2 defaults to S.
+function fixture(S; within2 = Dict())
+    work = mktempdir()
+    function write(dir, s, w2)
+        mkpath(dir)
+        open(joinpath(dir, "scores.tsv"), "w") do io
+            println(io, "metric\tvalue")
+            println(io, "expressions\t100")
+            println(io, "expression_rate\t0.1")
+            println(io, "within_2_errors\t", w2 / 100)
+            println(io, "symbol_classes_recall\t", s / 100)
+            println(io, "relation_classes_recall\t", (3s - s - w2) / 100)
+        end
+    end
+    write(joinpath(work, "eval", "none"), 40, 40)
+    mkpath(joinpath(work, "priors"))
+    for arm in RULES["priors"]["arms"][2:end], w in RULES["priors"]["weights"]
+        s = get(S, (arm, w), 40.0)
+        write(joinpath(work, "eval", arm, string(w)), s, get(within2, (arm, w), s))
+        arm == "trigram" || Base.write(joinpath(work, "priors", "$arm.tsv"), zeros(UInt8, 100))
+    end
+    return work
+end
+
+@testset "M8.11f selection rule" begin
+    # A clear gain of the permissive text prior is adopted at its best weight.
+    r = m811f_choose(RULES, fixture(Dict(("trigram", 0.15) => 50, ("p-text", 0.25) => 52)))
+    @test r["pick"] == "p-text" && r["adopt"] && r["best_per_arm"]["p-text"]["weight"] == 0.25
+    @test r["pick_S"] ≈ 52 && r["trigram_S"] ≈ 50
+    # Exactly one point is enough; just under is not.
+    @test m811f_choose(RULES, fixture(Dict(("trigram", 0.15) => 50, ("p-text", 0.15) => 51)))["adopt"]
+    @test !m811f_choose(RULES, fixture(Dict(("trigram", 0.15) => 50, ("p-text", 0.15) => 50.9)))["adopt"]
+    # Within the tie margin, permissive beats share-alike and text beats LM samples.
+    tie = Dict(("trigram", 0.15) => 50, ("s-lm", 0.15) => 53, ("p-lm", 0.15) => 52.5, ("s-text", 0.15) => 52.8)
+    @test m811f_choose(RULES, fixture(tie))["pick"] == "p-lm"
+    tie[("p-text", 0.25)] = 52.1
+    @test m811f_choose(RULES, fixture(tie))["pick"] == "p-text"
+    # Beyond the margin the best arm wins, even share-alike.
+    @test m811f_choose(RULES, fixture(Dict(("s-lm", 0.15) => 55, ("p-text", 0.15) => 53)))["pick"] == "s-lm"
+    # Among equals the permissive text prior wins.
+    eq = Dict(("p-text", 0.15) => 52, ("s-text", 0.15) => 52, ("p-lm", 0.15) => 52, ("s-lm", 0.15) => 52)
+    @test m811f_choose(RULES, fixture(eq))["pick"] == "p-text"
+    # A gain in S that lowers the within-two-errors rate is not adopted.
+    w = fixture(Dict(("trigram", 0.15) => 50, ("p-text", 0.15) => 53);
+                within2 = Dict(("trigram", 0.15) => 45, ("p-text", 0.15) => 44))
+    @test !m811f_choose(RULES, w)["adopt"]
 end
 end

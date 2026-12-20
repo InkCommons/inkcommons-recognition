@@ -1,0 +1,84 @@
+# Formula corpora for LaTeX priors (M8.11f, ADR 0022 section 3). Canonical
+# LaTeX, one formula per line, built locally with scripts/m811f/fetch.sh and
+# scripts/m8.11f.sh corpus. The corpora are never committed or published.
+# Held-out formulas (math-v1 to math-v4, math-eval-v1) are removed by canonical
+# form. Checked by `inkrec check-texts data/formulas.toml`. Kept apart from
+# data/texts.toml, which build-texts regenerates from data/synth/recipe.toml.
+
+[[formulas]]
+id = "grammar"
+url = "https://github.com/InkCommons/inkcommons-recognition"
+licence = "MIT"
+licence_url = "https://github.com/InkCommons/inkcommons-recognition/blob/main/LICENSE"
+checked = "2026-12-19"
+training = true
+share_alike = false
+path = "data/generated/formulas/grammar.txt"
+sha256 = "e6f7ac9f7f24c9daa9c5c1dbf5897a1e0b7459b142a6c9524733b9078015597e"
+formulas = 10349
+notes = "Our maths grammar: the math-v1 train split (inksynth math, seed 42), index.jsonl sha256 ce0a66251dc412081a63bb5339985eda4db0d4dcea39e3bcc9677b4c52d4249c."
+
+[[formulas]]
+id = "math-competition"
+url = "https://huggingface.co/datasets/EleutherAI/hendrycks_math"
+licence = "MIT"
+licence_url = "https://github.com/hendrycks/math/blob/main/LICENSE"
+checked = "2026-12-19"
+training = true
+share_alike = false
+path = "data/generated/formulas/math-competition.txt"
+sha256 = "6131639a6a2cf1b56c80ee3fd2baec255f6af1132fea44eb2921e1c518184778"
+formulas = 48425
+notes = "MATH problems and solutions, 12,500 rows at dataset revision 21a5633873b6a120296cce3e2df9d5550074f4a3 (rows.jsonl sha256 e2df0aa9f27b2971fae2e7e9e0525182308d819fa9cc6081489ec6065d59eb4b)."
+
+[[formulas]]
+id = "textbooks"
+url = "https://github.com/openstax/osbooks-college-algebra-bundle"
+licence = "CC BY 4.0"
+licence_url = "https://creativecommons.org/licenses/by/4.0/"
+checked = "2026-12-19"
+training = true
+share_alike = false
+path = "data/generated/formulas/textbooks.txt"
+sha256 = "c574b1bb26c1f7eb443fa59eba2ca7437a9b2c32beb941759f2ff42296ee552e"
+formulas = 30848
+notes = "Presentation MathML of the modules referenced by CC BY 4.0 collections: college algebra bundle at b32463c3eed4f25be9b91e74c014c57ddc865a3d (138 modules) and prealgebra bundle (https://github.com/openstax/osbooks-prealgebra-bundle) at 5558c090247066bc2cd28a0db5a1ea9e9f1a2e92 (240 modules). Attribution in ATTRIBUTION files next to the priors."
+
+[[formulas]]
+id = "arxiv"
+url = "https://arxiv.org/help/oa/index"
+licence = "CC BY 4.0 or CC0 1.0 (per paper)"
+licence_url = "https://arxiv.org/help/license"
+checked = "2026-12-19"
+training = true
+share_alike = false
+path = "data/generated/formulas/arxiv.txt"
+sha256 = "933d3b17050c887ad837795a5543c878bf79a9c7e0d46ed605eb2b095520cd6b"
+formulas = 32726
+notes = "TeX sources of 296 math.HO, GM, CA and NT papers from the OAI-PMH math set since 2023-01-01 whose recorded licence is CC BY 4.0 (283) or CC0 1.0 (13). Paper identifiers are listed in the ATTRIBUTION files."
+
+[[formulas]]
+id = "wikipedia"
+url = "https://en.wikipedia.org/w/api.php"
+licence = "CC BY-SA 4.0"
+licence_url = "https://en.wikipedia.org/wiki/Wikipedia:Copyrights"
+checked = "2026-12-19"
+training = true
+share_alike = true
+path = "data/generated/formulas/wikipedia.txt"
+sha256 = "390f3bbbcaf1577d534812ef4a3efb3058368ac8c9f3533ea6a34b0510970cbf"
+formulas = 18767
+notes = "<math> elements of 1,831 articles in 30 school mathematics categories (pages.jsonl sha256 ea085f38f1ea5ac5857639fac8db6d3cb7b3a8f5ad062edf19dfe24d37f6b505). Page titles and revisions are listed in the bysa ATTRIBUTION file. Used only by the bysa variant."
+
+[[formulas]]
+id = "qa"
+url = "https://archive.org/details/stackexchange_20240402"
+licence = "CC BY-SA 2.5, 3.0 or 4.0 (by post date)"
+licence_url = "https://archive.org/details/stackexchange_20240402"
+checked = "2026-12-19"
+training = true
+share_alike = true
+path = "data/generated/formulas/qa.txt"
+sha256 = "69ced51d13957d9b770b6913967fc0a42886ef9e6efe924960cffb63ac812692"
+formulas = 5957363
+notes = "TeX in the post bodies of the mathematics question-and-answer site, data dump of 2024-04-02 (archived file math.stackexchange.com.7z, MD5 d9c53b072dae2ef1131768c1949e7f51, checked against the archive metadata): 37,251,588 candidates from 4,844,822 posts, code blocks and formulas holding HTML markup dropped. Used only by the bysa variant."

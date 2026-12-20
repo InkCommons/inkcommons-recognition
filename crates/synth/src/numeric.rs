@@ -569,6 +569,7 @@ fn register(
     let texts = Texts {
         source: sources,
         book: Vec::new(),
+        formulas: Vec::new(),
     };
     let body = toml::to_string(&texts)?;
     let path = out.join(format!("texts-{name}.toml"));

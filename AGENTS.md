@@ -41,6 +41,7 @@ Do not add `Co-Authored-By` lines, model names or "Generated with" footers to co
 | `schema/` | JSON schemas of the shared contracts | Contracts |
 | `data/datasets.toml` | Dataset candidates and their licence review | Data |
 | `data/models.toml` | Pretrained models used offline (priors, teachers) and their licence review | Data |
+| `data/formulas.toml` | Formula text sources for LaTeX priors, their licences and the hashes of the local canonical corpora | Data |
 | `eval/` | Fixtures, test set definitions and evaluation reports | Evaluation |
 | `docs/` | Architecture, specifications, research notes, ADRs, templates | Docs |
 

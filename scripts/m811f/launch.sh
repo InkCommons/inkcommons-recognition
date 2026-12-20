@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# M8.11f: copy the stage to HOST (GEEKR9) and start the watcher and the run,
+# unless an M8.11f run is already live there (exit 4). Also used to restart:
+# what ~/latex-prior already holds (base model, checkpoints, samples) is
+# kept. Julia comes from a Nix shell (nixpkgs#julia-bin).
+# Usage: scripts/m811f/launch.sh HOST STAGE
+set -euo pipefail
+[ $# = 2 ] || { sed -n 2,6p "$0" >&2; exit 2; }
+host=$1 stage=$2
+[ -e "$stage/inputs.sha256" ] || { echo "no stage in $stage" >&2; exit 2; }
+ssh -o BatchMode=yes "$host" 'w=~/latex-prior; [ ! -e $w/run.pid ] && exit 0
+  for p in $(awk "\$1 != \"pgid\" { print \$2 }" $w/run.pid); do kill -0 "$p" 2>/dev/null && exit 4; done; exit 0' ||
+  { echo "an M8.11f run is already live on $host" >&2; exit 4; }
+rsync -a "$stage/" "$host:latex-prior/"
+ssh -o BatchMode=yes "$host" 'cd ~/latex-prior && rm -f run.pid done threads && chmod +x watch.sh repo/scripts/m811f/*.sh &&
+  setsid nohup ./watch.sh > /dev/null 2>&1 < /dev/null &
+  sleep 1
+  cd ~/latex-prior/repo && NIX_CONFIG="experimental-features = nix-command flakes" setsid nohup \
+    nix shell nixpkgs#julia-bin -c scripts/m811f/run.sh > ../run.out 2>&1 < /dev/null &
+  sleep 20; cat ~/latex-prior/run.pid; cat ~/latex-prior/progress.log 2>/dev/null'

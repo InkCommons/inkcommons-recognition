@@ -88,6 +88,7 @@ pub fn build(mut args: impl Iterator<Item = String>) -> Result<()> {
     let register = Texts {
         source: sources,
         book: lists.book,
+        formulas: Vec::new(),
     };
     let output = format!(
         "# Built by inksynth {} build-special from {} (sha256 {}), seed {seed}.\n\
