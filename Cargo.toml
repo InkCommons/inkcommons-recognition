@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/recognizer", "crates/inkml", "crates/math", "crates/eval", "crates/fixtures", "crates/synth", "crates/trace", "crates/gesture", "crates/corpora", "crates/inbox", "crates/preprocess-ffi", "crates/wasm"]
+members = ["crates/recognizer", "crates/inkml", "crates/math", "crates/eval", "crates/fixtures", "crates/synth", "crates/trace", "crates/gesture", "crates/graphometry", "crates/corpora", "crates/inbox", "crates/preprocess-ffi", "crates/wasm"]
 exclude = ["experiments"]
 
 [workspace.package]

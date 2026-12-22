@@ -6,6 +6,9 @@
 //! Keep the XML as the source of truth. Enable the `profile` feature to read
 //! and update v1 annotations without re-encoding any trace.
 
+mod source;
+pub use source::{read_with_source, SourceAttribute, SourceDocument, SourceElement};
+
 use inkcommons_recognizer::{Ink, Point, Stroke};
 use roxmltree::Node;
 use std::collections::HashMap;

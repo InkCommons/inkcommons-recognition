@@ -1,0 +1,26 @@
+# SPDX-FileCopyrightText: 2026 InkCommons contributors
+# SPDX-License-Identifier: MIT
+
+# InkCommons graphometry: first slice
+
+The library accepts ink from inkcommons-recognizer and optional original InkML
+trace ids. It reports per-stroke bounding width and height, polyline arc length
+and endpoint straightness in source coordinates, without smoothing. Time-derived measurements are unavailable by default; explicitly attested
+per-trace time units enable duration and estimated polyline mean speed. Pressure
+remains unavailable until metadata and calibration can be verified. The native example reads the
+InkCommons InkML subset and emits a versioned JSON object. No source InkML is
+rewritten. The input may be synthetic, captured or inferred; origin is unknown.
+
+The empirical module also offers a narrowly conditioned, synthetic integration
+control: sample one same-text bounding aspect ratio, globally scale a Cursive
+layout, and export provenance-bearing synthetic InkML. Profiles contain exact
+ratios and text and may be sensitive; this is not a real population model.
+
+A separate Wasm example and JavaScript adapter measure InkML locally. A Node
+parity check passed for one synthetic trace with and without an attested clock.
+The Chromium smoke and targeted Wasm Clippy checks were stopped by the memory
+guard and have not passed.
+
+Read README.md, schema/report-v0.1.0.schema.json and the research notes under
+../../docs/research/graphometry/. This is a prototype, not a population model,
+a medical or educational score, or evidence that synthetic data improves HTR.

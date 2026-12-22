@@ -1,0 +1,7 @@
+# SPDX-FileCopyrightText: 2026 InkCommons contributors
+# SPDX-License-Identifier: MIT
+
+# InkCommons graphometry
+
+Experimental Rust measurements of uncalibrated digital-ink polylines. Original
+InkML remains authoritative. See README.md and ../../docs/research/graphometry/.
