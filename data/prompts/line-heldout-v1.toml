@@ -1,0 +1,115 @@
+# Held-out line prompts of the website's capture page (`?set=line-heldout`),
+# list `inkcommons-line-heldout` version 1 (line-heldout-v1). They evaluate
+# the line model on real handwriting with texts it never trained on: none of
+# them is in the text prompt pools (data/prompts/text-v2), which every word
+# and Evaluate capture draws from. See docs/data/line-heldout-capture.md.
+#
+# Every prompt has an `id` (`h` and two digits, never renumbered or reused),
+# a `category` (`letters`, `words`, `sentences`, `numbers` or `symbols`), a
+# `split` (`dev` for development, `test` read once on the maintainer's
+# signal; half of each category each) and its `text`, written on one line.
+# The category fixes the reading's output type: `text` for letters, words
+# and sentences, `number` for numbers, `inline-math` for symbols. Numbers of
+# more than four digits are grouped by three with a plain space, as the
+# model's alphabet has no narrow space; phone-like numbers go by two.
+#
+# `inkrec line-prompts` checks the list: characters of the pinned model's
+# alphabet allowed by the output type, NFC, trimmed, without double spaces,
+# at most 64 characters, no text of the text-v2 pools, the same number of dev
+# and test prompts per category, and long grouped numbers in both splits.
+#
+# Original texts written by the InkCommons project (no quotations, no brand
+# names, nothing from captures), dedicated to the public domain under CC0
+# 1.0 (https://creativecommons.org/publicdomain/zero/1.0/).
+
+list = "inkcommons-line-heldout"
+version = 1
+language = "fr"
+
+prompt = [
+  # Letters
+  { id = "h01", category = "letters", split = "dev", text = "b d" },
+  { id = "h02", category = "letters", split = "dev", text = "p q" },
+  { id = "h03", category = "letters", split = "dev", text = "f t" },
+  { id = "h04", category = "letters", split = "dev", text = "ll tt" },
+  { id = "h05", category = "letters", split = "dev", text = "mm nn" },
+  { id = "h06", category = "letters", split = "dev", text = "É È Ê" },
+  { id = "h07", category = "letters", split = "dev", text = "x y z" },
+  { id = "h08", category = "letters", split = "dev", text = "k h" },
+  { id = "h09", category = "letters", split = "test", text = "a d g" },
+  { id = "h10", category = "letters", split = "test", text = "s z" },
+  { id = "h11", category = "letters", split = "test", text = "ff fl" },
+  { id = "h12", category = "letters", split = "test", text = "ï î ô" },
+  { id = "h13", category = "letters", split = "test", text = "M N" },
+  { id = "h14", category = "letters", split = "test", text = "W V" },
+  { id = "h15", category = "letters", split = "test", text = "œ æ" },
+  { id = "h16", category = "letters", split = "test", text = "r v" },
+  # Words
+  { id = "h17", category = "words", split = "dev", text = "chaussette" },
+  { id = "h18", category = "words", split = "dev", text = "parapluie" },
+  { id = "h19", category = "words", split = "dev", text = "grenouille" },
+  { id = "h20", category = "words", split = "dev", text = "écureuil" },
+  { id = "h21", category = "words", split = "dev", text = "brouillard" },
+  { id = "h22", category = "words", split = "dev", text = "quatorzième" },
+  { id = "h23", category = "words", split = "dev", text = "réfrigérateur" },
+  { id = "h24", category = "words", split = "dev", text = "arc-en-ciel" },
+  { id = "h25", category = "words", split = "test", text = "chêne" },
+  { id = "h26", category = "words", split = "test", text = "noisette" },
+  { id = "h27", category = "words", split = "test", text = "papillon" },
+  { id = "h28", category = "words", split = "test", text = "cerf-volant" },
+  { id = "h29", category = "words", split = "test", text = "échafaudage" },
+  { id = "h30", category = "words", split = "test", text = "goûter" },
+  { id = "h31", category = "words", split = "test", text = "inattendu" },
+  { id = "h32", category = "words", split = "test", text = "s'enfuir" },
+  # Sentences
+  { id = "h33", category = "sentences", split = "dev", text = "Le facteur passe vers midi." },
+  { id = "h34", category = "sentences", split = "dev", text = "Range tes crayons dans la boîte." },
+  { id = "h35", category = "sentences", split = "dev", text = "Il fait doux ce soir, n'est-ce pas ?" },
+  { id = "h36", category = "sentences", split = "dev", text = "Nous partirons demain à l'aube." },
+  { id = "h37", category = "sentences", split = "dev", text = "La rivière déborde après l'orage." },
+  { id = "h38", category = "sentences", split = "dev", text = "Qui veut encore du gâteau ?" },
+  { id = "h39", category = "sentences", split = "dev", text = "Ferme la porte, il y a du vent !" },
+  { id = "h40", category = "sentences", split = "dev", text = "Mon oncle cultive des tomates." },
+  { id = "h41", category = "sentences", split = "test", text = "Le train a vingt minutes de retard." },
+  { id = "h42", category = "sentences", split = "test", text = "Elle lit un roman sous le tilleul." },
+  { id = "h43", category = "sentences", split = "test", text = "Peux-tu m'aider à porter ce carton ?" },
+  { id = "h44", category = "sentences", split = "test", text = "Les hirondelles reviennent au printemps." },
+  { id = "h45", category = "sentences", split = "test", text = "J'ai oublié mes clés chez toi !" },
+  { id = "h46", category = "sentences", split = "test", text = "Le boulanger ouvre à sept heures." },
+  { id = "h47", category = "sentences", split = "test", text = "Quel beau ciel : pas un nuage." },
+  { id = "h48", category = "sentences", split = "test", text = "Un hérisson traverse le chemin." },
+  # Numbers
+  { id = "h49", category = "numbers", split = "dev", text = "48 213 905" },
+  { id = "h50", category = "numbers", split = "dev", text = "7 306 512" },
+  { id = "h51", category = "numbers", split = "dev", text = "3 141 592 653" },
+  { id = "h52", category = "numbers", split = "dev", text = "865 402 117 309" },
+  { id = "h53", category = "numbers", split = "dev", text = "04 72 18 39 65" },
+  { id = "h54", category = "numbers", split = "dev", text = "12 345,67" },
+  { id = "h55", category = "numbers", split = "dev", text = "-18,6" },
+  { id = "h56", category = "numbers", split = "dev", text = "2048" },
+  { id = "h57", category = "numbers", split = "test", text = "59 870 214" },
+  { id = "h58", category = "numbers", split = "test", text = "6 402 377" },
+  { id = "h59", category = "numbers", split = "test", text = "2 718 281 828" },
+  { id = "h60", category = "numbers", split = "test", text = "731 095 486 220" },
+  { id = "h61", category = "numbers", split = "test", text = "05 61 93 27 48" },
+  { id = "h62", category = "numbers", split = "test", text = "98 765,43" },
+  { id = "h63", category = "numbers", split = "test", text = "-7,25" },
+  { id = "h64", category = "numbers", split = "test", text = "4096" },
+  # Symbols
+  { id = "h65", category = "symbols", split = "dev", text = "5 × 8 = 40" },
+  { id = "h66", category = "symbols", split = "dev", text = "b > a" },
+  { id = "h67", category = "symbols", split = "dev", text = "x^3 - 1" },
+  { id = "h68", category = "symbols", split = "dev", text = "(2 + 3) × 4" },
+  { id = "h69", category = "symbols", split = "dev", text = "18 °C" },
+  { id = "h70", category = "symbols", split = "dev", text = "75 %" },
+  { id = "h71", category = "symbols", split = "dev", text = "a/c + 1" },
+  { id = "h72", category = "symbols", split = "dev", text = "7 * 6 = 42" },
+  { id = "h73", category = "symbols", split = "test", text = "12 - 5 = 7" },
+  { id = "h74", category = "symbols", split = "test", text = "y < 3" },
+  { id = "h75", category = "symbols", split = "test", text = "2^5 = 32" },
+  { id = "h76", category = "symbols", split = "test", text = "(a - b)^2" },
+  { id = "h77", category = "symbols", split = "test", text = "-12 °C" },
+  { id = "h78", category = "symbols", split = "test", text = "30 € + 5 €" },
+  { id = "h79", category = "symbols", split = "test", text = "x/2 = 4" },
+  { id = "h80", category = "symbols", split = "test", text = "8 × 9 = 72" },
+]

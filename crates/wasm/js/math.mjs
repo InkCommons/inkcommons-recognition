@@ -57,36 +57,52 @@ function flatten(strokes) {
     return out;
 }
 
-function settings({ maxCandidates, ruling } = {}) {
+function settings({ maxCandidates, ruling, prior } = {}) {
     if (maxCandidates !== undefined && !Number.isInteger(maxCandidates)) {
         throw new TypeError('maxCandidates must be an integer');
     }
+    if (prior !== undefined && typeof prior !== 'boolean') throw new TypeError('prior must be a boolean');
     if (ruling !== undefined) {
         const { origin, slope, spacing } = ruling;
         if (![...(origin ?? []), slope, spacing].every(Number.isFinite) || origin.length !== 2) {
             throw new TypeError('invalid ruling');
         }
     }
-    return { maxCandidates, ruling };
+    return { maxCandidates, ruling, prior };
 }
 
 /**
  * Instantiate a local maths recogniser from caller-owned bytes: the pair and
- * context models of the M8.8 stroke model, with their alphabets.
+ * context models of the M8.8 stroke model, with their alphabets, and
+ * optionally a LaTeX prior file with its weight (M8.11c).
  */
 export async function createMathRecognizer(wasm, {
     pairs, pairsAlphabet, context, contextAlphabet,
     model = { id: 'inkcommons-math-stroke-model', version: 'local' },
+    prior, priorWeight,
 }) {
     const files = [pairs, pairsAlphabet, context, contextAlphabet];
     if (files.some(p => !(p instanceof Uint8Array) || !p.byteLength)) {
         throw new TypeError('expected nonempty Uint8Array model files');
+    }
+    if (prior !== undefined && (!(prior instanceof Uint8Array) || !prior.byteLength)) {
+        throw new TypeError('expected a nonempty Uint8Array prior');
+    }
+    if ((prior === undefined) !== (priorWeight === undefined)) {
+        throw new TypeError('prior and priorWeight go together');
+    }
+    if (priorWeight !== undefined && !Number.isFinite(priorWeight)) {
+        throw new TypeError('priorWeight must be a finite number');
     }
     const module = wasm instanceof WebAssembly.Module ? wasm : await WebAssembly.compile(wasm);
     const api = new WebAssembly.Instance(module).exports;
     const id = encoder.encode(JSON.stringify({ id: model.id, version: model.version }));
     send(api, parts(...files, id));
     receive(api, api.load_math(pairs.length, pairsAlphabet.length, context.length, contextAlphabet.length));
+    if (prior) {
+        send(api, parts(prior));
+        receive(api, api.load_math_prior(priorWeight));
+    }
 
     function call(method, ink, options = {}) {
         const { signal } = options;
@@ -104,6 +120,8 @@ export async function createMathRecognizer(wasm, {
         /** Analyse a page and read each maths region found. */
         async recognizePage(strokes, options) { return call(api.recognize_page, flat(flatten(strokes)), options); },
         async recognizePageFlat(ink, options) { return call(api.recognize_page, flat(ink), options); },
+        /** The loaded LaTeX prior's weight, or null without a prior. */
+        get priorWeight() { return prior ? priorWeight : null; },
         get memoryBytes() { return api.memory.buffer.byteLength; },
     };
 }

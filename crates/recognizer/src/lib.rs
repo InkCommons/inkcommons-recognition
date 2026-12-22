@@ -11,14 +11,19 @@
 //! The ink passed to a [`Recognizer`] is read only. Results refer to strokes and
 //! points by index so callers can store them next to the original InkML.
 
+pub mod bowl;
 mod ctc;
 pub use ctc::debug;
 pub mod decode;
 pub mod fusion;
 mod ink;
+pub mod lines;
 pub mod marks;
 pub mod math;
+pub mod math_align;
 pub mod math_parse;
+pub mod math_prior;
+pub mod math_structure;
 pub mod metrics;
 pub mod offline;
 pub mod page;
@@ -32,7 +37,7 @@ pub mod v2;
 mod weights;
 
 pub use ctc::{
-    CtcRecognizer, IncrementalRecognizer, RebuildOptions, RebuildProgress, RebuildReport,
+    Augment, CtcRecognizer, IncrementalRecognizer, RebuildOptions, RebuildProgress, RebuildReport,
     WriterAdapter, WriterRebuild, WriterScore, WriterStep,
 };
 pub use ink::{Ink, Point, Stroke};

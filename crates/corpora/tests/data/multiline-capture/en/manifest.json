@@ -1,0 +1,100 @@
+{
+  "confirmation": "sample",
+  "contributor": {
+    "credit": "anonymous",
+    "uses": {
+      "evaluation": true,
+      "training": false
+    },
+    "version": 1
+  },
+  "device": "tablet",
+  "input": {
+    "guessed": "finger",
+    "method": "finger"
+  },
+  "kind": "multiline",
+  "language": "en",
+  "licence": {
+    "accepted": true,
+    "id": "CC-BY-4.0",
+    "url": "https://creativecommons.org/licenses/by/4.0/legalcode.en"
+  },
+  "prompts": {
+    "list": "inkcommons-multiline-prompts",
+    "sha256": "8b58b4308e129066a9b1af9310a882f94ccee39985035fe28379efe0aa36311a",
+    "version": 1
+  },
+  "publishable": true,
+  "samples": [
+    {
+      "confirmed": true,
+      "file": "lines-0001.inkml",
+      "guides": {
+        "baselineY": 96.92,
+        "lineHeight": 138.46,
+        "paper": "lines",
+        "paperSize": 138.46,
+        "unit": "CSS px",
+        "xHeight": 36
+      },
+      "id": "lines-0001",
+      "lang": "en",
+      "lines": 2,
+      "pointerTypes": [
+        "pen",
+        "pen",
+        "pen",
+        "pen",
+        "pen",
+        "pen",
+        "pen",
+        "pen",
+        "pen",
+        "pen",
+        "pen",
+        "pen",
+        "pen"
+      ],
+      "prompt": "p17",
+      "text": "The lamp is on.\nThe cat is asleep."
+    },
+    {
+      "confirmed": true,
+      "file": "lines-0002.inkml",
+      "guides": {
+        "baselineY": 96.92,
+        "lineHeight": 138.46,
+        "paper": "lines",
+        "paperSize": 138.46,
+        "unit": "CSS px",
+        "xHeight": 36
+      },
+      "id": "lines-0002",
+      "lang": "en",
+      "lines": 2,
+      "pointerTypes": [
+        "pen",
+        "pen",
+        "pen",
+        "pen",
+        "pen",
+        "pen",
+        "pen",
+        "pen",
+        "pen",
+        "pen",
+        "pen"
+      ],
+      "prompt": "p25",
+      "text": "Snow again.\nThe roads are white."
+    }
+  ],
+  "units": {
+    "F": "PointerEvent.pressure",
+    "T": "ms from first point of sample",
+    "X": "CSS px",
+    "Y": "CSS px"
+  },
+  "version": 1
+}

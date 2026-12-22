@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { rulingIds } from './collection.mjs';
 
 const stroke = (pointerType, x) => ({ pointerType, points: [
     { x, y: 1, t: 101, pressure: 0.25 }, { x: 2, y: 4, t: 103.5, pressure: 0 },
@@ -84,6 +86,10 @@ export async function testCollection({ readCaptureZip, writeCaptureZip, inkmlDoc
     await testInput({ readCaptureZip, writeCaptureZip, inputMethods }, collection);
     await testReadings({ readCaptureZip, writeCaptureZip }, collection);
     await testDraw({ readCaptureZip, writeCaptureZip }, collection);
+    await testGuides({ readCaptureZip, writeCaptureZip }, collection);
+    await testLang({ readCaptureZip, writeCaptureZip }, collection);
+    await testTimes({ readCaptureZip, writeCaptureZip }, collection);
+    await testAdapted({ readCaptureZip, writeCaptureZip }, collection);
     for (const index of [8, 14, 30, 75, bytes.length - 30, bytes.length - 7]) {
         const bad = bytes.slice();
         bad[index] ^= 1;
@@ -345,6 +351,191 @@ async function testPressure({ readCaptureZip, writeCaptureZip }, collection, fil
         const read = readCaptureZip(storeZip([...files]));
         if (valid) assert.deepEqual((await read).samples[0].pressure, ranges[0]);
         else await assert.rejects(read, /pressure|sample fields/);
+    }
+}
+
+// The reading after adapting the model to the writer: same model and reading
+// type as `reading`, the adapter's SHA-256 and the sample's split. Optional.
+async function testAdapted({ readCaptureZip, writeCaptureZip }, collection) {
+    const model = { id: 'InkCommons/inkcommons-recognition-preview', revision: '9bb76c002674b0dd09ab7f14e42d3b50bf4daeca' };
+    const reading = text => ({ text, errors: 1, cer: 0.25, model, outputType: 'text', decoding: { beamWidth: 4 } });
+    const adapter = 'ab'.repeat(32);
+    const adaptedReading = (text, split) => ({ ...reading(text), errors: 0, cer: 0, adapter, split });
+    const samples = [
+        { ...collection.samples[0], reading: reading('ete'), adaptedReading: adaptedReading('été', 'train') },
+        { ...collection.samples[1], reading: reading('cour'), adaptedReading: adaptedReading('cœur', 'heldout') },
+    ];
+    const zip = writeCaptureZip({ ...collection, samples });
+    const manifest = JSON.parse((await unpack(zip)).get('manifest.json'));
+    assert.deepEqual(Object.keys(manifest.samples[0]).slice(-2), ['reading', 'adaptedReading']);
+    assert.deepEqual(manifest.samples[1].adaptedReading, adaptedReading('cœur', 'heldout'));
+    const read = await readCaptureZip(zip);
+    assert.deepEqual(read.samples.map(s => s.adaptedReading.split), ['train', 'heldout']);
+    // Rewriting keeps them byte for byte; samples without one stay without.
+    assert.deepEqual(new Uint8Array(await writeCaptureZip(read).arrayBuffer()), new Uint8Array(await zip.arrayBuffer()));
+    const one = await readCaptureZip(writeCaptureZip({ ...collection, samples: [samples[0], { ...samples[1], adaptedReading: undefined }] }));
+    assert.ok(!('adaptedReading' in one.samples[1]));
+    for (const [bad, fields] of [
+        [{ split: 'test' }, null], [{ adapter: 'AB'.repeat(32) }, null], [{ adapter: 'ab' }, null],
+        [{ outputType: 'number' }, null], [{ model: { ...model, revision: 'local' } }, null], [{ text: 'a\tb' }, null],
+        [{ extra: 1 }, null], [{ adapter: 'cd'.repeat(32) }, 1], [null, 'no reading']]) {
+        const edited = samples.map((s, i) => ({ ...s }));
+        if (fields === 'no reading') delete edited[0].reading;
+        else edited[fields ?? 0] = { ...edited[fields ?? 0], adaptedReading: { ...edited[fields ?? 0].adaptedReading, ...bad } };
+        assert.throws(() => writeCaptureZip({ ...collection, samples: edited }), /adapted reading/, JSON.stringify(bad));
+        const files = await unpack(zip);
+        const json = JSON.parse(files.get('manifest.json'));
+        if (fields === 'no reading') delete json.samples[0].reading;
+        else Object.assign(json.samples[fields ?? 0].adaptedReading, bad);
+        files.set('manifest.json', JSON.stringify(json, null, 2) + '\n');
+        await assert.rejects(readCaptureZip(storeZip([...files])), /adapted reading/, JSON.stringify(bad));
+    }
+}
+
+// The pad's guide geometry per sample, in ink coordinates. Optional: kept on
+// read and rewrite, absent from older ZIPs, checked when present.
+// The page language of a sample: optional, fr or en, kept on read and rewrite.
+// The text keeps the decimal separator it was written with, whatever `lang`.
+async function testLang({ readCaptureZip, writeCaptureZip }, collection) {
+    assert.ok(collection.samples.every(s => !('lang' in s)));
+    const pad = (text, lang) => ({ text, lang, strokes: [{ pointerType: 'pen',
+        points: [{ x: 0, y: 0, t: 0, pressure: 0.5 }] }] });
+    const zip = writeCaptureZip({ list: 'fr', samples: [pad('3,14', 'fr'), pad('3.14', 'en'),
+        pad('-273,15', 'en'), { ...pad('42'), lang: undefined }] });
+    const manifest = JSON.parse((await unpack(zip)).get('manifest.json'));
+    assert.deepEqual(manifest.samples.map(s => s.lang), ['fr', 'en', 'en', undefined]);
+    assert.deepEqual(Object.keys(manifest.samples[0]), ['id', 'file', 'prompt', 'corrected', 'pointerTypes', 'pressure', 'lang']);
+    const read = await readCaptureZip(zip);
+    assert.deepEqual(read.samples.map(s => [s.text, s.lang]),
+        [['3,14', 'fr'], ['3.14', 'en'], ['-273,15', 'en'], ['42', undefined]]);
+    assert.ok(!('lang' in read.samples[3]));
+    assert.deepEqual(new Uint8Array(await writeCaptureZip(read).arrayBuffer()), new Uint8Array(await zip.arrayBuffer()));
+    for (const bad of ['FR', 'und', 'de', '', 1]) {
+        assert.throws(() => writeCaptureZip({ list: 'fr', samples: [pad('3,14', bad)] }), /lang/, String(bad));
+        const files = await unpack(zip);
+        const edited = JSON.parse(files.get('manifest.json'));
+        edited.samples[0].lang = bad;
+        files.set('manifest.json', JSON.stringify(edited, null, 2) + '\n');
+        await assert.rejects(readCaptureZip(storeZip([...files])), /lang/, String(bad));
+    }
+}
+
+// When a sample was written: optional startedAt and endedAt, ISO 8601 UTC
+// with milliseconds, both or neither, in order. The InkML context timestamp
+// equals startedAt and is there only with it. Kept as written.
+async function testTimes({ readCaptureZip, writeCaptureZip }, collection) {
+    assert.ok(collection.samples.every(s => !('startedAt' in s) && !(/<timestamp/.test(s.ink))));
+    const [a, b] = ['2026-12-19T17:17:15.851Z', '2026-12-19T17:17:16.402Z'];
+    const pad = (text, times) => ({ text, lang: 'fr', ...times, strokes: [{ pointerType: 'pen',
+        points: [{ x: 0, y: 0, t: 5, pressure: 0.5 }, { x: 1, y: 1, t: 556, pressure: 0 }] }] });
+    const zip = writeCaptureZip({ list: 'fr', samples: [pad('un', { startedAt: a, endedAt: b }), pad('deux')] });
+    const files = await unpack(zip);
+    const manifest = JSON.parse(files.get('manifest.json'));
+    assert.deepEqual(Object.keys(manifest.samples[0]),
+        ['id', 'file', 'prompt', 'corrected', 'pointerTypes', 'pressure', 'lang', 'startedAt', 'endedAt']);
+    assert.deepEqual([manifest.samples[0].startedAt, manifest.samples[0].endedAt], [a, b]);
+    assert.ok(!('startedAt' in manifest.samples[1]) && !('endedAt' in manifest.samples[1]));
+    assert.ok(files.get('word-0001.inkml').includes(
+        `    </traceFormat>\n    <timestamp xml:id="start" timeString="${a}"/>\n  </context>\n`));
+    assert.ok(!files.get('word-0002.inkml').includes('<timestamp'));
+    const read = await readCaptureZip(zip);
+    assert.deepEqual(read.samples.map(s => [s.startedAt, s.endedAt]), [[a, b], [undefined, undefined]]);
+    assert.ok(!('startedAt' in read.samples[1]));
+    assert.deepEqual(new Uint8Array(await writeCaptureZip(read).arrayBuffer()), new Uint8Array(await zip.arrayBuffer()));
+    const bad = [
+        { startedAt: '2026-12-19T17:17:15Z', endedAt: b },
+        { startedAt: a, endedAt: '2026-12-19 17:17:16.402Z' },
+        { startedAt: '2026-02-30T17:17:15.851Z', endedAt: b },
+        { startedAt: a },
+        { endedAt: b },
+        { startedAt: b, endedAt: a },
+    ];
+    for (const times of bad) {
+        assert.throws(() => writeCaptureZip({ list: 'fr', samples: [pad('un', times)] }), /sample time/, JSON.stringify(times));
+        const edited = JSON.parse(files.get('manifest.json'));
+        delete edited.samples[0].startedAt;
+        delete edited.samples[0].endedAt;
+        Object.assign(edited.samples[0], times);
+        const copy = new Map(files).set('manifest.json', JSON.stringify(edited, null, 2) + '\n');
+        await assert.rejects(readCaptureZip(storeZip([...copy])), /sample time/, JSON.stringify(times));
+    }
+    // Null keys are not "absent" in a manifest.
+    const nulls = JSON.parse(files.get('manifest.json'));
+    Object.assign(nulls.samples[1], { startedAt: null, endedAt: null });
+    await assert.rejects(readCaptureZip(storeZip([...new Map(files).set('manifest.json', JSON.stringify(nulls))])), /sample time/);
+    // The InkML timestamp must equal startedAt, and be there only with it.
+    const other = new Map(files).set('word-0001.inkml', files.get('word-0001.inkml').replace(a, '2026-12-19T17:17:15.852Z'));
+    await assert.rejects(readCaptureZip(storeZip([...other])), /sample time/);
+    const missing = new Map(files).set('word-0001.inkml', files.get('word-0001.inkml')
+        .replace(`\n    <timestamp xml:id="start" timeString="${a}"/>`, ''));
+    await assert.rejects(readCaptureZip(storeZip([...missing])), /sample time/);
+    const extra = new Map(files).set('word-0002.inkml', files.get('word-0002.inkml')
+        .replace('    </traceFormat>\n', `    </traceFormat>\n    <timestamp xml:id="start" timeString="${a}"/>\n`));
+    await assert.rejects(readCaptureZip(storeZip([...extra])), /sample time/);
+    // A sample with its own InkML: the timestamp must match its times.
+    const ink = read.samples[0];
+    assert.throws(() => writeCaptureZip({ list: 'fr', samples: [{ ...ink, startedAt: undefined, endedAt: undefined }] }), /sample time/);
+}
+
+async function testGuides({ readCaptureZip, writeCaptureZip }, collection) {
+    // The ruling ids copied into collection.mjs are the schema's.
+    const schema = JSON.parse(readFileSync(new URL('../../../schema/ruling-ids.json', import.meta.url), 'utf8'));
+    assert.deepEqual([...rulingIds], schema.ids, 'collection.mjs ruling ids match schema/ruling-ids.json');
+    assert.ok(collection.samples.every(s => !('guides' in s)));
+    const guides = { xHeight: 40, lineHeight: 153.85, baselineY: 107.7, unit: 'CSS px' };
+    const samples = [{ ...collection.samples[0], guides }, collection.samples[1]];
+    const zip = writeCaptureZip({ ...collection, samples });
+    const manifest = JSON.parse((await unpack(zip)).get('manifest.json'));
+    assert.deepEqual(Object.keys(manifest.samples[0]), ['id', 'file', 'prompt', 'corrected', 'pointerTypes', 'pressure', 'guides']);
+    assert.deepEqual(manifest.samples[0].guides, guides);
+    assert.ok(!('guides' in manifest.samples[1]));
+    const read = await readCaptureZip(zip);
+    assert.deepEqual(read.samples[0].guides, guides);
+    assert.ok(!('guides' in read.samples[1]));
+    // Rewriting keeps them; pad strokes take them too.
+    assert.deepEqual(new Uint8Array(await writeCaptureZip(read).arrayBuffer()), new Uint8Array(await zip.arrayBuffer()));
+    const pad = writeCaptureZip({ list: 'en', samples: [{ text: 'hi', guides, strokes: [{ pointerType: 'pen',
+        points: [{ x: 0, y: 0, t: 0, pressure: 0.5 }] }] }] });
+    assert.deepEqual((await readCaptureZip(pad)).samples[0].guides, guides);
+    for (const bad of [{ unit: 'px' }, { xHeight: 0 }, { xHeight: -4 }, { lineHeight: NaN }, { xHeight: 200 },
+        { baselineY: '107' }, { extra: 1 }]) {
+        const one = [{ ...collection.samples[0], guides: { ...guides, ...bad } }];
+        assert.throws(() => writeCaptureZip({ ...collection, samples: one }), /guides/, JSON.stringify(bad));
+        const files = await unpack(zip);
+        const edited = JSON.parse(files.get('manifest.json'));
+        Object.assign(edited.samples[0].guides, bad);
+        files.set('manifest.json', JSON.stringify(edited, null, 2) + '\n');
+        await assert.rejects(readCaptureZip(storeZip([...files])), /guides/, JSON.stringify(bad));
+    }
+    // The paper behind the pad: optional, kept on read and rewrite, its
+    // combinations checked.
+    for (const paper of [{ paper: 'none' }, { paper: 'baseline', paperSize: 40 }, { paper: 'lines', paperSize: 40 },
+        { paper: 'grid', paperSize: 30.24 }, { paper: 'seyes', paperSize: 30.24, margin: 2 }, { paper: 'seyes' },
+        { paper: 'seyes', margin: 0 }, { paper: 'seyes', paperSize: 30.24, margin: 1, ruling: 'fr-seyes-2' },
+        { paper: 'lines', paperSize: 40, ruling: 'de-lineatur-1' }, { paper: 'grid', paperSize: 53, ruling: 'cn-tianzige-14' }]) {
+        const papered = { ...guides, ...paper };
+        const one = writeCaptureZip({ ...collection, samples: [{ ...collection.samples[0], guides: papered },
+            collection.samples[1]] });
+        assert.deepEqual(JSON.parse((await unpack(one)).get('manifest.json')).samples[0].guides, papered);
+        const back = await readCaptureZip(one);
+        assert.deepEqual(back.samples[0].guides, papered, JSON.stringify(paper));
+        assert.deepEqual(new Uint8Array(await writeCaptureZip(back).arrayBuffer()), new Uint8Array(await one.arrayBuffer()));
+    }
+    const seyes = { ...guides, paper: 'seyes', paperSize: 30.24, margin: 2 };
+    for (const bad of [{ paper: 'dots' }, { paper: 1 }, { paper: null }, { paperSize: 0 }, { paperSize: '30' },
+        { paperSize: Infinity }, { paperSize: 2e4 }, { margin: 4 }, { margin: -1 }, { margin: 1.5 }, { margin: '1' },
+        { paper: 'none', paperSize: 30, margin: undefined }, { paper: 'grid', margin: 1, paperSize: undefined },
+        { paper: undefined, paperSize: 30, margin: undefined }, { paper: undefined, paperSize: undefined, margin: 1 },
+        { ruling: 'fr-seyes-9' }, { ruling: 1 }, { ruling: null }, { paper: 'none', paperSize: undefined, margin: undefined, ruling: 'fr-seyes-2' },
+        { paper: undefined, paperSize: undefined, margin: undefined, ruling: 'fr-seyes-2' }]) {
+        const value = Object.fromEntries(Object.entries({ ...seyes, ...bad }).filter(([, v]) => v !== undefined));
+        const one = [{ ...collection.samples[0], guides: value }];
+        assert.throws(() => writeCaptureZip({ ...collection, samples: one }), /guides/, JSON.stringify(bad));
+        const files = await unpack(zip);
+        const edited = JSON.parse(files.get('manifest.json'));
+        edited.samples[0].guides = value;
+        files.set('manifest.json', JSON.stringify(edited, null, 2) + '\n');
+        await assert.rejects(readCaptureZip(storeZip([...files])), /guides/, JSON.stringify(bad));
     }
 }
 

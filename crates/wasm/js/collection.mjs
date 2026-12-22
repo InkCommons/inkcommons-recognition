@@ -185,6 +185,38 @@ function readingFor(value) {
         decoding: settingsFor(value.decoding) };
 }
 
+// What the base model read once adapted to the writer (ADR 0018, ADR 0019),
+// when the evaluate page adapted it to the run: a reading like `reading`, by
+// the same model and reading type, plus `adapter`, the SHA-256 of the
+// personal adapter file (.icwa) that read it, and `split`: "train" when the
+// sample trained that adapter, "heldout" when it was kept out to measure it.
+// The adapter file itself never goes in a ZIP. Optional; every adapted
+// reading of a ZIP names the same adapter.
+export const adaptationSplits = ['train', 'heldout'];
+
+function adaptedReadingFor(value, reading) {
+    check(value !== null && typeof value === 'object' && !Array.isArray(value) && reading !== undefined &&
+        typeof value.adapter === 'string' && /^[0-9a-f]{64}$/.test(value.adapter) &&
+        adaptationSplits.includes(value.split), 'adapted reading');
+    const { adapter, split, ...rest } = value;
+    let read;
+    try {
+        read = readingFor(rest);
+    } catch {
+        check(false, 'adapted reading');
+    }
+    check(read.model.id === reading.model.id && read.model.revision === reading.model.revision &&
+        read.outputType === reading.outputType, 'adapted reading');
+    return { ...read, adapter, split };
+}
+
+function adaptedReadings(samples, readings) {
+    const adapted = samples.map((s, i) => (s.adaptedReading === undefined || s.adaptedReading === null ? undefined :
+        adaptedReadingFor(s.adaptedReading, readings[i])));
+    check(new Set(adapted.filter(Boolean).map(a => a.adapter)).size <= 1, 'adapted reading');
+    return adapted;
+}
+
 // Prompts drawn at random from the text prompt pools of InkCommons
 // Recognition (data/prompts/text-v2, docs/data/text-prompts.md). `draw`
 // records the pool, its version and hash, the seed and the drawn prompt ids,
@@ -290,7 +322,37 @@ function wordId(i) {
     return 'word-' + String(i + 1).padStart(4, '0');
 }
 
-function documentXml(traces, truth, language) {
+// When a sample was written, in absolute UTC time (recognition/writing-time.mjs on
+// the site): `startedAt` at the first pen-down, `endedAt` at the last pen-up
+// (the last point of the last stroke), ISO 8601 with milliseconds and `Z` as
+// `toISOString` writes them. Both or neither; files keep UTC.
+const isoTime = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
+
+export function isUtcTime(value) {
+    return typeof value === 'string' && isoTime.test(value) && new Date(value).toISOString() === value;
+}
+
+// A sample given to the writer may leave them undefined or null; a manifest
+// read back (`read`) must leave both keys out.
+function timesOf(sample, read = false) {
+    const { startedAt, endedAt } = sample;
+    const absent = read ? !('startedAt' in sample) && !('endedAt' in sample) :
+        (startedAt === undefined || startedAt === null) && (endedAt === undefined || endedAt === null);
+    if (absent) return {};
+    check(isUtcTime(startedAt) && isUtcTime(endedAt) && startedAt <= endedAt, 'sample time');
+    return { startedAt, endedAt };
+}
+
+// The InkML context timestamp the T channel counts from: `startedAt`.
+function timestampXml(startedAt) {
+    return startedAt ? `\n    <timestamp xml:id="start" timeString="${startedAt}"/>` : '';
+}
+
+function timestampOf(ink) {
+    return /<timestamp xml:id="start" timeString="([^"]*)"\/>/.exec(ink)?.[1];
+}
+
+function documentXml(traces, truth, language, startedAt) {
     const traceIds = traces.map((_, i) => 't' + i);
     const profile = { version: 1, traceIds, truthSpans: [], recognition: null };
     return `<?xml version="1.0" encoding="UTF-8"?>
@@ -301,7 +363,7 @@ function documentXml(traces, truth, language) {
       <channel name="Y" type="decimal"/>
       <channel name="T" type="decimal" units="ms"/>
       <channel name="F" type="decimal"/>
-    </traceFormat>
+    </traceFormat>${timestampXml(startedAt)}
   </context>
   <annotation type="truth">${truth}</annotation>
   <annotation type="source">inkcommons-capture</annotation>
@@ -317,8 +379,10 @@ ${traces.map((data, i) => `  <trace xml:id="t${i}">${data}</trace>`).join('\n')}
 function validateXml(ink, language, pointerTypes) {
     const truth = /<annotation type="truth">([^<]*)<\/annotation>/.exec(ink)?.[1];
     const traces = Array.from(ink.matchAll(/<trace xml:id="t\d+">([^<]*)<\/trace>/g), m => m[1]);
+    const startedAt = timestampOf(ink);
+    check(startedAt === undefined || isUtcTime(startedAt), 'InkML timestamp');
     check(traces.length && traces.length === pointerTypes.length && truth !== undefined &&
-        documentXml(traces, truth, language) === ink, 'InkML profile');
+        documentXml(traces, truth, language, startedAt) === ink, 'InkML profile');
     for (const trace of traces) {
         for (const point of trace.split(', ')) {
             const values = point.split(' ');
@@ -326,6 +390,115 @@ function validateXml(ink, language, pointerTypes) {
         }
     }
     return truth;
+}
+
+// The pad's writing guides when the sample was written, in the ink's own
+// coordinates (CSS px, as X and Y): x-height (baseline to dashed midline),
+// line height (the pad's line box) and the baseline's Y. The writer can change
+// the guide size; the ink is never rescaled, so this lets normalisation and
+// analysis compare ink with the guides it was written on. Optional: older
+// ZIPs have none and readers must not need it.
+// The paper shown behind the pad is optional too: `paper` (none, baseline,
+// writing lines, grid or Seyès ruling), `paperSize` (the spacing of the drawn
+// ruling in CSS px, only with a paper other than none) and `margin` (the
+// Seyès margin in main squares from the left edge, only with Seyès). Kept
+// when present, never added when absent.
+// `ruling` (optional) names the catalogue ruling drawn behind the pad, an id
+// of the InkCommons Core rulings catalogue (schema/ruling-ids.json, copied
+// here); `paper` then gives the closest of the five papers, never none.
+export const rulingIds = Object.freeze([
+    'ar-naskh-dots',
+    'ar-ruqah-dots',
+    'ar-school-four-line',
+    'cal-copperplate-4',
+    'cal-copperplate-5',
+    'cal-copperplate-7',
+    'cal-foundational-3',
+    'cal-foundational-3.8',
+    'cal-gothic-2',
+    'cal-gothic-3.8',
+    'cal-italic-2',
+    'cal-italic-3',
+    'cal-italic-3.8',
+    'cal-ornamental-slanted-3',
+    'cal-ornamental-slanted-4',
+    'cn-fangge-10',
+    'cn-huigongge',
+    'cn-jiugongge',
+    'cn-mizige',
+    'cn-pinyin-4',
+    'cn-pinyin-tianzige',
+    'cn-tianzige-14',
+    'de-lineatur-1',
+    'de-lineatur-2',
+    'de-lineatur-27',
+    'de-lineatur-28',
+    'de-lineatur-3',
+    'de-lineatur-4',
+    'es-cuadricula-4',
+    'es-pauta-2.5',
+    'es-pauta-3.5',
+    'es-pauta-4-lines-5',
+    'es-squares-guides-3',
+    'es-squares-guides-4',
+    'fr-graphisme-10',
+    'fr-graphisme-20',
+    'fr-graphisme-30',
+    'fr-ligne-8',
+    'fr-petits-carreaux-5',
+    'fr-seyes-2',
+    'fr-seyes-2.5',
+    'fr-seyes-3',
+    'gb-handwriting-15',
+    'gb-narrow-feint',
+    'gb-wide-feint',
+    'hist-cahier-ecriture-fr',
+    'hist-copybook-roundhand',
+    'hist-copybook-us-slanted',
+    'in-devanagari-four-line',
+    'in-four-line',
+    'in-single-line',
+    'in-two-line',
+    'int-dys-highlighted',
+    'int-sky-grass-earth',
+    'it-quadretti-10',
+    'it-quadretti-5',
+    'it-rigatura-a',
+    'it-rigatura-b',
+    'it-rigatura-c',
+    'jp-genkoyoshi-20x20',
+    'jp-renshucho-10',
+    'jp-renshucho-15',
+    'kr-kkakdugi-10',
+    'kr-wongoji-20x20',
+    'ru-kletka-5',
+    'ru-kosaya-lineyka',
+    'ru-uzkaya-lineyka',
+    'us-college-ruled',
+    'us-narrow-ruled',
+    'us-primary-1-2',
+    'us-primary-5-8',
+    'us-wide-ruled',
+]);
+const knownRulings = new Set(rulingIds);
+function guidesFor(value) {
+    const papers = ['none', 'baseline', 'lines', 'grid', 'seyes'];
+    const paper = value?.paper;
+    const ruled = paper !== undefined && paper !== 'none';
+    check(keys(value, ['xHeight', 'lineHeight', 'baselineY', 'unit', 'paper', 'paperSize', 'margin', 'ruling']) &&
+        value.unit === 'CSS px' &&
+        finite(value.xHeight, 1e-3, 1e4) && finite(value.lineHeight, 1e-3, 1e4) &&
+        value.xHeight <= value.lineHeight && finite(value.baselineY, -1e6, 1e6) &&
+        (paper === undefined || papers.includes(paper)) &&
+        (value.paperSize === undefined || (ruled && finite(value.paperSize, 1e-3, 1e4))) &&
+        (value.margin === undefined || (paper === 'seyes' && Number.isInteger(value.margin) &&
+            value.margin >= 0 && value.margin <= 3)) &&
+        (value.ruling === undefined || (ruled && knownRulings.has(value.ruling))), 'guides');
+    return { xHeight: value.xHeight, lineHeight: value.lineHeight, baselineY: value.baselineY, unit: 'CSS px',
+        ...(paper === undefined ? {} : { paper }),
+        ...(value.paperSize === undefined ? {} : { paperSize: value.paperSize }),
+        ...(value.margin === undefined ? {} : { margin: value.margin }),
+        ...(value.ruling === undefined ? {} : { ruling: value.ruling }) };
 }
 
 // Lowest and highest pressure (F channel) of a sample while writing. Points
@@ -355,7 +528,7 @@ function metadata(prompt, pointerTypes) {
         ['pen', 'touch', 'mouse', 'unknown'].includes(t)), 'pointer types');
 }
 
-function padXml(strokes, truth, language) {
+function padXml(strokes, truth, language, startedAt) {
     check(Array.isArray(strokes) && strokes.length, 'strokes');
     const start = strokes[0].points[0]?.t;
     return documentXml(strokes.map(({ points }) => {
@@ -364,12 +537,23 @@ function padXml(strokes, truth, language) {
             check([x, y, t, pressure].every(Number.isFinite), 'point');
             return `${x} ${y} ${t - start} ${pressure}`;
         }).join(', ');
-    }), truth, language);
+    }), truth, language, startedAt);
 }
 
 /** One InkML document for the current pad, in the capture profile, for download. */
 export function inkmlDocument(strokes, truth = '', language = 'und') {
     return padXml(strokes, truth, language);
+}
+
+// The language of the page a prompt was shown on (docs/data/contribution-protocol.md):
+// it sets the decimal separator shown, a comma in French and a point in
+// English. The text keeps what the writer wrote; nothing is converted.
+// Optional: older ZIPs have none.
+export const pageLanguages = ['fr', 'en'];
+
+function langFor(value) {
+    check(pageLanguages.includes(value), 'lang');
+    return value;
 }
 
 /** Read a private capture ZIP. The returned samples can go directly to rebuildAdapter. */
@@ -391,20 +575,24 @@ export async function readCaptureZip(file) {
     const contributor = contributorFor(manifest.contributor, false);
     const licenceAccepted = licenceFor(manifest, contributor);
     const input = 'input' in manifest ? inputFor(manifest.input, false) : { method: 'unknown' };
-    check(samples.every(s => keys(s, ['id', 'file', 'prompt', 'corrected', 'pointerTypes', 'pressure', 'promptId',
-        'category', 'outputType', 'reading'])), 'sample fields');
+    check(samples.every(s => keys(s, ['id', 'file', 'prompt', 'corrected', 'pointerTypes', 'pressure', 'guides',
+        'promptId', 'category', 'outputType', 'reading', 'adaptedReading', 'lang', 'startedAt', 'endedAt'])), 'sample fields');
     const draw = 'draw' in manifest ? drawFor(manifest.draw) : null;
     const readings = samples.map(s => ('reading' in s ? readingFor(s.reading) : undefined));
+    const adapted = adaptedReadings(samples, readings);
     const drawn = drawnSamples(samples.map((s, i) => ({ ...s, reading: readings[i] })), draw);
     const run = 'run' in manifest ? runFor(manifest.run, readings.map((reading, i) => ({ reading, drawn: drawn[i] }))) : null;
     return { list, language, device, input, draw, contributor, licenceAccepted,
         publishable: publishable(contributor, licenceAccepted), run,
-        samples: samples.map(({ id, file, prompt, corrected, pointerTypes, pressure }, i) => {
+        samples: samples.map(({ id, file, prompt, corrected, pointerTypes, pressure, guides, lang, ...rest }, i) => {
         metadata(prompt, pointerTypes);
         check(id === wordId(i) && file === id + '.inkml' && files.has(file) &&
             refs[i].startsWith(id + '\t'), 'sample');
         const text = refs[i].slice(id.length + 1);
         const ink = files.get(file);
+        // When it was written; the InkML records the same start.
+        const times = timesOf(rest, true);
+        check(timestampOf(ink) === times.startedAt, 'sample time');
         check(corrected === (text !== prompt) && validateXml(ink, language, pointerTypes) === label(text), 'truth');
         // The range is recomputed without lift points. A stored range must match
         // it, or the earlier definition that kept them (ZIPs from before that rule).
@@ -412,8 +600,9 @@ export async function readCaptureZip(file) {
         const same = r => pressure.min === r.min && pressure.max === r.max;
         check(pressure === undefined || (keys(pressure, ['min', 'max']) &&
             (same(range) || same(pressureOf(ink, true)))), 'pressure');
-        return { ink, text, prompt, pointerTypes, pressure: range, language, ...drawn[i],
-            ...(readings[i] ? { reading: readings[i] } : {}) };
+        return { ink, text, prompt, pointerTypes, pressure: range, ...(guides === undefined ? {} : { guides: guidesFor(guides) }),
+            language, ...(lang === undefined ? {} : { lang: langFor(lang) }), ...times, ...drawn[i], ...(readings[i] ? { reading: readings[i] } : {}),
+            ...(adapted[i] ? { adaptedReading: adapted[i] } : {}) };
     }) };
 }
 
@@ -438,6 +627,7 @@ export function writeCaptureZip({ list, device = 'unspecified', input, draw, con
     if (licenceAccepted) manifest.licence = { ...licence, accepted: true };
     manifest.publishable = publishable(who, licenceAccepted);
     const readings = samples.map(s => (s.reading === undefined || s.reading === null ? undefined : readingFor(s.reading)));
+    const adapted = adaptedReadings(samples, readings);
     const prompts = drawnSamples(samples.map((s, i) => {
         const fields = Object.fromEntries(['promptId', 'category', 'outputType']
             .filter(k => s[k] !== undefined && s[k] !== null).map(k => [k, s[k]]));
@@ -452,19 +642,27 @@ export function writeCaptureZip({ list, device = 'unspecified', input, draw, con
         const { text, prompt = text, strokes } = sample;
         const truth = label(text);
         check(!sample.excluded && (sample.language === undefined || sample.language === language), 'selection');
+        const times = timesOf(sample);
         let { ink, pointerTypes } = sample;
         check((ink === undefined) !== (strokes === undefined), 'ink source');
         if (ink === undefined) {
-            ink = padXml(strokes, truth, language);
+            ink = padXml(strokes, truth, language, times.startedAt);
             pointerTypes = strokes.map(s => s.pointerType);
         }
         metadata(prompt, pointerTypes);
         validateXml(ink, language, pointerTypes);
+        check(timestampOf(ink) === times.startedAt, 'sample time');
         const id = wordId(i), file = id + '.inkml';
         files.push([file, ink.replace(/<annotation type="truth">[^<]*/, () => '<annotation type="truth">' + truth)]);
         refs.push(id + '\t' + text + '\n');
-        const entry = { id, file, prompt, corrected: text !== prompt, pointerTypes, pressure: pressureOf(ink), ...prompts[i] };
+        const entry = { id, file, prompt, corrected: text !== prompt, pointerTypes, pressure: pressureOf(ink) };
+        if (sample.guides !== undefined && sample.guides !== null) entry.guides = guidesFor(sample.guides);
+        if (sample.lang !== undefined && sample.lang !== null) entry.lang = langFor(sample.lang);
+        // When it was written, UTC (first pen-down, last pen-up).
+        Object.assign(entry, times);
+        Object.assign(entry, prompts[i]);
         if (readings[i]) entry.reading = readings[i];
+        if (adapted[i]) entry.adaptedReading = adapted[i];
         manifest.samples.push(entry);
     }
     files.push(['refs.tsv', refs.join('')], ['manifest.json', JSON.stringify(manifest, null, 2) + '\n']);

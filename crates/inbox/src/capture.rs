@@ -2,7 +2,10 @@
 //! (manifest v1 and v2, `crates/wasm/js/collection.mjs`) and the maths
 //! capture (`docs/data/math-capture.md`). The InkML goes through the
 //! repository's parser; nothing in the archive is executed or followed.
-use inkcommons_eval::math_prompts::{self, LIST_ID};
+use inkcommons_eval::{
+    capture_times, decimals, line_prompts, math_prompts, math_reading, multiline_prompts,
+    multiline_score, writer_profile,
+};
 use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
@@ -19,11 +22,15 @@ pub const INPUT_METHODS: [&str; 6] = [
 ];
 const POINTER_TYPES: [&str; 4] = ["pen", "touch", "mouse", "unknown"];
 const OUTPUT_TYPES: [&str; 5] = ["auto", "text", "number", "alphanumeric", "inline-math"];
+/// Categories of the text prompt pools (data/prompts/text-v2); a draw may also be "mixed".
+const PROMPT_CATEGORIES: [&str; 5] = ["letters", "words", "sentences", "numbers", "symbols"];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
     Words,
     Math,
+    Multiline,
+    Line,
 }
 
 impl Kind {
@@ -31,6 +38,8 @@ impl Kind {
         match self {
             Kind::Words => "words",
             Kind::Math => "math",
+            Kind::Multiline => "multiline",
+            Kind::Line => "line",
         }
     }
 }
@@ -44,8 +53,12 @@ pub struct Sample {
     pub text: String,
     pub confirmed: bool,
     pub strokes: usize,
-    /// Edit distance and CER of the evaluate page's reading, if any.
+    /// Edit distance and error rate of the evaluate page's reading, if any:
+    /// characters and CER for words, LaTeX tokens and token error rate for maths.
     pub reading: Option<(u64, f64)>,
+    /// Multi-line and maths list 4 only: the corpus split of the sample's prompt, `valid`
+    /// (dev prompts) or `test`.
+    pub split: Option<&'static str>,
 }
 
 #[derive(Clone, Debug)]
@@ -61,7 +74,7 @@ pub struct Run {
 pub struct Capture {
     pub kind: Kind,
     pub manifest_version: u64,
-    /// `fr`, `en` or `custom` for words; `math-v1` or `math-v2` for maths.
+    /// `fr`, `en` or `custom` for words; `math-v1` to `math-v5` or `math-eval-v1` for maths.
     pub list: String,
     pub language: String,
     pub device: String,
@@ -77,8 +90,17 @@ pub struct Capture {
     pub samples: Vec<Sample>,
     pub run: Option<Run>,
     pub pressure: Option<(f32, f32)>,
-    /// Maths only: split of the prompt list (`test` or `valid`).
+    /// Strokes the browser reported as `mouse` whose pressure comes from a pen
+    /// (`pen_pressure`): a pen tablet whose driver sends mouse events. The
+    /// manifest's `pointerTypes` stay as the browser gave them.
+    pub pen_as_mouse: usize,
+    /// Maths only: split of the prompt list (`test`, `valid`, or `eval-extra`
+    /// for the Evaluate page's list, never used for selection or testing).
     pub split: Option<&'static str>,
+    /// Optional writer profile (ADR 0042): `None` when the manifest does not
+    /// have the key (not asked); an empty profile when the writer skipped
+    /// every question.
+    pub writer: Option<writer_profile::Profile>,
 }
 
 impl Capture {
@@ -245,15 +267,111 @@ fn pointer_types(s: &Value) -> Check<usize> {
     Ok(p.len())
 }
 
-/// Parse one InkML document and check its annotations and stroke count.
+/// The optional pad guide geometry of a sample, in ink coordinates (CSS px):
+/// `{ xHeight, lineHeight, baselineY, unit }`, and optionally the paper shown
+/// behind the pad: `paper`, `paperSize` (only with a paper other than
+/// `none`) and `margin` (only with `seyes`). Kept as written in the ZIP.
+fn guides(s: &Value) -> Check<()> {
+    let Some(g) = s.get("guides") else {
+        return Ok(());
+    };
+    let number = |key: &str, lo: f64, hi: f64| {
+        g[key]
+            .as_f64()
+            .filter(|v| v.is_finite() && (lo..=hi).contains(v))
+    };
+    let (x, line) = (
+        number("xHeight", 1e-3, 1e4),
+        number("lineHeight", 1e-3, 1e4),
+    );
+    let paper = g.get("paper");
+    let ruled = paper.is_some_and(|p| p != "none");
+    let paper_ok = paper.is_none_or(|p| {
+        ["none", "baseline", "lines", "grid", "seyes"]
+            .iter()
+            .any(|k| p == *k)
+    });
+    let size_ok =
+        g.get("paperSize").is_none() || (ruled && number("paperSize", 1e-3, 1e4).is_some());
+    let margin_ok = g.get("margin").is_none()
+        || (paper.is_some_and(|p| p == "seyes") && g["margin"].as_u64().is_some_and(|m| m <= 3));
+    // A catalogue ruling (inkcommons-core) shown behind the pad: a known id,
+    // with `paper` set to the closest of the five papers, never `none`.
+    let ruling_ok =
+        g.get("ruling").is_none() || (ruled && inkcommons_eval::rulings::known(&g["ruling"]));
+    ensure(
+        keys(
+            g,
+            &[
+                "xHeight",
+                "lineHeight",
+                "baselineY",
+                "unit",
+                "paper",
+                "paperSize",
+                "margin",
+                "ruling",
+            ],
+        ) && g["unit"] == "CSS px"
+            && x.zip(line).is_some_and(|(x, l)| x <= l)
+            && number("baselineY", -1e6, 1e6).is_some()
+            && paper_ok
+            && size_ok
+            && margin_ok
+            && ruling_ok,
+        "guides",
+    )
+}
+
+/// The optional `pressure` of a sample, `{ min, max }`: its form, and, when
+/// the ink was read, the range of the ink while writing (`Ink::pressure_range`,
+/// without lift points) or the earlier definition with every point. Same
+/// rule as `pressureOf` in collection.mjs and the maths capture.
+fn sample_pressure(s: &Value, ranges: Option<[(f32, f32); 2]>) -> Check<()> {
+    let Some(p) = s.get("pressure") else {
+        return Ok(());
+    };
+    let value = |key: &str| finite(&p[key], f64::MIN, f64::MAX);
+    let (Some(min), Some(max)) = (value("min"), value("max")) else {
+        return Err("pressure".into());
+    };
+    ensure(
+        keys(p, &["min", "max"])
+            && min <= max
+            && ranges.is_none_or(|ranges| {
+                ranges
+                    .iter()
+                    .any(|&(lo, hi)| min as f32 == lo && max as f32 == hi)
+            }),
+        "pressure",
+    )
+}
+
+/// What the inks of a capture add up to, sample after sample.
+#[derive(Default)]
+struct InkTotals {
+    /// The pressure range while writing (`Capture::pressure`).
+    pressure: Option<(f32, f32)>,
+    /// `Capture::pen_as_mouse`.
+    pen_as_mouse: usize,
+}
+
+/// Parse one InkML document and check its annotations, stroke count and
+/// the sample's optional pressure range, and its context timestamp
+/// against the sample's `startedAt`.
 fn ink(
     files: &BTreeMap<String, Vec<u8>>,
     file: &str,
     annotations: &[(&str, &str)],
+    sample: &Value,
+    started: Option<&str>,
     strokes: usize,
-    pressure: &mut Option<(f32, f32)>,
+    totals: &mut InkTotals,
 ) -> Check<usize> {
     let doc = inkcommons_inkml::read(text(files, file)?).map_err(|e| format!("{file}: {e}"))?;
+    // The T channel counts from the timestamp; it equals the manifest's
+    // startedAt and is there only with it (docs/spec/inkml-profile.md).
+    capture_times::inkml(text(files, file)?, started).map_err(|e| format!("{file}: {e}"))?;
     for (kind, value) in annotations {
         ensure(
             doc.annotation(kind) == Some(value),
@@ -266,17 +384,79 @@ fn ink(
             && doc.ink.strokes.iter().all(|s| !s.points.is_empty()),
         &format!("{file}: strokes"),
     )?;
+    let with_lifts = doc
+        .ink
+        .strokes
+        .iter()
+        .flat_map(|s| &s.points)
+        .filter_map(|p| p.pressure)
+        .filter(|f| f.is_finite())
+        .fold(None, |range: Option<(f32, f32)>, f| {
+            Some(range.map_or((f, f), |(lo, hi)| (lo.min(f), hi.max(f))))
+        });
+    let writing = doc.ink.pressure_range();
+    sample_pressure(
+        sample,
+        Some([
+            writing.unwrap_or((0.0, 0.0)),
+            with_lifts.unwrap_or((0.0, 0.0)),
+        ]),
+    )
+    .map_err(|e| format!("{file}: {e}"))?;
     // The range while writing, without lift points (pressure 0). A sample with
     // no pressure at all (0, 0) does not lower another sample's range.
-    if let Some((lo, hi)) = doc.ink.pressure_range() {
-        *pressure = Some(match *pressure {
+    if let Some((lo, hi)) = writing {
+        totals.pressure = Some(match totals.pressure {
             None => (lo, hi),
             Some((0.0, 0.0)) => (lo, hi),
             Some(range) if (lo, hi) == (0.0, 0.0) => range,
             Some((a, b)) => (a.min(lo), b.max(hi)),
         });
     }
+    totals.pen_as_mouse += doc
+        .ink
+        .strokes
+        .iter()
+        .zip(sample["pointerTypes"].as_array().into_iter().flatten())
+        .filter(|(stroke, t)| *t == "mouse" && pen_pressure(stroke))
+        .count();
     Ok(doc.ink.strokes.len())
+}
+
+/// Whether a stroke's pressure comes from a pen. Per the Pointer Events spec a
+/// mouse reports 0.5 while a button is down and 0 otherwise, so any other
+/// value comes from a pressure sensor, even when the browser says `mouse`
+/// (some pen tablet drivers send mouse events with the pen's pressure).
+pub fn pen_pressure(stroke: &inkcommons_recognizer::Stroke) -> bool {
+    stroke
+        .points
+        .iter()
+        .filter_map(|p| p.pressure)
+        .any(|f| f.is_finite() && f > 0.0 && f != 0.5)
+}
+
+/// The optional reading after adapting the model to the writer: a reading by
+/// the same model and reading type as `reading`, with `adapter`, the SHA-256
+/// of the personal adapter file, the same for every sample, and `split`,
+/// "train" or "heldout". The adapter file itself never comes in a ZIP.
+fn adapted_reading(v: &Value, base: &Value, adapter: &mut Option<String>) -> Check<()> {
+    let object = v.as_object().ok_or("adapted reading")?;
+    let hash = v["adapter"]
+        .as_str()
+        .filter(|h| lower_hex_64(h))
+        .ok_or("adapted reading")?;
+    let mut rest = object.clone();
+    rest.remove("adapter");
+    rest.remove("split");
+    reading(&Value::Object(rest)).map_err(|_| "adapted reading".to_string())?;
+    ensure(
+        matches!(v["split"].as_str(), Some("train" | "heldout"))
+            && base.is_object()
+            && v["model"] == base["model"]
+            && v["outputType"] == base["outputType"]
+            && adapter.get_or_insert_with(|| hash.to_string()) == hash,
+        "adapted reading",
+    )
 }
 
 fn reading(v: &Value) -> Check<(u64, f64)> {
@@ -300,15 +480,17 @@ fn reading(v: &Value) -> Check<(u64, f64)> {
     });
     let errors = v["errors"].as_u64();
     let cer = finite(&v["cer"], 0.0, f64::INFINITY);
-    let decoding_ok = v["decoding"].as_object().is_some_and(|d| d.len() <= 16);
+    let decoding_ok = v["decoding"].as_object().is_some_and(settings);
     ensure(
         keys(
             v,
             &["text", "errors", "cer", "model", "outputType", "decoding"],
-        ) && v["text"]
-            .as_str()
-            .is_some_and(|t| t.chars().count() <= 256 && !t.chars().any(char::is_control))
-            && errors.is_some()
+        ) && v["text"].as_str().is_some_and(|t| {
+            t.chars().count() <= 256
+                && !t
+                    .chars()
+                    .any(|c| c <= '\u{1f}' || matches!(c, '\u{fffe}' | '\u{ffff}'))
+        }) && errors.is_some()
             && cer.is_some()
             && keys(model, &["id", "revision"])
             && id_ok
@@ -318,6 +500,127 @@ fn reading(v: &Value) -> Check<(u64, f64)> {
         "reading",
     )?;
     Ok((errors.unwrap(), cer.unwrap()))
+}
+
+/// Decoding settings as recorded by the page (`settingsFor` in
+/// collection.mjs): at most 16 entries named like identifiers, each null, a
+/// boolean, a number, a short string or a short list of short strings.
+fn settings(d: &Map<String, Value>) -> bool {
+    let name = |k: &str| {
+        let mut b = k.bytes();
+        k.len() <= 32
+            && b.next().is_some_and(|c| c.is_ascii_alphabetic())
+            && b.all(|c| c.is_ascii_alphanumeric())
+    };
+    let short = |v: &Value, max: usize| v.as_str().is_some_and(|t| t.encode_utf16().count() <= max);
+    d.len() <= 16
+        && d.iter().all(|(k, v)| {
+            name(k)
+                && (v.is_null()
+                    || v.is_boolean()
+                    || finite(v, -1e9, 1e9).is_some()
+                    || short(v, 64)
+                    || v.as_array()
+                        .is_some_and(|a| a.len() <= 8 && a.iter().all(|x| short(x, 16))))
+        })
+}
+
+/// The optional draw of a run from the text prompt pools: pool name,
+/// version, SHA-256, category, seed and the drawn prompt ids (`drawFor`).
+fn draw(v: &Value) -> Check<()> {
+    let pool = v["pool"].as_str().unwrap_or_default();
+    let ids = v["ids"].as_array();
+    let count = v["count"].as_u64();
+    ensure(
+        keys(
+            v,
+            &[
+                "pool", "version", "sha256", "category", "seed", "count", "ids",
+            ],
+        ) && (1..=64).contains(&pool.len())
+            && pool.as_bytes()[0].is_ascii_lowercase()
+            && pool
+                .bytes()
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+            && v["version"].as_u64().is_some_and(|n| n >= 1)
+            && v["sha256"].as_str().is_some_and(lower_hex_64)
+            && (v["category"] == "mixed" || PROMPT_CATEGORIES.iter().any(|c| v["category"] == *c))
+            && v["seed"].as_u64().is_some_and(|n| n <= u32::MAX as u64)
+            && count.is_some_and(|n| (1..=1000).contains(&n))
+            && ids.is_some_and(|ids| {
+                ids.len() as u64 == count.unwrap_or(0)
+                    && ids.iter().all(|id| id.as_str().is_some_and(prompt_id))
+                    && ids
+                        .iter()
+                        .map(|id| id.as_str())
+                        .collect::<std::collections::BTreeSet<_>>()
+                        .len()
+                        == ids.len()
+            }),
+        "draw",
+    )
+}
+
+fn lower_hex_64(h: &str) -> bool {
+    h.len() == 64 && h.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+}
+
+/// A prompt id of the text pools: a lowercase letter and three digits.
+fn prompt_id(id: &str) -> bool {
+    let b = id.as_bytes();
+    b.len() == 4 && b[0].is_ascii_lowercase() && b[1..].iter().all(u8::is_ascii_digit)
+}
+
+/// The drawn prompt of a sample: `promptId`, `category` and `outputType`,
+/// all or none, consistent with the draw and the reading (`drawnFor`).
+/// Returns the category.
+fn drawn(s: &Value, draw: Option<&Value>) -> Check<Option<String>> {
+    let fields = ["promptId", "category", "outputType"];
+    let present = fields.iter().filter(|k| s.get(**k).is_some()).count();
+    if present == 0 {
+        return Ok(None);
+    }
+    let category = s["category"].as_str().unwrap_or_default();
+    ensure(
+        present == 3
+            && draw.is_some_and(|d| {
+                d["ids"]
+                    .as_array()
+                    .is_some_and(|ids| ids.contains(&s["promptId"]))
+                    && (d["category"] == "mixed" || d["category"] == category)
+            })
+            && PROMPT_CATEGORIES.contains(&category)
+            && OUTPUT_TYPES.iter().any(|t| s["outputType"] == *t)
+            && s.get("reading")
+                .is_none_or(|r| r["outputType"] == s["outputType"]),
+        "drawn prompt",
+    )?;
+    Ok(Some(category.into()))
+}
+
+/// Exact readings and CER per category, when every sample names its category.
+fn categories(v: &Value, drawn: &[Option<String>]) -> Check<()> {
+    let mut expected = BTreeMap::new();
+    for category in drawn {
+        let Some(category) = category else {
+            return Err("run categories".into());
+        };
+        *expected.entry(category.as_str()).or_insert(0u64) += 1;
+    }
+    let object = v.as_object().ok_or("run categories")?;
+    ensure(
+        keys(v, &PROMPT_CATEGORIES)
+            && object.len() == expected.len()
+            && object.iter().all(|(category, c)| {
+                let count = c["count"].as_u64();
+                keys(c, &["count", "exact", "cer"])
+                    && count.is_some()
+                    && count == expected.get(category.as_str()).copied()
+                    && c["exact"].as_u64().is_some_and(|e| Some(e) <= count)
+                    && finite(&c["cer"], 0.0, f64::INFINITY).is_some()
+            }),
+        "run categories",
+    )
 }
 
 fn iso_time(at: &str) -> bool {
@@ -331,9 +634,17 @@ fn iso_time(at: &str) -> bool {
             23 => *c == b'Z',
             _ => c.is_ascii_digit(),
         })
+        && {
+            let n = |r: std::ops::Range<usize>| at[r].parse::<u32>().unwrap_or(99);
+            (1..=12).contains(&n(5..7))
+                && (1..=31).contains(&n(8..10))
+                && n(11..13) < 24
+                && n(14..16) < 60
+                && n(17..19) < 60
+        }
 }
 
-fn run(v: &Value, samples: &[Sample]) -> Check<Run> {
+fn run(v: &Value, samples: &[Sample], drawn: &[Option<String>]) -> Check<Run> {
     let set = v["set"].as_str().unwrap_or_default();
     let set_ok = (1..=32).contains(&set.len())
         && set.as_bytes()[0].is_ascii_lowercase()
@@ -354,6 +665,7 @@ fn run(v: &Value, samples: &[Sample]) -> Check<Run> {
                 "cer",
                 "threshold",
                 "low",
+                "categories",
             ],
         ) && v["at"].as_str().is_some_and(iso_time)
             && set_ok
@@ -368,6 +680,9 @@ fn run(v: &Value, samples: &[Sample]) -> Check<Run> {
             && v["low"].is_boolean(),
         "run summary",
     )?;
+    if let Some(c) = v.get("categories") {
+        categories(c, drawn)?;
+    }
     Ok(Run {
         set: set.into(),
         count: count.unwrap(),
@@ -388,21 +703,31 @@ fn words(files: &BTreeMap<String, Vec<u8>>, m: &Map<String, Value>) -> Check<Cap
                 "language",
                 "device",
                 "input",
+                "draw",
                 "units",
                 "samples",
                 "contributor",
                 "licence",
                 "publishable",
                 "run",
+                "writer",
             ],
         ),
         "manifest fields",
     )?;
     ensure(
         match version {
-            1 => ["contributor", "licence", "publishable", "input", "run"]
-                .iter()
-                .all(|k| !has(m, k)),
+            1 => [
+                "contributor",
+                "licence",
+                "publishable",
+                "input",
+                "draw",
+                "run",
+                "writer",
+            ]
+            .iter()
+            .all(|k| !has(m, k)),
             2 => has(m, "contributor"),
             _ => false,
         },
@@ -421,22 +746,36 @@ fn words(files: &BTreeMap<String, Vec<u8>>, m: &Map<String, Value>) -> Check<Cap
     let (credit, name, evaluation, training) = contributor(m)?;
     let licence = licence(m, evaluation, false)?;
     let (input, guessed) = input(m)?;
+    let writer = writer_profile::of_manifest(m)?;
+    if let Some(d) = m.get("draw") {
+        draw(d)?;
+    }
     let entries = m["samples"].as_array().ok_or("samples")?;
     ensure(
         !entries.is_empty() && entries.len() + 2 == files.len(),
         "sample count does not match the files",
     )?;
     ensure(
-        files.keys().all(|f| !f.starts_with("formula-")),
-        "maths files in a words ZIP",
+        m.get("draw")
+            .is_none_or(|d| entries.len() as u64 <= d["count"].as_u64().unwrap_or(0)),
+        "drawn prompts",
+    )?;
+    ensure(
+        files.keys().all(|f| {
+            !f.starts_with("formula-") && !f.starts_with("lines-") && !f.starts_with("line-")
+        }),
+        "maths or multi-line files in a words ZIP",
     )?;
     let refs: Vec<&str> = text(files, "refs.tsv")?.split('\n').collect();
     ensure(
         refs.len() == entries.len() + 1 && refs.last() == Some(&""),
         "refs.tsv lines",
     )?;
-    let mut pressure = None;
+    let mut totals = InkTotals::default();
+    let mut adapter = None;
     let mut samples = Vec::new();
+    let mut categories = Vec::new();
+    let mut prompt_ids = std::collections::BTreeSet::new();
     for (i, s) in entries.iter().enumerate() {
         let id = format!("word-{:04}", i + 1);
         let file = format!("{id}.inkml");
@@ -449,7 +788,16 @@ fn words(files: &BTreeMap<String, Vec<u8>>, m: &Map<String, Value>) -> Check<Cap
                     "prompt",
                     "corrected",
                     "pointerTypes",
+                    "pressure",
+                    "guides",
+                    "promptId",
+                    "category",
+                    "outputType",
                     "reading",
+                    "adaptedReading",
+                    "lang",
+                    "startedAt",
+                    "endedAt",
                 ],
             ) && s["id"] == id.as_str()
                 && s["file"] == file.as_str(),
@@ -467,7 +815,13 @@ fn words(files: &BTreeMap<String, Vec<u8>>, m: &Map<String, Value>) -> Check<Cap
             s["corrected"] == (truth != prompt),
             &format!("{id}: corrected flag"),
         )?;
+        // The page language, optional: the text keeps the decimal comma or
+        // point it was written with.
+        decimals::lang(s).map_err(|e| format!("{id}: {e}"))?;
+        // When it was written, UTC, optional (both or neither).
+        let times = capture_times::sample(s).map_err(|e| format!("{id}: {e}"))?;
         let pointers = pointer_types(s).map_err(|e| format!("{id}: {e}"))?;
+        guides(s).map_err(|e| format!("{id}: {e}"))?;
         let strokes = ink(
             files,
             &file,
@@ -476,13 +830,25 @@ fn words(files: &BTreeMap<String, Vec<u8>>, m: &Map<String, Value>) -> Check<Cap
                 ("source", "inkcommons-capture"),
                 ("language", language),
             ],
+            s,
+            times.as_ref().map(|t| t.0.as_str()),
             pointers,
-            &mut pressure,
+            &mut totals,
         )?;
         let reading = match s.get("reading") {
             Some(r) => Some(reading(r).map_err(|e| format!("{id}: {e}"))?),
             None => None,
         };
+        if let Some(a) = s.get("adaptedReading") {
+            adapted_reading(a, &s["reading"], &mut adapter).map_err(|e| format!("{id}: {e}"))?;
+        }
+        let category = drawn(s, m.get("draw")).map_err(|e| format!("{id}: {e}"))?;
+        ensure(
+            s.get("promptId")
+                .is_none_or(|p| prompt_ids.insert(p.to_string())),
+            &format!("{id}: drawn prompt repeated"),
+        )?;
+        categories.push(category);
         samples.push(Sample {
             id,
             prompt: prompt.into(),
@@ -490,10 +856,11 @@ fn words(files: &BTreeMap<String, Vec<u8>>, m: &Map<String, Value>) -> Check<Cap
             confirmed: true,
             strokes,
             reading,
+            split: None,
         });
     }
     let run = match m.get("run") {
-        Some(r) => Some(run(r, &samples)?),
+        Some(r) => Some(run(r, &samples, &categories)?),
         None => None,
     };
     Ok(Capture {
@@ -512,8 +879,10 @@ fn words(files: &BTreeMap<String, Vec<u8>>, m: &Map<String, Value>) -> Check<Cap
         publishable: licence && evaluation,
         samples,
         run,
-        pressure,
+        pressure: totals.pressure,
+        pen_as_mouse: totals.pen_as_mouse,
         split: None,
+        writer,
     })
 }
 
@@ -533,6 +902,7 @@ fn math(files: &BTreeMap<String, Vec<u8>>, m: &Map<String, Value>) -> Check<Capt
                 "contributor",
                 "licence",
                 "publishable",
+                "writer",
                 "confirmation",
                 "samples",
             ],
@@ -546,17 +916,18 @@ fn math(files: &BTreeMap<String, Vec<u8>>, m: &Map<String, Value>) -> Check<Capt
         .and_then(Value::as_str)
         .filter(|d| matches!(*d, "unspecified" | "computer" | "phone" | "tablet"))
         .ok_or("device")?;
-    // The prompt list decides the split: list 1 is test, list 2 dev (valid).
+    // The prompt list decides the split: lists 1 and 3 are test, list 2 dev
+    // (valid), the Evaluate page's list (math-eval-v1) eval-extra.
     let prompts = &m["prompts"];
     let version = prompts["version"].as_u64().unwrap_or(0) as u32;
-    let split = math_prompts::split(version);
+    let list_id = prompts["list"].as_str().unwrap_or_default();
+    let split = math_prompts::split_in(list_id, version);
     ensure(
-        keys(prompts, &["list", "version", "sha256"])
-            && prompts["list"] == LIST_ID
-            && split.is_some(),
+        keys(prompts, &["list", "version", "sha256"]) && split.is_some(),
         "prompt list name or version",
     )?;
-    let source = math_prompts::source(version).expect("checked");
+    let source = math_prompts::source_in(list_id, version).expect("checked");
+    let per_prompt = list_id == math_prompts::LIST_ID && version >= 4;
     let digest = format!("{:x}", Sha256::digest(source));
     ensure(
         prompts["sha256"] == digest.as_str(),
@@ -567,19 +938,22 @@ fn math(files: &BTreeMap<String, Vec<u8>>, m: &Map<String, Value>) -> Check<Capt
     let (credit, name, evaluation, training) = contributor(m)?;
     let licence = licence(m, evaluation, true)?;
     let (input, guessed) = input(m)?;
+    let writer = writer_profile::of_manifest(m)?;
     let entries = m["samples"].as_array().ok_or("samples")?;
     ensure(
         !entries.is_empty() && entries.len() + 2 == files.len(),
         "sample count does not match the files",
     )?;
     ensure(
-        files.keys().all(|f| !f.starts_with("word-")),
-        "word files in a maths ZIP",
+        files.keys().all(|f| {
+            !f.starts_with("word-") && !f.starts_with("lines-") && !f.starts_with("line-")
+        }),
+        "word or multi-line files in a maths ZIP",
     )?;
     let refs: Vec<&str> = text(files, "refs.tsv")?.lines().collect();
     ensure(refs.len() == entries.len(), "refs.tsv lines")?;
-    let list = math_prompts::list_version(version).expect("checked");
-    let mut pressure = None;
+    let list = math_prompts::list_in(list_id, version).expect("checked");
+    let mut totals = InkTotals::default();
     let mut samples = Vec::new();
     for (i, s) in entries.iter().enumerate() {
         let id = format!("formula-{:04}", i + 1);
@@ -587,7 +961,21 @@ fn math(files: &BTreeMap<String, Vec<u8>>, m: &Map<String, Value>) -> Check<Capt
         ensure(
             keys(
                 s,
-                &["id", "file", "prompt", "latex", "confirmed", "pointerTypes"],
+                &[
+                    "id",
+                    "file",
+                    "prompt",
+                    "latex",
+                    "confirmed",
+                    "pointerTypes",
+                    "pressure",
+                    "guides",
+                    "reading",
+                    "lang",
+                    "model_shown",
+                    "startedAt",
+                    "endedAt",
+                ],
             ) && s["id"] == id.as_str()
                 && s["file"] == file.as_str()
                 && s["confirmed"].is_boolean(),
@@ -600,15 +988,26 @@ fn math(files: &BTreeMap<String, Vec<u8>>, m: &Map<String, Value>) -> Check<Capt
         let expected = list
             .get(prompt)
             .ok_or_else(|| format!("{id}: prompt {prompt:?} is not in list v{version}"))?;
-        ensure(
-            latex == expected.canonical,
-            &format!("{id}: LaTeX differs from the prompt list"),
-        )?;
+        // The prompt form or its French display form, as the optional page
+        // language requires (docs/data/math-capture.md). Never rewritten.
+        let lang = decimals::lang(s).map_err(|e| format!("{id}: {e}"))?;
+        decimals::model_shown(s).map_err(|e| format!("{id}: {e}"))?;
+        // When it was written, UTC, optional (both or neither).
+        let times = capture_times::sample(s).map_err(|e| format!("{id}: {e}"))?;
+        decimals::check_math_latex(latex, &expected.canonical, lang)
+            .map_err(|e| format!("{id}: {e}"))?;
         ensure(
             refs[i] == format!("{id}\t{prompt}\t{latex}"),
             &format!("{id}: refs.tsv"),
         )?;
         let pointers = pointer_types(s).map_err(|e| format!("{id}: {e}"))?;
+        guides(s).map_err(|e| format!("{id}: {e}"))?;
+        // Optional: what the maths model read (Evaluate page), checked
+        // against the formula's own tokens.
+        let reading = match s.get("reading") {
+            Some(r) => Some(math_reading::check(r, latex).map_err(|e| format!("{id}: {e}"))?),
+            None => None,
+        };
         let confirmed = s["confirmed"] == true;
         // As the corpus loader: only confirmed formulas are read.
         let strokes = if confirmed {
@@ -620,10 +1019,13 @@ fn math(files: &BTreeMap<String, Vec<u8>>, m: &Map<String, Value>) -> Check<Capt
                     ("prompt", prompt),
                     ("source", "inkcommons-math-capture"),
                 ],
+                s,
+                times.as_ref().map(|t| t.0.as_str()),
                 pointers,
-                &mut pressure,
+                &mut totals,
             )?
         } else {
+            sample_pressure(s, None).map_err(|e| format!("{id}: {e}"))?;
             pointers
         };
         samples.push(Sample {
@@ -632,13 +1034,26 @@ fn math(files: &BTreeMap<String, Vec<u8>>, m: &Map<String, Value>) -> Check<Capt
             text: latex.into(),
             confirmed,
             strokes,
-            reading: None,
+            reading,
+            // List 4: the prompt's own split (`valid` or `test`).
+            split: per_prompt.then_some(expected.split),
         });
     }
+    // List 4: test when any sample is on a test prompt, else dev, as for
+    // multi-line captures.
+    let split = if per_prompt {
+        Some(if samples.iter().any(|s| s.split == Some("test")) {
+            "test"
+        } else {
+            "valid"
+        })
+    } else {
+        split
+    };
     Ok(Capture {
         kind: Kind::Math,
         manifest_version: 1,
-        list: format!("math-v{version}"),
+        list: math_prompts::name_in(list_id, version).expect("checked"),
         language: "und".into(),
         device: device.into(),
         input,
@@ -651,8 +1066,399 @@ fn math(files: &BTreeMap<String, Vec<u8>>, m: &Map<String, Value>) -> Check<Capt
         publishable: licence && evaluation,
         samples,
         run: None,
-        pressure,
+        pressure: totals.pressure,
+        pen_as_mouse: totals.pen_as_mouse,
         split,
+        writer,
+    })
+}
+
+/// The multi-line capture (`docs/data/multiline-capture.md`): texts from the
+/// multi-line prompt list, written over several lines. Each sample's prompt
+/// decides its split (`dev` prompts `valid`, `test` prompts `test`); the
+/// capture's `split` is `test` when any sample is on a test prompt.
+fn multiline(files: &BTreeMap<String, Vec<u8>>, m: &Map<String, Value>) -> Check<Capture> {
+    let manifest = Value::Object(m.clone());
+    ensure(
+        keys(
+            &manifest,
+            &[
+                "version",
+                "kind",
+                "prompts",
+                "language",
+                "device",
+                "input",
+                "units",
+                "contributor",
+                "licence",
+                "publishable",
+                "writer",
+                "confirmation",
+                "samples",
+            ],
+        ) && m["version"] == 1
+            && m["confirmation"] == "sample",
+        "multi-line manifest version or fields",
+    )?;
+    let language = m["language"]
+        .as_str()
+        .filter(|l| multiline_prompts::LANGUAGES.contains(l))
+        .ok_or("language")?;
+    let device = m
+        .get("device")
+        .and_then(Value::as_str)
+        .filter(|d| matches!(*d, "unspecified" | "computer" | "phone" | "tablet"))
+        .ok_or("device")?;
+    let list = multiline_prompts::repository();
+    let prompts = &m["prompts"];
+    ensure(
+        keys(prompts, &["list", "version", "sha256"])
+            && prompts["list"] == multiline_prompts::LIST_ID
+            && prompts["version"] == list.version,
+        "prompt list name or version",
+    )?;
+    let digest = format!("{:x}", Sha256::digest(multiline_prompts::LIST));
+    ensure(
+        prompts["sha256"] == digest.as_str(),
+        "prompt list sha256 differs from this repository's list",
+    )?;
+    units(m)?;
+    ensure(has(m, "contributor"), "contributor")?;
+    let (credit, name, evaluation, training) = contributor(m)?;
+    let licence = licence(m, evaluation, true)?;
+    let (input, guessed) = input(m)?;
+    let writer = writer_profile::of_manifest(m)?;
+    let entries = m["samples"].as_array().ok_or("samples")?;
+    ensure(
+        !entries.is_empty() && entries.len() + 2 == files.len(),
+        "sample count does not match the files",
+    )?;
+    ensure(
+        files.keys().all(|f| {
+            !f.starts_with("word-") && !f.starts_with("formula-") && !f.starts_with("line-")
+        }),
+        "word, maths or line files in a multi-line ZIP",
+    )?;
+    let refs: Vec<&str> = text(files, "refs.tsv")?.lines().collect();
+    ensure(refs.len() == entries.len(), "refs.tsv lines")?;
+    let mut totals = InkTotals::default();
+    let mut samples = Vec::new();
+    for (i, s) in entries.iter().enumerate() {
+        let id = format!("lines-{:04}", i + 1);
+        let file = format!("{id}.inkml");
+        ensure(
+            keys(
+                s,
+                &[
+                    "id",
+                    "file",
+                    "prompt",
+                    "text",
+                    "lines",
+                    "lang",
+                    "confirmed",
+                    "pointerTypes",
+                    "pressure",
+                    "guides",
+                    "strokeLines",
+                    "reading",
+                    "startedAt",
+                    "endedAt",
+                ],
+            ) && s["id"] == id.as_str()
+                && s["file"] == file.as_str()
+                && s["confirmed"].is_boolean(),
+            &format!("sample {}", i + 1),
+        )?;
+        let prompt_id = s["prompt"]
+            .as_str()
+            .ok_or_else(|| format!("{id}: prompt"))?;
+        let prompt = list
+            .get(prompt_id)
+            .ok_or_else(|| format!("{id}: prompt {prompt_id:?} is not in the list"))?;
+        let truth = prompt.truth();
+        ensure(
+            prompt.language == language && s["lang"] == language,
+            &format!("{id}: lang differs from the session or prompt language"),
+        )?;
+        ensure(
+            s["text"] == truth.as_str(),
+            &format!("{id}: text differs from the prompt"),
+        )?;
+        ensure(
+            s.get("lines")
+                .is_some_and(|n| *n == json!(prompt.expected_lines())),
+            &format!("{id}: lines differs from the prompt's line count"),
+        )?;
+        ensure(
+            refs[i] == format!("{id}\t{prompt_id}\t{}", multiline_prompts::escape(&truth)),
+            &format!("{id}: refs.tsv"),
+        )?;
+        let pointers = pointer_types(s).map_err(|e| format!("{id}: {e}"))?;
+        guides(s).map_err(|e| format!("{id}: {e}"))?;
+        // Optional: what the Evaluate page read, rescored here (CER with
+        // line breaks), never trusted.
+        let reading = match s.get("reading") {
+            Some(r) => {
+                let text = r["text"]
+                    .as_str()
+                    .filter(|_| r["model"]["id"].is_string())
+                    .ok_or_else(|| format!("{id}: reading"))?;
+                let score = multiline_score::score(&truth, prompt.free, text);
+                Some((score.with_breaks.errors as u64, score.with_breaks.rate()))
+            }
+            None => None,
+        };
+        // Optional writing times; ink() checks the InkML start timestamp of
+        // a confirmed sample against startedAt.
+        let times = capture_times::sample(s).map_err(|e| format!("{id}: {e}"))?;
+        let confirmed = s["confirmed"] == true;
+        let strokes = if confirmed {
+            ink(
+                files,
+                &file,
+                &[
+                    ("truth", &truth),
+                    ("source", "inkcommons-multiline-capture"),
+                    ("language", language),
+                    ("prompt", prompt_id),
+                ],
+                s,
+                times.as_ref().map(|t| t.0.as_str()),
+                pointers,
+                &mut totals,
+            )?
+        } else {
+            sample_pressure(s, None).map_err(|e| format!("{id}: {e}"))?;
+            pointers
+        };
+        if let Some(lines) = s.get("strokeLines") {
+            multiline_prompts::stroke_lines(lines, truth.split('\n').count(), strokes)
+                .map_err(|e| format!("{id}: {e}"))?;
+        }
+        samples.push(Sample {
+            id,
+            prompt: prompt_id.into(),
+            text: truth,
+            confirmed,
+            strokes,
+            reading,
+            split: Some(if prompt.split == "test" {
+                "test"
+            } else {
+                "valid"
+            }),
+        });
+    }
+    let split = if samples.iter().any(|s| s.split == Some("test")) {
+        "test"
+    } else {
+        "valid"
+    };
+    Ok(Capture {
+        kind: Kind::Multiline,
+        manifest_version: 1,
+        list: format!("multiline-v{}", list.version),
+        language: language.into(),
+        device: device.into(),
+        input,
+        guessed,
+        credit,
+        name,
+        evaluation,
+        training,
+        licence,
+        publishable: licence && evaluation,
+        samples,
+        run: None,
+        pressure: totals.pressure,
+        pen_as_mouse: totals.pen_as_mouse,
+        split: Some(split),
+        writer,
+    })
+}
+
+/// The held-out line capture (`docs/data/line-heldout-capture.md`): one line
+/// per sample from the held-out line list, all prompts of one split. The
+/// capture's `split` is `valid` for dev prompts and `test` for test prompts.
+fn line(files: &BTreeMap<String, Vec<u8>>, m: &Map<String, Value>) -> Check<Capture> {
+    let manifest = Value::Object(m.clone());
+    ensure(
+        keys(
+            &manifest,
+            &[
+                "version",
+                "kind",
+                "prompts",
+                "split",
+                "language",
+                "device",
+                "input",
+                "units",
+                "contributor",
+                "licence",
+                "publishable",
+                "writer",
+                "confirmation",
+                "samples",
+            ],
+        ) && m["version"] == 1
+            && m["confirmation"] == "sample",
+        "held-out line manifest version or fields",
+    )?;
+    let language = m["language"]
+        .as_str()
+        .filter(|l| *l == line_prompts::LANGUAGE)
+        .ok_or("language")?;
+    let split = m["split"]
+        .as_str()
+        .filter(|s| line_prompts::SPLITS.contains(s))
+        .ok_or("split")?;
+    let device = m
+        .get("device")
+        .and_then(Value::as_str)
+        .filter(|d| matches!(*d, "unspecified" | "computer" | "phone" | "tablet"))
+        .ok_or("device")?;
+    let list = line_prompts::repository();
+    let prompts = &m["prompts"];
+    ensure(
+        keys(prompts, &["list", "version", "sha256"])
+            && prompts["list"] == line_prompts::LIST_ID
+            && prompts["version"] == list.version,
+        "prompt list name or version",
+    )?;
+    let digest = format!("{:x}", Sha256::digest(line_prompts::LIST));
+    ensure(
+        prompts["sha256"] == digest.as_str(),
+        "prompt list sha256 differs from this repository's list",
+    )?;
+    units(m)?;
+    ensure(has(m, "contributor"), "contributor")?;
+    let (credit, name, evaluation, training) = contributor(m)?;
+    let licence = licence(m, evaluation, true)?;
+    let (input, guessed) = input(m)?;
+    let writer = writer_profile::of_manifest(m)?;
+    let entries = m["samples"].as_array().ok_or("samples")?;
+    ensure(
+        !entries.is_empty() && entries.len() + 2 == files.len(),
+        "sample count does not match the files",
+    )?;
+    ensure(
+        files.keys().all(|f| {
+            f == "manifest.json"
+                || f == "refs.tsv"
+                || (f.starts_with("line-") && f.ends_with(".inkml"))
+        }),
+        "unexpected files in a held-out line ZIP",
+    )?;
+    let refs: Vec<&str> = text(files, "refs.tsv")?.lines().collect();
+    ensure(refs.len() == entries.len(), "refs.tsv lines")?;
+    let mut totals = InkTotals::default();
+    let mut samples = Vec::new();
+    for (i, s) in entries.iter().enumerate() {
+        let id = format!("line-{:04}", i + 1);
+        let file = format!("{id}.inkml");
+        ensure(
+            keys(
+                s,
+                &[
+                    "id",
+                    "file",
+                    "prompt",
+                    "text",
+                    "category",
+                    "outputType",
+                    "lang",
+                    "confirmed",
+                    "pointerTypes",
+                    "pressure",
+                    "guides",
+                    "startedAt",
+                    "endedAt",
+                ],
+            ) && s["id"] == id.as_str()
+                && s["file"] == file.as_str()
+                && s["confirmed"].is_boolean(),
+            &format!("sample {}", i + 1),
+        )?;
+        let prompt_id = s["prompt"]
+            .as_str()
+            .ok_or_else(|| format!("{id}: prompt"))?;
+        let prompt = list
+            .get(prompt_id)
+            .ok_or_else(|| format!("{id}: prompt {prompt_id:?} is not in the list"))?;
+        ensure(
+            prompt.split == split,
+            &format!("{id}: prompt {prompt_id} is not a {split} prompt"),
+        )?;
+        ensure(
+            s["lang"] == language,
+            &format!("{id}: lang differs from the session language"),
+        )?;
+        ensure(
+            s["text"] == prompt.text.as_str()
+                && s["category"] == prompt.category.as_str()
+                && s["outputType"] == prompt.output_type.name(),
+            &format!("{id}: text, category or outputType differs from the prompt"),
+        )?;
+        ensure(
+            refs[i] == format!("{id}\t{prompt_id}\t{}", prompt.text),
+            &format!("{id}: refs.tsv"),
+        )?;
+        let pointers = pointer_types(s).map_err(|e| format!("{id}: {e}"))?;
+        guides(s).map_err(|e| format!("{id}: {e}"))?;
+        let times = capture_times::sample(s).map_err(|e| format!("{id}: {e}"))?;
+        let confirmed = s["confirmed"] == true;
+        let strokes = if confirmed {
+            ink(
+                files,
+                &file,
+                &[
+                    ("truth", &prompt.text),
+                    ("source", "inkcommons-line-heldout-capture"),
+                    ("language", language),
+                    ("prompt", prompt_id),
+                ],
+                s,
+                times.as_ref().map(|t| t.0.as_str()),
+                pointers,
+                &mut totals,
+            )?
+        } else {
+            sample_pressure(s, None).map_err(|e| format!("{id}: {e}"))?;
+            pointers
+        };
+        samples.push(Sample {
+            id,
+            prompt: prompt_id.into(),
+            text: prompt.text.clone(),
+            confirmed,
+            strokes,
+            reading: None,
+            split: Some(if split == "test" { "test" } else { "valid" }),
+        });
+    }
+    Ok(Capture {
+        kind: Kind::Line,
+        manifest_version: 1,
+        list: format!("line-heldout-v{}", list.version),
+        language: language.into(),
+        device: device.into(),
+        input,
+        guessed,
+        credit,
+        name,
+        evaluation,
+        training,
+        licence,
+        publishable: licence && evaluation,
+        samples,
+        run: None,
+        pressure: totals.pressure,
+        pen_as_mouse: totals.pen_as_mouse,
+        split: Some(if split == "test" { "test" } else { "valid" }),
+        writer,
     })
 }
 
@@ -661,10 +1467,17 @@ pub fn parse(files: &BTreeMap<String, Vec<u8>>) -> Check<Capture> {
     let manifest: Value = serde_json::from_str(text(files, "manifest.json")?)
         .map_err(|e| format!("manifest.json: {e}"))?;
     let m = manifest.as_object().ok_or("manifest is not an object")?;
+    if inkcommons_eval::session_capture::is_session(&manifest) {
+        return Err("a session capture: its runs are read one by one".into());
+    }
     files.get("refs.tsv").ok_or("refs.tsv missing")?;
     if m.get("kind").is_some() {
-        ensure(m["kind"] == "math", "unknown capture kind")?;
-        math(files, m)
+        match m["kind"].as_str() {
+            Some("math") => math(files, m),
+            Some("multiline") => multiline(files, m),
+            Some("line") => line(files, m),
+            _ => Err("unknown capture kind".into()),
+        }
     } else {
         words(files, m)
     }

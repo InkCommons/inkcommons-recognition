@@ -3,11 +3,12 @@
 **Status: collection is open by e-mail** since the maintainer decision of
 2026-12-19 (see [collection by e-mail](#collection-by-e-mail)). The site
 has no server: writers export a ZIP on the capture or evaluation page and
-send it themselves. The rest of this protocol remains a draft for legal
-review and applies to any future intake with a server. This proposal does
-not provide legal advice.
-The participant notices and consent forms are part of it. Show the complete
-[English](consent-en.md) or [French](consent-fr.md) version before capture.
+send it themselves. The participant notice is final, version 1.1 of
+2026-12-20 (1.0 plus the optional writer profile of ADR 0042), in
+[English](consent-en.md) and [French](consent-fr.md); the
+two versions are equivalent. The parts of this protocol about a receipt,
+an online withdrawal page and an intake server remain a draft for any
+future intake with a server. This protocol is not legal advice.
 
 ## Scope and responsibility
 
@@ -17,7 +18,8 @@ aggregates that pass an anonymity review. Training models is allowed only
 for writers who tick its separate, optional box (see [credit and
 uses](#credit-and-uses)). Exclude commercial processing of personal data,
 tuning on the test set, writer identification, imitation, profiling,
-decisions about people and public ink release. A new purpose needs a new
+decisions about people and public release of volunteer ink, whatever the
+writer ticked. A new purpose needs a new
 review, notice and separate consent before use. Keep ordinary recognition
 local and independent of participation.
 
@@ -27,14 +29,54 @@ through anyone who can penalise refusal. Stop if age or freedom to choose is
 in doubt. Exclude children's ink even with parental permission. M5.4 needs
 its own protocol, academic partner and ethics review.
 
-Before launch, record the following decisions with owners, dates and versions.
+Adults only, in practice:
 
-- **Maintainer** — fill in [controller legal name, address and private
-  contact], [representative and data protection officer (DPO) contacts if
-  applicable], [withdrawal page], [processors, support locations and storage
-  countries] and [notice version/date] in both languages. The controller is
-  whoever actually determines purposes and means. Confirm any joint roles,
-  responsibilities and processor contracts (GDPR Arts. 4(7), 26–28, 37).
+- **Every entry point says it first.** The capture pages and the
+  contributor path state "adults only" before the first prompt, and the
+  e-mail body repeats the writer's declaration (see
+  [collection by e-mail](#collection-by-e-mail)). Nothing on the site
+  targets minors: no child-oriented wording, no school-level recruitment.
+- **No recruitment through dependence.** The maintainer does not invite
+  their own students, or anyone they grade or supervise, to contribute,
+  even adults, since refusal may not feel free. Generic public links are
+  fine.
+- **The register keeps the notice version.** File each ZIP with
+  `--notice 1.1` (or the version in force): the consent register records
+  the notice version only when it is given. The declaration itself is the
+  act of sending under that notice; the register never stores a date of
+  birth or an identity document.
+- **If a contribution may come from a minor** (content, writer's message
+  or later notice): erase it at once with
+  `inkinbox request ADDRESS erase --confirm --reason rejected`
+  ([requests runbook](requests.md)), not `restrict`, which only stops
+  training. `erase` starts by blocking every use: it marks the entries
+  restricted, so no training run selects them, then removes every copy it
+  can reach, verifies and records the proof. Work through its checklist
+  and reply to the sender without asking for proof of age. Models already trained are not recalled, as
+  for any withdrawal; the next training run no longer sees the ink.
+
+Maintainer decisions of 2026-12-19, applied in notice version 1.0:
+
+- **Controller** — Sébastien Celles, the maintainer, as a private
+  individual, the only person who determines purposes and means
+  (Art. 4(7)). Contact:
+  the published collection address of [collection by e-mail](#collection-by-e-mail).
+  No postal address is published. No data protection officer: none of the
+  cases of Art. 37(1) applies. No representative: the controller is
+  established in the EU (Art. 27).
+- **Recipients and places** — no one but the controller receives the ink.
+  E-mail transits through the writer's provider and the controller's
+  e-mail provider (Gmail), which may process data outside the EEA. ZIPs
+  and the consent register live on the controller's own server in France.
+  Training uses temporary copies on the controller's own compute machine,
+  also in France, deleted after each run. No processor contract is needed
+  for these machines.
+- **Retention** — see [storage, expiry and publication](#storage-expiry-and-publication).
+- **No publication of volunteer ink** — see [credit and uses](#credit-and-uses).
+- **Rights** — by e-mail, see [withdrawal, deletion and other rights](#withdrawal-deletion-and-other-rights).
+
+Still to do before any intake with a server, with owners, dates and versions:
+
 - **Controller and legal reviewer** — check applicable jurisdictions, age
   assurance, consent and licence choices, biometric risks, the necessity of
   each field, prompt rights, retention, lawful bases, transfers and the two
@@ -87,6 +129,15 @@ where applicable, mark changes and honour applicable credit removal requests
 The grant is irrevocable for compliant users. It supplies no GDPR basis or
 access entitlement. Our purpose and controls limit evaluation. CC BY itself
 allows wider reuse. Explain this before a separate licence choice.
+
+**What the licence is for** (maintainer decision of 2026-12-19). Volunteer
+ink is never published, whatever the writer ticks, so no one but the
+controller receives it under the licence. The grant covers any rights the
+writer may have in the handwriting, so that trained models, scores and
+other results can be shared, including commercially. Withdrawal stops the
+controller's use of the ink whatever the licence says: consent, not the
+licence, is the basis for processing. A public dataset of volunteer ink
+would need a new notice and a separate consent.
 Counsel must check authorship, third-party and database rights, the limited
 waiver or non-assertion in §2(b)(1), collective credit and whether requiring
 this grant for entry is proportionate and compatible with free consent. If
@@ -95,8 +146,8 @@ unresolved, keep intake closed and reconsider a narrower grant.
 ## Credit and uses
 
 Maintainer decisions of 2026-12-18, recorded in
-[ADR 0025](../adr/0025-contributor-credit-and-uses.md). Both choices stay
-subject to the legal review above.
+[ADR 0025](../adr/0025-contributor-credit-and-uses.md) and its amendment of
+2026-12-19, and applied in notice version 1.0.
 
 - **Credit.** The writer picks one option at export. **Anonymous** is
   preselected: credit only under “InkCommons volunteers” and no name is
@@ -114,14 +165,17 @@ subject to the legal review above.
   described in [collection by e-mail](#collection-by-e-mail). Personal
   exports, ZIPs without a licence and capture files from before these
   choices (manifest version 1) are never contributions.
-- **Changing or withdrawing.** Either choice can change at any time with
-  the receipt. A credit change applies to the next published credits file.
+- **Changing or withdrawing.** Either choice can change at any time, by
+  e-mail as in [collection by e-mail](#collection-by-e-mail). A credit
+  change applies to the next published credits file.
   Withdrawing training excludes the ink from every later training run.
   Models already trained keep what they learned: earlier training cannot
   be undone and released weights are not recalled. Withdrawing evaluation
   is a full withdrawal (see below).
 - **Publishing names.** Keep names only in the consent register. Publish
-  them as a credits file next to the dataset card, one name per line,
+  them as a credits file next to the model cards and result reports trained
+  or measured on volunteer ink (never next to the ink, which is not
+  published), one name per line,
   deduplicated and sorted, never linked to writer keys, samples, languages,
   splits, dates or counts in any public output.
 - **Capture files.** The capture page writes both choices in the
@@ -137,6 +191,8 @@ subject to the legal review above.
   Treat a ZIP without `licence`, or with `publishable` false, as **not
   publishable**: intake rejects it as a contribution, whatever its uses
   say. Personal and adaptation exports never carry a licence.
+  `publishable` keeps its format meaning (a contribution with the licence);
+  under notice version 1.0 it never allows publishing the ink itself.
 
 ## Input method and readings
 
@@ -173,6 +229,18 @@ format, so older capture files stay valid.
   samples, each carrying a reading. Readings are recognition annotations:
   intake stores them separately from the ink (step 5 below) and they never
   change the reference text.
+- **Readings after adaptation.** When the writer adapts the model to the
+  run on the evaluate page (the writer head of ADR 0018, rebuilt from the
+  run's samples as in ADR 0019, with part of them held out), each sample may
+  also keep what the adapted model read:
+  `"adaptedReading": { "text", "errors", "cer", "model", "outputType", "decoding", "adapter", "split" }`.
+  The first six fields are those of `reading`, with the same `model` and
+  `outputType`. `adapter` is the SHA-256 (lowercase hex) of the personal
+  adapter file (`.icwa`) that read it, the same for every sample of a ZIP.
+  `split` is `train` when the sample trained that adapter and `heldout` when
+  it was kept out to measure it: only `heldout` samples measure the
+  adaptation. The adapter file is personal and never goes in a ZIP. A sample
+  with `adaptedReading` also has `reading`; both are optional.
 - **Pressure range.** Each sample records `"pressure": { "min", "max" }`, the
   lowest and highest value of its F channel while writing, next to
   `pointerTypes`. Lift points are left out: points with pressure 0, which a
@@ -184,12 +252,98 @@ format, so older capture files stay valid.
   values mean the device reported no pressure or a constant one. With
   `pointerTypes` of `mouse` and a pen input method, that tells a pen reaching
   the browser as a mouse (tablet driver in mouse or relative mode) from real
-  mouse input. Readers check it against the ink; older files have none.
+  mouse input. A pen can also reach the browser as `mouse` with its real
+  pressure (values other than 0 and 0.5, the only ones a mouse reports):
+  the capture page counts such strokes as a pen for its guess of the input
+  method, and the intake counts them as pen strokes reported as mouse.
+  `pointerTypes` always keep the browser's raw values. Readers check it
+  against the ink; older files have none.
+- **Guide geometry.** The writer can set the size of the pad's guides
+  (x-height, from 16 to 96 CSS px; the line height follows with fixed
+  ratios). Each sample may record the guides it was written on,
+  `"guides": { "xHeight", "lineHeight", "baselineY", "unit": "CSS px" }`, in
+  exactly the frame of the ink's X and Y: `xHeight` the lowercase height the
+  paper rules (from the baseline to the dashed midline for writing lines,
+  one square for grid, one interline, a quarter of `paperSize`, for
+  Seyès), `lineHeight` one writing line of the pad, `baselineY` the first
+  writing line's baseline, a line of the paper (main lines at
+  `baselineY + k · paperSize`, a Seyès margin at `margin · paperSize` from
+  the left). Ink is never rescaled when the guides change.
+  Site exports made before 2026-12-19 (site PR #87) recorded `xHeight` as
+  `lineHeight / 3.846`, which followed the pad's height and was too large,
+  up to 2.7 times, when the pad was taller than its ruling (full screen).
+  For those, readers take the x-height from `paperSize` when present
+  (`paperSize`, or `paperSize / 4` for `"seyes"`); `baselineY`,
+  `lineHeight`, `paperSize` and the ink are right as recorded. Normalisation and analysis
+  may use the field; recognition normalises from the ink and does not need
+  it. Optional: older files have none, and readers ignore it if they do not
+  use it.
+  The guides may also record the paper shown behind the pad, with three
+  optional keys: `paper`, one of `"none"`, `"baseline"`, `"lines"` (writing
+  lines: baseline and x-height line), `"grid"` or `"seyes"` (Seyès ruling);
+  `paperSize`, the spacing of the drawn ruling in CSS px (from 0.001 to
+  10000: the lowercase height for baseline and lines, one square for grid,
+  one main 8 mm interline for Seyès), only with a `paper` other than
+  `"none"`; and `margin`, the Seyès margin in main squares from the left
+  edge (integer 0 to 3), only with `"seyes"`. A fourth optional key,
+  `ruling`, names the catalogue ruling drawn behind the pad: an id of the
+  InkCommons Core notebook rulings catalogue, listed in
+  [`schema/ruling-ids.json`](../../schema/ruling-ids.json) (for example
+  `"fr-seyes-2"`, `"de-lineatur-1"`, `"cn-tianzige-14"`). It is only valid
+  with a `paper` other than `"none"`, which then gives the closest of the
+  five papers, so readers that ignore `ruling` still see a sensible paper.
+  Writers keep these keys when present and never add them; files without
+  them read as before.
 - **Drawn prompts.** Runs drawn from the text prompt pools record the
   pool, its hash, the seed and the drawn prompt ids in `draw`, and each
   sample its prompt id, category and reading type
   ([text-prompts.md](text-prompts.md)). The prompts were written by the
   project (CC0 1.0) and every character is in the model alphabet.
+- **Page language and decimal separators.** Maintainer decision of
+  2026-12-19. The pages show decimal numbers in the language of the page:
+  a decimal comma in French (`3,14`, LaTeX `3{,}14`), a decimal point in
+  English (`3.14`). French thousands are grouped with a narrow no-break
+  space (U+202F), never a comma. The rules:
+  - one canonical prompt is stored (prompt pools and formula lists are not
+    duplicated per language);
+  - the truth exported in the ZIP is exactly the form the page showed;
+  - each sample may record the page language, `"lang": "fr" | "en"`;
+  - validators, converters and `inkinbox` accept both forms and normalise
+    nothing silently; scoring adds a separate separator-insensitive view
+    (`separator` rows of `inkrec score`, `separator_*` rows of
+    `inkrec score-math`, see [evaluation.md](../evaluation.md)).
+
+  `lang` is the language of the page when the run started, so decimals
+  follow it; the prompt list's language (`list` or the manifest
+  `language`) only selects the prompts and the decoding languages. A
+  French list run on an English page therefore records `"lang": "en"`.
+  For words and numbers, `lang` is optional and the reference text keeps
+  the comma or the point it was written with, whatever `lang` says. The
+  prompt pool rule (which prompts follow the page language) is in
+  [`data/prompts/text-v2/README.md`](../../data/prompts/text-v2/README.md).
+  For maths formulas, `lang` also decides which form `latex` must have, and
+  `model_shown` records whether the writer opened the handwritten version of
+  the formula ([math-capture.md](math-capture.md#page-language-decimals-and-the-handwritten-model)).
+  Files without these keys stay valid. `lang` goes to the private words
+  index of `inkinbox` and, for maths, to the corpus index.
+- **Writing times.** Since 2026-12-19 each sample of the word capture
+  (manifest version 2, `word-NNNN.inkml`), the maths capture and the
+  multi-line capture may record when it was written, right after `lang`
+  (after `model_shown` for maths): `"startedAt"`, the first pen-down, and
+  `"endedAt"`, the last pen-up (the last point of the last stroke). Both are
+  ISO 8601 UTC with milliseconds and `Z`, exactly
+  `^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$` (for example
+  `2026-12-19T17:03:23.758Z`), and a real date that reads back unchanged. A
+  sample has both or neither, and `startedAt <= endedAt`. With `startedAt`,
+  the sample's InkML context ends with
+  `<timestamp xml:id="start" timeString="…"/>` holding the same time, from
+  which the T channel counts
+  ([InkML profile](../spec/inkml-profile.md#capture-context-and-start-time));
+  without it there is no timestamp. Files keep UTC; pages show the times in
+  the reader's local time. Validators, converters and `inkinbox` check them
+  and copy them unchanged (`inkinbox` private words index, maths corpus
+  index); older files without them stay valid. The rule is
+  `inkcommons_eval::capture_times`.
 - **Metadata kept.** Input method, guess and readings go into the restricted
   submission record and, for maths, the converted corpus index (`input`
   column) and manifest (`input_methods` counts). They are used to report
@@ -207,6 +361,26 @@ only with the CC BY 4.0 box and evaluation both ticked.
 Its register entry is `inkcommons-volunteer-math`, and its first set is a
 test set only.
 
+## Several lines
+
+The multi-line mode of the capture page (`?set=multiline`) follows the
+maths protocol with the prompt list `data/prompts/multiline-v1.toml`, the
+kind `multiline` and per-sample confirmation; see
+[multiline-capture.md](multiline-capture.md). Its captures are for
+evaluation only: dev prompts go to the `valid` split, test prompts to
+`test`, and none to training.
+
+## Held-out lines
+
+The held-out line mode of the capture page (`?set=line-heldout`, and
+`&split=test` for the test prompts) follows the multi-line protocol with the
+prompt list `data/prompts/line-heldout-v1.toml`, the kind `line` and
+per-sample confirmation; see
+[line-heldout-capture.md](line-heldout-capture.md). The prompts are in no
+text prompt pool, so they evaluate a line model trained on word and
+Evaluate captures. Its captures are for evaluation only, never training,
+and stay private.
+
 ## Collection by e-mail
 
 Maintainer decision of 2026-12-19. The website has no server, so
@@ -214,8 +388,11 @@ contributions arrive by e-mail at the address the maintainer chose to
 publish: **`s.celles+inkcommons@gmail.com`**.
 
 1. **On the page.** The capture page (words and maths) and the evaluation
-   page show the consent block of [credit and uses](#credit-and-uses) and
-   the CC BY 4.0 box. After an export with at least one use and the licence
+   page show the consent block of [credit and uses](#credit-and-uses), the
+   adults-only paragraph before the first prompt, the name of the notice
+   file in the page language with a link to this repository, and the
+   CC BY 4.0 box. After an
+   export with at least one use and the licence
    ticked, a **Send by e-mail** step opens a `mailto:` link to the address,
    which is also shown as text for writers without a mail client. Without
    a use or the licence, the page says the ZIP is a personal export and
@@ -226,14 +403,18 @@ publish: **`s.celles+inkcommons@gmail.com`**.
    `<date>` is the writer's local date, `YYYY-MM-DD`. The prefilled body,
    in the interface language, asks the writer to **attach the downloaded
    ZIP** (a `mailto:` link cannot attach files) and repeats the file name,
-   sample count, licence, uses and credit. The ZIP manifest, not the body,
-   is authoritative.
+   sample count, licence, uses and credit, then the notice version and the
+   writer's declaration that they are at least 18, legally an adult where
+   they live and sending their own handwriting. Sending the e-mail is the
+   affirmative act that confirms this declaration. The ZIP manifest, not
+   the body, is authoritative for the choices.
 3. **What the writer is told** on the page, in English and French: the
    InkCommons maintainer receives the samples; they are used only for the
-   ticked uses, under CC BY 4.0; publishing a dataset is decided
-   separately, after review; to withdraw, reply to the same address, and
-   anything not yet used for training or published is removed; e-mail
-   passes through the writer's provider's servers and Gmail's.
+   ticked uses, under CC BY 4.0; the ink is never published, only
+   anonymous group statistics; to withdraw, reply to the same address, and
+   everything is erased except what models already learned and statistics
+   already published; e-mail passes through the writer's provider's
+   servers and Gmail's. The page names the full notice file.
 4. **Intake.** The maintainer checks the ZIP with the capture reader:
    unmodified capture format, `publishable` true and consistent with
    `licence` and `contributor.uses`. Reject anything else, as well as
@@ -251,18 +432,16 @@ publish: **`s.celles+inkcommons@gmail.com`**.
    sender address, the date received and the subject, to process
    withdrawal and changes of choice. The e-mail body and any other
    attachment are not kept. The sender address is never published.
-6. **Retention.** Keep contributions until the writer withdraws or the
-   project ends, whichever comes first. This replaces the 12-month limit
-   of [storage, expiry and publication](#storage-expiry-and-publication)
-   for this channel. Delete the e-mail itself once the ZIP and register
-   entry are stored.
-7. **Withdrawal.** The writer replies to the same address, from the same
-   sender address or with the submission date and subject to locate it.
-   Remove the ink, references, register entry and every derivative not yet
-   used for training or published. Models already trained keep what they
-   learned, and published datasets are not recalled. Confirm completion by
-   reply. A change of credit or withdrawal of training alone works the same
-   way.
+6. **Retention.** As in [storage, expiry and publication](#storage-expiry-and-publication):
+   3 years after the writer's last contribution, reviewed every year.
+   Delete the e-mail itself from the mailbox once the ZIP and register
+   entry are filed.
+7. **Withdrawal and other requests.** The writer replies to the same
+   address, from the same sender address or with the submission date and
+   subject to locate it. Handle it as in
+   [withdrawal, deletion and other rights](#withdrawal-deletion-and-other-rights).
+   Confirm completion by reply. A change of credit or withdrawal of
+   training alone works the same way.
 
 ## Register the proposed cohort
 
@@ -316,11 +495,17 @@ creates no entry or approval.
    reference text.
    Ask for the input method as described in
    [input method and readings](#input-method-and-readings).
-   Offer optional broad device class (tablet, phone, pen display, other),
-   handedness, age band (18–29, 30–49, 50+) and writing system or school
-   handwriting model if known, to check test coverage. Use fixed choices
-   with a skip option. Never request real names, school names, dates of
-   birth, location, device IDs or contact details in the dataset. A credit
+   Offer the optional writer profile of
+   [ADR 0042](../adr/0042-writer-profile.md)
+   ([format](writer-profile.md)): the language in which the writer learned
+   to write, the country where they learned to write (primary school) and
+   the hand they write with, to check test coverage and report errors per
+   group. Use fixed choices with "prefer not to say" preselected, state the
+   purpose next to the questions, and never make an answer a condition of
+   contributing. Groups under 5 writers are merged into "other" in any
+   report. No age band. Never request real names, nationality, native
+   language, origin, school names, dates of birth, current location or
+   residence, device IDs or contact details in the dataset. A credit
    name is optional, chosen by the writer and kept only in the register. Disable IP,
    header and payload logging, including at the host.
 4. **Issue a private receipt.** Generate a random writer key and an independent
@@ -360,10 +545,14 @@ creates no entry or approval.
 
 ## Storage, expiry and publication
 
-Proposed location for all processing, including backups and support, is the
-European Economic Area (EEA). Specify the actual host and countries before
-use. Block access from elsewhere pending a fresh review under GDPR Chapter V
-and updated notices. Use encrypted, access-controlled storage under ignored
+Ink is stored and processed only in France, on the controller's own server
+(ZIPs, consent register, intake index) and, for training runs, as temporary
+copies on the controller's own compute machine, deleted after each run.
+The one step outside this is e-mail in transit: the writer's provider and
+the controller's e-mail provider (Gmail), which may process data outside
+the EEA under its own safeguards; the e-mail is deleted once filed. Any
+other host or country needs a fresh review under GDPR Chapter V and an
+updated notice. Use encrypted, access-controlled storage under ignored
 `data/raw/` and `data/generated/` on managed systems. Separate encryption
 keys and the consent register from evaluation access. Limit access to authorised staff
 and contracted processors, review permissions and audit access. No personal
@@ -371,24 +560,108 @@ data in Git, issues, CI, public reports or the Hub. Escalate suspected leaks
 immediately to the controller for containment, documentation and notification
 assessment under Arts. 32–34.
 
-The controller must justify these proposed limits, automate expiry and
-check completion (Art. 5(1)(e)).
+Retention limits, decided by the maintainer on 2026-12-19 and stated in
+notice version 1.0 (Art. 5(1)(e)). They replace the earlier 12-month draft
+limit and the “until withdrawal or end of project” rule of the e-mail
+channel.
 
 | Record | Limit and reason |
 | --- | --- |
-| Cancelled or rejected input | Discard immediately on cancellation or rejection. Keep no backup. |
-| Accepted ink, metadata, keys, references, manifests, scores, consent proof, choices and credit names | Up to 12 months from first submission for repeat comparisons and consent checks. Later sessions do not reset expiry. Delete sooner when no longer needed or on withdrawal. E-mail contributions: until withdrawal or the end of the project ([collection by e-mail](#collection-by-e-mail)). |
-| Rights correspondence and minimal action log | Keep separately until closure plus at most 30 days to verify completion. |
-| Encrypted backups and minimal deletion markers | Expire within 30 days of deletion. Block routine use and reapply deletions before restoring access. |
+| The e-mail in the mailbox | Delete once the ZIP and the register entry are filed. |
+| Cancelled or rejected input | Discard immediately on cancellation or rejection, including ZIPs refused at intake. Quarantined personal exports: decide within 30 days, then erase or file. |
+| Accepted ink, metadata, references, manifests, scores, choices and credit names | 3 years after the writer's last contribution. A fixed test set needs the same ink to compare models over several releases. Review every year whether each writer's ink is still needed, and erase earlier when it is not or on withdrawal. |
+| Temporary copies for training or evaluation runs | Delete at the end of each run and check the deletion. |
+| Consent register entry (proof of consent, of choices and of withdrawal) | While the contribution is kept, in full. After erasure, `inkinbox request … erase` reduces it to a minimal entry without ink or name: dates, notice version (when recorded), choices, the erasure and a keyed hash of the sender address. Keep that as long as needed to prove consent or withdrawal, at most 5 years after the end of processing (the French limitation period for civil claims), then erase it by hand at the yearly review: `inkinbox` does not expire reduced entries. |
+| Rights correspondence | Delete the e-mails once the request is closed and recorded in the register. |
+| Backups | None: the private root (captures, intake records and consent register) has no backup, so an erasure leaves nothing to purge later (maintainer answer of 2026-12-20). If a backup is ever added, update the notice first and reapply every erasure before any restore. |
 
 Before each publication, assess singling out, linkage and inference using
 reasonably available information, including differences between releases
 ([GDPR recital 26][gdpr], [CNIL on anonymisation][anon]). Suppress small
 groups, rare combinations and revealing counts. Document the assessment
 and withhold results if identification remains plausible. Only genuinely
-anonymous aggregate statistics may remain public indefinitely.
+anonymous aggregate statistics may remain public indefinitely. Volunteer
+ink, per-sample readings and per-writer scores are never published.
+
+## Trained weights
+
+Assessment of 2026-12-19, following [EDPB Opinion 28/2024][edpb] on AI
+models (adopted 17 December 2024, §§ 29–58). The opinion asks whether,
+with means reasonably likely to be used, the likelihood of extracting
+personal data of the training writers from the model, directly or through
+queries, is insignificant (§ 43). Repeat this assessment before releasing
+any model trained on volunteer ink and whenever one of the facts below
+changes.
+
+- **What the models do.** The recognition models read pen strokes and
+  return text from a fixed alphabet or maths symbol set, with scores.
+  They are not designed to return information about the writers who
+  trained them (§§ 29–30). They generate no ink and cannot be asked for a
+  writer's sample.
+- **What they learn from.** Mostly synthetic ink from the InkCommons
+  Cursive engine, with a minority of real ink from writers who ticked
+  training. The texts are prompts the project wrote, so the labels hold no
+  personal information. Names, sender addresses and free text never reach
+  training (§§ 50–51).
+- **Size and training.** Small networks (on the order of a megabyte),
+  trained with early stopping on a validation split and real ink mixed
+  into far larger synthetic data, which limits memorising single samples
+  (§ 52). Personal writer adapters (ADR 0018) are built on the writer's own
+  device from their own ink, are never sent in a ZIP and are never trained
+  or released by the project.
+- **Remaining risks.** Membership inference: someone who already holds a
+  writer's ink might test whether similar ink was in training, from the
+  model's confidence. Model inversion or reconstruction of a recognisable
+  sample is not plausible for a model that outputs text. Before the first
+  release of a model trained on volunteer ink, run a simple membership
+  inference test on held-out against trained volunteer samples and record
+  it in the model card (§ 55).
+- **Conclusion.** Under these conditions the likelihood of obtaining a
+  writer's ink or identity from the weights is judged insignificant, and
+  released weights are treated as not containing personal data.
+  Withdrawal therefore does not reach models already trained: it excludes
+  the ink from every later run. Revisit this if the models become
+  generative, are fine-tuned on one writer, or if the share of real ink
+  grows large.
 
 ## Withdrawal, deletion and other rights
+
+**E-mail channel (notice version 1.0).** Every request is free and goes to
+the collection address.
+
+- **Identify the writer** by the sender address of the submission, or by
+  the submission date and subject the writer gives. Ask for nothing more
+  than needed to locate the right entries; never ask for new handwriting
+  to match. If the request comes from another address, reply to the
+  original sender address to confirm before disclosing or erasing
+  anything (Arts. 11–12).
+- **Access and portability** (Arts. 15, 20): `inkinbox request ADDRESS
+  export OUT` writes the writer's ZIPs as received (one per run of a
+  session), which is the portable format, with `access.json` (register
+  details, choices, history, where each capture is stored, and per sample
+  the prompt, reference, times, readings and routes) and `samples.tsv`.
+- **Rectification** (Art. 16): correct or remove the credit name in the
+  register by hand (`inkinbox` has no command for it); it applies to the
+  next credits file.
+- **Restriction** (Art. 18): `inkinbox request ADDRESS restrict
+  --confirm` excludes the ink from every later training run while keeping
+  it for evaluation. Pausing all use while a dispute is examined is done by
+  hand: route nothing from these captures until it is settled.
+- **Withdrawal and erasure** (Arts. 7(3), 17): stop all use at once and
+  erase as in [erasure](#erasure).
+  Earlier processing stays lawful.
+- **What cannot be undone**: models already trained keep what they learned
+  (see [trained weights](#trained-weights)) and anonymous statistics
+  already published stay online. Say so in the confirmation.
+- **Timing**: answer within one month of receipt; up to two more months
+  for complex or numerous requests, telling the writer within the first
+  month. Explain any refusal with the right to complain to the CNIL or
+  another supervisory authority, and to a court (Arts. 12(3)–(4), 77, 79).
+- **Record.** `restrict` and `erase` are dated in the entry's history, and
+  each erasure leaves a proof in `consent/erasures.jsonl`. Operator steps:
+  [requests.md](requests.md).
+
+The points below apply to a future intake with a server and receipts.
 
 1. Offer a free online withdrawal action using the receipt, as easy as
    submission, and a private contact for help or other requests. Allow
@@ -405,8 +678,8 @@ anonymous aggregate statistics may remain public indefinitely.
    jobs and releases. Locate all sessions via the writer key. Erase without
    undue delay across active stores, derivatives, indexes, caches, exports,
    per-sample reports, consent links and processor copies. Apply the same
-   purge at expiry. Verify backup suppression, confirm completion to the
-   writer and record the outcome.
+   purge at expiry. Verify that no copy remains, confirm completion to
+   the writer and record the outcome.
    Document and explain any narrow legal retention exception after review.
    Never assume a research exemption (Art. 17).
 3. Notify recipients of correction, restriction or erasure unless impossible
@@ -424,6 +697,58 @@ anonymous aggregate statistics may remain public indefinitely.
    months, explain the extension within the first month. Explain refusals,
    complaint and judicial remedies within one month. The Art. 21 objection
    to processing under Art. 6(1)(e) or (f) is distinct from withdrawal here.
+
+## Erasure
+
+The maintainer runs `inkinbox request`, as in the runbook
+[requests.md](requests.md); the command is described in
+[ingest.md](ingest.md#consent-register-and-writers-requests). Every action
+is a dry run unless `--confirm` is given.
+
+**When.** A writer withdraws (`--reason withdrawal`); a contribution
+reaches the end of its retention, 3 years after the writer's last
+contribution or earlier at the yearly review (`--reason expiry`); a
+capture is rejected, or a quarantined personal export is not kept
+(`--reason rejected`).
+
+**Training only.** `inkinbox request ADDRESS restrict --confirm` marks the
+writer's register entries `restricted`: no capture of theirs goes to
+training any more. Nothing is erased and evaluation continues.
+
+**Everything.** `inkinbox request ADDRESS erase --confirm --reason …`:
+
+1. marks the entries `restricted` first, so training stops even if a later
+   step fails;
+2. removes the capture and quarantine folders, each run of a session
+   included;
+3. removes the copies fed to corpora in the recognition checkout
+   (`data/raw/`) and rebuilds the corpora (`data/generated/`) without them;
+4. rewrites the intake log and the words index without these ZIPs, and
+   removes their routing decisions and any interrupted upload;
+5. verifies by searching the private root and the two capture corpora for
+   the hashes, folder names, session ids and copies of the files; any
+   leftover stops the command (status 3) until it is erased by hand and the
+   command run again;
+6. appends a proof to `consent/erasures.jsonl`, without content: time,
+   author, reason, scope, keyed hashes of the folder names and SHA-256
+   values, steps done and the verification result;
+7. once verified, reduces each register entry to the proof of consent and
+   withdrawal (received date, notice version if it was recorded with
+   `--notice`, choices without the name, history, the erasure and a keyed
+   hash of the sender address), as in
+   [storage, expiry and publication](#storage-expiry-and-publication).
+
+**By hand**, from the checklist the command prints: the mailbox (inbox,
+archive, trash), kit work directories and frozen manifests (replaced by a
+revised version), temporary copies on the compute machine, the credits file when the credit
+was named, then the reply to the writer. The private root has no backup, so
+an erasure leaves nothing to purge later. Models already trained and
+published anonymous statistics stay, as the notice says.
+
+**Access and portability.** `inkinbox request ADDRESS export OUT` writes,
+for each stored ZIP, the ZIP as received (one per run of a session),
+`access.json` and `samples.tsv`. Send the folder to the requesting address
+only, then delete it.
 
 ## Data protection impact assessment (DPIA) screening
 
@@ -452,10 +777,13 @@ for each answer. This checklist is not a completed DPIA.
 
 ## Primary sources
 
-All sources accessed **2026-12-17**.
+All sources accessed **2026-12-17**, except the EDPB opinion, accessed
+**2026-12-19**.
 
 - [EUR-Lex, Regulation (EU) 2016/679][gdpr], particularly recital 26,
-  Arts. 4–7, 9, 11–13, 15–22, 25–28, 32–37, 44–49 and 77.
+  Arts. 4–7, 9, 11–13, 15–22, 25–28, 30, 32–37, 44–49, 77 and 79.
+- [EDPB Opinion 28/2024 on certain data protection aspects related to the
+  processing of personal data in the context of AI models][edpb], §§ 29–58.
 - CNIL guidance on [consent][consent], [information and transparency][notice],
   [anonymisation][anon], [impact assessments and screening lists][dpia]
   and [complaints](https://www.cnil.fr/fr/plaintes).
@@ -467,3 +795,4 @@ All sources accessed **2026-12-17**.
 [anon]: https://www.cnil.fr/fr/technologies/lanonymisation-de-donnees-personnelles
 [dpia]: https://www.cnil.fr/fr/ce-quil-faut-savoir-sur-lanalyse-dimpact-relative-la-protection-des-donnees-aipd
 [by]: https://creativecommons.org/licenses/by/4.0/legalcode.en
+[edpb]: https://www.edpb.europa.eu/our-work-tools/our-documents/opinion-board-art-64/opinion-282024-certain-data-protection-aspects_en

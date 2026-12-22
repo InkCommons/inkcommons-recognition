@@ -215,3 +215,20 @@ fn reordered_equal_length_traces_fail_the_id_check() {
     assert!(read(&reordered).is_ok());
     assert!(profile::read(&reordered).is_err());
 }
+
+/// A capture document's context timestamp (docs/spec/inkml-profile.md,
+/// capture context and start time) survives a profile update untouched.
+#[test]
+fn updates_keep_the_capture_context_timestamp() {
+    let stamp = "    <timestamp xml:id=\"start\" timeString=\"2026-12-19T09:00:00.000Z\"/>\n";
+    let source = format!(
+        "<ink xmlns=\"http://www.w3.org/2003/InkML\">\n  <context>\n    <traceFormat>\n      \
+         <channel name=\"X\" type=\"decimal\"/>\n      <channel name=\"Y\" type=\"decimal\"/>\n    \
+         </traceFormat>\n{stamp}  </context>\n  <trace xml:id=\"t0\">0 0, 1 1</trace>\n</ink>\n"
+    );
+    let updated = profile::update(&source, |p| p.truth = Some("a".into())).unwrap();
+    assert!(updated.contains(stamp), "{updated}");
+    let (doc, profile) = profile::read(&updated).unwrap();
+    assert_eq!(doc.timestamp.as_deref(), Some("2026-12-19T09:00:00.000Z"));
+    assert_eq!(profile.truth.as_deref(), Some("a"));
+}

@@ -34,12 +34,14 @@ Do not add `Co-Authored-By` lines, model names or "Generated with" footers to co
 | `crates/recognizer/` | Rust types, preprocessing, `Recognizer` trait, later the inference runtime | Rust |
 | `crates/inkml/` | InkML reader and writer (pure Rust, builds for WebAssembly) | Rust |
 | `crates/math/` | Maths symbol vocabulary, LaTeX subset and symbol label graphs (no dependencies, builds for WebAssembly) | Rust |
-| `crates/eval/` | `inkrec` command: CER and WER scoring, maths label graph metrics, dataset manifest checks | Rust |
+| `crates/eval/` | `inkrec` command: CER and WER scoring, maths label graph metrics, dataset manifest and model register checks | Rust |
 | `crates/fixtures/` | Generates `eval/fixtures/` from the InkCommons Cursive engine | Rust |
-| `crates/inbox/` | `inkinbox`: checks and files volunteer capture ZIPs in private storage, private upload page (native only, not WebAssembly) | Data |
+| `crates/inbox/` | `inkinbox`: checks and files volunteer capture ZIPs and raw InkML files in private storage; private page to upload, view, replay, analyse and route captures (native only, not WebAssembly) | Data |
 | `ml/` | Julia package `InkCommonsML`: training, experiments, analysis | Julia |
 | `schema/` | JSON schemas of the shared contracts | Contracts |
 | `data/datasets.toml` | Dataset candidates and their licence review | Data |
+| `data/models.toml` | Pretrained models used offline (priors, teachers) and their licence review | Data |
+| `data/formulas.toml` | Formula text sources for LaTeX priors, their licences and the hashes of the local canonical corpora | Data |
 | `eval/` | Fixtures, test set definitions and evaluation reports | Evaluation |
 | `docs/` | Architecture, specifications, research notes, ADRs, templates | Docs |
 
@@ -66,10 +68,17 @@ Do not add `Co-Authored-By` lines, model names or "Generated with" footers to co
 cargo test --workspace        # Rust only
 julia --project=ml -e 'using Pkg; Pkg.test()'   # Julia only
 cargo run -p inkcommons-eval -- check-datasets data/datasets.toml   # dataset manifest check
+cargo run -p inkcommons-eval -- check-models data/models.toml       # model register check
 cargo run -p inkcommons-eval -- score refs.tsv hyps.tsv            # CER and WER
 cargo run -p inkcommons-eval -- score-math refs/ hyps/             # maths label graph metrics
 cargo run -p inkcommons-eval -- math-recognize pairs/ context/ corpus test out/ --candidates 5 --score   # maths recognition to .lg, then metrics
 cargo run -p inkcommons-eval -- math-prompts data/prompts/math-v1.toml out.js   # check the maths prompts, write the site copy
+cargo run -p inkcommons-eval -- multiline-prompts data/prompts/multiline-v1.toml out.js   # check the multi-line prompts, write the site copy
+cargo run -p inkcommons-eval -- line-prompts data/prompts/line-heldout-v1.toml out.js   # check the held-out line prompts, write the site copy (docs/data/line-heldout-capture.md)
+cargo run -p inkcommons-eval -- path-prompts data/prompts/path-v1.toml out.js   # check the contributor path prompts, write the site copy (docs/data/path-prompts.md)
+cargo run -p inkcommons-eval -- score-lines refs.tsv hyps.tsv --per-sample   # multi-line scores (docs/data/multiline-capture.md)
+cargo run -p inkcommons-eval -- multiline-recognize corpus out --model model.safetensors --score   # segment and read a multi-line corpus split (valid; test needs --allow-test)
+cargo run -p inkcommons-corpora -- convert --format multiline-capture --input DIR --dataset inkcommons-volunteer-multiline --out NEW_DIR   # multi-line capture ZIPs to a corpus
 cargo run -p inkcommons-eval -- math-regions pairs/ context/ corpus test --truth-lines   # page maths regions against truth formulas
 cargo run -p inkcommons-fixtures   # regenerate eval/fixtures/
 cargo run -p inkcommons-inbox -- ingest a.zip      # check, classify and file capture ZIPs (docs/data/ingest.md)

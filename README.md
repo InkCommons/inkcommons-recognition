@@ -10,6 +10,8 @@ Online handwriting recognition for InkCommons: turn pen strokes (InkML) into tex
 
 Status: foundations (milestone M0). See [ROADMAP.md](ROADMAP.md).
 
+For [local training with a random or replayable seed](ml/campaigns.md), run `just train-setup` once and then `just train`.
+
 ## Layout
 
 | Path | Content |

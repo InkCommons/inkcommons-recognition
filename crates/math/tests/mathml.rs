@@ -42,7 +42,7 @@ fn tokens() {
 
 #[test]
 fn every_symbol_is_one_token() {
-    for symbol in Symbol::all().filter(|s| s.latex() != r"\sqrt") {
+    for symbol in Symbol::all().filter(|s| s.latex() != r"\sqrt" && s.decorated_by().is_none()) {
         let out = mathml(symbol.latex());
         assert!(out.starts_with("<m"), "{symbol}");
         assert!(out.contains(r#"data-symbol="0""#), "{symbol}");
@@ -136,4 +136,23 @@ fn canonical_form() {
     }
     assert_eq!(swapped.canonical_latex().unwrap(), "a + b");
     assert!(!swapped.is_canonical().unwrap());
+}
+
+#[test]
+fn decorations_wrap_their_group() {
+    assert_eq!(
+        mathml(r"\vec { u }"),
+        r#"<mover accent="true"><mi data-symbol="1">u</mi><mo data-symbol="0">→</mo></mover>"#
+    );
+    assert_eq!(
+        mathml(r"\overrightarrow { A B } _ { 1 }"),
+        r#"<msub><mover accent="true"><mrow><mi data-symbol="1">A</mi><mi data-symbol="2">B</mi></mrow><mo data-symbol="0">→</mo></mover><mn data-symbol="3">1</mn></msub>"#
+    );
+    assert_eq!(
+        mathml(r"\underline { x }"),
+        r#"<munder accentunder="true"><mi data-symbol="1">x</mi><mo data-symbol="0">_</mo></munder>"#
+    );
+    assert_eq!(mathml(r"\partial"), r#"<mi data-symbol="0">∂</mi>"#);
+    assert_eq!(mathml(r"\forall"), r#"<mo data-symbol="0">∀</mo>"#);
+    assert_eq!(mathml(r"\Gamma"), r#"<mi data-symbol="0">Γ</mi>"#);
 }

@@ -19,3 +19,9 @@ stores maths regions with their reference graph and result in InkML. Both
 resolve references with the result v1 schema. The [maths result
 specification](../docs/spec/math-result.md) defines the graph, LaTeX, MathML
 and ink checks that a schema cannot express.
+
+[Ruling ids](ruling-ids.json) lists the notebook rulings of the InkCommons
+Core catalogue that a capture manifest may name in `guides.ruling` (see the
+[contribution protocol](../docs/data/contribution-protocol.md)). It is a
+copy: add the ids of new core rulings, never remove or rename one, and keep
+`crates/wasm/js/collection.mjs` in step (its test compares the two).

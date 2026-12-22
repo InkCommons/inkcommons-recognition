@@ -1,10 +1,14 @@
-//! Reader and canonical writer for the LaTeX subset v1.
+//! Reader and canonical writer for the LaTeX subsets v1 and v2.
+//!
+//! [`parse`] and [`normalize`] read the current version, v2 (ADR 0039), a
+//! superset of v1. [`parse_version`] reads an earlier version exactly as it
+//! was specified, for references written under it.
 
 use core::fmt;
 use core::ops::Range;
 
 use crate::tree::{Node, Row, Scripts};
-use crate::vocabulary::Symbol;
+use crate::vocabulary::{Symbol, Version};
 
 /// Maximum nesting of groups, fractions, roots and scripts.
 pub const MAX_DEPTH: usize = 32;
@@ -110,9 +114,111 @@ enum Tok {
     /// `.` after `\left` or `\right`. Only valid there.
     Dot,
     Ignore,
+    /// v2: `\vec`, `\overrightarrow`, `\overleftarrow`, `\overline` or
+    /// `\underline`, with its decoration symbol.
+    Decorate(Symbol),
+    /// v2: `\mathbf` or `\boldsymbol`, read as a vector arrow.
+    Bold,
 }
 
-fn command(name: &str, at: usize) -> Result<Tok, ParseError> {
+fn symbol(token: &str) -> Symbol {
+    Symbol::from_latex(token).expect("alias targets are in the vocabulary")
+}
+
+/// v2: `\\|`, `\\Vert` or `‖`: opens a norm unless one is open, or as
+/// `\\left` and `\\right` say.
+fn norm_bar(side: Option<bool>, norm_open: &mut bool) -> Tok {
+    let open = side.unwrap_or(!*norm_open);
+    *norm_open = open;
+    Tok::Sym(symbol(if open { "\\lVert" } else { "\\rVert" }))
+}
+
+/// Commands that v2 adds besides its symbols' own tokens.
+fn command_v2(name: &str) -> Option<Tok> {
+    let canonical = match name {
+        "vec" | "overrightarrow" => return Some(Tok::Decorate(symbol("\\overrightarrow"))),
+        "overleftarrow" => return Some(Tok::Decorate(symbol("\\overleftarrow"))),
+        "overline" => return Some(Tok::Decorate(symbol("\\overline"))),
+        "underline" => return Some(Tok::Decorate(symbol("\\underline"))),
+        "mathbf" | "boldsymbol" => return Some(Tok::Bold),
+        "lnot" => "\\neg",
+        "owns" => "\\ni",
+        "larr" | "gets" => "\\leftarrow",
+        "lArr" | "impliedby" => "\\Leftarrow",
+        "lrArr" | "iff" => "\\Leftrightarrow",
+        "lrarr" | "harr" => "\\leftrightarrow",
+        "implies" => "\\Rightarrow",
+        "land" => "\\wedge",
+        "colon" => ":",
+        // Amendment 1: the number sets' macros and the asterisk's name.
+        "N" => "\\mathbb{N}",
+        "Z" => "\\mathbb{Z}",
+        "D" => "\\mathbb{D}",
+        "Q" => "\\mathbb{Q}",
+        "R" => "\\mathbb{R}",
+        "C" => "\\mathbb{C}",
+        "ast" => "*",
+        _ => return None,
+    };
+    Some(Tok::Sym(symbol(canonical)))
+}
+
+/// v2 (amendment 1): the letter after `\mathbb`, braced or not, as one
+/// number-set symbol. `rest` starts after `\mathbb`; returns the symbol and
+/// the bytes read from `rest`. Only `N Z D Q R C` are symbols.
+fn blackboard(rest: &str) -> Option<(Symbol, usize)> {
+    let skipped = rest.len() - rest.trim_start().len();
+    let after = &rest[skipped..];
+    let (letter, read) = match after.strip_prefix('{') {
+        Some(inner) => {
+            let pad = inner.len() - inner.trim_start().len();
+            let letter = inner[pad..].chars().next()?;
+            let tail = &inner[pad + letter.len_utf8()..];
+            let close = tail.len() - tail.trim_start().len();
+            if !tail[close..].starts_with('}') {
+                return None;
+            }
+            (letter, 1 + pad + letter.len_utf8() + close + 1)
+        }
+        None => {
+            let letter = after.chars().next()?;
+            (letter, letter.len_utf8())
+        }
+    };
+    if !matches!(letter, 'N' | 'Z' | 'D' | 'Q' | 'R' | 'C') {
+        return None;
+    }
+    Some((symbol(&format!("\\mathbb{{{letter}}}")), skipped + read))
+}
+
+/// `\not` followed by a relation: one v2 symbol. `rest` starts after `\not`;
+/// returns the symbol and the bytes read from `rest`.
+fn negated(rest: &str) -> Option<(Symbol, usize)> {
+    let skipped = rest.len() - rest.trim_start().len();
+    let after = &rest[skipped..];
+    if after.starts_with('=') {
+        return Some((symbol("\\neq"), skipped + 1));
+    }
+    let name: String = after
+        .strip_prefix('\\')?
+        .chars()
+        .take_while(char::is_ascii_alphabetic)
+        .collect();
+    let token = match name.as_str() {
+        "in" => "\\notin",
+        "ni" | "owns" => "\\not\\ni",
+        "exists" => "\\nexists",
+        _ => return None,
+    };
+    Some((symbol(token), skipped + 1 + name.len()))
+}
+
+fn command(name: &str, at: usize, version: Version) -> Result<Tok, ParseError> {
+    if version >= Version::V2 {
+        if let Some(tok) = command_v2(name) {
+            return Ok(tok);
+        }
+    }
     let canonical = match name {
         "frac" | "dfrac" | "tfrac" => return Ok(Tok::Frac),
         "sqrt" => return Ok(Tok::Sqrt),
@@ -143,9 +249,34 @@ fn command(name: &str, at: usize) -> Result<Tok, ParseError> {
         "prime" => "'",
         "varepsilon" => "\\epsilon",
         "varphi" => "\\phi",
+        // Spellings of the formula editor and other input tools.
+        "lvert" | "rvert" => "|",
+        "longrightarrow" => "\\to",
+        "leqslant" => "\\leq",
+        "geqslant" => "\\geq",
+        "cdotp" | "centerdot" => "\\cdot",
+        "exponentialE" => "e",
+        "imaginaryI" => "i",
+        "differentialD" => "d",
+        "omicron" => "o",
+        // Greek capitals drawn like Latin ones are Latin capitals.
+        "Alpha" => "A",
+        "Beta" => "B",
+        "Epsilon" => "E",
+        "Zeta" => "Z",
+        "Eta" => "H",
+        "Iota" => "I",
+        "Kappa" => "K",
+        "Mu" => "M",
+        "Nu" => "N",
+        "Omicron" => "O",
+        "Rho" => "P",
+        "Tau" => "T",
+        "Chi" => "X",
         _ => {
             let token = format!("\\{name}");
             return Symbol::from_latex(&token)
+                .filter(|&s| version.contains(s))
                 .map(Tok::Sym)
                 .ok_or(ParseError::UnknownCommand {
                     name: name.to_string(),
@@ -158,10 +289,15 @@ fn command(name: &str, at: usize) -> Result<Tok, ParseError> {
     ))
 }
 
-fn tokenize(source: &str) -> Result<Vec<(Tok, Range<usize>)>, ParseError> {
+fn tokenize(source: &str, version: Version) -> Result<Vec<(Tok, Range<usize>)>, ParseError> {
     let mut tokens = Vec::new();
     let mut chars = source.char_indices().peekable();
     let mut previous_sizer = false;
+    // `\left` (true) or `\right` (false) just before, for norm bars.
+    let mut sizer_side: Option<bool> = None;
+    // v2: whether a norm bar `\|` is open, so that the next one closes it.
+    let mut norm_open = false;
+
     while let Some((at, c)) = chars.next() {
         let mut end = at + c.len_utf8();
         let tok = match c {
@@ -197,20 +333,176 @@ fn tokenize(source: &str) -> Result<Vec<(Tok, Range<usize>)>, ParseError> {
                         None => return Err(ParseError::UnknownCommand { name, at }),
                     }
                 }
-                command(&name, at)?
+                let v2 = version >= Version::V2;
+                match name.as_str() {
+                    "|" | "Vert" if v2 => norm_bar(sizer_side, &mut norm_open),
+                    "not" if v2 => match negated(&source[end..]) {
+                        Some((s, read)) => {
+                            let stop = end + read;
+                            while chars.peek().is_some_and(|&(i, _)| i < stop) {
+                                chars.next();
+                            }
+                            end = stop;
+                            Tok::Sym(s)
+                        }
+                        None => return Err(ParseError::UnknownCommand { name, at }),
+                    },
+                    "mathbb" if v2 => match blackboard(&source[end..]) {
+                        Some((s, read)) => {
+                            let stop = end + read;
+                            while chars.peek().is_some_and(|&(i, _)| i < stop) {
+                                chars.next();
+                            }
+                            end = stop;
+                            Tok::Sym(s)
+                        }
+                        None => return Err(ParseError::UnknownCommand { name, at }),
+                    },
+                    "char" => char_code(&mut chars, at, &mut end, version)?,
+                    "doubleprime" => double_prime(&mut tokens, at..end),
+                    "mathrm" | "mathit" | "operatorname" => match wrapped(source, end, version) {
+                        Wrapped::Function(symbol, close) => {
+                            while chars.peek().is_some_and(|&(i, _)| i < close) {
+                                chars.next();
+                            }
+                            end = close;
+                            Tok::Sym(symbol)
+                        }
+                        // `\mathrm{d}`: the group that follows is read and spliced.
+                        Wrapped::Splice if name != "operatorname" => Tok::Ignore,
+                        Wrapped::Splice => return Err(ParseError::UnknownCommand { name, at }),
+                        Wrapped::Word(word) => {
+                            return Err(ParseError::UnknownCommand {
+                                name: format!("{name}{{{word}}}"),
+                                at,
+                            })
+                        }
+                    },
+                    _ => {
+                        let tok = command(&name, at, version)?;
+                        if let Tok::Sym(s) = tok {
+                            if s.is("\\lVert") {
+                                norm_open = true;
+                            } else if s.is("\\rVert") {
+                                norm_open = false;
+                            }
+                        }
+                        match (name.as_str(), tok) {
+                            ("left", _) => sizer_side = Some(true),
+                            ("right", _) => sizer_side = Some(false),
+                            _ => {}
+                        }
+                        tok
+                    }
+                }
             }
-            c => match Symbol::from_char(c) {
+            '″' => double_prime(&mut tokens, at..end),
+            '‖' if version >= Version::V2 => norm_bar(sizer_side, &mut norm_open),
+            c => match Symbol::from_char(c).filter(|&s| version.contains(s)) {
                 Some(s) if s.is("\\sqrt") => Tok::Sqrt,
                 Some(s) => Tok::Sym(s),
                 None => return Err(ParseError::UnsupportedCharacter { character: c, at }),
             },
         };
         previous_sizer = tok == Tok::Sizer;
+        if tok != Tok::Sizer {
+            sizer_side = None;
+        }
         if tok != Tok::Ignore {
             tokens.push((tok, at..end));
         }
     }
     Ok(tokens)
+}
+
+/// `\doubleprime` or `″`: two primes, as the braced group `{''}` so that
+/// `f^\doubleprime` reads `f ^ { ' ' }` like `f^{\prime\prime}`. Pushes the
+/// opening brace and both primes, and returns the closing brace.
+fn double_prime(tokens: &mut Vec<(Tok, Range<usize>)>, span: Range<usize>) -> Tok {
+    let prime = Symbol::from_latex("'").expect("the prime is in the vocabulary");
+    tokens.push((Tok::Open, span.clone()));
+    tokens.push((Tok::Sym(prime), span.clone()));
+    tokens.push((Tok::Sym(prime), span));
+    Tok::Close
+}
+
+/// `\char"0391` or `\char913`: the character with that code point.
+fn char_code(
+    chars: &mut core::iter::Peekable<core::str::CharIndices<'_>>,
+    at: usize,
+    end: &mut usize,
+    version: Version,
+) -> Result<Tok, ParseError> {
+    let hex = chars.peek().is_some_and(|&(_, c)| c == '"');
+    if hex {
+        chars.next();
+    }
+    let mut digits = String::new();
+    while let Some(&(i, c)) = chars.peek() {
+        if !(if hex {
+            c.is_ascii_hexdigit()
+        } else {
+            c.is_ascii_digit()
+        }) {
+            break;
+        }
+        digits.push(c);
+        *end = i + 1;
+        chars.next();
+    }
+    let code = u32::from_str_radix(&digits, if hex { 16 } else { 10 }).ok();
+    let character = code
+        .and_then(char::from_u32)
+        .ok_or(ParseError::UnknownCommand {
+            name: "char".to_string(),
+            at,
+        })?;
+    match Symbol::from_char(character).filter(|&s| version.contains(s)) {
+        Some(s) if s.is("\\sqrt") => Ok(Tok::Sqrt),
+        Some(s) => Ok(Tok::Sym(s)),
+        None => Err(ParseError::UnsupportedCharacter { character, at }),
+    }
+}
+
+/// What follows `\mathrm`, `\mathit` or `\operatorname`.
+enum Wrapped {
+    /// A braced function name, `\operatorname{sin}`, and the byte after `}`.
+    Function(Symbol, usize),
+    /// No word of two letters or more: `\mathrm{d}`, `\mathrm A`.
+    Splice,
+    /// Any other word, `\mathrm{abs}`: rejected, not read as letters.
+    Word(String),
+}
+
+fn wrapped(source: &str, start: usize, version: Version) -> Wrapped {
+    let rest = &source[start..];
+    let open = rest.len() - rest.trim_start().len();
+    let Some(inner) = rest[open..].strip_prefix('{') else {
+        return Wrapped::Splice;
+    };
+    let Some(close) = inner.find('}') else {
+        return Wrapped::Splice;
+    };
+    let word = inner[..close].trim();
+    if word.len() >= 2 && word.bytes().all(|b| b.is_ascii_alphabetic()) {
+        let function = Symbol::from_latex(&format!("\\{word}"))
+            .filter(|s| s.class() == crate::SymbolClass::Function || s.is("\\lim"))
+            .filter(|&s| version.contains(s));
+        return match function {
+            Some(symbol) => Wrapped::Function(symbol, start + open + 1 + close + 1),
+            None => Wrapped::Word(word.to_string()),
+        };
+    }
+    // `\mathrm{\Delta}` keeps its command; only plain words are names.
+    let plain_word = !word.contains('\\')
+        && word
+            .as_bytes()
+            .windows(2)
+            .any(|w| w[0].is_ascii_alphabetic() && w[1].is_ascii_alphabetic());
+    if plain_word {
+        return Wrapped::Word(word.to_string());
+    }
+    Wrapped::Splice
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -272,9 +564,9 @@ impl Parser {
                         Some(Node::Fraction { .. }) => {
                             return Err(ParseError::ScriptOnFraction { at })
                         }
-                        Some(Node::Symbol { scripts, .. }) | Some(Node::Root { scripts, .. }) => {
-                            scripts
-                        }
+                        Some(Node::Symbol { scripts, .. })
+                        | Some(Node::Root { scripts, .. })
+                        | Some(Node::Decorated { scripts, .. }) => scripts,
                     };
                     let slot = if tok == Tok::Sup {
                         &mut scripts.sup
@@ -303,7 +595,9 @@ impl Parser {
                 }
                 Tok::Dot => return Err(ParseError::BadDelimiter { at }),
                 Tok::Ignore => self.pos += 1,
-                Tok::Sym(_) | Tok::Frac | Tok::Sqrt => nodes.push(self.atom(depth)?),
+                Tok::Sym(_) | Tok::Frac | Tok::Sqrt | Tok::Decorate(_) | Tok::Bold => {
+                    nodes.push(self.atom(depth)?)
+                }
             }
         }
         if nodes.is_empty() {
@@ -364,6 +658,16 @@ impl Parser {
                     span: Some(span),
                 })
             }
+            Some(Tok::Decorate(_) | Tok::Bold) => {
+                let span = self.span();
+                let decoration = match self.peek() {
+                    Some(Tok::Decorate(d)) => d,
+                    _ => symbol("\\overrightarrow"),
+                };
+                self.pos += 1;
+                let body = self.argument(at, depth + 1)?;
+                Ok(decorated(decoration, body, span))
+            }
             _ => Err(ParseError::MissingArgument { at }),
         }
     }
@@ -376,7 +680,9 @@ impl Parser {
                 self.pos += 1;
                 self.row(Until::Brace, at, depth)
             }
-            Some(Tok::Sym(_) | Tok::Frac | Tok::Sqrt) => Ok(Row(vec![self.atom(depth)?])),
+            Some(Tok::Sym(_) | Tok::Frac | Tok::Sqrt | Tok::Decorate(_) | Tok::Bold) => {
+                Ok(Row(vec![self.atom(depth)?]))
+            }
             _ => Err(ParseError::MissingArgument {
                 at: if self.pos < self.tokens.len() {
                     self.at()
@@ -388,15 +694,147 @@ impl Parser {
     }
 }
 
-/// Read a formula in the LaTeX subset v1. Spans in the tree refer to `source`.
+/// A decoration node, with the v2 input rules: a bold letter under an arrow
+/// is the arrow's letter (`\vec{\mathbf{u}}`), and `\vec{i}`, `\vec{j}` are
+/// the dotless unit vectors.
+fn decorated(decoration: Symbol, mut body: Row, span: Range<usize>) -> Node {
+    if decoration.is("\\overrightarrow") {
+        if let [Node::Decorated {
+            decoration: inner,
+            body: inner_body,
+            scripts,
+            ..
+        }] = body.0.as_slice()
+        {
+            if *inner == decoration && scripts.is_empty() {
+                body = inner_body.clone();
+            }
+        }
+        if let [Node::Symbol {
+            symbol: letter,
+            scripts,
+            ..
+        }] = body.0.as_mut_slice()
+        {
+            if scripts.is_empty() && (letter.is("i") || letter.is("j")) {
+                *letter = symbol(if letter.is("i") { "\\imath" } else { "\\jmath" });
+            }
+        }
+    }
+    Node::Decorated {
+        decoration,
+        body,
+        scripts: Scripts::default(),
+        span: Some(span),
+    }
+}
+
+/// v2: a superscript made only of primes, `f^\prime` or `f^{\prime\prime}`,
+/// becomes primes after its base, as handwriting is read: `f '`.
+fn inline_primes(row: Row) -> Row {
+    fn scripts(s: Scripts) -> Scripts {
+        Scripts {
+            sub: s.sub.map(inline_primes),
+            sup: s.sup.map(inline_primes),
+        }
+    }
+    fn only_primes(row: &Row) -> bool {
+        row.0.iter().all(|n| {
+            matches!(n, Node::Symbol { symbol, scripts, .. } if symbol.is("'") && scripts.is_empty())
+        })
+    }
+    let mut out = Vec::with_capacity(row.0.len());
+    for node in row.0 {
+        let (node, primes) = match node {
+            Node::Symbol {
+                symbol,
+                scripts: s,
+                span,
+            } => {
+                let mut s = scripts(s);
+                let primes = s.sup.take_if(|sup| only_primes(sup));
+                (
+                    Node::Symbol {
+                        symbol,
+                        scripts: s,
+                        span,
+                    },
+                    primes,
+                )
+            }
+            Node::Root {
+                index,
+                radicand,
+                scripts: s,
+                span,
+            } => {
+                let mut s = scripts(s);
+                let primes = s.sup.take_if(|sup| only_primes(sup));
+                let node = Node::Root {
+                    index: index.map(inline_primes),
+                    radicand: inline_primes(radicand),
+                    scripts: s,
+                    span,
+                };
+                (node, primes)
+            }
+            Node::Decorated {
+                decoration,
+                body,
+                scripts: s,
+                span,
+            } => {
+                let mut s = scripts(s);
+                let primes = s.sup.take_if(|sup| only_primes(sup));
+                let node = Node::Decorated {
+                    decoration,
+                    body: inline_primes(body),
+                    scripts: s,
+                    span,
+                };
+                (node, primes)
+            }
+            Node::Fraction {
+                numerator,
+                denominator,
+                span,
+            } => {
+                let node = Node::Fraction {
+                    numerator: inline_primes(numerator),
+                    denominator: inline_primes(denominator),
+                    span,
+                };
+                (node, None)
+            }
+        };
+        out.push(node);
+        out.extend(primes.into_iter().flat_map(|p| p.0));
+    }
+    Row(out)
+}
+
+/// Read a formula in the current LaTeX subset, v2. Spans in the tree refer
+/// to `source`.
 pub fn parse(source: &str) -> Result<Row, ParseError> {
-    let tokens = tokenize(source)?;
+    parse_version(source, Version::CURRENT)
+}
+
+/// Read a formula in the LaTeX subset of `version`, as that version
+/// specifies it: v1 rejects the symbols and commands of v2 and keeps
+/// `f ^ { ' }` for `f^\prime`.
+pub fn parse_version(source: &str, version: Version) -> Result<Row, ParseError> {
+    let tokens = tokenize(source, version)?;
     let mut parser = Parser {
         tokens,
         pos: 0,
         len: source.len(),
     };
-    parser.row(Until::End, 0, 0)
+    let row = parser.row(Until::End, 0, 0)?;
+    Ok(if version >= Version::V2 {
+        inline_primes(row)
+    } else {
+        row
+    })
 }
 
 /// Canonical LaTeX: one space-separated token sequence per layout.
@@ -409,6 +847,11 @@ pub fn canonical(row: &Row) -> String {
 /// Read `source` and write it back in canonical form.
 pub fn normalize(source: &str) -> Result<String, ParseError> {
     parse(source).map(|row| canonical(&row))
+}
+
+/// [`normalize`] under the rules of `version`.
+pub fn normalize_version(source: &str, version: Version) -> Result<String, ParseError> {
+    parse_version(source, version).map(|row| canonical(&row))
 }
 
 fn write_group(row: &Row, out: &mut Vec<&'static str>) {
@@ -469,6 +912,22 @@ fn write_row(row: &Row, out: &mut Vec<&'static str>) {
                     out.push("]");
                 }
                 write_group(radicand, out);
+                write_scripts(scripts, out);
+            }
+            Node::Decorated {
+                decoration,
+                body,
+                scripts,
+                ..
+            } => {
+                // One arrow in ink, two spellings: `\vec` over one symbol.
+                let arrow = decoration.is("\\overrightarrow");
+                out.push(if arrow && body.symbol_count() == 1 {
+                    "\\vec"
+                } else {
+                    decoration.latex()
+                });
+                write_group(body, out);
                 write_scripts(scripts, out);
             }
         }

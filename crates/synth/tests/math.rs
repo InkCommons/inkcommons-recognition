@@ -71,7 +71,7 @@ fn pages_are_reproducible_labelled_by_line_and_split_by_page_and_hand() {
     assert_eq!(manifest["grammar"], "inksynth-math-1");
     assert_eq!(
         manifest["engine_commit"],
-        "d594bb49aa94a91e0290432362c2fd064c145ea8"
+        "70245e9b2f72606c13245925eecc9f82ece55368"
     );
     assert!(corpus["LICENSE"].starts_with("MIT License"));
 
@@ -201,4 +201,172 @@ fn text_lines_belong_to_no_maths_region() {
         text_lines += texts;
     }
     assert!(with_text > 0 && text_lines > 0);
+}
+
+/// M8.11e: grammar 2, and function names written letter by letter on about
+/// half the pages, each name still one symbol of the truth owning all the
+/// strokes of its letters.
+#[test]
+fn grammar_two_pages_write_function_names_letter_by_letter_as_one_symbol() {
+    let base = Path::new("../../data/generated");
+    fs::create_dir_all(base).unwrap();
+    let dir = base.join(format!("test-math-m811e-{}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    let config = dir.join("m811e.toml");
+    fs::write(&config, include_str!("../../../data/synth/math-m811e.toml")).unwrap();
+    let out = dir.join("a");
+    assert!(run(&out, &config, "5"));
+    let corpus = files(&out);
+    fs::remove_dir_all(&dir).unwrap();
+    let manifest: Value = serde_json::from_str(&corpus["manifest.json"]).unwrap();
+    assert_eq!(manifest["grammar"], "inksynth-math-2");
+    let functions = [r"\sin", r"\cos", r"\tan", r"\ln", r"\log", r"\exp"];
+    // Strokes of each function symbol, on pages written letter by letter or not.
+    let (mut letters, mut joined) = (Vec::new(), Vec::new());
+    for (name, xml) in &corpus {
+        if !name.ends_with(".inkml") {
+            continue;
+        }
+        let (doc, annotation) = math::read(xml).unwrap();
+        let source: Value = serde_json::from_str(
+            doc.annotations
+                .iter()
+                .find(|(k, _)| k == "source")
+                .map(|(_, v)| v.as_str())
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(source["grammar"], "inksynth-math-2");
+        let by_letter = source["function_letters"].as_bool().unwrap();
+        for region in annotation.unwrap().regions {
+            let truth = region.truth.unwrap();
+            // Every stroke of the region belongs to exactly one symbol.
+            let owned: usize = truth.symbols.iter().map(|s| s.ink.len()).sum();
+            assert_eq!(owned, region.strokes.len(), "{name}");
+            LabelGraph::from_latex(&truth.latex).unwrap();
+            for s in &truth.symbols {
+                if functions.contains(&s.label.as_str()) {
+                    if by_letter { &mut letters } else { &mut joined }.push(s.ink.len());
+                }
+            }
+        }
+    }
+    assert!(
+        !letters.is_empty() && !joined.is_empty(),
+        "{letters:?} {joined:?}"
+    );
+    // A name written letter by letter has a stroke per letter at least.
+    assert!(letters.iter().all(|&n| n >= 2), "{letters:?}");
+    let mean = |v: &[usize]| v.iter().sum::<usize>() as f64 / v.len() as f64;
+    assert!(
+        mean(&letters) > mean(&joined) + 1.0,
+        "{letters:?} {joined:?}"
+    );
+}
+
+/// M8.12: the v2 config and its control c1 load and generate; they name
+/// grammars 3 and 1 and vocabularies v2 and v1.
+#[test]
+fn m812_configs_name_their_grammar_and_vocabulary() {
+    let base = Path::new("../../data/generated");
+    fs::create_dir_all(base).unwrap();
+    let dir = base.join(format!("test-math-m812-{}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    for (name, text, grammar, vocabulary) in [
+        (
+            "m812",
+            include_str!("../../../data/synth/math-m812.toml"),
+            "inksynth-math-3",
+            "inkcommons-math/2",
+        ),
+        (
+            "m812-c1",
+            include_str!("../../../data/synth/math-m812-c1.toml"),
+            "inksynth-math-1",
+            "inkcommons-math/1",
+        ),
+    ] {
+        let config = dir.join(format!("{name}.toml"));
+        fs::write(&config, text).unwrap();
+        let out = dir.join(name);
+        assert!(run(&out, &config, "3"), "{name}");
+        let manifest: Value = serde_json::from_str(&files(&out)["manifest.json"]).unwrap();
+        assert_eq!(manifest["grammar"], grammar, "{name}");
+        assert_eq!(manifest["vocabulary"], vocabulary, "{name}");
+    }
+    fs::remove_dir_all(&dir).unwrap();
+}
+
+/// M8.12 amendment 1: the order corpus is a paired twin of math-m812. The
+/// same pages, labels and points, some lines written in another order, and
+/// times still increasing.
+#[test]
+fn the_order_corpus_is_math_m812_in_another_order() {
+    let base = Path::new("../../data/generated");
+    fs::create_dir_all(base).unwrap();
+    let dir = base.join(format!("test-math-order-{}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    let mut pages = Vec::new();
+    for (name, text) in [
+        ("m812", include_str!("../../../data/synth/math-m812.toml")),
+        (
+            "order",
+            include_str!("../../../data/synth/math-m812-order.toml"),
+        ),
+    ] {
+        let config = dir.join(format!("{name}.toml"));
+        fs::write(&config, text).unwrap();
+        let out = dir.join(name);
+        assert!(run(&out, &config, "3"), "{name}");
+        pages.push(
+            files(&out)
+                .into_iter()
+                .filter(|(f, _)| f.ends_with(".inkml"))
+                .collect::<Vec<_>>(),
+        );
+    }
+    assert_eq!(pages[0].len(), pages[1].len());
+    let mut reordered = 0;
+    for ((f, plain), (g, order)) in pages[0].iter().zip(&pages[1]) {
+        assert_eq!(f, g);
+        let (a, ta) = math::read(plain).unwrap();
+        let (b, tb) = math::read(order).unwrap();
+        let points = |ink: &inkcommons_recognizer::Ink| {
+            let mut p: Vec<(i64, i64)> = ink
+                .strokes
+                .iter()
+                .flat_map(|s| {
+                    s.points
+                        .iter()
+                        .map(|p| ((p.x * 1e3) as i64, (p.y * 1e3) as i64))
+                })
+                .collect();
+            p.sort_unstable();
+            p
+        };
+        assert_eq!(a.ink.strokes.len(), b.ink.strokes.len(), "{f}");
+        assert_eq!(points(&a.ink), points(&b.ink), "{f}");
+        let times: Vec<f32> = b
+            .ink
+            .strokes
+            .iter()
+            .flat_map(|s| s.points.iter().map(|p| p.t.unwrap()))
+            .collect();
+        assert!(times.windows(2).all(|w| w[0] <= w[1]), "{f}");
+        let (ta, tb) = (ta.unwrap(), tb.unwrap());
+        for (ra, rb) in ta.regions.iter().zip(&tb.regions) {
+            let (sa, sb) = (ra.truth.as_ref().unwrap(), rb.truth.as_ref().unwrap());
+            assert_eq!(sa.latex, sb.latex, "{f}");
+            assert_eq!(sa.relations, sb.relations, "{f}");
+        }
+        let source: Value = serde_json::from_str(b.annotation("source").unwrap()).unwrap();
+        reordered += source["order_lines"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|k| !k.is_null())
+            .count();
+    }
+    assert!(reordered > 0);
+    fs::remove_dir_all(&dir).unwrap();
 }

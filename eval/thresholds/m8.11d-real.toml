@@ -1,0 +1,124 @@
+# M8.11d: first maths training run with real ink.
+#
+# Rules, committed before any training of the arms below. Every choice (arm,
+# seed, threshold) is made on validation data only: the synthetic validation
+# V1 as a guard and the real dev set (prompt list v2), read with the M8.11c
+# LaTeX prior. The real test sets are held out:
+# - list v1 (M8.11 test) is spent and not read again;
+# - list v3 (data/prompts/math-v3.toml) is the final test, read exactly once,
+#   with the winner and the M8.11 preview, by `scripts/m8.11d.sh test`, only
+#   after the maintainer has captured it and asks for it. If it is not
+#   captured when training ends, the run stops after selection.
+# Nothing is trained, tuned, selected or thresholded on a test list.
+#
+# Driver: scripts/m8.11d.sh (inputs, baseline, validate, dev, select, test);
+# training on a remote host with scripts/m811d/; selection:
+# ml/scripts/m8_11d_select.jl.
+
+[real]
+# The only real training ink: one capture of the Evaluate page's list
+# math-eval-v1 (40 formulas, split eval-extra, one writer, pen tablet without screen, CC BY
+# 4.0, contributor.uses evaluation and training both ticked). From this run
+# on it is training data, not evaluation data. It is private: it never
+# enters the repository or the Hub, and no formula, prompt or reading of it
+# is written in a commit. Its formulas share none with lists v1, v2 and v3
+# (checked on the LaTeX of the lists).
+list = "inkcommons-math-eval-prompts:1"
+formulas = 40
+# The capture has a reference LaTeX per formula but no stroke assignment.
+# `inkrec math-align` (crates/recognizer/src/math_align.rs) assigns every
+# stroke to a reference symbol with the M8.11 preview models (segmentation
+# by merge probability, then a local search over pair consistency, label
+# cost and layout plausibility); a formula with any implausible reference
+# relation is dropped. Result before training: 34 of 40 formulas aligned
+# (252 symbols), 6 dropped; all 34 checked by eye.
+aligner = "m8.11-math-preview"
+aligned = 34
+# Decimal separators: the two formulas of the list with a decimal point were
+# written with a point (checked on the ink), so none is relabelled or
+# excluded.
+relabelled = 0
+excluded_for_separator = 0
+
+[augmentation]
+# `inkrec math-augment`, on the local host: 50 versions of each aligned
+# formula (the original and 49 copies), seed 811. Light, plausible changes
+# that keep every symbol: rotation within ±3°, shear within ±0.08, scale
+# 0.9–1.1 with aspect 0.95–1.05, baseline slope within ±0.02 and a wave of
+# at most 0.05 region scales, per-stroke offset (sd 0.03) and point noise
+# (sd 0.004), writing speed ×0.75–1.35, resampling at 0.7–1.4 times the
+# mean segment length. Bounds: constants of crates/eval/src/math_train.rs.
+copies = 50
+seed = 811
+# Only the pair features of the augmented corpus (`inkrec math-pairs`,
+# stroke graph v1) are staged on the remote host, never the ink.
+
+[arms]
+# Every trained arm fine-tunes the M8.11 arm A models of the same seed
+# (models/m8.11/a/<seed>/, seed 7 is the published m8.11-math-preview) on
+# the arm A synthetic features (math-realism-v1-pairs, manifest 9c5867ad…),
+# with a share of the steps of each epoch drawn from the real features.
+baseline = { real_share = "none", note = "the M8.11 arm A models, not retrained" }
+f00 = { real_share = 0.0, note = "control: the same fine-tuning without real ink" }
+r05 = { real_share = 0.05 }
+r15 = { real_share = 0.15 }
+r30 = { real_share = 0.30 }
+
+[training]
+# ml/scripts/stroke_model.jl with --init (the arm A model of the same seed),
+# --mix (the real features) and --mix-share (the arm's share): each epoch
+# adds round(share / (1 - share) × synthetic steps) minibatches drawn with
+# replacement from the real rows. --keep last: the model after the last
+# epoch, since keeping the best epoch on the synthetic valid split would
+# undo the adaptation to real ink. Class weights count both sources.
+seeds = [7, 8, 9]
+pairs = { epochs = 5, batch_size = 1024, rate = 0.0002, hidden = 256 }
+context = { epochs = 5, batch_size = 256, rate = 0.0002, hidden = 256 }
+
+[validation]
+# Every arm and seed is read end to end (math-recognize --candidates 5) on:
+synthetic = "math-v1:valid"                  # V1, hand anglaise (guard), without the prior
+# Real dev set (V4): prompt list v2, the `valid` split of
+# inkcommons-volunteer-math, 40 formulas, read with the M8.11c LaTeX prior
+# (math/latex-prior.tsv, sha256 8ef33c4a…dd6, weight 0.25), as the decoder
+# now runs on the site. The dev writer is the writer of the real training
+# ink: a gain on dev may be adaptation to this writer, which the report
+# says.
+real_dev = "inkcommons-volunteer-math:valid"
+prior_weight = 0.25
+prior_sha256 = "8ef33c4a25c53f2e814130323d3a52198dbd597af9a6c2fca18e134bbcac4dd6"
+
+[selection]
+# Scores per arm are means over its three seeds.
+# 1. Guard: an arm whose V1 exact rate is more than 2.0 points below the
+#    baseline arm's is not eligible.
+v1_max_drop_points = 2.0
+# 2. Score: S = mean(V4 within-2 rate, V4 symbol recall, V4 relation
+#    recall), V4 by layout as in M8.11, read with the prior.
+# 3. Winner: the eligible arm with the highest S. When arms are within 1.0
+#    point of S, the one with fewer changes wins (baseline < f00 < r05 <
+#    r15 < r30).
+tie_points = 1.0
+# 4. Released checkpoint: the winner's seed with the highest S. The other
+#    two seeds are reported for spread.
+
+[acceptance]
+# The winner is proposed as a new model only if (means over seeds):
+v1_exact_min = 0.90
+v4_within2_gain_min_points = 5.0     # two formulas of 40, against the baseline
+v4_symbol_recall_gain_min_points = 3.0
+# A gain is attributed to the real ink only if the winner also beats the
+# control f00 by at least one formula within two errors (2.5 points); this
+# decides the wording of the report, not the model.
+real_over_control_min_points = 2.5
+# If the winner is the baseline, or misses one of these, the report says so
+# and m8.11-math-preview stays.
+#
+# Real test, list v3, read once with the winner and the M8.11 preview, both
+# with the prior, only after the maintainer has captured it and asks for
+# it. An improvement is claimed only if the winner reads at least 4 more
+# formulas of 40 within two errors than the preview and its symbol recall is
+# at least 5 points higher.
+test_within2_gain_min = 4
+test_symbol_recall_gain_min_points = 5.0
+test_list = 3

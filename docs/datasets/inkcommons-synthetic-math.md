@@ -150,6 +150,95 @@ cargo run --locked --release -p inkcommons-synth -- math \
 `math-text.toml` (seed 146, 4,000 pages) writes prose only, with the same
 hands, layout and augmentation as the maths pages.
 
+## Realism variations (M8.11)
+
+The engine draws every symbol of a hand the same way, at the same place.
+The M8.8 models trained on it split the two-stroke symbols of a real writer
+and let the baseline drift into scripts
+([M8.14 report](../../eval/reports/m8.14-first-real-formulas.md)). An
+optional `[realism]` section varies each formula line after layout and
+before the page augmentation (`crates/synth/src/realism.rs`). Lengths are
+in median symbol sizes (longer box side) of the line:
+
+- **Shapes.** Each stroke, then each symbol, gets a small random affine map
+  about its centre (scale per axis, shear, rotation) and a smooth
+  displacement field (`stroke_scale`, `stroke_rotation_deg`,
+  `symbol_scale`, `symbol_shear`, `symbol_rotation_deg`, `elastic`).
+- **Gaps inside a symbol.** A later stroke that does not touch the earlier
+  strokes of its symbol moves away from them by `stroke_gap`, in sizes of
+  the symbol when it is smaller than the median: the bars of `=` part, the
+  head of `\to` leaves its shaft, the letters of `\lim` spread. Every later
+  stroke also shifts by up to `stroke_shift`, half as much when it touches
+  an earlier one, so that letters stay whole.
+- **Scripts and limits.** Each superscript, subscript and limit, with
+  everything under it, scales by `script_scale` about its side facing the
+  base and moves by up to `script_shift` towards or away from it.
+- **Placement.** Each symbol moves by up to `symbol_shift`, and the line
+  follows a baseline with a slope and a bow (`baseline_slope`,
+  `baseline_curve`).
+
+A share `probability` of lines gets these variations; the others keep the
+engine's layout. Labels, strokes and relations do not change. The draws use
+their own random stream, so a config with `[realism]` writes the same pages,
+hands and writers as without it. The `source` annotation lists which lines
+were varied (`realism_lines`).
+
+Two configs serve M8.11:
+
+```sh
+cargo run --locked --release -p inkcommons-synth -- math \
+  --config data/synth/math-realism.toml --out data/generated/math-realism-v1
+cargo run --locked --release -p inkcommons-synth -- math \
+  --config data/synth/math-realism-valid.toml --out data/generated/math-realism-valid-v1
+```
+
+`math-realism.toml` is `math.toml` (seed 42, same pages) with realism on 80%
+of the lines and `script_scale` widened to [0.55, 0.9]: a training corpus.
+`math-realism-valid.toml` (seed 811) has realism on every line, with wider
+bounds; only its valid split (hand `anglaise`) is used, for selection.
+
+## Targeted variations (M8.11b)
+
+Two optional settings aim at the errors left by M8.11
+([M8.11 report](../../eval/reports/m8.11-real-gap.md)). Both default to
+nothing, so earlier configs write the same pages and ink, byte for byte:
+
+- **`[formula] template_weights`** draws templates in proportion to the
+  given weights (unlisted templates weigh 1) instead of uniformly, for
+  example `{ integral = 3.0, sums = 3.0, limits = 3.0 }` for more large
+  operators. Unknown template names and non-positive sums are refused.
+  Weighted configs write other pages, still split by content as above.
+- **`[realism] baseline_wander`** adds a vertical random walk of the
+  baseline from one symbol to the next, in writing order, with steps up to
+  that many median symbol sizes: each symbol moves as a whole with its
+  scripts, so long lines wander up and down as a real line does.
+
+The arms of M8.11b ([rules](../../eval/thresholds/m8.11b-targeted.toml)) each
+change `math-realism.toml` in one way: `math-m811b-o.toml` (operator and
+function templates three times as often), `math-m811b-s.toml` (wider gaps
+inside two-stroke symbols, `stroke_gap` [0, 0.6]), `math-m811b-d.toml`
+(`baseline_wander` 0.08) and `math-m811b-osd.toml` (all three).
+`math-m811b-valid.toml` (seed 812) weights the same templates and draws wider
+gaps and a stronger wander than any arm; only its valid split is used, for
+selection. The M8.11b remote run (`scripts/m811b/`) writes them.
+
+## Grammar 2 and function names letter by letter (M8.11e)
+
+`[formula] grammar = "inksynth-math-2"` adds five templates to the 20 of
+`inksynth-math-1`: definite integrals with bounds and their differential,
+named functions (`\sin`, `\cos`, `\tan`, `\log`, `\ln`, `\exp`), Greek
+quantities, capitals in fractions and conditions. Any line equal to a
+formula of the held-out lists 1 to 4 (`data/prompts/`) is dropped, and the
+page is drawn again if no line is left. Without the key, the grammar is
+`inksynth-math-1` and earlier configs write the same pages and ink.
+
+`[formula] function_letters` (default 0) is the share of pages whose
+function names are written as separate letters, with the gaps between
+letters closed to 5 to 25 % of the name height. The truth keeps one
+symbol per name. The M8.11e config is `math-m811e.toml` (arm A realism,
+seed 8115, `function_letters` 0.5, the five new templates weighted 3),
+pinned to the cursive commit of [its rule](../../eval/thresholds/m8.11e.toml).
+
 ## Isolated symbols
 
 `inkrec math-symbols` turns a run into isolated symbol samples for the

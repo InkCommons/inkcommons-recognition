@@ -4,14 +4,16 @@
 //!
 //! ```text
 //! inksynth numeric-texts --out data [--seed 1729]
+//! inksynth numeric-texts --extended --out data/generated/m27d
 //! ```
 //!
 //! Writes two registers in the `data/texts.toml` format, each with list
 //! files under `texts/`: `texts-numeric.toml` for training and
 //! `texts-numeric-eval.toml` for the M2.7 evaluation set. No prompt occurs
-//! in both, or in the shipped prose register, even with different spacing. Prompts with a
-//! scalar the pinned engine cannot write yet go to `texts/numeric-pending.txt`
-//! instead of a pool. All prompts are generated here: MIT, commercial use OK.
+//! in both, or in the shipped prose register, even with different spacing.
+//! The extended run writes only a replacement training register. It appends
+//! the symbols held back in M2.7 after the original draws have finished.
+//! All prompts are generated here: MIT, commercial use OK.
 use crate::{embedded_list, engine_commit, Result, TEXTS};
 use fastrand::Rng;
 use inkcommons_cursive::{layout_french_hand, FrenchHand, FrenchStyle};
@@ -21,7 +23,9 @@ use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::fs;
 use std::path::PathBuf;
 
-const USAGE: &str = "inksynth numeric-texts --out DATA_DIR [--seed N]";
+const USAGE: &str = "inksynth numeric-texts --out DATA_DIR [--seed N | --extended]";
+const ORIGINAL_SEED: u64 = 1729;
+const HELD_BACK: &str = "²³±÷≤≥⩽⩾µ";
 const CHECKED: &str = "2026-12-18";
 
 /// Words and lines per split (train, valid, test) and language.
@@ -187,7 +191,7 @@ fn letter(rng: &mut Rng) -> char {
 }
 
 /// One-dimensional expressions. The minus is the hyphen of the current
-/// alphabet. ², ³, ÷, ±, ⩽ and ⩾ are pending until the engine writes them.
+/// alphabet. M2.7d promotes previously held-back expressions after the draw.
 fn expression(rng: &mut Rng, spaced: bool) -> String {
     let (a, b) = (rng.u32(1..13), rng.u32(1..13));
     let x = letter(rng);
@@ -488,15 +492,30 @@ struct Pools {
     lines: [Vec<String>; 3],
 }
 
-/// Draw distinct prompts until every pool is full. Unrenderable prompts are
-/// recorded once in `pending` and never enter a pool.
-/// Duplicate key: the normalised prompt without whitespace, so a word such as
-/// `7*10` and a line such as `7 * 10` count as the same prompt.
+/// One scalar per CTC class, even when the pen draws a variant (ADR 0026).
+fn target(text: &str) -> String {
+    text.replace('⩽', "≤").replace('⩾', "≥").replace('−', "-")
+}
+
+/// A word such as `7*10` and a line such as `7 * 10` are one prompt.
 fn key(text: &str) -> String {
-    normalize(text)
+    target(&normalize(text))
         .chars()
         .filter(|c| !c.is_whitespace())
         .collect()
+}
+
+/// Vary the lower bar without adding CTC classes or changing character
+/// offsets. Reuse the sample seed without consuming the caller's RNG.
+pub fn pen_text<'a>(source: &str, text: &'a str, seed: u64) -> std::borrow::Cow<'a, str> {
+    if source.starts_with("inkcommons-numeric-extended-")
+        && seed % 2 == 1
+        && text.contains(['≤', '≥'])
+    {
+        text.replace('≤', "⩽").replace('≥', "⩾").into()
+    } else {
+        text.into()
+    }
 }
 
 fn draw(
@@ -569,6 +588,7 @@ fn register(
     let texts = Texts {
         source: sources,
         book: Vec::new(),
+        formulas: Vec::new(),
     };
     let body = toml::to_string(&texts)?;
     let path = out.join(format!("texts-{name}.toml"));
@@ -577,9 +597,44 @@ fn register(
     Ok(())
 }
 
+/// Select a single spelling across both languages and both units. Ordering
+/// by a seeded digest avoids favouring whichever language sorts first.
+fn extend_training(
+    pools: &mut [(Lang, Pools)],
+    taken: &mut HashSet<String>,
+    pending: BTreeSet<String>,
+) -> Result<()> {
+    let mut candidates: Vec<_> = pending.into_iter().collect();
+    candidates.sort_by_cached_key(|row| crate::sha256(&format!("{ORIGINAL_SEED}\t{row}")));
+    let mut cache = BTreeMap::new();
+    for row in candidates {
+        let (tag, text) = row.split_once('\t').ok_or("missing prompt language")?;
+        if !renderable(text, &mut cache) {
+            return Err(format!("unsupported extended prompt: {text:?}").into());
+        }
+        if taken.insert(key(text)) {
+            let (_, pool) = pools
+                .iter_mut()
+                .find(|(lang, _)| lang.tag() == tag)
+                .ok_or("unknown prompt language")?;
+            let unit = if text.contains(' ') {
+                &mut pool.lines
+            } else {
+                &mut pool.words
+            };
+            unit[0].push(target(text));
+        }
+    }
+    Ok(())
+}
+
 pub fn main(mut args: impl Iterator<Item = String>) -> Result<()> {
-    let (mut out, mut seed) = (None, 1729u64);
+    let (mut out, mut seed, mut extended) = (None, ORIGINAL_SEED, false);
     while let Some(flag) = args.next() {
+        if flag == "--extended" {
+            extended = true;
+            continue;
+        }
         let value = args.next().ok_or(USAGE)?;
         match flag.as_str() {
             "--out" => out = Some(PathBuf::from(value)),
@@ -588,6 +643,9 @@ pub fn main(mut args: impl Iterator<Item = String>) -> Result<()> {
         }
     }
     let out = out.ok_or(USAGE)?;
+    if extended && seed != ORIGINAL_SEED {
+        return Err("the extended register must use the original M2.7 seed (1729)".into());
+    }
     fs::create_dir_all(out.join("texts"))?;
 
     // Keep the shipped prose prompts out of both registers.
@@ -603,14 +661,16 @@ pub fn main(mut args: impl Iterator<Item = String>) -> Result<()> {
         .map(|t| key(&t))
         .collect();
     let mut pending = BTreeSet::new();
-    let mut cache = BTreeMap::new();
+    // Letting the new engine accept these during the draw would change the
+    // RNG stream and put previously held-out examples into training.
+    let mut cache = HELD_BACK.chars().map(|c| (c, false)).collect();
     let engine = engine_commit()?;
     let header = |kind: &str| {
         format!(
             "# Built by inksynth numeric-texts --seed {seed} ({kind}). Do not edit; rerun.\n\
              # engine_commit = {engine}\n\
              # Prompts generated by crates/synth/src/numeric.rs, MIT, commercial use allowed.\n\
-             # Prompts with scalars the engine cannot write yet are in texts/numeric-pending.txt."
+             # Prompts outside the original M2.7 alphabet are in texts/numeric-pending.txt."
         )
     };
     // Evaluation first, from its own stream, so training never takes its prompts.
@@ -629,12 +689,14 @@ pub fn main(mut args: impl Iterator<Item = String>) -> Result<()> {
             )?,
         ));
     }
-    register(
-        &out,
-        "numeric-eval",
-        &header("M2.7 evaluation, never train on it"),
-        pools,
-    )?;
+    if !extended {
+        register(
+            &out,
+            "numeric-eval",
+            &header("M2.7 evaluation, never train on it"),
+            pools,
+        )?;
+    }
     let mut pools = Vec::new();
     for (i, lang) in [Lang::Fr, Lang::En].into_iter().enumerate() {
         let mut rng = Rng::with_seed(seed.wrapping_add(i as u64));
@@ -649,6 +711,15 @@ pub fn main(mut args: impl Iterator<Item = String>) -> Result<()> {
                 &mut cache,
             )?,
         ));
+    }
+    if extended {
+        extend_training(&mut pools, &mut taken, pending)?;
+        let header = format!(
+            "# Built by inksynth numeric-texts --extended (M2.7d, seed {seed}).\n\
+             # engine_commit = {engine}\n\
+             # MIT. Use instead of texts-numeric.toml. Evaluation lists stay frozen."
+        );
+        return register(&out, "numeric-extended", &header, pools);
     }
     register(&out, "numeric", &header("M2.7 training share"), pools)?;
     let mut list = String::from(
@@ -665,10 +736,155 @@ pub fn main(mut args: impl Iterator<Item = String>) -> Result<()> {
         .map(|(c, _)| *c)
         .collect();
     println!(
-        "numeric texts in {}: {} pending prompts, engine lacks {missing:?}",
+        "numeric texts in {}: {} pending prompts, M2.7 excludes {missing:?}",
         out.display(),
         pending.len()
     );
+    Ok(())
+}
+
+const LONG_USAGE: &str = "inksynth long-number-texts --out DATA_DIR [--seed N]";
+/// Long-number words and lines per split (train, valid, test) and language.
+const LONG: ([usize; 3], [usize; 3]) = ([1500, 200, 200], [3000, 300, 300]);
+
+/// Digits with a non-zero lead, `n` long.
+fn lead(rng: &mut Rng, n: usize) -> String {
+    format!("{}{}", rng.u8(1..10), digits(rng, n - 1))
+}
+
+/// Groups of three from the right, joined by `sep`.
+fn group3(n: &str, sep: char) -> String {
+    let mut out = String::new();
+    for (i, c) in n.chars().enumerate() {
+        if i > 0 && (n.len() - i) % 3 == 0 {
+            out.push(sep);
+        }
+        out.push(c);
+    }
+    out
+}
+
+/// A long dense number written without spaces (M2.10): 5 to 12 digits,
+/// sometimes signed or with decimals.
+fn long_word(rng: &mut Rng, lang: Lang) -> String {
+    let len = rng.usize(5..13);
+    let n = lead(rng, len);
+    match rng.usize(..6) {
+        0 => format!("-{n}"),
+        1 => format!("{n}{}{}", lang.decimal_mark(), {
+            let k = rng.usize(1..4);
+            digits(rng, k)
+        }),
+        _ => n,
+    }
+}
+
+/// A long grouped number (M2.10): thousands by three (a plain space in
+/// French, the model's alphabet has no narrow space; a comma in English),
+/// sometimes signed or with decimals, or phone-like groups of two.
+fn long_line(rng: &mut Rng, lang: Lang) -> String {
+    let sep = lang.pick(" ", ",").chars().next().unwrap();
+    let len = rng.usize(5..16);
+    let n = group3(&lead(rng, len), sep);
+    match rng.usize(..8) {
+        0 => format!("-{n}"),
+        1 | 2 => format!("{n}{}{}", lang.decimal_mark(), {
+            let k = rng.usize(1..4);
+            digits(rng, k)
+        }),
+        3 => {
+            let groups: Vec<String> = (0..rng.usize(4..7)).map(|_| digits(rng, 2)).collect();
+            format!("0{} {}", rng.u8(1..10), groups.join(" "))
+        }
+        _ => n,
+    }
+}
+
+/// `inksynth long-number-texts`: the M2.10 register of long dense and
+/// grouped numbers, `texts-long-numbers.toml` with list files under
+/// `texts/`. No prompt is in the prose or numeric registers, or among the
+/// held-out line prompts (`data/prompts/line-heldout-v1.toml`), even with
+/// different spacing. MIT, commercial use OK.
+pub fn long_main(mut args: impl Iterator<Item = String>) -> Result<()> {
+    let (mut out, mut seed) = (None, 2610u64);
+    while let Some(flag) = args.next() {
+        let value = args.next().ok_or(LONG_USAGE)?;
+        match flag.as_str() {
+            "--out" => out = Some(PathBuf::from(value)),
+            "--seed" => seed = value.parse()?,
+            _ => return Err(LONG_USAGE.into()),
+        }
+    }
+    let out = out.ok_or(LONG_USAGE)?;
+    fs::create_dir_all(out.join("texts"))?;
+    let prose = texts::check_with(TEXTS, embedded_list).map_err(|e| e.join("\n"))?;
+    let mut taken: HashSet<String> = prose
+        .source
+        .iter()
+        .flat_map(|s| {
+            s.splits()
+                .map(|(_, p)| p.words.iter().chain(&p.lines).cloned().collect::<Vec<_>>())
+        })
+        .flatten()
+        .map(|t| key(&t))
+        .collect();
+    for name in ["numeric", "numeric-eval"] {
+        let path = out.join(format!("texts-{name}.toml"));
+        let register =
+            texts::check_in(&fs::read_to_string(&path)?, &out).map_err(|e| e.join("\n"))?;
+        for s in &register.source {
+            for (_, p) in s.splits() {
+                taken.extend(p.words.iter().chain(&p.lines).map(|t| key(t)));
+            }
+        }
+    }
+    let heldout = inkcommons_eval::line_prompts::repository();
+    taken.extend(heldout.prompts.iter().map(|p| key(&p.text)));
+    let mut pending = BTreeSet::new();
+    let mut cache = BTreeMap::new();
+    let engine = engine_commit()?;
+    let mut pools = Vec::new();
+    for (i, lang) in [Lang::Fr, Lang::En].into_iter().enumerate() {
+        let mut rng = Rng::with_seed(seed.wrapping_add(0x1010 + i as u64));
+        let mut fill = |counts: [usize; 3], unit: fn(&mut Rng, Lang) -> String, spaced: bool| {
+            let mut pools: [Vec<String>; 3] = Default::default();
+            for (pool, &n) in pools.iter_mut().zip(&counts) {
+                let mut attempts = 0;
+                while pool.len() < n {
+                    attempts += 1;
+                    if attempts > 1000 * n {
+                        return Err(format!("{}: cannot draw {n} long numbers", lang.tag()));
+                    }
+                    let text = unit(&mut rng, lang);
+                    if text.contains(' ') != spaced || text.chars().count() > MAX_LINE {
+                        continue;
+                    }
+                    if !renderable(&text, &mut cache) {
+                        pending.insert(text);
+                        continue;
+                    }
+                    if taken.insert(key(&text)) {
+                        pool.push(text);
+                    }
+                }
+            }
+            Ok(pools)
+        };
+        let words = fill(LONG.0, long_word, false)?;
+        let lines = fill(LONG.1, long_line, true)?;
+        pools.push((lang, Pools { words, lines }));
+    }
+    if !pending.is_empty() {
+        return Err(format!("{} long numbers the engine cannot write", pending.len()).into());
+    }
+    let header = format!(
+        "# Built by inksynth long-number-texts --seed {seed} (M2.10 training share). Do not edit; rerun.\n\
+         # engine_commit = {engine}\n\
+         # Prompts generated by crates/synth/src/numeric.rs, MIT, commercial use allowed.\n\
+         # None is in the prose or numeric registers or in data/prompts/line-heldout-v1.toml."
+    );
+    register(&out, "long-numbers", &header, pools)?;
+    println!("long-number texts in {}", out.display());
     Ok(())
 }
 
@@ -676,6 +892,36 @@ pub fn main(mut args: impl Iterator<Item = String>) -> Result<()> {
 mod tests {
     use super::*;
     use std::path::Path;
+
+    #[test]
+    fn long_numbers_are_long_seeded_and_held_out() {
+        let long = shipped("long-numbers");
+        let all = prompts(&long);
+        assert_eq!(all.len(), 2 * (1900 + 3600));
+        let heldout: HashSet<String> = inkcommons_eval::line_prompts::repository()
+            .prompts
+            .iter()
+            .map(|p| key(&p.text))
+            .collect();
+        let mut seen = HashSet::new();
+        for t in [
+            prompts(&shipped("numeric")),
+            prompts(&shipped("numeric-eval")),
+            all.clone(),
+        ]
+        .concat()
+        {
+            assert!(seen.insert(key(&t)), "duplicate {t:?}");
+        }
+        for t in &all {
+            assert!(!heldout.contains(&key(t)), "{t:?} is held out");
+            assert!(t.chars().filter(char::is_ascii_digit).count() >= 5, "{t:?}");
+        }
+        let mut a = Rng::with_seed(9);
+        let mut b = Rng::with_seed(9);
+        assert_eq!(long_line(&mut a, Lang::Fr), long_line(&mut b, Lang::Fr));
+        assert_eq!(group3("1234567", ' '), "1 234 567");
+    }
 
     fn shipped(name: &str) -> Texts {
         let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
@@ -755,6 +1001,71 @@ mod tests {
         assert_eq!(key("y = 5x + 1"), key("y=5x+1"));
         assert_ne!(key("12 kg"), key("12 g"));
         assert!(renderable("3×4=12 °C", &mut cache));
-        assert!(!renderable("a²", &mut cache));
+        assert!(renderable(HELD_BACK, &mut cache));
+        assert!(!renderable("a☃", &mut cache));
+    }
+
+    #[test]
+    fn both_inequality_shapes_have_one_training_target() {
+        let id = "inkcommons-numeric-extended-fr";
+        let text = "1 ≤ 2 ≥ 0";
+        assert_eq!(pen_text(id, text, 0), text);
+        assert_eq!(pen_text(id, text, 1), "1 ⩽ 2 ⩾ 0");
+        assert_eq!(pen_text("prose", text, 1), text);
+        assert_eq!(target(&pen_text(id, text, 1)), text);
+        assert_eq!(key("1 ⩽ 2 ⩾ −3"), key("1≤2≥-3"));
+    }
+
+    #[test]
+    fn extended_register_preserves_the_original_splits() {
+        let path = Path::new("../../data/generated").join(format!("m27d-{}", std::process::id()));
+        let args = ["--extended", "--out", path.to_str().unwrap()];
+        assert!(main(args.into_iter().chain(["--seed", "42"]).map(str::to_owned)).is_err());
+        main(args.into_iter().map(str::to_owned)).unwrap();
+        let read = |file: &str| fs::read_to_string(path.join(file)).unwrap();
+        let extended = texts::check_in(&read("texts-numeric-extended.toml"), &path).unwrap();
+        assert!(!path.join("texts-numeric-eval.toml").exists());
+        assert!(!path.join("texts-numeric.toml").exists());
+        fs::remove_dir_all(&path).unwrap();
+
+        let original = shipped("numeric");
+        let mut taken: HashSet<_> = inkcommons_eval::line_prompts::repository()
+            .prompts
+            .iter()
+            .map(|p| key(&p.text))
+            .collect();
+        for lists in [
+            &original,
+            &shipped("numeric-eval"),
+            &shipped("long-numbers"),
+            &texts::check_with(TEXTS, embedded_list).unwrap(),
+        ] {
+            taken.extend(prompts(lists).iter().map(|t| key(t)));
+        }
+        let pending = include_str!("../../../data/texts/numeric-pending.txt");
+        let mut expected: HashSet<_> = pending
+            .lines()
+            .skip(1)
+            .map(|line| key(line.split_once('\t').unwrap().1))
+            .collect();
+        assert_eq!(expected.len(), 641);
+        assert_eq!(extended.source.len(), 2);
+        for (old, new) in original.source.iter().zip(&extended.source) {
+            assert_eq!(old.language, new.language);
+            for ((split, before), (_, after)) in old.splits().into_iter().zip(new.splits()) {
+                for (a, b) in [(&before.words, &after.words), (&before.lines, &after.lines)] {
+                    if split != "train" {
+                        assert_eq!(a, b);
+                        continue;
+                    }
+                    for t in b.strip_prefix(a.as_slice()).unwrap() {
+                        assert_eq!(&target(t), t);
+                        assert!(taken.insert(key(t)), "collision {t:?}");
+                        assert!(expected.remove(&key(t)), "unexpected prompt {t:?}");
+                    }
+                }
+            }
+        }
+        assert!(expected.is_empty());
     }
 }

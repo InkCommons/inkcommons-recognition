@@ -75,7 +75,9 @@ exact readings and CER per category, for example letters 9/10 and symbols
 4/10. All fields are optional: older ZIPs have none and stay valid.
 `text_prompts::check_draw` in `crates/eval` checks a manifest's draw against
 the pool: known ids of the category and language, distinct, and samples that
-match the pool text and reading type.
+match the pool text and reading type. A prompt of language `und` may be shown
+with the decimal separator of the page language (`lang`), as described in
+the [pool README](../../data/prompts/text-v2/README.md#decimal-numbers-in-the-page-language).
 
 ## Licence
 

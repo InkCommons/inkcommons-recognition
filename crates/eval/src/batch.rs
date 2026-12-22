@@ -1,12 +1,15 @@
 //! Evaluate one frozen inksynth or PluColl NLUK split in index order.
 use crate::truth_order::TruthOrder;
 use crate::{images, lm, sha256, CliResult as Result};
+use inkcommons_eval::bowl_comparison::BowlComparison;
 use inkcommons_inkml::profile;
 use inkcommons_recognizer::decode::{
     BeamOptions, LanguageModel, Lexicon, OutputType, SymbolLm, NUMERIC_LOG_PROB,
 };
 use inkcommons_recognizer::marks::MarkOrder;
-use inkcommons_recognizer::{offline::OfflineRecognizer, v2::ImageSource, CtcRecognizer, Options};
+use inkcommons_recognizer::{
+    offline::OfflineRecognizer, v2::ImageSource, Augment, CtcRecognizer, Options,
+};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, HashSet};
@@ -14,6 +17,9 @@ use std::fmt::Write;
 use std::fs;
 use std::path::{Component, Path};
 use std::time::Instant;
+
+/// Candidates per reading pooled by `--tta` (exploration report 2026-12-19).
+const TTA_POOL: usize = 4;
 
 #[derive(Deserialize)]
 struct Row {
@@ -37,14 +43,22 @@ enum Reader {
 
 pub fn run(weights: &Path, corpus: &Path, split: &str, out: &Path, flags: &[&str]) -> Result<()> {
     // Stroke order switches come first and are recorded in run.json.
+    let mut compare_bowls = false;
     let mut mark_order = MarkOrder::Off;
     let mut truth_order = None;
     let mut output_type = OutputType::Auto;
     let mut numeric_log_prob = NUMERIC_LOG_PROB;
     let mut symbol: Option<[&str; 6]> = None;
+    let mut augment: Vec<Augment> = Vec::new();
+    let mut pool = TTA_POOL;
+    let mut open_lexicon: Option<(&str, f32)> = None;
     let mut flags = flags;
     loop {
         flags = match flags {
+            ["--compare-bowls", rest @ ..] => {
+                compare_bowls = true;
+                rest
+            }
             ["--mark-order", mode, rest @ ..] => {
                 mark_order = match *mode {
                     "off" => MarkOrder::Off,
@@ -68,6 +82,25 @@ pub fn run(weights: &Path, corpus: &Path, split: &str, out: &Path, flags: &[&str
                 numeric_log_prob = value.parse()?;
                 rest
             }
+            ["--tta", spec, rest @ ..] => {
+                augment = Augment::parse_list(spec)?;
+                rest
+            }
+            ["--tta-pool", n, rest @ ..] => {
+                pool = n.parse()?;
+                if pool == 0 {
+                    return Err("expected --tta-pool N >= 1".into());
+                }
+                rest
+            }
+            ["--open-lexicon", dir, penalty, rest @ ..] => {
+                let penalty: f32 = penalty.parse()?;
+                if !penalty.is_finite() || penalty < 0.0 {
+                    return Err("expected --open-lexicon DIR PENALTY >= 0".into());
+                }
+                open_lexicon = Some((dir, penalty));
+                rest
+            }
             ["--school-order", rest @ ..] => {
                 truth_order = Some(TruthOrder::School);
                 rest
@@ -82,6 +115,29 @@ pub fn run(weights: &Path, corpus: &Path, split: &str, out: &Path, flags: &[&str
     if !matches!(split, "train" | "valid" | "test") {
         return Err("expected train, valid or test".into());
     }
+    if open_lexicon.is_some() && output_type != OutputType::Text {
+        return Err("--open-lexicon applies to --output-type text only".into());
+    }
+    let (width, extras) = match flags {
+        [] => (1, &[][..]),
+        ["--beam", width, rest @ ..] => (width.parse()?, rest),
+        _ => return Err("expected --beam WIDTH".into()),
+    };
+    if compare_bowls
+        && (width < 2
+            || !augment.is_empty()
+            || !matches!(output_type, OutputType::Auto | OutputType::Text))
+    {
+        return Err(
+            "--compare-bowls requires --beam WIDTH >= 2, auto or text output and no --tta".into(),
+        );
+    }
+    if !flags.is_empty() && width < 2 {
+        return Err("expected beam width >= 2".into());
+    }
+    let max_candidates = if compare_bowls { width.min(4) } else { 1 };
+    let mut comparison = BowlComparison::default();
+    let mut adjusted = String::new();
     let bytes = fs::read(weights)?;
     let alphabet = fs::read(weights.with_extension("alphabet.txt"))?;
     let data = fs::read(corpus.join("manifest.json"))?;
@@ -91,6 +147,9 @@ pub fn run(weights: &Path, corpus: &Path, split: &str, out: &Path, flags: &[&str
     }
     let nluk = manifest["converter"] == "inkcorpus";
     let reader = if manifest.get("images").is_some() {
+        if compare_bowls {
+            return Err("--compare-bowls requires online ink".into());
+        }
         Reader::Images(
             OfflineRecognizer::from_bytes(&bytes, &alphabet)?,
             images::inspect(corpus, &manifest)?,
@@ -98,6 +157,9 @@ pub fn run(weights: &Path, corpus: &Path, split: &str, out: &Path, flags: &[&str
     } else {
         Reader::Ink(CtcRecognizer::from_bytes(&bytes, &alphabet)?)
     };
+    if !augment.is_empty() && matches!(reader, Reader::Images(..)) {
+        return Err("--tta reads ink, not images".into());
+    }
     let languages: &[&str] = if nluk {
         let source = &manifest["sources"][0];
         if source["id"] != "plucoll"
@@ -129,14 +191,6 @@ pub fn run(weights: &Path, corpus: &Path, split: &str, out: &Path, flags: &[&str
         manifest["texts_sha256"].clone()
     };
 
-    let (width, extras) = match flags {
-        [] => (1, &[][..]),
-        ["--beam", width, rest @ ..] => (width.parse()?, rest),
-        _ => return Err("expected --beam WIDTH".into()),
-    };
-    if !flags.is_empty() && width < 2 {
-        return Err("expected beam width >= 2".into());
-    }
     if let Some(parent) = out.parent() {
         fs::create_dir_all(parent)?;
     }
@@ -144,6 +198,7 @@ pub fn run(weights: &Path, corpus: &Path, split: &str, out: &Path, flags: &[&str
     let mut timings = String::from("id\tlanguage\tunit\tns\n");
     let mut resources = BTreeMap::new();
     let mut symbol_resources = BTreeMap::new();
+    let mut open_resources = BTreeMap::new();
     let mut ids = HashSet::new();
     let mut tables = BTreeMap::<String, Tables>::new();
     let mut hashes = BTreeMap::new();
@@ -159,6 +214,7 @@ pub fn run(weights: &Path, corpus: &Path, split: &str, out: &Path, flags: &[&str
         };
         let lm;
         let lexicon;
+        let open;
         let symbol_lm;
         if let Some([source, order, weight, word, char, mode]) = symbol {
             let order: u8 = order.parse()?;
@@ -208,9 +264,19 @@ pub fn run(weights: &Path, corpus: &Path, split: &str, out: &Path, flags: &[&str
                 )
             }
         }
+        if let Some((dir, penalty)) = open_lexicon {
+            if beam.lexicon.is_some() {
+                return Err("use --open-lexicon or --lexicon, not both".into());
+            }
+            let (text, hash) = lm::resource(dir, decoder_lang, None, &texts)?;
+            open_resources.insert(lang, hash);
+            open = Lexicon::new(text.lines())?;
+            beam.lexicon = Some(&open);
+            beam.unknown_word_penalty = Some(penalty);
+        }
         let options = Options {
             languages: vec![decoder_lang.into()],
-            max_candidates: 1,
+            max_candidates,
             mark_order,
             output_type,
         };
@@ -290,9 +356,22 @@ pub fn run(weights: &Path, corpus: &Path, split: &str, out: &Path, flags: &[&str
                 }
             }
             let start = Instant::now();
-            let result = model.recognize_with_beam(&doc.ink, &options, beam)?;
+            let result = if augment.is_empty() {
+                model.recognize_with_beam(&doc.ink, &options, beam)?
+            } else {
+                model.recognize_augmented(&doc.ink, &options, beam, &augment, pool)?
+            };
             let elapsed = start.elapsed().as_nanos();
             let hyp = result.best().map_or("", |c| c.text.as_str());
+            if compare_bowls {
+                // Both beams see the same candidate limit. Keep the primary
+                // hypotheses and timings untouched by the second pass.
+                let reranked = model.recognize_with_bowls(&doc.ink, &options, beam)?;
+                reranked.validate_for(&doc.ink)?;
+                let alternative = reranked.best().map_or("", |c| c.text.as_str());
+                comparison.record(&truth, hyp, alternative);
+                writeln!(adjusted, "{}\t{alternative}", row.id)?;
+            }
             record(row.id, &row.unit, &truth, hyp, elapsed)?;
         }
     }
@@ -306,7 +385,7 @@ pub fn run(weights: &Path, corpus: &Path, split: &str, out: &Path, flags: &[&str
     }
     let run = json!({
         "inkrec": env!("CARGO_PKG_VERSION"), "decoder": if width == 1 { "greedy" } else { "beam" },
-        "flags": flags, "max_candidates": 1, "resource_sha256": resources, "symbol_lm": symbol, "symbol_lm_sha256": symbol_resources, "split": split,
+        "flags": flags, "max_candidates": max_candidates, "resource_sha256": resources, "symbol_lm": symbol, "symbol_lm_sha256": symbol_resources, "split": split,
         "samples": ids.len(), "corpus": corpus, "manifest_sha256": sha256(&data),
         "index_sha256": hashes, "weights": weights, "model_sha256": sha256(&bytes),
         "alphabet_sha256": sha256(&alphabet), "flip_y": nluk,
@@ -315,6 +394,21 @@ pub fn run(weights: &Path, corpus: &Path, split: &str, out: &Path, flags: &[&str
         "truth_order": truth_order.map(|k| format!("{k:?}").to_lowercase()),
         "output_type": output_type.name(), "numeric_log_prob": numeric_log_prob
     });
+    // Keys added only when the options are used, so runs without them keep
+    // their bytes.
+    let mut run = run;
+    if compare_bowls {
+        fs::write(out.join("bowls.tsv"), adjusted)?;
+        run["bowl_comparison"] = json!(comparison);
+    }
+    if !augment.is_empty() {
+        run["tta"] = json!(augment.iter().map(|a| format!("{a:?}")).collect::<Vec<_>>());
+        run["tta_pool"] = json!(pool);
+    }
+    if let Some((_, penalty)) = open_lexicon {
+        run["open_lexicon_penalty"] = json!(penalty);
+        run["open_lexicon_sha256"] = json!(open_resources);
+    }
     fs::write(out.join("run.json"), serde_json::to_vec_pretty(&run)?)?;
     Ok(())
 }

@@ -73,11 +73,35 @@ const fromXml = await reader.recognizeInkML(
   and cannot be interrupted mid-call. Use a worker to keep editors responsive
   and discard stale results by input revision.
 
+## Multi-line ink
+
+The line model reads one line. `recognizeMultiline` first splits the ink
+into text lines with `lines::segment_lines` (Rust, no model), reads each
+line with the same options and joins the best readings with `\n`:
+
+```js
+const page = await reader.recognizeMultiline(strokes, { languages: ['fr'] });
+page.text;                     // "first line\nsecond line"
+for (const { strokes, box, slope, result } of page.lines) {
+    // strokes: page stroke indices, in capture order
+    // box: [minX, minY, maxX, maxY] of the line's ink; slope: dy/dx, y down
+    // result: a recognition result v1 whose spans index the page's strokes
+}
+```
+
+Lines go from top to bottom. Every stroke with points belongs to exactly
+one line; empty strokes to none. Delayed accents, dots, t-bars and
+apostrophes join the line of the letter under them, even when written after
+the next line. Ink with one line gives one line whose result equals
+`recognize`. `debug` and `onPartial` are not supported. The method and its
+measurements are in the [M5.2b report](../../eval/reports/m5.2b-multiline.md);
+`inkrec recognize … --multiline` prints the same lines natively.
+
 ## Decoding options
 
 Pass these options to any batch method on the reader or writer adapter,
 or to `createSession` for the final reading. With a character LM, the
-defaults match the [research preview](../../docs/models/m2.8-preview.md).
+defaults match the [research preview](../../docs/models/m2.10-preview.md).
 Load the matching language file (e.g. `lm/en-4.lm` for English).
 
 ```js
@@ -213,7 +237,7 @@ about 12 kB of JSON for a 125-frame line; see the
 
 ## Writer adaptation
 
-Use the [research preview](../../docs/models/m2.8-preview.md)
+Use the [research preview](../../docs/models/m2.10-preview.md)
 in a dedicated worker. Ask for explicit, revocable consent before
 training. Keep the original ink, confirmed text, derived features,
 adapter bytes and personalised revision private. This package runs
@@ -554,6 +578,15 @@ for (const { strokes, result } of page.math) {
   found ([report](../../eval/reports/m5.2-math-regions.md)).
 - `maxCandidates` is an integer from 1 to 16 (default 5). Further
   candidates change one uncertain decision of the best reading.
+- Optional LaTeX prior (M8.11c): pass `prior`, the bytes of a
+  `inkcommons-latex-prior 1` file such as `math/latex-prior.tsv` on the Hub
+  (tag `m8.11c-math-prior`), with `priorWeight` (above 0, at most 16; the
+  M8.11c dev choice is 0.25). Readings then add combinations of label
+  changes of the best reading to their candidates and rescore them by
+  `score · exp(priorWeight · mean log prob)`
+  ([report](../../eval/reports/m8.11c-rescoring.md)). `reader.priorWeight`
+  is the loaded weight or `null`; `{ prior: false }` reads one call without
+  it. The prior adds about 11 kB gzip to `math.wasm`.
 - Calls are synchronous inside Wasm. Use a worker for interactive editors.
 
 ## Private ABI

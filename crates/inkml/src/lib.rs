@@ -28,6 +28,10 @@ pub struct Document {
     pub trace_ids: Vec<Option<String>>,
     /// `(type, text)` pairs of top-level annotations, in document order.
     pub annotations: Vec<(String, String)>,
+    /// `timeString` of the first `<timestamp>` in the top-level `<context>`,
+    /// as written: the absolute time the T channel counts from in the capture
+    /// profile (docs/spec/inkml-profile.md). Not parsed or normalised here.
+    pub timestamp: Option<String>,
 }
 
 impl Document {
@@ -197,6 +201,14 @@ fn read_root(root: Node<'_, '_>) -> Result<Document, Error> {
             "traceFormat" => current = channels(node)?,
             "context" => {
                 current = context_format(node, &formats, &contexts, &current)?;
+                if doc.timestamp.is_none() {
+                    doc.timestamp = node
+                        .children()
+                        .filter(inkml)
+                        .find(|n| n.tag_name().name() == "timestamp")
+                        .and_then(|n| attr(n, "timeString"))
+                        .map(String::from);
+                }
                 if let Some(id) = xml_id(node) {
                     contexts.insert(id.into(), current.clone());
                 }

@@ -3,6 +3,7 @@ mod detexify;
 mod iam;
 mod input;
 mod math_capture;
+mod multiline_capture;
 mod output;
 mod unipen;
 
@@ -16,7 +17,7 @@ use std::path::Path;
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 const USAGE: &str =
-    "inkcorpus convert --format unipen|iam-ondb|detexify|math-capture --input DIR --dataset ID --out NEW_DIR
+    "inkcorpus convert --format unipen|iam-ondb|detexify|math-capture|multiline-capture --input DIR --dataset ID --out NEW_DIR
     [--official-splits] [--language TAG] [--y-axis up|down] [--test-fixtures] [--plucoll-nluk]";
 
 fn hash(bytes: impl AsRef<[u8]>) -> String {
@@ -36,6 +37,7 @@ fn approval(register: &str, id: &str, format: &str) -> Result<Value> {
             | ("iam-ondb", "iam-ondb")
             | ("detexify-data", "detexify")
             | ("inkcommons-volunteer-math", "math-capture")
+            | ("inkcommons-volunteer-multiline", "multiline-capture")
     ) {
         return Err("unsupported dataset/format combination".into());
     }
@@ -87,6 +89,9 @@ fn main() -> Result<()> {
         "math-capture" if !(official || nluk) && language.is_none() && axis.is_none() => {
             ("und", "down")
         }
+        "multiline-capture" if !(official || nluk) && language.is_none() && axis.is_none() => {
+            ("und", "down")
+        }
         _ => return Err(USAGE.into()),
     };
     let axis = axis.as_deref().unwrap_or(default_axis);
@@ -125,6 +130,11 @@ fn main() -> Result<()> {
     if format == "math-capture" {
         let n = math_capture::convert(&mut inputs, out, source)?;
         println!("{n} formulas in {}", out.display());
+        return Ok(());
+    }
+    if format == "multiline-capture" {
+        let n = multiline_capture::convert(&mut inputs, out, source)?;
+        println!("{n} multi-line samples in {}", out.display());
         return Ok(());
     }
     let mut corpus = Corpus::new(out, id, format, language, axis, official, &mut inputs)?;

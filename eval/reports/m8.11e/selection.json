@@ -1,0 +1,680 @@
+{
+  "acceptance": {
+    "capitals": true,
+    "d_symbols": false,
+    "d_within2": false,
+    "functions": false,
+    "greek": false,
+    "integrals": false,
+    "new_model": false,
+    "v1_exact": true
+  },
+  "all_accepted": false,
+  "arms": {
+    "m8.11d": {
+      "v1_exact": 95.39,
+      "v6": {
+        "exact": 68.53333333333335,
+        "within1": 79.77,
+        "within2": 82.56,
+        "symbols": 95.66666666666667,
+        "relations": 95.15666666666668,
+        "structure": 84.19666666666667,
+        "S": 91.12777777777778
+      },
+      "d": {
+        "exact": 25.55666666666667,
+        "within1": 42.776666666666664,
+        "within2": 51.10999999999999,
+        "symbols": 67.33333333333333,
+        "relations": 86.63333333333333,
+        "structure": 60.0,
+        "S": 68.35888888888888
+      },
+      "l2": {
+        "exact": 27.5,
+        "within1": 45.0,
+        "within2": 55.833333333333336,
+        "symbols": 70.19333333333333,
+        "relations": 91.78666666666668,
+        "structure": 66.66666666666667,
+        "S": 72.60444444444444
+      },
+      "l4": {
+        "exact": 21.666666666666668,
+        "within1": 38.333333333333336,
+        "within2": 41.666666666666664,
+        "symbols": 61.76333333333333,
+        "relations": 76.63,
+        "structure": 46.666666666666664,
+        "S": 60.02
+      },
+      "seeds": {
+        "7": {
+          "v1_exact": 95.37,
+          "d": {
+            "formulas": 60,
+            "exact": 28.33,
+            "within1": 46.67,
+            "within2": 53.33,
+            "symbols": 68.72,
+            "relations": 87.62,
+            "structure": 60.0,
+            "S": 69.89,
+            "within2_count": 32
+          },
+          "l4": {
+            "formulas": 20,
+            "exact": 25.0,
+            "within1": 45.0,
+            "within2": 50.0,
+            "symbols": 67.16,
+            "relations": 82.61,
+            "structure": 55.00000000000001,
+            "S": 66.58999999999999,
+            "within2_count": 10
+          }
+        },
+        "8": {
+          "v1_exact": 95.32000000000001,
+          "d": {
+            "formulas": 60,
+            "exact": 21.67,
+            "within1": 38.33,
+            "within2": 48.33,
+            "symbols": 64.89,
+            "relations": 85.03,
+            "structure": 56.67,
+            "S": 66.08333333333333,
+            "within2_count": 29
+          },
+          "l4": {
+            "formulas": 20,
+            "exact": 20.0,
+            "within1": 35.0,
+            "within2": 35.0,
+            "symbols": 58.330000000000005,
+            "relations": 71.74000000000001,
+            "structure": 40.0,
+            "S": 55.02333333333334,
+            "within2_count": 7
+          }
+        },
+        "9": {
+          "v1_exact": 95.48,
+          "d": {
+            "formulas": 60,
+            "exact": 26.669999999999998,
+            "within1": 43.33,
+            "within2": 51.67,
+            "symbols": 68.39,
+            "relations": 87.25,
+            "structure": 63.33,
+            "S": 69.10333333333334,
+            "within2_count": 31
+          },
+          "l4": {
+            "formulas": 20,
+            "exact": 20.0,
+            "within1": 35.0,
+            "within2": 40.0,
+            "symbols": 59.8,
+            "relations": 75.53999999999999,
+            "structure": 45.0,
+            "S": 58.44666666666666,
+            "within2_count": 8
+          }
+        }
+      }
+    },
+    "n00": {
+      "v1_exact": 77.08666666666666,
+      "v6": {
+        "exact": 84.89333333333333,
+        "within1": 90.14666666666666,
+        "within2": 91.01666666666665,
+        "symbols": 98.40333333333332,
+        "relations": 97.59999999999998,
+        "structure": 91.34333333333335,
+        "S": 95.67333333333333
+      },
+      "d": {
+        "exact": 9.443333333333333,
+        "within1": 26.113333333333333,
+        "within2": 31.666666666666668,
+        "symbols": 58.73666666666667,
+        "relations": 78.43666666666667,
+        "structure": 39.99666666666666,
+        "S": 56.279999999999994
+      },
+      "l2": {
+        "exact": 5.0,
+        "within1": 23.333333333333332,
+        "within2": 30.833333333333332,
+        "symbols": 58.43666666666667,
+        "relations": 78.99,
+        "structure": 41.666666666666664,
+        "S": 56.086666666666666
+      },
+      "l4": {
+        "exact": 18.333333333333332,
+        "within1": 31.666666666666668,
+        "within2": 33.333333333333336,
+        "symbols": 59.31,
+        "relations": 77.35333333333332,
+        "structure": 36.666666666666664,
+        "S": 56.66555555555555
+      },
+      "seeds": {
+        "7": {
+          "v1_exact": 77.18,
+          "d": {
+            "formulas": 60,
+            "exact": 8.33,
+            "within1": 21.67,
+            "within2": 31.669999999999998,
+            "symbols": 58.74,
+            "relations": 81.15,
+            "structure": 38.33,
+            "S": 57.18666666666667,
+            "within2_count": 19
+          },
+          "l4": {
+            "formulas": 20,
+            "exact": 20.0,
+            "within1": 25.0,
+            "within2": 30.0,
+            "symbols": 60.29,
+            "relations": 82.61,
+            "structure": 30.0,
+            "S": 57.633333333333326,
+            "within2_count": 6
+          }
+        },
+        "8": {
+          "v1_exact": 76.31,
+          "d": {
+            "formulas": 60,
+            "exact": 8.33,
+            "within1": 26.669999999999998,
+            "within2": 28.33,
+            "symbols": 58.24,
+            "relations": 77.08,
+            "structure": 38.33,
+            "S": 54.54999999999999,
+            "within2_count": 17
+          },
+          "l4": {
+            "formulas": 20,
+            "exact": 20.0,
+            "within1": 35.0,
+            "within2": 35.0,
+            "symbols": 57.35,
+            "relations": 73.91,
+            "structure": 40.0,
+            "S": 55.419999999999995,
+            "within2_count": 7
+          }
+        },
+        "9": {
+          "v1_exact": 77.77,
+          "d": {
+            "formulas": 60,
+            "exact": 11.67,
+            "within1": 30.0,
+            "within2": 35.0,
+            "symbols": 59.230000000000004,
+            "relations": 77.08,
+            "structure": 43.33,
+            "S": 57.10333333333333,
+            "within2_count": 21
+          },
+          "l4": {
+            "formulas": 20,
+            "exact": 15.0,
+            "within1": 35.0,
+            "within2": 35.0,
+            "symbols": 60.29,
+            "relations": 75.53999999999999,
+            "structure": 40.0,
+            "S": 56.94333333333333,
+            "within2_count": 7
+          }
+        }
+      }
+    },
+    "n05": {
+      "v1_exact": 76.86666666666667,
+      "v6": {
+        "exact": 84.88333333333334,
+        "within1": 90.19,
+        "within2": 91.16000000000001,
+        "symbols": 98.34666666666668,
+        "relations": 97.57333333333334,
+        "structure": 91.46333333333332,
+        "S": 95.69333333333333
+      },
+      "d": {
+        "exact": 23.886666666666667,
+        "within1": 42.223333333333336,
+        "within2": 47.223333333333336,
+        "symbols": 70.43666666666667,
+        "relations": 85.27333333333333,
+        "structure": 54.44666666666668,
+        "S": 67.64444444444445
+      },
+      "l2": {
+        "exact": 21.666666666666668,
+        "within1": 39.166666666666664,
+        "within2": 45.0,
+        "symbols": 71.11666666666666,
+        "relations": 87.39666666666666,
+        "structure": 54.166666666666664,
+        "S": 67.83777777777777
+      },
+      "l4": {
+        "exact": 28.333333333333332,
+        "within1": 48.333333333333336,
+        "within2": 51.666666666666664,
+        "symbols": 69.11999999999999,
+        "relations": 81.16000000000001,
+        "structure": 55.0,
+        "S": 67.31555555555555
+      },
+      "seeds": {
+        "7": {
+          "v1_exact": 75.01,
+          "d": {
+            "formulas": 60,
+            "exact": 25.0,
+            "within1": 45.0,
+            "within2": 48.33,
+            "symbols": 71.21,
+            "relations": 85.21,
+            "structure": 55.00000000000001,
+            "S": 68.25,
+            "within2_count": 29
+          },
+          "l4": {
+            "formulas": 20,
+            "exact": 25.0,
+            "within1": 45.0,
+            "within2": 45.0,
+            "symbols": 67.16,
+            "relations": 79.35,
+            "structure": 50.0,
+            "S": 63.836666666666666,
+            "within2_count": 9
+          }
+        },
+        "8": {
+          "v1_exact": 75.81,
+          "d": {
+            "formulas": 60,
+            "exact": 23.330000000000002,
+            "within1": 40.0,
+            "within2": 46.67,
+            "symbols": 71.21,
+            "relations": 86.50999999999999,
+            "structure": 56.67,
+            "S": 68.13,
+            "within2_count": 28
+          },
+          "l4": {
+            "formulas": 20,
+            "exact": 30.0,
+            "within1": 45.0,
+            "within2": 55.00000000000001,
+            "symbols": 71.57,
+            "relations": 83.7,
+            "structure": 60.0,
+            "S": 70.08999999999999,
+            "within2_count": 11
+          }
+        },
+        "9": {
+          "v1_exact": 79.78,
+          "d": {
+            "formulas": 60,
+            "exact": 23.330000000000002,
+            "within1": 41.67,
+            "within2": 46.67,
+            "symbols": 68.89,
+            "relations": 84.1,
+            "structure": 51.67,
+            "S": 66.55333333333333,
+            "within2_count": 28
+          },
+          "l4": {
+            "formulas": 20,
+            "exact": 30.0,
+            "within1": 55.00000000000001,
+            "within2": 55.00000000000001,
+            "symbols": 68.63,
+            "relations": 80.43,
+            "structure": 55.00000000000001,
+            "S": 68.02,
+            "within2_count": 11
+          }
+        }
+      }
+    },
+    "n15": {
+      "v1_exact": 76.76333333333334,
+      "v6": {
+        "exact": 85.04333333333334,
+        "within1": 90.33999999999999,
+        "within2": 91.32000000000001,
+        "symbols": 98.41666666666667,
+        "relations": 97.62,
+        "structure": 91.61,
+        "S": 95.78555555555556
+      },
+      "d": {
+        "exact": 28.886666666666667,
+        "within1": 46.666666666666664,
+        "within2": 53.333333333333336,
+        "symbols": 71.99,
+        "relations": 84.72000000000001,
+        "structure": 61.11000000000001,
+        "S": 70.01444444444445
+      },
+      "l2": {
+        "exact": 25.833333333333332,
+        "within1": 45.0,
+        "within2": 53.333333333333336,
+        "symbols": 72.88,
+        "relations": 85.89999999999999,
+        "structure": 62.5,
+        "S": 70.70444444444445
+      },
+      "l4": {
+        "exact": 35.0,
+        "within1": 50.0,
+        "within2": 53.333333333333336,
+        "symbols": 70.26333333333334,
+        "relations": 82.42999999999999,
+        "structure": 58.333333333333336,
+        "S": 68.67555555555556
+      },
+      "seeds": {
+        "7": {
+          "v1_exact": 76.64,
+          "d": {
+            "formulas": 60,
+            "exact": 25.0,
+            "within1": 45.0,
+            "within2": 55.00000000000001,
+            "symbols": 72.88,
+            "relations": 89.09,
+            "structure": 65.0,
+            "S": 72.32333333333334,
+            "within2_count": 33
+          },
+          "l4": {
+            "formulas": 20,
+            "exact": 35.0,
+            "within1": 55.00000000000001,
+            "within2": 60.0,
+            "symbols": 74.51,
+            "relations": 89.13,
+            "structure": 70.0,
+            "S": 74.54666666666667,
+            "within2_count": 12
+          }
+        },
+        "8": {
+          "v1_exact": 74.51,
+          "d": {
+            "formulas": 60,
+            "exact": 33.33,
+            "within1": 46.67,
+            "within2": 51.67,
+            "symbols": 73.21,
+            "relations": 83.17999999999999,
+            "structure": 58.330000000000005,
+            "S": 69.35333333333334,
+            "within2_count": 31
+          },
+          "l4": {
+            "formulas": 20,
+            "exact": 35.0,
+            "within1": 45.0,
+            "within2": 45.0,
+            "symbols": 72.06,
+            "relations": 82.07,
+            "structure": 50.0,
+            "S": 66.37666666666667,
+            "within2_count": 9
+          }
+        },
+        "9": {
+          "v1_exact": 79.14,
+          "d": {
+            "formulas": 60,
+            "exact": 28.33,
+            "within1": 48.33,
+            "within2": 53.33,
+            "symbols": 69.88,
+            "relations": 81.89,
+            "structure": 60.0,
+            "S": 68.36666666666666,
+            "within2_count": 32
+          },
+          "l4": {
+            "formulas": 20,
+            "exact": 35.0,
+            "within1": 50.0,
+            "within2": 55.00000000000001,
+            "symbols": 64.22,
+            "relations": 76.09,
+            "structure": 55.00000000000001,
+            "S": 65.10333333333334,
+            "within2_count": 11
+          }
+        }
+      }
+    }
+  },
+  "categories": {
+    "final": {
+      "capitals": {
+        "recall": 57.142857142857146,
+        "tokens": 7
+      },
+      "functions": {
+        "recall": 85.71428571428571,
+        "tokens": 7
+      },
+      "greek": {
+        "recall": 58.8235294117647,
+        "tokens": 17
+      },
+      "integrals": {
+        "recall": 75.0,
+        "tokens": 4
+      }
+    },
+    "gain_points": {
+      "capitals": 28.571428571428573,
+      "functions": 0.0,
+      "greek": -11.76470588235295,
+      "integrals": 0.0
+    },
+    "m8.11d_seed9": {
+      "capitals": {
+        "recall": 28.571428571428573,
+        "tokens": 7
+      },
+      "functions": {
+        "recall": 85.71428571428571,
+        "tokens": 7
+      },
+      "greek": {
+        "recall": 70.58823529411765,
+        "tokens": 17
+      },
+      "integrals": {
+        "recall": 75.0,
+        "tokens": 4
+      }
+    }
+  },
+  "checkpoint": "m8.11d/7",
+  "close": [
+    "m8.11d"
+  ],
+  "decoding": {
+    "arms": {
+      "fusion-off": {
+        "formulas": 20,
+        "exact": 25.0,
+        "within1": 35.0,
+        "within2": 35.0,
+        "symbols": 61.27,
+        "relations": 76.63,
+        "structure": 40.0,
+        "S": 57.63333333333333,
+        "within2_count": 7
+      },
+      "fusion-s0.5": {
+        "formulas": 20,
+        "exact": 25.0,
+        "within1": 35.0,
+        "within2": 35.0,
+        "symbols": 59.8,
+        "relations": 76.63,
+        "structure": 40.0,
+        "S": 57.14333333333334,
+        "within2_count": 7
+      },
+      "single-off": {
+        "formulas": 20,
+        "exact": 25.0,
+        "within1": 45.0,
+        "within2": 50.0,
+        "symbols": 67.16,
+        "relations": 82.61,
+        "structure": 55.00000000000001,
+        "S": 66.58999999999999,
+        "within2_count": 10
+      },
+      "single-s0.5": {
+        "formulas": 20,
+        "exact": 25.0,
+        "within1": 45.0,
+        "within2": 50.0,
+        "symbols": 67.16,
+        "relations": 82.61,
+        "structure": 55.00000000000001,
+        "S": 66.58999999999999,
+        "within2_count": 10
+      }
+    },
+    "chosen": "single-off",
+    "seconds": {
+      "fusion-off": 0.5128877039999999,
+      "fusion-s0.5": 0.38837752200000003,
+      "single-off": 0.18689110100000003,
+      "single-s0.5": 0.10506323599999999
+    }
+  },
+  "eligible": [
+    "m8.11d"
+  ],
+  "m8.11c": {
+    "d": {
+      "formulas": 60,
+      "exact": 6.67,
+      "within1": 20.0,
+      "within2": 33.33,
+      "symbols": 49.419999999999995,
+      "relations": 73.00999999999999,
+      "structure": 40.0,
+      "S": 51.919999999999995,
+      "within2_count": 20
+    },
+    "l4": {
+      "formulas": 20,
+      "exact": 5.0,
+      "within1": 10.0,
+      "within2": 20.0,
+      "symbols": 45.1,
+      "relations": 69.02000000000001,
+      "structure": 25.0,
+      "S": 44.70666666666667,
+      "within2_count": 4
+    }
+  },
+  "pending": [],
+  "prior": "M8.11c",
+  "prior_arm": {
+    "against": "M8.11c",
+    "base": {
+      "formulas": 20,
+      "exact": 25.0,
+      "within1": 45.0,
+      "within2": 50.0,
+      "symbols": 67.16,
+      "relations": 82.61,
+      "structure": 55.00000000000001,
+      "S": 66.58999999999999,
+      "within2_count": 10
+    },
+    "p_text": {
+      "formulas": 20,
+      "exact": 25.0,
+      "within1": 40.0,
+      "within2": 45.0,
+      "symbols": 66.67,
+      "relations": 80.97999999999999,
+      "structure": 50.0,
+      "S": 64.21666666666665,
+      "within2_count": 9
+    },
+    "adopt_p_text": false,
+    "base_categories": {
+      "capitals": {
+        "recall": 57.142857142857146,
+        "tokens": 7
+      },
+      "functions": {
+        "recall": 85.71428571428571,
+        "tokens": 7
+      },
+      "greek": {
+        "recall": 58.8235294117647,
+        "tokens": 17
+      },
+      "integrals": {
+        "recall": 75.0,
+        "tokens": 4
+      }
+    },
+    "p_text_categories": {
+      "capitals": {
+        "recall": 57.142857142857146,
+        "tokens": 7
+      },
+      "functions": {
+        "recall": 85.71428571428571,
+        "tokens": 7
+      },
+      "greek": {
+        "recall": 70.58823529411765,
+        "tokens": 17
+      },
+      "integrals": {
+        "recall": 75.0,
+        "tokens": 4
+      }
+    }
+  },
+  "prior_weight": 0.25,
+  "real_over_control": null,
+  "rule": "eval/thresholds/m8.11e.toml with amendment 1",
+  "seed": 7,
+  "selection_weight": 0.25,
+  "v1_floor": 93.39,
+  "winner": "m8.11d"
+}

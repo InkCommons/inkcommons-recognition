@@ -33,16 +33,19 @@ step "WebAssembly package and native parity in Node"
 cargo run --quiet --locked -p inkcommons-wasm --example smoke | node crates/wasm/js/smoke.mjs target/wasm
 cargo run --quiet --locked -p inkcommons-wasm --example math_smoke | node crates/wasm/js/math-smoke.mjs target/wasm
 
-step "Dataset manifest"
+step "Dataset and model registers"
 cargo run --quiet --locked -p inkcommons-eval -- check-datasets data/datasets.toml
+cargo run --quiet --locked -p inkcommons-eval -- check-models data/models.toml
 cargo run --quiet --locked -p inkcommons-eval -- check-texts data/texts.toml
-for register in data/texts-numeric.toml data/texts-numeric-eval.toml; do
+for register in data/texts-numeric.toml data/texts-numeric-eval.toml data/formulas.toml; do
   cargo run --quiet --locked -p inkcommons-eval -- check-texts "$register"
 done
 
 step "Text prompt pools"
 # Every offered prompt fits the model alphabet and its reading type.
 cargo run --quiet --locked -p inkcommons-eval -- text-prompts data/prompts/text-v2 "$(mktemp)" >/dev/null
+cargo run --quiet --locked -p inkcommons-eval -- multiline-prompts data/prompts/multiline-v1.toml "$(mktemp)" >/dev/null
+cargo run --quiet --locked -p inkcommons-eval -- line-prompts data/prompts/line-heldout-v1.toml "$(mktemp)" >/dev/null
 
 step "Synthetic corpus smoke test"
 mkdir -p data/generated
@@ -69,8 +72,26 @@ cargo run --quiet --locked -p inkcommons-synth -- math-capture --out "$synth_dir
   --prompts m04,m24,m36 --seed 7
 diff -r "$synth_dir/math-capture" crates/corpora/tests/data/math-capture/licensed
 cargo run --quiet --locked -p inkcommons-synth -- math-capture --list 2 --out "$synth_dir/math-capture-dev" \
-  --prompts d13,d37 --seed 5 --hand ecole --input stylus-screen
+  --prompts d13,d37 --seed 5 --hand ecole --input stylus-screen --guides 40 --times
 diff -r "$synth_dir/math-capture-dev" crates/corpora/tests/data/math-capture/dev
+cargo run --quiet --locked -p inkcommons-synth -- math-capture --list eval --out "$synth_dir/math-capture-eval" \
+  --prompts e03,e17,e29 --seed 9 --hand ecole --input finger --guides 36
+diff -r "$synth_dir/math-capture-eval" crates/corpora/tests/data/math-capture/eval
+cargo run --quiet --locked -p inkcommons-synth -- multiline-capture --out "$synth_dir/multiline-fr" \
+  --prompts p01,p09,p08 --seed 3 --hand ecole --input stylus-screen --stroke-lines
+diff -r "$synth_dir/multiline-fr" crates/corpora/tests/data/multiline-capture/fr
+cargo run --quiet --locked -p inkcommons-synth -- multiline-capture --out "$synth_dir/multiline-en" \
+  --prompts p17,p25 --seed 5 --input finger --guides 36
+diff -r "$synth_dir/multiline-en" crates/corpora/tests/data/multiline-capture/en
+cargo run --quiet --locked -p inkcommons-synth -- multiline-capture --out "$synth_dir/multiline-unlicensed" \
+  --prompts p01 --seed 9 --no-licence
+diff -r "$synth_dir/multiline-unlicensed" crates/corpora/tests/data/multiline-capture/unlicensed
+# The inbox tests read capture ZIPs written by the site's own writer.
+node crates/wasm/js/site-capture-zips.mjs "$synth_dir/site-zips"
+diff -r "$synth_dir/site-zips" crates/inbox/tests/data/site
+# The inbox page's ink geometry: pressure width and line boxes.
+node crates/inbox/js/ink-geometry-test.mjs
+node crates/inbox/js/zip-batch-test.mjs
 
 step "Fixtures up to date"
 cargo run --quiet --locked -p inkcommons-fixtures

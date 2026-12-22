@@ -17,6 +17,10 @@ include("../scripts/writer_finetune.jl")
     @test_throws ErrorException finetune_options([args; "--synth"; "c"; "--extra"; "c"])
     @test_throws ErrorException finetune_options([args; "--seed"; "1"; "--seed"; "2"])
     @test_throws ErrorException finetune_options([args; "--unknown"; "1"])
+    @test finetune_options([args; "--keep-epochs"; "1"; "--numeric"; "n"; "--numeric-fr"; "3"]).numeric_fr == 3
+    @test_throws ErrorException finetune_options([args; "--keep-epochs"; "2"])
+    @test_throws ErrorException finetune_options([args; "--numeric-en"; "5"])
+    @test_throws ErrorException finetune_options([args; "--synth"; "c"; "--numeric"; "c"])
 end
 
 @testset "Writer ink augmentation" begin

@@ -1,0 +1,49 @@
+# M2.10 extra share in every arm: long dense and grouped numbers
+# (data/texts-long-numbers.toml), written like the M2.9 numeric twin.
+samples = 6000
+shard_size = 250
+seed = 2610
+writers_per_hand = 32
+word_probability = 0.6
+split_seed = 1729
+
+[writer]
+slant = [-0.38, 0.38]
+size = [0.8, 1.25]
+speed = [1.0, 1.8]
+pressure = [0.7, 1.1]
+jitter = [0.9, 2.0]
+
+[augmentation]
+rotation_deg = [-4.0, 4.0]
+shear = [-0.1, 0.1]
+scale = [0.92, 1.08]
+point_jitter = [0.0, 0.01]
+rate_hz = [100.0, 100.0]
+time_warp = [-0.25, 0.25]
+drop_probability = [0.0, 0.0]
+
+# Width and engine switches per writer, elastic displacement per word.
+# Re-clock contact samples at rate_hz, including a rounded hover gap.
+[tablet]
+width = [0.85, 1.55]
+lift_before_rounds = 0.8
+immediate_marks = 0.6
+elastic = [0.02, 0.10]
+hover_ms = [90.0, 225.0]
+
+# M2.9 delayed strokes and shapes (crates/synth/src/delayed.rs). Decisions
+# come from the sample's augmentation seed with their own salt, so this
+# corpus is a paired twin of the same config without [delayed]. Distances
+# are in x-heights.
+[delayed]
+five_bar = 0.6           # per 5: body first, top bar as a later stroke
+five_bar_reverse = 0.6  # bar drawn left to right
+marks = 0.6              # per sample: move, rotate and resize separate marks
+mark_shift_x = [-0.3, 0.3]
+mark_shift_y = [-0.25, 0.35]
+mark_angle_deg = [-25.0, 25.0]  # inside ±45°, so acute and grave stay apart
+mark_scale = [0.6, 1.6]
+large_mark = 0.6        # bars and crossings move and turn by a quarter
+shapes = 0.0             # per sample: school letter forms
+upper_height = [1.5, 2.6]  # looped tall letters, freehand about 2.5

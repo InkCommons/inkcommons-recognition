@@ -1,5 +1,6 @@
 type PointerType = 'pen' | 'mouse' | 'touch' | 'unknown';
 type Language = 'fr' | 'en' | 'und';
+type PageLanguage = 'fr' | 'en';
 
 interface PadStroke {
     pointerType: PointerType;
@@ -13,8 +14,23 @@ export interface CaptureSample {
     pointerTypes: PointerType[];
     language: Language;
     excluded?: boolean;
+    /**
+     * The language of the page the prompt was shown on, which sets the decimal
+     * separator shown (fr: comma, en: point). `text` keeps what was written.
+     * Absent in older ZIPs.
+     */
+    lang?: PageLanguage;
+    /**
+     * When it was written, ISO 8601 UTC with milliseconds and `Z`: the first
+     * pen-down and the last pen-up. Both or neither; the InkML context
+     * timestamp equals `startedAt`. Absent in older ZIPs.
+     */
+    startedAt?: string;
+    endedAt?: string;
     /** Lowest and highest pressure of the ink. Derived from the ink, also for older ZIPs. */
     pressure?: { min: number; max: number };
+    /** The pad's guides when the sample was written, in ink coordinates. Absent in older ZIPs. */
+    guides?: CaptureGuides;
     /** The drawn prompt, with `CaptureCollection.draw`: all three or none. */
     promptId?: string;
     category?: PromptCategory;
@@ -22,7 +38,42 @@ export interface CaptureSample {
     outputType?: CaptureReading['outputType'];
     /** The evaluate page's reading of this sample, if any. */
     reading?: CaptureReading;
+    /** The reading with the writer's adapter, when the run was adapted. Needs `reading`. */
+    adaptedReading?: CaptureAdaptedReading;
 }
+
+/**
+ * Writing guides of the pad, in the ink's coordinates (CSS px): x-height from
+ * the baseline to the dashed midline, the pad's line height and the baseline's Y.
+ */
+export interface CaptureGuides {
+    xHeight: number;
+    lineHeight: number;
+    baselineY: number;
+    unit: 'CSS px';
+    /** The paper shown behind the pad. Absent in older ZIPs. */
+    paper?: CapturePaper;
+    /**
+     * Spacing of the drawn ruling in CSS px (1e-3 to 1e4): the lowercase height
+     * for baseline and lines, one square for grid, one main 8 mm interline for
+     * Seyès. Only with a `paper` other than `none`.
+     */
+    paperSize?: number;
+    /** Seyès margin in main squares from the left edge, integer 0 to 3. Only with `paper: 'seyes'`. */
+    margin?: 0 | 1 | 2 | 3;
+    /**
+     * The catalogue ruling drawn behind the pad: an id of the InkCommons Core
+     * rulings catalogue (`rulingIds`). Only with a `paper` other than `none`,
+     * which then names the closest of the five papers.
+     */
+    ruling?: string;
+}
+
+/** Ruling ids accepted as `guides.ruling` (schema/ruling-ids.json). */
+export const rulingIds: readonly string[];
+
+/** The site's Paper control: none, baseline, writing lines (baseline and x-height line), grid, Seyès ruling. */
+export type CapturePaper = 'none' | 'baseline' | 'lines' | 'grid' | 'seyes';
 
 /** Categories of the text prompt pools (data/prompts/text-v2 in InkCommons Recognition). */
 export type PromptCategory = 'letters' | 'words' | 'sentences' | 'numbers' | 'symbols';
@@ -46,6 +97,8 @@ export interface CaptureDraw {
 /** How the writer wrote (M1.5). `detail`, a short free text without personal or brand information, goes with `other` only. */
 export type InputMethod = 'finger' | 'stylus-screen' | 'pen-tablet' | 'mouse' | 'trackpad' | 'other';
 export const inputMethods: readonly InputMethod[];
+/** Page languages a sample may record in `lang`. */
+export const pageLanguages: readonly PageLanguage[];
 export type CaptureInput =
     | { method: Exclude<InputMethod, 'other'>; guessed: InputMethod }
     | { method: 'other'; detail: string; guessed: InputMethod };
@@ -65,6 +118,17 @@ export interface CaptureReading {
 }
 
 /** Summary of an evaluate run. `count` is the number of samples, each with a reading. */
+/**
+ * A reading by the same model and reading type once adapted to the writer.
+ * `adapter` is the SHA-256 of the personal adapter file (.icwa), never the
+ * file; `split` says whether the sample trained it or was held out.
+ */
+export interface CaptureAdaptedReading extends CaptureReading {
+    adapter: string;
+    split: 'train' | 'heldout';
+}
+export const adaptationSplits: readonly ('train' | 'heldout')[];
+
 export interface CaptureRun {
     at: string;
     set: string;
@@ -117,6 +181,9 @@ export interface CaptureCollection {
 export const licence: { id: 'CC-BY-4.0'; url: 'https://creativecommons.org/licenses/by/4.0/legalcode.en' };
 
 /** Publishable only with CC BY 4.0 accepted and evaluation allowed. */
+/** An ISO 8601 UTC time with milliseconds and `Z` that reads back unchanged. */
+export function isUtcTime(value: unknown): boolean;
+
 export function publishable(contributor: { uses?: { evaluation?: boolean } } | undefined, accepted: boolean): boolean;
 
 export function readCaptureZip(file: Blob | Uint8Array): Promise<CaptureCollection>;
@@ -137,7 +204,9 @@ export function writeCaptureZip(collection: {
     draw?: CaptureDraw | null;
     /** Needs a reading on every sample. */
     run?: CaptureRun | null;
-    samples: readonly (CaptureSample | { text: string; prompt?: string; strokes: readonly PadStroke[] })[];
+    samples: readonly (CaptureSample | { text: string; prompt?: string; strokes: readonly PadStroke[]; guides?: CaptureGuides;
+        reading?: CaptureReading; adaptedReading?: CaptureAdaptedReading; lang?: PageLanguage;
+        startedAt?: string | null; endedAt?: string | null })[];
 }): Blob;
 
 /** One capture-profile InkML document for pad strokes. Escape `truth` for XML first. */

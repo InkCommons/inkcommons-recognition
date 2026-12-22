@@ -2,11 +2,15 @@
 mod augment;
 mod capture;
 mod config;
+mod delayed;
 mod formula;
 mod images;
 mod math;
+mod multiline;
 mod numeric;
+mod order;
 mod prompts;
+mod realism;
 mod robust;
 mod special;
 
@@ -33,7 +37,10 @@ inksynth images --out data/generated/<name> [same corpus options] [--lines 1..16
 inksynth build-texts --raw DIR --recipe FILE --out FILE [--config FILE]
 inksynth build-special --texts FILE --exclude-nluk-tokens FILE --out FILE [--seed N]
 inksynth math --out data/generated/<name> [--config FILE] [--seed N] [--limit N]
-inksynth numeric-texts --out DATA_DIR [--seed N]";
+inksynth math-capture --out NEW_DIR --prompts m01,m02 [options]
+inksynth multiline-capture --out NEW_DIR --prompts p01,p09 [options]
+inksynth numeric-texts --out DATA_DIR [--seed N | --extended]
+inksynth long-number-texts --out DATA_DIR [--seed N]";
 
 #[derive(Default)]
 struct Options {
@@ -54,11 +61,17 @@ fn main() -> Result<()> {
     if args.peek().map(String::as_str) == Some("math-capture") {
         return capture::main(args.skip(1));
     }
+    if args.peek().map(String::as_str) == Some("multiline-capture") {
+        return multiline::main(args.skip(1));
+    }
     if args.peek().map(String::as_str) == Some("math") {
         return math::main(args.skip(1));
     }
     if args.peek().map(String::as_str) == Some("numeric-texts") {
         return numeric::main(args.skip(1));
+    }
+    if args.peek().map(String::as_str) == Some("long-number-texts") {
+        return numeric::long_main(args.skip(1));
     }
     let mut out = None;
     let mut opts = Options::default();
@@ -361,10 +374,17 @@ fn sample(
     // every corpus identical to earlier generator versions.
     let aug_seed = rng.u64(..);
     let mut plan = cfg.robustness.as_ref().map(|r| r.plan(aug_seed));
+    let mut delayed = cfg.delayed.as_ref().map(|d| d.plan(aug_seed));
+    let shapes = delayed.as_ref().and_then(|d| d.features);
     let pen = writer.pen(hand);
     let layout = |text: &str, print: bool| {
+        let spelling = numeric::pen_text(&source.id, text, seed);
+        let text = spelling.as_ref();
         if print {
             layout_school_with_options(text, seed, &pen, &style, &robust::print_features())
+        } else if let Some(features) = &shapes {
+            layout_school_with_options(text, seed, &pen, &style, features)
+                .or_else(|_| layout_french_hand(text, seed, &pen, &style, hand))
         } else {
             layout_french_hand(text, seed, &pen, &style, hand)
         }
@@ -388,6 +408,12 @@ fn sample(
         Some(p) => p,
         None => layout(text, print).map_err(|e| format!("{text:?}: {e:?}"))?,
     };
+    if let (Some(plan), Some(d)) = (delayed.as_mut(), &cfg.delayed) {
+        if print {
+            plan.features = None; // print-like letters take precedence
+        }
+        points = plan.apply(text, points, d);
+    }
     if let (Some(plan), Some(r)) = (plan.as_mut(), &cfg.robustness) {
         points = plan.lift(points, r);
     }
@@ -423,6 +449,9 @@ fn sample(
         if let Some(plan) = &plan {
             source["robustness"] = plan.record(aug_seed);
         }
+        if let Some(d) = &delayed {
+            source["delayed"] = d.record();
+        }
         p.source = Some(source.to_string());
     })?;
     Ok(Sample {
@@ -430,6 +459,14 @@ fn sample(
         writer: writer_id,
         writer_seed,
         unit,
-        variants: plan.as_ref().map(robust::Plan::variants),
+        variants: match (&plan, &delayed) {
+            (None, None) => None,
+            (p, d) => Some(
+                p.iter()
+                    .flat_map(|p| p.variants())
+                    .chain(d.iter().flat_map(|d| d.variants()))
+                    .collect(),
+            ),
+        },
     })
 }

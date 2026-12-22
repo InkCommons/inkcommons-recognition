@@ -120,6 +120,34 @@ a seeded grammar over the M8.3 subset, formulas written for this project,
 or CC0 and CC BY sources. Wikipedia formulas (CC BY-SA) need maintainer
 review before use.
 
+Amended 2026-12-19 (maintainer review of formula text sources). These
+sources are accepted for training formula models and language-model priors.
+Each enters `data/texts.toml` or a separate formula register as a
+`[[source]]` once its extracted file and hash exist:
+
+| Source | Licence | Evidence |
+| --- | --- | --- |
+| Grammars and formulas written for this project | MIT | this repository |
+| MATH competition problems | MIT | <https://github.com/hendrycks/math/blob/main/LICENSE> |
+| Mathematics dataset generator (synthetic expressions) | Apache-2.0 | <https://github.com/google-deepmind/mathematics_dataset/blob/master/LICENSE> |
+| arXiv papers, only those whose own licence is CC0 or CC BY | per paper | <https://info.arxiv.org/help/license/index.html> |
+| Open textbooks under CC BY 4.0, first editions only, checked book by book | CC BY 4.0 | <https://openstax.org/subjects/math> |
+| Wikipedia formulas | CC BY-SA 4.0 | <https://en.wikipedia.org/wiki/Wikipedia:Copyrights> |
+| Mathematics question-and-answer site dumps | CC BY-SA 2.5, 3.0 or 4.0 by post date | <https://math.stackexchange.com/help/licensing> |
+
+Non-commercial sources stay excluded: MathPile, Project Euler, and the
+textbook calculus volumes and second editions under CC BY-NC-SA. Each
+source keeps its licence, URL and check date in its register entry.
+
+**Share-alike artefacts.** Anything derived from CC BY-SA text, such as
+a LaTeX n-gram prior or a fine-tuned scorer, is distributed under
+CC BY-SA 4.0 with attribution to its sources. It ships as a separate file
+from the MIT model weights and never inside them. Every such artefact has
+a permissive-only variant built from the MIT, Apache-2.0, CC0 and CC BY
+sources alone, so the product can choose which one to load. Model cards
+name the variant and list its sources. The pretrained models used to
+build these artefacts are recorded in `data/models.toml`.
+
 **Maths models must allow commercial use** (maintainer requirement,
 2026-12-17). Training, tuning, model selection and the evaluation reported
 in a model card use only data whose entry in `data/datasets.toml` is
@@ -214,6 +242,9 @@ M8.5a do not wait for the shared contract of M8.2.
 | M8.12 | Model card with licences and evidence that every training and evaluation source allows commercial use, integration issues for `inkcommons-core`, `inkcommons-plugin` and `inkcommons-obsidian` (MathJax rendering next to the ink, per-symbol correction, opening a hypothesis in the MathLive equation dialog) | here `docs/models/`, issues | M8.11 |
 | M8.13 | Semantic export from the label graph: Strict Content MathML with OpenMath Content Dictionary symbols and MathJSON, several interpretations or abstention on ambiguity, tested on hand-built cases | here `crates/`, `docs/spec/` | M8.2, M8.9 |
 | M8.14 | Maths prompts for volunteer contributions under the M1.5 protocol, with a licence that allows commercial use and per-symbol confirmation by the writer | here `docs/`, capture page | M1.5, M8.3 |
+
+Note (2026-12-20): in the ROADMAP the model card task above is now M8.16;
+M8.12 names the maths vocabulary v2 run (ADR 0039, `eval/thresholds/m8.12.toml`).
 
 **Exit criteria:** a synthetic-only maths model runs in a browser on M5.2
 regions with known label graph and expression rates, and the same metrics

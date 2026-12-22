@@ -1,0 +1,205 @@
+{
+ "capture": "line-heldout-v1 test half, 40 lines, read once on 2026-12-20",
+ "models": {
+  "lexicon:base": {
+   "cer": 32.549019607843135,
+   "cer_by_category": {
+    "letters": 43.333333333333336,
+    "numbers": 21.518987341772153,
+    "sentences": 37.03703703703704,
+    "symbols": 43.07692307692308,
+    "words": 12.121212121212121
+   },
+   "cer_numbers_no_space": 21.875,
+   "chars_by_category": {
+    "letters": 30,
+    "numbers": 79,
+    "sentences": 270,
+    "symbols": 65,
+    "words": 66
+   },
+   "exact": 7,
+   "samples": 40
+  },
+  "lexicon:r30-7": {
+   "cer": 21.96078431372549,
+   "cer_by_category": {
+    "letters": 33.333333333333336,
+    "numbers": 6.329113924050633,
+    "sentences": 31.11111111111111,
+    "symbols": 16.923076923076923,
+    "words": 3.0303030303030303
+   },
+   "cer_numbers_no_space": 3.125,
+   "chars_by_category": {
+    "letters": 30,
+    "numbers": 79,
+    "sentences": 270,
+    "symbols": 65,
+    "words": 66
+   },
+   "exact": 19,
+   "samples": 40
+  },
+  "lexicon_tta:base": {
+   "cer": 31.372549019607842,
+   "cer_by_category": {
+    "letters": 46.666666666666664,
+    "numbers": 17.72151898734177,
+    "sentences": 36.2962962962963,
+    "symbols": 44.61538461538461,
+    "words": 7.575757575757576
+   },
+   "cer_numbers_no_space": 17.1875,
+   "chars_by_category": {
+    "letters": 30,
+    "numbers": 79,
+    "sentences": 270,
+    "symbols": 65,
+    "words": 66
+   },
+   "exact": 8,
+   "samples": 40
+  },
+  "lexicon_tta:r30-7": {
+   "cer": 21.568627450980394,
+   "cer_by_category": {
+    "letters": 40.0,
+    "numbers": 5.063291139240507,
+    "sentences": 29.62962962962963,
+    "symbols": 18.46153846153846,
+    "words": 3.0303030303030303
+   },
+   "cer_numbers_no_space": 1.5625,
+   "chars_by_category": {
+    "letters": 30,
+    "numbers": 79,
+    "sentences": 270,
+    "symbols": 65,
+    "words": 66
+   },
+   "exact": 19,
+   "samples": 40
+  },
+  "plain:base": {
+   "cer": 32.745098039215684,
+   "cer_by_category": {
+    "letters": 36.666666666666664,
+    "numbers": 21.518987341772153,
+    "sentences": 37.77777777777778,
+    "symbols": 43.07692307692308,
+    "words": 13.636363636363637
+   },
+   "cer_numbers_no_space": 21.875,
+   "chars_by_category": {
+    "letters": 30,
+    "numbers": 79,
+    "sentences": 270,
+    "symbols": 65,
+    "words": 66
+   },
+   "exact": 6,
+   "samples": 40
+  },
+  "plain:r30-7": {
+   "cer": 23.333333333333332,
+   "cer_by_category": {
+    "letters": 33.333333333333336,
+    "numbers": 6.329113924050633,
+    "sentences": 32.592592592592595,
+    "symbols": 16.923076923076923,
+    "words": 7.575757575757576
+   },
+   "cer_numbers_no_space": 3.125,
+   "chars_by_category": {
+    "letters": 30,
+    "numbers": 79,
+    "sentences": 270,
+    "symbols": 65,
+    "words": 66
+   },
+   "exact": 16,
+   "samples": 40
+  },
+  "tta:base": {
+   "cer": 31.568627450980394,
+   "cer_by_category": {
+    "letters": 40.0,
+    "numbers": 17.72151898734177,
+    "sentences": 36.2962962962963,
+    "symbols": 44.61538461538461,
+    "words": 12.121212121212121
+   },
+   "cer_numbers_no_space": 17.1875,
+   "chars_by_category": {
+    "letters": 30,
+    "numbers": 79,
+    "sentences": 270,
+    "symbols": 65,
+    "words": 66
+   },
+   "exact": 6,
+   "samples": 40
+  },
+  "tta:r30-7": {
+   "cer": 22.941176470588236,
+   "cer_by_category": {
+    "letters": 33.333333333333336,
+    "numbers": 5.063291139240507,
+    "sentences": 31.85185185185185,
+    "symbols": 18.46153846153846,
+    "words": 7.575757575757576
+   },
+   "cer_numbers_no_space": 1.5625,
+   "chars_by_category": {
+    "letters": 30,
+    "numbers": 79,
+    "sentences": 270,
+    "symbols": 65,
+    "words": 66
+   },
+   "exact": 17,
+   "samples": 40
+  }
+ },
+ "plain_vs_plain": {
+  "accepted": true,
+  "category_delta": {
+   "letters": -3.3333333333333286,
+   "numbers": -15.18987341772152,
+   "sentences": -5.185185185185183,
+   "symbols": -26.153846153846157,
+   "words": -6.0606060606060606
+  },
+  "category_ok": true,
+  "gain_points": 9.411764705882351,
+  "limits": {
+   "letters": 3.3333333343333336,
+   "numbers": 2.000000001,
+   "sentences": 2.000000001,
+   "symbols": 2.000000001,
+   "words": 2.000000001
+  }
+ },
+ "primary": {
+  "accepted": true,
+  "candidate": "tta:r30-7",
+  "category_delta": {
+   "letters": -3.3333333333333286,
+   "numbers": -16.455696202531648,
+   "sentences": -5.925925925925927,
+   "symbols": -24.61538461538462,
+   "words": -6.0606060606060606
+  },
+  "category_ok": true,
+  "gain_points": 9.803921568627448,
+  "limits": {
+   "letters": 3.3333333343333336,
+   "numbers": 2.000000001,
+   "sentences": 2.000000001,
+   "symbols": 2.000000001,
+   "words": 2.000000001
+  },
+  "vs": "plain:base"
+ }
+}

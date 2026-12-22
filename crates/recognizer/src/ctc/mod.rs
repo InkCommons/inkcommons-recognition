@@ -1,4 +1,6 @@
 //! One complete line, with no recurrent state shared across requests.
+mod augment;
+mod bowls;
 mod encoder;
 pub(crate) use encoder::add_product;
 mod incremental;
@@ -16,6 +18,7 @@ use crate::{Error, Ink, Model, Options, Recognition, Recognizer, Span};
 use encoder::Encoder;
 pub use incremental::IncrementalRecognizer;
 pub mod debug;
+pub use augment::Augment;
 
 /// An owned BiLSTM-CTC model. See docs/spec/model-format.md for the two files.
 #[derive(Clone)]

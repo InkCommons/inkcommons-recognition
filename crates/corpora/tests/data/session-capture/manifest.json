@@ -1,0 +1,49 @@
+{
+  "version": 1,
+  "kind": "session",
+  "session": "5e55104cafe00001",
+  "device": "tablet",
+  "input": {
+    "guessed": "stylus-screen",
+    "method": "stylus-screen"
+  },
+  "units": {
+    "F": "PointerEvent.pressure",
+    "T": "ms from first point of sample",
+    "X": "CSS px",
+    "Y": "CSS px"
+  },
+  "contributor": {
+    "credit": "anonymous",
+    "uses": {
+      "evaluation": true,
+      "training": false
+    },
+    "version": 1
+  },
+  "licence": {
+    "accepted": true,
+    "id": "CC-BY-4.0",
+    "url": "https://creativecommons.org/licenses/by/4.0/legalcode.en"
+  },
+  "publishable": true,
+  "removed": {
+    "runs": 1,
+    "samples": 3
+  },
+  "runs": [
+    {
+      "dir": "run-01",
+      "kind": "words",
+      "removed": 1
+    },
+    {
+      "dir": "run-02",
+      "kind": "math"
+    },
+    {
+      "dir": "run-03",
+      "kind": "multiline"
+    }
+  ]
+}

@@ -63,6 +63,24 @@ Start with the strict text and apply these steps in order.
 | `“Encyclopædia”` | `"Encyclopædia"` | `encyclopaedia` |
 | `Jean-Paul,hello…world` | `Jean-Paul,hello…world` | `jean paul hello world` |
 
+### Separator
+
+The strict text with decimal separators folded: a comma, a point or the
+LaTeX decimal comma `{,}` between two ASCII digits becomes `.`. The pages
+show decimals in the page language (French `3,14`, English `3.14`, see the
+[contribution protocol](data/contribution-protocol.md#input-method-and-readings))
+and the reference is what was shown, so `0,25` read as `0.25` is a strict
+error and no separator error. The difference between the strict and
+separator rows counts those mismatches. Nothing else changes: other
+punctuation, case and spaces are as in the strict variant (which already
+reads the narrow no-break space U+202F of French thousands as a space).
+
+| Input | Strict | Separator |
+| --- | --- | --- |
+| `3,14` | `3,14` | `3.14` |
+| `0{,}25` | `0{,}25` | `0.25` |
+| `a, b. 3, 1` | `a, b. 3, 1` | `a, b. 3, 1` |
+
 ## Metrics
 
 For each sample and variant, compute Levenshtein distance with cost one per
@@ -156,6 +174,56 @@ per-sample native recognition time in nanoseconds in `timings.tsv`.
 See the [M2.4 comparison](../eval/reports/m2.4-decoding-lm.md) for the
 validation grid, frozen test procedure and latency measurements.
 
+### Open lexicon and test-time augmentation
+
+Two optional decoding options of `inkrec batch`, given before `--beam`.
+Both are off by default, and a run without them is unchanged, `run.json`
+included.
+
+```sh
+inkrec batch MODEL.safetensors CORPUS valid OUT --output-type text \
+  --open-lexicon models/m24 5 --tta default --beam 4 --lm models/m24 4 0.35 1.5 1.0
+```
+
+- `--open-lexicon DIR PENALTY` adds the word list `DIR/LANG.lex` next to
+  the LM: a word outside it costs `PENALTY` (nonnegative) in the beam, as
+  `--lexicon` does without an LM. It needs `--output-type text` and is
+  refused for every other type: on numbers, units and symbols it raises
+  the error rate. It cannot be combined with `--lexicon`. `run.json`
+  records `open_lexicon_penalty` and `open_lexicon_sha256`.
+- `--tta default` reads each line as written and under four variants
+  about the centroid of its points (horizontal stretch ×1.15 and ×0.87,
+  shear +0.15 and −0.15); `--tta stretch:F,shear:F,...` gives another
+  list. Each reading keeps `--tta-pool N` candidates (default 4). Every
+  text found is scored by its mean CTC log likelihood over all readings
+  plus the decoder's language terms, and the best one is returned, with
+  the spans of the reading that proposed it. It reads ink only, not
+  images. **Cost:** one encoding and one beam search per reading, so
+  about five times the time of a plain read with `default`. `run.json`
+  records `tta` and `tta_pool`.
+
+The library call is `CtcRecognizer::recognize_augmented` with
+`inkcommons_recognizer::Augment`. Dev results that motivated both options
+are in the exploration report of 2026-12-19 (pull request #225).
+
+### Comparing upper loops
+
+Use `--compare-bowls` before `--beam` to compare the baseline and the
+experimental upper-loop correction on the same ink. Both passes keep up
+to four candidates, limited by the beam width. Use a width of at least
+two and Auto or Text output. Images and test-time augmentation are
+unsupported. Training and default decoding are unchanged.
+
+The usual `hyps.tsv` and timings describe the first pass. The second pass
+validates its alignments and writes `bowls.tsv` in the same order at the
+output root. Budget for two recognitions per sample. The
+`bowl_comparison` object in `run.json` records strict character edits,
+exact matches, fixes and regressions. It also counts raw top-choice changes,
+including changes between errors, and changes on references containing 9.
+A g/y swap means the raw strings differ only by one lowercase g versus y.
+See the [paired evaluation](../eval/reports/upper-bowl.md) for reproduction
+commands. Keep both sets of hypotheses private when working with personal ink.
+
 ### Scoring a pair of files
 
 Run from the repository root with one reference and hypothesis file per test set.
@@ -171,11 +239,12 @@ order. A missing hypothesis counts as empty text and increments `missing`.
 An explicitly empty hypothesis does not increment it. Hypothesis-only IDs
 are ignored.
 
-The command prints a TSV header and one row per variant. An empty `id`
+The command prints a TSV header and one row per variant: `strict`, `lenient`
+and `separator`. An empty `id`
 marks a corpus total. Append `--per-sample` for individual rows sorted by ID
 before each total. Rates are fractions rounded to four decimal places.
 The [Rust API](../crates/eval/src/metrics.rs) exposes `Variant::score` for
-both variants. The functions `normalize`, `cer` and `wer` use strict rules.
+every variant. The functions `normalize`, `cer` and `wer` use strict rules.
 
 ## Maths metrics
 
@@ -257,6 +326,14 @@ stroke may belong to two symbols. `--per-file` prints one row per
 expression before the `metric<TAB>value` summary. Rates are fractions
 rounded to four decimal places. `mean_delta_bn` and `mean_delta_e` average
 the per-expression values.
+The summary ends with separator-insensitive rows, `separator_expression_rate`,
+`separator_within_1_error`, `separator_within_2_errors` and
+`separator_delta_c`, computed after a `,` symbol between two digits (by
+`Right` relations) is read as `.` in both graphs
+(`inkcommons_eval::decimals::fold_graph`), the maths form of the
+[separator](#separator) variant. `math-recognize --score` adds a
+`model_shown_false` column next to `value` when the split's index records
+`model_shown` ([math-capture.md](data/math-capture.md#scoring)).
 
 The [example](../eval/examples/math/) has three expressions, scored by hand:
 
@@ -313,6 +390,28 @@ per region. `hypotheses/` still holds the first one, and `run.json` adds
 is one of the first `k` candidates, with no label error and the right
 structure.
 
+Several seeds can read together: give comma-separated directories for
+both models (`r05/7/pairs,r05/8/pairs,r05/9/pairs` and the matching
+context directories). By default their probabilities are averaged before
+one parse. With `--fuse-nbest`, each seed reads the region alone and the
+n-best lists are merged by canonical LaTeX, each reading scored by the
+mean of the seeds' scores (0 for a seed that lacks it); this costs one
+reading per seed. With `--structure P` (`0 ⩽ P ⩽ 1`), each candidate's
+score is multiplied by `P` per structure violation
+(`inkcommons_recognizer::math_structure`: a fraction part that is a lone
+operator, a script on an opening bracket, an operator or punctuation,
+unbalanced brackets, an operator ending a row or two in a row) before the
+candidates are ranked. With `--syntax P`, the same is done afterwards with
+the stricter syntax count (`math_structure::syntax_violations`, M8.12: an
+operator followed by a relation, an operator before a closing group, an
+opening group followed by an operator, a fraction bar with one part, an
+operator ending a row, a factorial after an operator or opening group, a
+function or large operator with no argument); `--syntax 0` is a syntactic
+validity filter, valid readings first. The two counts are separate, so
+`--structure` reads as before. `run.json` records the members, the
+options, and how many references and first readings have a violation of
+each count.
+
 A region whose `truth` is `null`, such as a written prompt
 ([M8.14](data/math-capture.md)), takes its reference from the `latex`
 field of its index row: a layout-only graph, compared by layout in
@@ -352,6 +451,16 @@ pages of `inksynth math` with `text_lines` (see the
 `--misses` writes one row per formula without an exact region: page, line,
 LaTeX, whether it was matched, the labels of its missing symbols, the count
 of extra strokes and the missing page ordinals.
+
+## Improvement protocol
+
+[ADR 0041](adr/0041-improvement-protocol.md) (accepted) describes how a
+change to the generator or the recogniser is judged an improvement: one
+primary measure per experiment, a rule registered before training, at least
+three seeds per arm, paired resampling intervals for error-rate differences,
+exact sign tests for formula rates, thresholds in numbers of errors for
+small categories and a single test reading. It applies to rules registered
+after it; rules already under `eval/thresholds/` keep their own wording.
 
 ## Report format
 

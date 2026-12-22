@@ -8,13 +8,18 @@ use unicode_properties::{GeneralCategoryGroup, UnicodeGeneralCategory};
 pub enum Variant {
     Strict,
     Lenient,
+    /// Strict, with decimal separators between digits folded to one symbol
+    /// (`3,14`, `3.14` and `3{,}14` alike): see [`crate::decimals::fold_text`].
+    Separator,
 }
 
 impl Variant {
     pub fn normalize(self, text: &str) -> String {
         let strict = normalize(text);
-        if self == Self::Strict {
-            return strict;
+        match self {
+            Self::Strict => return strict,
+            Self::Separator => return crate::decimals::fold_text(&strict),
+            Self::Lenient => {}
         }
 
         let mut folded = String::new();
@@ -182,9 +187,30 @@ pub fn class_errors(reference: &str, hypothesis: &str) -> [Tally; 4] {
     tallies
 }
 
+/// Whether the hypothesis starts with the reference's first character, after
+/// strict normalisation (M2.9 leading-character rate). An empty reference
+/// has no first character and counts as kept.
+pub fn first_kept(reference: &str, hypothesis: &str) -> bool {
+    let (r, h) = (normalize(reference), normalize(hypothesis));
+    match r.chars().next() {
+        None => true,
+        Some(c) => h.starts_with(c),
+    }
+}
+
 #[cfg(test)]
 mod class_tests {
     use super::*;
+
+    #[test]
+    fn first_kept_checks_the_leading_character_only() {
+        assert!(first_kept("482", "481"));
+        assert!(!first_kept("482", "82"));
+        assert!(!first_kept("Île", "ile"));
+        assert!(first_kept("Île", "I\u{302}le"));
+        assert!(!first_kept("7", ""));
+        assert!(first_kept("", "x"));
+    }
 
     #[test]
     fn class_errors_sum_to_the_strict_cer() {

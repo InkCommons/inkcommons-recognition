@@ -184,7 +184,7 @@ dependencies = [
 [[package]]
 name = "inkcommons-cursive"
 version = "0.1.0"
-source = "git+https://github.com/InkCommons/inkcommons-cursive?rev=d594bb49aa94a91e0290432362c2fd064c145ea8#d594bb49aa94a91e0290432362c2fd064c145ea8"
+source = "git+https://github.com/InkCommons/inkcommons-cursive?rev=70245e9b2f72606c13245925eecc9f82ece55368#70245e9b2f72606c13245925eecc9f82ece55368"
 dependencies = [
  "oxilangtag",
 ]
@@ -197,6 +197,7 @@ dependencies = [
  "inkcommons-math",
  "inkcommons-recognizer",
  "png",
+ "roxmltree",
  "serde",
  "serde_json",
  "sha2",
@@ -243,11 +244,15 @@ version = "0.1.0"
 dependencies = [
  "inkcommons-eval",
  "inkcommons-inkml",
+ "inkcommons-math",
+ "inkcommons-recognizer",
+ "roxmltree",
  "serde",
  "serde_json",
  "sha2",
  "tiny_http",
  "toml",
+ "unicode-normalization",
 ]
 
 [[package]]

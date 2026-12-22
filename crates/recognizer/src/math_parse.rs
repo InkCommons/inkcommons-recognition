@@ -26,7 +26,6 @@
 
 use crate::math::{
     MathAlternative, MathCandidate, MathRecognition, MathRelation, MathSymbol, MATH_RESULT_VERSION,
-    MATH_VOCABULARY,
 };
 use crate::stroke_graph::pair_labels;
 use crate::symbol::SYMBOL_MAX_STROKES;
@@ -44,6 +43,23 @@ pub const VARIANTS: usize = 12;
 /// Merges with a probability in `[UNCERTAIN, 1 - UNCERTAIN]` may be
 /// reversed in other candidates.
 pub const UNCERTAIN: f32 = 0.02;
+/// Rescoring (M8.11c): labels kept per symbol when combining label changes,
+/// and their probability floor.
+pub const COMBINED_LABELS: usize = 3;
+pub const COMBINED_FLOOR: f32 = 0.01;
+/// Rescoring (M8.11c): combinations of label changes tried.
+pub const COMBINATIONS: usize = 32;
+
+/// Optional n-best rescoring with a LaTeX token prior (M8.11c). With it,
+/// [`recognize_n_rescored`] also tries combinations of label changes of the
+/// best reading, and ranks every reading by its score times the prior's
+/// mean token probability to the power `weight`.
+#[derive(Clone, Copy, Debug)]
+pub struct Rescoring<'a> {
+    pub prior: &'a crate::math_prior::LatexPrior,
+    pub weight: f32,
+}
+
 /// Merge probability above which two strokes form one symbol.
 pub const MERGE_THRESHOLD: f32 = 0.5;
 
@@ -79,7 +95,14 @@ fn allowed(symbol: Symbol, relation: Relation, taken: &[bool; 6]) -> bool {
         return false;
     }
     let latex = symbol.latex();
-    let limits = matches!(latex, "\\sum" | "\\prod" | "\\lim" | "\\int");
+    // v2: a decoration takes its group on one side, and scripts.
+    if let Some(body) = symbol.decorated_by() {
+        return match relation {
+            Relation::Right | Relation::Sup | Relation::Sub => true,
+            r => r == body,
+        };
+    }
+    let limits = matches!(latex, "\\sum" | "\\prod" | "\\lim") || symbol.is_integral();
     match relation {
         Relation::Right => true,
         Relation::Inside => latex == "\\sqrt",
@@ -189,6 +212,13 @@ fn graph(groups: &[Group], edges: Vec<Edge>) -> LabelGraph {
     }
 }
 
+/// Whether a class needs a group to be valid: the root sign and the v2
+/// decorations.
+fn takes_group(class: usize) -> bool {
+    let symbol = Symbol::from_index(class).expect("vocabulary index");
+    symbol.latex() == "\\sqrt" || symbol.decorated_by().is_some()
+}
+
 fn ranked(probabilities: &[f32]) -> Vec<usize> {
     let mut order: Vec<usize> = (0..probabilities.len()).collect();
     order.sort_by(|&a, &b| {
@@ -221,23 +251,26 @@ fn layout(
                         .map(|e| (e.parent, e.child, e.relation)),
                 );
             }
-            Err(GraphError::MissingRadicand { symbol }) => {
+            Err(
+                GraphError::MissingRadicand { symbol } | GraphError::MissingDecorated { symbol },
+            ) => {
                 let group = &mut groups[symbol];
                 let current = group.label;
                 group.label = ranked(&group.probabilities)
                     .into_iter()
-                    .find(|&k| k != current && Symbol::from_index(k).unwrap().latex() != "\\sqrt")
+                    .find(|&k| k != current && !takes_group(k))
                     .expect("more than one class");
             }
             Err(_) => break,
         }
     }
-    // One row, left to right. Roots become their best other label.
+    // One row, left to right. Roots and decorations become their best
+    // other label.
     for group in groups.iter_mut() {
-        if Symbol::from_index(group.label).unwrap().latex() == "\\sqrt" {
+        if takes_group(group.label) {
             group.label = ranked(&group.probabilities)
                 .into_iter()
-                .find(|&k| Symbol::from_index(k).unwrap().latex() != "\\sqrt")
+                .find(|&k| !takes_group(k))
                 .expect("more than one class");
         }
     }
@@ -551,6 +584,92 @@ pub fn recognize_n(
     id: &Model,
     n: usize,
 ) -> Result<MathRecognition, StrokeModelError> {
+    recognize_n_rescored(model, ink, strokes, id, n, None)
+}
+
+/// Label changes of the best reading's groups, combined: up to
+/// [`COMBINATIONS`] sets of changes with the smallest loss in log
+/// probability, each group keeping its first [`COMBINED_LABELS`] labels
+/// at or above [`COMBINED_FLOOR`].
+fn combinations(groups: &[Group]) -> Vec<Vec<(usize, usize)>> {
+    let mut beam: Vec<(f32, Vec<(usize, usize)>)> = vec![(0.0, Vec::new())];
+    for (g, group) in groups.iter().enumerate() {
+        let p = &group.probabilities;
+        let options: Vec<usize> = ranked(p)
+            .into_iter()
+            .take(COMBINED_LABELS)
+            .filter(|&k| k != group.label && p[k] >= COMBINED_FLOOR)
+            .collect();
+        if options.is_empty() {
+            continue;
+        }
+        let mut next = beam.clone();
+        for (loss, changes) in &beam {
+            for &k in &options {
+                let mut c = changes.clone();
+                c.push((g, k));
+                next.push((
+                    loss + p[group.label].max(1e-9).ln() - p[k].max(1e-9).ln(),
+                    c,
+                ));
+            }
+        }
+        next.sort_by(|a, b| a.0.total_cmp(&b.0));
+        next.truncate(COMBINATIONS + 1);
+        beam = next;
+    }
+    beam.into_iter()
+        .map(|(_, c)| c)
+        .filter(|c| c.len() > 1)
+        .collect()
+}
+
+/// [`recognize_n`] with optional [`Rescoring`]. Without it, the result is
+/// that of [`recognize_n`]. With it, candidate scores are the reading
+/// score times the prior's mean token probability to the power `weight`,
+/// so they stay in `[0, 1]` and rank the candidates.
+pub fn recognize_n_rescored(
+    model: &StrokeModel,
+    ink: &Ink,
+    strokes: &[u32],
+    id: &Model,
+    n: usize,
+    rescoring: Option<&Rescoring>,
+) -> Result<MathRecognition, StrokeModelError> {
+    recognize_n_ranked(model, ink, strokes, id, n, rescoring, None)
+}
+
+/// [`recognize_n_rescored`] with an optional structure penalty: each
+/// candidate score is multiplied by `penalty` to the power of its
+/// [`crate::math_structure::violations`] before ranking (0 rejects any
+/// candidate with a violation unless all have one: ties keep their order).
+pub fn recognize_n_ranked(
+    model: &StrokeModel,
+    ink: &Ink,
+    strokes: &[u32],
+    id: &Model,
+    n: usize,
+    rescoring: Option<&Rescoring>,
+    structure: Option<f32>,
+) -> Result<MathRecognition, StrokeModelError> {
+    recognize_n_checked(model, ink, strokes, id, n, rescoring, structure, None)
+}
+
+/// [`recognize_n_ranked`] with, after the structure penalty, an optional
+/// syntax penalty applied the same way with
+/// [`crate::math_structure::syntax_violations`] (0: a syntactic validity
+/// filter, valid readings first).
+#[allow(clippy::too_many_arguments)]
+pub fn recognize_n_checked(
+    model: &StrokeModel,
+    ink: &Ink,
+    strokes: &[u32],
+    id: &Model,
+    n: usize,
+    rescoring: Option<&Rescoring>,
+    structure: Option<f32>,
+    syntax: Option<f32>,
+) -> Result<MathRecognition, StrokeModelError> {
     let (scale, pairs) = model.score_pairs(ink, strokes)?;
     let region = Region {
         ink,
@@ -568,6 +687,26 @@ pub fn recognize_n(
     let (graph, _) = layout(&mut groups, &scores, Vec::new());
     let best = reading(&region, groups, &scores, &graph)?;
     let mut readings = vec![best.candidate.clone()];
+    if let Some(r) = rescoring {
+        for changes in combinations(&best.groups) {
+            let mut groups = best.groups.clone();
+            for &(g, k) in &changes {
+                groups[g].label = k;
+            }
+            let (graph, _) = layout(&mut groups, &scores, Vec::new());
+            readings.push(reading(&region, groups, &scores, &graph)?.candidate);
+        }
+        if n == 1 {
+            rescore(&mut readings, r);
+            if let Some(p) = structure {
+                penalise(&mut readings, p, crate::math_structure::violations);
+            }
+            if let Some(p) = syntax {
+                penalise(&mut readings, p, crate::math_structure::syntax_violations);
+            }
+            readings.truncate(1);
+        }
+    }
     if n > 1 {
         let mut changes: Vec<(f32, Change)> = Vec::new();
         let loss = |a: f32, b: f32| a.max(1e-9).ln() - b.max(1e-9).ln();
@@ -610,6 +749,15 @@ pub fn recognize_n(
             let (graph, _) = layout(&mut groups, &scores, banned);
             readings.push(reading(&region, groups, &scores, &graph)?.candidate);
         }
+        if let Some(r) = rescoring {
+            rescore(&mut readings, r);
+        }
+        if let Some(p) = structure {
+            penalise(&mut readings, p, crate::math_structure::violations);
+        }
+        if let Some(p) = syntax {
+            penalise(&mut readings, p, crate::math_structure::syntax_violations);
+        }
         readings.sort_by(|a, b| b.score.total_cmp(&a.score));
         let mut seen = std::collections::BTreeSet::new();
         readings.retain(|c| {
@@ -625,11 +773,62 @@ pub fn recognize_n(
     }
     Ok(MathRecognition {
         version: MATH_RESULT_VERSION,
-        vocabulary: MATH_VOCABULARY.to_string(),
+        vocabulary: model.vocabulary().name().to_string(),
         partial: false,
         model: id.clone(),
         candidates: readings,
     })
+}
+
+/// Multiply each score by the prior's mean token probability to the power
+/// `weight`, best first.
+fn rescore(readings: &mut [MathCandidate], r: &Rescoring) {
+    for c in readings.iter_mut() {
+        c.score *= (f64::from(r.weight) * r.prior.mean_log_prob(&c.latex)).exp();
+    }
+    readings.sort_by(|a, b| b.score.total_cmp(&a.score));
+}
+
+/// Multiply each score by `penalty` to the power of the candidate's
+/// violations as `count` gives them, best first. With `penalty` 0, violating
+/// candidates rank after every clean one but keep their relative order.
+fn penalise(
+    readings: &mut [MathCandidate],
+    penalty: f32,
+    count: fn(&inkcommons_math::LabelGraph) -> usize,
+) {
+    let v: Vec<usize> = readings
+        .iter()
+        .map(|c| count(&candidate_graph(c)))
+        .collect();
+    let mut keyed: Vec<(usize, MathCandidate)> =
+        v.into_iter().zip(readings.iter().cloned()).collect();
+    if penalty > 0. {
+        for (k, c) in keyed.iter_mut() {
+            c.score *= f64::from(penalty).powi(*k as i32);
+        }
+        keyed.sort_by(|a, b| b.1.score.total_cmp(&a.1.score));
+    } else {
+        keyed.sort_by(|a, b| {
+            (a.0 > 0)
+                .cmp(&(b.0 > 0))
+                .then(b.1.score.total_cmp(&a.1.score))
+        });
+        // Keep the order through the later sort by score: clean first.
+        let floor = keyed
+            .iter()
+            .filter(|x| x.0 == 0)
+            .map(|x| x.1.score)
+            .fold(f64::MAX, f64::min);
+        for (k, c) in keyed.iter_mut() {
+            if *k > 0 && floor < f64::MAX {
+                c.score = c.score.min(floor) * 1e-6;
+            }
+        }
+    }
+    for (slot, (_, c)) in readings.iter_mut().zip(keyed) {
+        *slot = c;
+    }
 }
 
 /// The label graph of a candidate, with region stroke indices.
@@ -752,6 +951,72 @@ mod tests {
     /// Zero weights give uniform scores: no merge, the first class for
     /// every stroke and no preferred relation. The result is still a valid
     /// maths result over the input strokes.
+    /// A model declares the vocabulary of its context classes: v1 models
+    /// keep working after v2 (ADR 0039).
+    #[test]
+    fn results_declare_the_model_vocabulary() {
+        use crate::stroke_graph::{CONTEXT_FEATURES, PAIR_FEATURES};
+        use crate::symbol_mlp::tests::export_with;
+        use crate::symbol_mlp::{SymbolMlp, SYMBOL_MLP_ARCHITECTURE};
+        use inkcommons_math::Version;
+        let zero = |outputs: usize, inputs: usize, kind: &str| {
+            export_with(
+                &[(
+                    outputs,
+                    inputs,
+                    vec![0.; outputs * inputs],
+                    vec![0.; outputs],
+                )],
+                SYMBOL_MLP_ARCHITECTURE,
+                "inkcommons-stroke-graph",
+                &format!(r#","kind":"{kind}""#),
+            )
+        };
+        let labels = pair_labels();
+        let pair_text: String = labels.iter().map(|l| format!("{l}\n")).collect();
+        let parts = |version: Version| {
+            let symbol_text: String = version
+                .symbols()
+                .map(|s| format!("{}\n", s.latex()))
+                .collect();
+            (
+                SymbolMlp::from_bytes(
+                    &zero(labels.len(), PAIR_FEATURES, "pairs"),
+                    pair_text.as_bytes(),
+                )
+                .unwrap(),
+                SymbolMlp::from_bytes(
+                    &zero(version.len(), CONTEXT_FEATURES, "context"),
+                    symbol_text.as_bytes(),
+                )
+                .unwrap(),
+            )
+        };
+        let model = |version: Version| {
+            let (p, c) = parts(version);
+            StrokeModel::new(p, c).unwrap()
+        };
+        let stroke = |x: f32| crate::Stroke {
+            points: vec![crate::Point::new(x, 0.), crate::Point::new(x + 1., 1.)],
+        };
+        let ink = Ink {
+            strokes: vec![stroke(0.), stroke(5.)],
+        };
+        let id = Model {
+            id: "test".into(),
+            version: "1".into(),
+        };
+        for version in Version::ALL {
+            let m = model(version);
+            assert_eq!(m.vocabulary(), version);
+            let result = recognize_n(&m, &ink, &[0, 1], &id, 5).unwrap();
+            assert_eq!(result.vocabulary, version.name());
+            result.validate_for(&ink).unwrap();
+        }
+        // Members of an ensemble share one vocabulary.
+        assert!(StrokeModel::ensemble(vec![parts(Version::V1), parts(Version::V2)]).is_err());
+    }
+
     #[test]
     fn uniform_models_still_give_a_valid_reading() {
         use crate::stroke_graph::{CONTEXT_FEATURES, PAIR_FEATURES};
@@ -833,6 +1098,24 @@ mod tests {
         for c in &many.candidates {
             assert_eq!(candidate_graph(c).canonical_latex().unwrap(), c.latex);
         }
+
+        // A structure penalty of 0 puts readings without violations first.
+        let clean = |c: &MathCandidate| crate::math_structure::violations(&candidate_graph(c)) == 0;
+        let ranked = recognize_n_ranked(&model, &ink, &[3, 1, 2], &id, 5, None, Some(0.)).unwrap();
+        ranked.validate_for(&region).unwrap();
+        let flags: Vec<bool> = ranked.candidates.iter().map(clean).collect();
+        assert!(flags.windows(2).all(|w| w[0] >= w[1]), "{flags:?}");
+        // Without a penalty the ranking is that of recognize_n.
+        let same = recognize_n_ranked(&model, &ink, &[3, 1, 2], &id, 5, None, None).unwrap();
+        assert_eq!(same, many);
+        // A syntax penalty of 0 puts syntactically valid readings first.
+        let valid =
+            |c: &MathCandidate| crate::math_structure::syntax_violations(&candidate_graph(c)) == 0;
+        let checked =
+            recognize_n_checked(&model, &ink, &[3, 1, 2], &id, 5, None, None, Some(0.)).unwrap();
+        checked.validate_for(&region).unwrap();
+        let flags: Vec<bool> = checked.candidates.iter().map(valid).collect();
+        assert!(flags.windows(2).all(|w| w[0] >= w[1]), "{flags:?}");
     }
 
     #[test]
@@ -853,5 +1136,18 @@ mod tests {
         assert!(!allowed(sum, Relation::Above, &sup));
         assert!(!allowed(bar, Relation::Above, &sup));
         assert!(!allowed(x, Relation::Sup, &sup));
+        // v2 decorations: the group on one side, scripts, nothing inside.
+        let arrow = Symbol::from_latex("\\overrightarrow").unwrap();
+        let under = Symbol::from_latex("\\underline").unwrap();
+        let iint = Symbol::from_latex("\\iint").unwrap();
+        assert!(allowed(arrow, Relation::Below, &none));
+        assert!(!allowed(arrow, Relation::Above, &none));
+        assert!(!allowed(arrow, Relation::Inside, &none));
+        assert!(allowed(arrow, Relation::Sub, &none));
+        assert!(allowed(under, Relation::Above, &none));
+        assert!(!allowed(under, Relation::Below, &none));
+        assert!(allowed(iint, Relation::Below, &none));
+        assert!(takes_group(arrow.index()) && takes_group(root.index()));
+        assert!(!takes_group(x.index()));
     }
 }

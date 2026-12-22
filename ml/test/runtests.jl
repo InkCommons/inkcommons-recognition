@@ -95,6 +95,7 @@ include("training.jl")
 include("writer_finetune.jl")
 include("symbols.jl")
 include("stroke_model.jl")
+include("latex_lm.jl")
 
 module GapTests
 using Test
@@ -522,3 +523,174 @@ end
     @test sum(last, WEIGHTS) ≈ 1
 end
 end
+
+module M29Tests
+using Test
+include("../scripts/m29.jl")
+
+@testset "M2.9 twins of twins and unchanged prompts" begin
+    entry(id, dir) = Entry(id, joinpath(dir, "train/fr/00000/$id.inkml"), "fr", "ronde")
+    corpus(dir, config; counts = 1) = (; dir, manifest = Dict("config" => config, "texts_sha256" => "t",
+        "hands" => Dict("ronde" => "train"), "counts" => counts, "samples" => 1),
+        groups = Dict(s => (s == "train" ? [entry(1, dir)] : Entry[]) for s in ("train", "valid", "test")))
+    plain = corpus("/a", Dict("seed" => 42, "robustness" => Dict()))
+    @test check_twin_of(plain, corpus("/b", Dict("seed" => 42, "robustness" => Dict(), "delayed" => Dict())), "delayed")
+    # No [delayed], another section changed, or another sample count.
+    @test_throws ErrorException check_twin_of(plain, corpus("/b", Dict("seed" => 42, "robustness" => Dict())), "delayed")
+    @test_throws ErrorException check_twin_of(plain, corpus("/b", Dict("seed" => 42, "delayed" => Dict())), "delayed")
+    @test_throws ErrorException check_twin_of(plain, corpus("/b", Dict("seed" => 42, "robustness" => Dict(),
+                                                                      "delayed" => Dict()); counts = 2), "delayed")
+    features = zeros(Float32, 3, 4)
+    a = [Sample(1, "forêt", features, Int[]), Sample(2, "45", features, Int[])]
+    @test check_same_truth(a, [Sample(9, "forêt", features, Int[]), Sample(10, "45", features, Int[])])
+    @test_throws ErrorException check_same_truth(a, [Sample(9, "foret", features, Int[]), Sample(10, "45", features, Int[])])
+    @test_throws ErrorException check_same_truth(a, a[1:1])
+    @test M29_ARMS == ["control", "delayed", "start"] && sum(M29_ORDERS) == 1 / 2
+end
+end
+
+module M29SelectTests
+using Test
+include("../scripts/m29_select.jl")
+
+# Synthetic validation rows, per model; values are char edits out of 1000
+# (first: wrong leading characters out of 1000 samples; capitals: read out of 100).
+function fixture(; new = Dict(), digits = Dict(), accents = Dict(), first = Dict(), capitals = Dict(),
+                 robust = Dict(), native = Dict())
+    rows = Dict{Tuple,Tuple{Int,Int}}()
+    pick(d, m, arm, default) = get(d, m, get(d, arm, default))
+    for arm in [ARMS; "baseline"], s in SEEDS
+        m = "$arm/$s"
+        n = pick(new, m, arm, 200)
+        for lang in ("fr", "en"), mode in ("strokes", "off")
+            rows[(m, "tablet", "native", mode, lang)] = (pick(native, m, arm, 15), 1000)
+            rows[(m, "tablet", "letter", mode, lang)] = (8, 1000)
+            rows[(m, "special", "native", mode, lang)] = (60, 1000)
+            rows[(m, "capitals", "special", "native", mode, lang)] = (pick(capitals, m, arm, 90), 100)
+            for v in M28_VARIANTS
+                rows[(m, "robust", v, mode, lang)] = (pick(robust, m, arm, 150), 1000)
+            end
+        end
+        for mode in ("strokes", "off")
+            rows[(m, "plucoll", "native", mode, "en")] = (190, 1000)
+        end
+        rows[(m, "numeric", "all", "all")] = (20, 1000)
+        for lang in ("fr", "en")
+            for (set, order) in NEW_VIEWS
+                value = set == "digits" ? pick(digits, m, arm, n) : set == "accents" ? pick(accents, m, arm, n) : n
+                rows[(m, "m29", set, order, lang)] = (value, 1000)
+            end
+            rows[(m, "capitals", "accents", "native", MODE, lang)] = (pick(capitals, m, arm, 90), 100)
+        end
+        rows[(m, "first", "numeric")] = (pick(first, m, arm, 30), 1000)
+        rows[(m, "first", "digits")] = (pick(first, m, arm, 30), 1000)
+    end
+    return rows
+end
+
+@testset "M2.9 decision rule" begin
+    none = choose(fixture())
+    @test isnothing(none.arm) && !none.arm_gates["delayed"]["new_vs_baseline"]
+    # 2 points better than M2.8 and 1.5 points better than the control.
+    good = choose(fixture(new = Dict("delayed" => 180, "control" => 195)))
+    @test good.arm == "delayed" && good.seed == "7" && good.new_cer["delayed"] == 0.18
+    # Exactly at the thresholds (1.0 and 0.5 point) still passes; one edit short fails.
+    @test choose(fixture(new = Dict("delayed" => 190, "control" => 195))).arm == "delayed"
+    @test isnothing(choose(fixture(new = Dict("delayed" => 191, "control" => 196))).arm)
+    @test isnothing(choose(fixture(new = Dict("delayed" => 186, "control" => 190))).arm)
+    # Both pass: the lower score wins.
+    both = choose(fixture(new = Dict("delayed" => 180, "start" => 175, "control" => 195)))
+    @test both.arm == "start" && both.eligible == ["delayed", "start"]
+    # The digit bars must improve by themselves.
+    flat = choose(fixture(new = Dict("delayed" => 170, "control" => 195), digits = Dict("delayed" => 192)))
+    @test isnothing(flat.arm) && !flat.arm_gates["delayed"]["digits"]
+    # Accents, accented capitals and the leading character must not get worse.
+    @test !choose(fixture(new = Dict("delayed" => 180, "control" => 195),
+                          accents = Dict("delayed" => 201))).arm_gates["delayed"]["accents"]
+    @test !choose(fixture(new = Dict("delayed" => 180, "control" => 195),
+                          capitals = Dict("delayed" => 88))).arm_gates["delayed"]["capitals"]
+    @test choose(fixture(new = Dict("delayed" => 180, "control" => 195),
+                         capitals = Dict("delayed" => 89), first = Dict("delayed" => 35))).arm == "delayed"
+    lead = choose(fixture(new = Dict("delayed" => 180, "start" => 180, "control" => 195),
+                          first = Dict("delayed" => 36, "start" => 10)))
+    @test lead.arm == "start" && !lead.arm_gates["delayed"]["leading"] && lead.leading["start"] == 0.01
+    # M2.8 sets: 0.2 point allowed, not more.
+    @test choose(fixture(new = Dict("delayed" => 180, "control" => 195),
+                         robust = Dict("delayed" => 152))).arm == "delayed"
+    @test isnothing(choose(fixture(new = Dict("delayed" => 180, "control" => 195),
+                                   robust = Dict("delayed" => 153))).arm)
+    # One bad seed can be outweighed in the pool but is never the choice.
+    one = choose(fixture(new = Dict("delayed" => 180, "control" => 195, "delayed/7" => 160),
+                         native = Dict("delayed/7" => 20, "delayed/17" => 13)))
+    @test one.arm == "delayed" && one.seed == "17" && !one.seed_gates["delayed"]["7"]["prose_fr"]
+    # The control is never chosen.
+    @test isnothing(choose(fixture(new = Dict("control" => 150))).arm)
+    @test sum(last, WEIGHTS) ≈ 1
+end
+end
+
+module M811fSelectTests
+using Test, TOML
+include("../scripts/m8_11f_select.jl")
+
+const RULES = TOML.parse("""
+[priors]
+arms = ["none", "trigram", "p-text", "s-text", "p-lm", "s-lm"]
+weights = [0.15, 0.25]
+[selection]
+gain_points = 1.0
+tie_points = 1.0
+""")
+
+# S per arm and weight in points; within2 defaults to S.
+function fixture(S; within2 = Dict())
+    work = mktempdir()
+    function write(dir, s, w2)
+        mkpath(dir)
+        open(joinpath(dir, "scores.tsv"), "w") do io
+            println(io, "metric\tvalue")
+            println(io, "expressions\t100")
+            println(io, "expression_rate\t0.1")
+            println(io, "within_2_errors\t", w2 / 100)
+            println(io, "symbol_classes_recall\t", s / 100)
+            println(io, "relation_classes_recall\t", (3s - s - w2) / 100)
+        end
+    end
+    write(joinpath(work, "eval", "none"), 40, 40)
+    mkpath(joinpath(work, "priors"))
+    for arm in RULES["priors"]["arms"][2:end], w in RULES["priors"]["weights"]
+        s = get(S, (arm, w), 40.0)
+        write(joinpath(work, "eval", arm, string(w)), s, get(within2, (arm, w), s))
+        arm == "trigram" || Base.write(joinpath(work, "priors", "$arm.tsv"), zeros(UInt8, 100))
+    end
+    return work
+end
+
+@testset "M8.11f selection rule" begin
+    # A clear gain of the permissive text prior is adopted at its best weight.
+    r = m811f_choose(RULES, fixture(Dict(("trigram", 0.15) => 50, ("p-text", 0.25) => 52)))
+    @test r["pick"] == "p-text" && r["adopt"] && r["best_per_arm"]["p-text"]["weight"] == 0.25
+    @test r["pick_S"] ≈ 52 && r["trigram_S"] ≈ 50
+    # Exactly one point is enough; just under is not.
+    @test m811f_choose(RULES, fixture(Dict(("trigram", 0.15) => 50, ("p-text", 0.15) => 51)))["adopt"]
+    @test !m811f_choose(RULES, fixture(Dict(("trigram", 0.15) => 50, ("p-text", 0.15) => 50.9)))["adopt"]
+    # Within the tie margin, permissive beats share-alike and text beats LM samples.
+    tie = Dict(("trigram", 0.15) => 50, ("s-lm", 0.15) => 53, ("p-lm", 0.15) => 52.5, ("s-text", 0.15) => 52.8)
+    @test m811f_choose(RULES, fixture(tie))["pick"] == "p-lm"
+    tie[("p-text", 0.25)] = 52.1
+    @test m811f_choose(RULES, fixture(tie))["pick"] == "p-text"
+    # Beyond the margin the best arm wins, even share-alike.
+    @test m811f_choose(RULES, fixture(Dict(("s-lm", 0.15) => 55, ("p-text", 0.15) => 53)))["pick"] == "s-lm"
+    # Among equals the permissive text prior wins.
+    eq = Dict(("p-text", 0.15) => 52, ("s-text", 0.15) => 52, ("p-lm", 0.15) => 52, ("s-lm", 0.15) => 52)
+    @test m811f_choose(RULES, fixture(eq))["pick"] == "p-text"
+    # A gain in S that lowers the within-two-errors rate is not adopted.
+    w = fixture(Dict(("trigram", 0.15) => 50, ("p-text", 0.15) => 53);
+                within2 = Dict(("trigram", 0.15) => 45, ("p-text", 0.15) => 44))
+    @test !m811f_choose(RULES, w)["adopt"]
+end
+end
+include("noise.jl")
+include("m8_12_select.jl")
+
+include("campaign.jl")

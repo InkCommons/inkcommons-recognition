@@ -295,7 +295,27 @@ export interface RebuildReport {
     adapter?: Uint8Array;
 }
 
+/** One text line of a multi-line reading. */
+export interface LineReading {
+    /** Page stroke indices, in capture order. */
+    strokes: number[];
+    /** `[minX, minY, maxX, maxY]` of the line's ink. */
+    box: [number, number, number, number];
+    /** Slope of the line's track, dy/dx with y down. */
+    slope: number;
+    result: RecognitionReading;
+}
+
+/** Lines top to bottom; `text` joins their best readings with "\n". */
+export interface MultilineReading {
+    version: 1;
+    lines: LineReading[];
+    text: string;
+}
+
 export interface Recognizer extends BatchReader {
+    /** Split the ink into text lines (Rust `lines::segment_lines`) and read each one. `debug` is not supported. */
+    recognizeMultiline(ink: RecognitionInk, options?: Omit<Options, 'debug' | 'onPartial'>): Promise<MultilineReading>;
     recognize(ink: RecognitionInk, options: Options & { debug: true }): Promise<DebugReading>;
     recognize(ink: RecognitionInk, options?: Options): Promise<RecognitionReading>;
     recognizeFlat(ink: FlatInk, options: Options & { debug: true }): Promise<DebugReading>;

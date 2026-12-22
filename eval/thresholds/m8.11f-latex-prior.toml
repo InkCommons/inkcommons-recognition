@@ -1,0 +1,94 @@
+# M8.11f: richer LaTeX priors from formula text and a fine-tuned language
+# model. Rules, committed before any training and before any evaluation.
+#
+# Question: do higher-order Kneser-Ney priors built from public formula text
+# (ADR 0022, section 3), with or without samples of a language model
+# fine-tuned on that text, read the real dev set better than the M8.11c
+# trigram prior, with the frozen M8.11d reader?
+#
+# Driver: scripts/m8.11f.sh (corpus, priors, dev, select). Sources:
+# scripts/m811f/fetch.sh. Remote fine-tuning: scripts/m811f/ (README).
+# Selection: ml/scripts/m8_11f_select.jl.
+
+[corpus]
+# Every source is entered in data/formulas.toml ([[formulas]]) with its licence,
+# URL, check date and the SHA-256 of its canonical file. Candidates are kept
+# only if the LaTeX subset v1 reads them; they are written in canonical form
+# and deduplicated per variant.
+permissive = ["grammar", "math-competition", "textbooks", "arxiv"]
+bysa = ["grammar", "math-competition", "textbooks", "arxiv", "wikipedia", "qa"]
+# Held out by canonical form, from every corpus, sample and prior: every
+# maths prompt list, test or dev, so that no prior has seen a formula it is
+# measured on.
+held_out = [
+  "data/prompts/math-v1.toml",
+  "data/prompts/math-v2.toml",
+  "data/prompts/math-v3.toml",
+  "data/prompts/math-eval-v1.toml",
+  "math-v4.toml",
+]
+# List 4 is not merged yet: the copy of the M8.11e branch is used. If the
+# merged list differs, corpora and priors are rebuilt before evaluation.
+math_v4_sha256 = "78c1e912357888d8168662baa9ca67b88b6e78e390834e9a608c8d6216a80b69"
+
+[language_model]
+# data/models.toml: smollm2-135m, revision pinned there, fine-tuned on the
+# remote host only (GEEKR9), CPU, under the conditions of
+# scripts/m811f/README.md. One model per variant: the permissive model sees
+# only the permissive corpus, so its samples stay permissive.
+model = "smollm2-135m"
+seed = 11
+block = 128
+batch = 8
+rate = 1e-4
+# Budget from a 60-step benchmark on GEEKR9 (10 threads): 6.5 s per step of
+# 1,024 tokens, 64 samples in about 10 s; validation loss 2.21 to 1.23 in
+# 60 steps. 1M tokens (977 steps) and 30,000 samples keep the two variants
+# near 6 hours.
+max_tokens = 1000000
+valid_share = 0.02          # lines held out by hash, for the training log only
+samples = 30000             # per variant, seed 12, temperature 1, at most 96 tokens
+# Samples are canonicalised like the corpus (outside the subset dropped,
+# held-out forms dropped) but not deduplicated: repeats carry the model's
+# distribution.
+
+[priors]
+# Version 2 file format (interpolated Kneser-Ney), order 4. Pruning: the
+# smallest min_count in this list whose file is at most max_bytes.
+order = 4
+# The BY-SA corpus (6M formulas) needs 32: 46 MB at 1, 11 MB at 8, 4.7 MB at 32.
+min_counts = [1, 2, 3, 5, 8, 16, 32, 64]
+max_bytes = 5000000
+# Arms, read on dev with each weight:
+#   none       no prior (reference only)
+#   trigram    M8.11c prior (sha256 below), the current default
+#   p-text     permissive corpus
+#   s-text     permissive and CC BY-SA corpus
+#   p-lm       permissive corpus plus the permissive model's samples
+#   s-lm       full corpus plus the CC BY-SA model's samples
+arms = ["none", "trigram", "p-text", "s-text", "p-lm", "s-lm"]
+trigram_sha256 = "8ef33c4a25c53f2e814130323d3a52198dbd597af9a6c2fca18e134bbcac4dd6"
+weights = [0.15, 0.25, 0.4]
+
+[dev]
+# Reader: the frozen M8.11d pick (r05, seed 9), hashes below. Dev set: list
+# v2, the `valid` split of inkcommons-volunteer-math (40 formulas), read
+# locally with --list 2, scoring only. No test list is read: lists 1 and 3
+# are spent, list 4's test prompts belong to M8.11e. Only aggregates are
+# reported.
+pairs_sha256 = "16fae4516f05b28568a30eced6445c4ac517b7e3b2c36091f97a08a3d20dfe4f"
+context_sha256 = "d75180d6e02f5bb99cf072cd2a3506c3abe8f1d30ca1fad75fbb84b6d7e61367"
+list = 2
+
+[selection]
+# Score S = mean(within-2 rate, symbol class recall, relation class recall),
+# as in M8.11d. Each arm takes its best weight. The weight grid is chosen on
+# the same 40 formulas, so every gain is optimistic.
+# A new prior is proposed for the site only if its S is at least gain_points
+# above the trigram arm's S and it reads no fewer formulas within two errors.
+# Otherwise the trigram stays and the report says so.
+gain_points = 1.0
+# Among arms within tie_points of the best S, the permissive one wins, then
+# the text-only one, then the smaller file: the product prefers no
+# share-alike duties.
+tie_points = 1.0

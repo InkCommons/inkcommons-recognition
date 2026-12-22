@@ -4,11 +4,15 @@
 # crates/math; eval/fixtures/math-layouts.json keeps them in step.
 const MATH_RESULT_VERSION = UInt32(1)
 const MATH_VOCABULARY = "inkcommons-math/1"
+# Vocabularies a result may declare, oldest first, with their symbol counts:
+# v2 (ADR 0039) appends 64 symbols to v1 (55, then 9 by its amendment 1).
+const MATH_VOCABULARIES = ("inkcommons-math/1" => 118, "inkcommons-math/2" => 182)
 const MATH_ANNOTATION_VERSION = UInt32(1)
 const MATH_MAX_DEPTH = 32
 const MATHML_NAMESPACE = "http://www.w3.org/1998/Math/MathML"
 
-# Vocabulary v1 in its fixed order: label => (Unicode text, MathML token).
+# Vocabulary v2 in its fixed order (v1 is the first 118 entries):
+# label => (Unicode text, MathML token).
 const MATH_SYMBOLS = let
     table = Pair{String,Tuple{String,String}}[]
     for c in '0':'9'
@@ -38,9 +42,48 @@ const MATH_SYMBOLS = let
         push!(table, label => (text, "mi"))
     end
     push!(table, "," => (",", "mo"), "." => (".", "mo"))
+    # v2 (ADR 0039), in the order of crates/math.
+    v2 = ["\\overrightarrow" => ("→", "mo"), "\\overleftarrow" => ("←", "mo"),
+          "\\lVert" => ("‖", "mo"), "\\rVert" => ("‖", "mo"), "\\wedge" => ("∧", "mo"),
+          "\\perp" => ("⊥", "mo"), "\\imath" => ("ı", "mi"), "\\jmath" => ("ȷ", "mi"),
+          ";" => (";", "mo"), "\\Rightarrow" => ("⇒", "mo"), "\\Leftarrow" => ("⇐", "mo"),
+          "\\Leftrightarrow" => ("⇔", "mo"), "\\leftarrow" => ("←", "mo"),
+          "\\leftrightarrow" => ("↔", "mo"), "\\exists" => ("∃", "mo"), "\\nexists" => ("∄", "mo"),
+          "\\forall" => ("∀", "mo"), "\\neg" => ("¬", "mo"), "\\in" => ("∈", "mo"),
+          "\\notin" => ("∉", "mo"), "\\ni" => ("∋", "mo"), "\\not\\ni" => ("∌", "mo"),
+          "\\cup" => ("∪", "mo"), "\\cap" => ("∩", "mo"), "\\subset" => ("⊂", "mo"),
+          "\\subseteq" => ("⊆", "mo"), "\\complement" => ("∁", "mo"), "\\overline" => ("‾", "mo"),
+          "\\underline" => ("_", "mo"), "\\partial" => ("∂", "mi"), "\\iint" => ("∬", "mo"),
+          "\\arcsin" => ("arcsin", "mi"), "\\arccos" => ("arccos", "mi"),
+          "\\arctan" => ("arctan", "mi"), ":" => (":", "mo")]
+    append!(table, v2)
+    greek2 = ["zeta" => "ζ", "eta" => "η", "iota" => "ι", "kappa" => "κ", "nu" => "ν", "xi" => "ξ",
+              "upsilon" => "υ", "chi" => "χ", "psi" => "ψ", "vartheta" => "ϑ", "varpi" => "ϖ",
+              "varrho" => "ϱ", "varsigma" => "ς", "Gamma" => "Γ", "Theta" => "Θ", "Lambda" => "Λ",
+              "Xi" => "Ξ", "Upsilon" => "Υ", "Phi" => "Φ", "Psi" => "Ψ"]
+    for (name, text) in greek2
+        push!(table, "\\" * name => (text, "mi"))
+    end
+    # ADR 0039, amendment 1: number sets, ℓ, the asterisk and arg.
+    append!(table, ["\\mathbb{N}" => ("ℕ", "mi"), "\\mathbb{Z}" => ("ℤ", "mi"),
+                    "\\mathbb{D}" => ("𝔻", "mi"), "\\mathbb{Q}" => ("ℚ", "mi"),
+                    "\\mathbb{R}" => ("ℝ", "mi"), "\\mathbb{C}" => ("ℂ", "mi"),
+                    "\\ell" => ("ℓ", "mi"), "*" => ("*", "mo"), "\\arg" => ("arg", "mi")])
     table
 end
 const MATH_LABELS = Dict(MATH_SYMBOLS)
+# Position of each label in the vocabulary, one-based.
+const MATH_LABEL_INDEX = Dict(first(p) => k for (k, p) in enumerate(MATH_SYMBOLS))
+# v2 decorations and the relation to the group they decorate.
+const MATH_DECORATIONS = Dict("\\overrightarrow" => "Below", "\\overleftarrow" => "Below",
+                              "\\overline" => "Below", "\\underline" => "Above")
+const MATH_INTEGRALS = ("\\int", "\\iint")
+
+"""Whether `label` is in the vocabulary named `vocabulary`."""
+function math_label_in(label, vocabulary = last(MATH_VOCABULARIES)[1])
+    count = Dict(MATH_VOCABULARIES)[vocabulary]
+    return get(MATH_LABEL_INDEX, label, typemax(Int)) <= count
+end
 const MATH_RELATIONS = ("Right", "Sup", "Sub", "Above", "Below", "Inside")
 const MATH_LIMITS = ("\\sum", "\\prod", "\\lim")
 
@@ -111,11 +154,12 @@ end
 mathfail(message) = throw(ArgumentError(message))
 
 """Check that labels and relations form a canonical label graph and return it."""
-function math_graph(labels::AbstractVector{<:AbstractString}, relations::AbstractVector{MathRelation})
+function math_graph(labels::AbstractVector{<:AbstractString}, relations::AbstractVector{MathRelation};
+                    vocabulary = last(MATH_VOCABULARIES)[1])
     n = length(labels)
     n > 0 || mathfail("expected at least one symbol")
     length(relations) == n - 1 || mathfail("expected one relation fewer than symbols")
-    all(l -> haskey(MATH_LABELS, l), labels) || mathfail("label not in the vocabulary")
+    all(l -> math_label_in(l, vocabulary), labels) || mathfail("label not in the vocabulary")
     children = [Dict{String,Int}() for _ in 1:n]
     has_parent = falses(n)
     for r in relations
@@ -153,9 +197,15 @@ function math_parts(graph::MathGraph, i)
         has("Below") && invalid()
         return [get(c, r, 0) for r in ("Above", "Inside", "Sub", "Sup")]
     end
+    if haskey(MATH_DECORATIONS, label)
+        body = MATH_DECORATIONS[label]
+        has(body) || invalid()
+        any(r -> r != body && has(r), ("Above", "Below", "Inside")) && invalid()
+        return [c[body], get(c, "Sub", 0), get(c, "Sup", 0)]
+    end
     has("Inside") && invalid()
     limits = label in MATH_LIMITS
-    if !limits && label != "\\int"
+    if !limits && !(label in MATH_INTEGRALS)
         (has("Above") || has("Below")) && invalid()
     end
     (has("Sub") && has("Below") || has("Sup") && has("Above")) && invalid()
@@ -176,6 +226,12 @@ function read_row(graph::MathGraph, start, depth, next)
         end
         i = get(graph.children[i], "Right", 0)
     end
+end
+
+# Symbols of the row from `start` and everything below it.
+function subtree_count(graph::MathGraph, start)
+    return sum(1 + sum((subtree_count(graph, j) for j in math_parts(graph, i) if j != 0); init = 0)
+               for i in row_symbols(graph, start))
 end
 
 row_symbols(graph::MathGraph, start) = begin
@@ -235,6 +291,13 @@ function latex_node!(out, graph, i)
         end
         latex_group!(out, graph, radicand)
         latex_scripts!(out, graph, sub, sup)
+    elseif haskey(MATH_DECORATIONS, label)
+        body, sub, sup = parts
+        # One arrow in ink, two spellings: \\vec over one symbol.
+        arrow = label == "\\overrightarrow" && subtree_count(graph, body) == 1
+        push!(out, arrow ? "\\vec" : label)
+        latex_group!(out, graph, body)
+        latex_scripts!(out, graph, sub, sup)
     else
         push!(out, label)
         latex_scripts!(out, graph, parts...)
@@ -267,6 +330,14 @@ function mathml_node(graph, i)
             "<msqrt data-symbol=\"$id\">$(join(mathml_node(graph, j) for j in row_symbols(graph, radicand)))</msqrt>" :
             "<mroot data-symbol=\"$id\">$(argument(radicand))$(argument(index))</mroot>"
         return mathml_scripts(graph, base, sub, sup, false)
+    elseif haskey(MATH_DECORATIONS, label)
+        body, sub, sup = parts
+        text, element = MATH_LABELS[label]
+        mark = "<$element data-symbol=\"$id\">$(mathml_escape(text))</$element>"
+        base = label == "\\underline" ?
+            "<munder accentunder=\"true\">$(argument(body))$mark</munder>" :
+            "<mover accent=\"true\">$(argument(body))$mark</mover>"
+        return mathml_scripts(graph, base, sub, sup, false)
     end
     text, element = MATH_LABELS[label]
     base = "<$element data-symbol=\"$id\">$(mathml_escape(text))</$element>"
@@ -295,12 +366,12 @@ function check_disjoint(ranges)
     end
 end
 
-function check_candidate(c::MathCandidate)
+function check_candidate(c::MathCandidate, vocabulary = MATH_VOCABULARY)
     math_score(c.score)
     owned = Tuple{Int,InkRange}[]
     for (k, s) in enumerate(c.symbols)
         math_score(s.score)
-        haskey(MATH_LABELS, s.label) || mathfail("label not in the vocabulary")
+        math_label_in(s.label, vocabulary) || mathfail("label not in the vocabulary")
         !isempty(s.ink) && all(r -> r.start < r.stop, s.ink) ||
             mathfail("expected one or more non-empty ink ranges")
         append!(owned, (k, r) for r in s.ink)
@@ -309,7 +380,7 @@ function check_candidate(c::MathCandidate)
             math_score(a.score)
             a.score <= previous || mathfail("alternatives must not increase or exceed their symbol's score")
             previous = a.score
-            haskey(MATH_LABELS, a.label) || mathfail("label not in the vocabulary")
+            math_label_in(a.label, vocabulary) || mathfail("label not in the vocabulary")
             (a.label == s.label || any(b -> b.label == a.label, s.alternatives[1:(j - 1)])) &&
                 mathfail("repeated alternative label")
         end
@@ -317,7 +388,7 @@ function check_candidate(c::MathCandidate)
     all(r -> r.start < r.stop, c.unassigned) || mathfail("empty unassigned range")
     append!(owned, (0, r) for r in c.unassigned)
     check_disjoint(owned)
-    graph = math_graph([s.label for s in c.symbols], c.relations)
+    graph = math_graph([s.label for s in c.symbols], c.relations; vocabulary)
     math_latex(graph) == c.latex || mathfail("latex differs from the canonical LaTeX of the graph")
     math_mathml(graph) == c.mathml || mathfail("mathml differs from the MathML of the graph")
 end
@@ -325,14 +396,14 @@ end
 """Check a snapshot without the input ink."""
 function validate_math_result(result::MathRecognition)
     result.version == MATH_RESULT_VERSION || mathfail("unsupported maths result version")
-    result.vocabulary == MATH_VOCABULARY || mathfail("unknown maths vocabulary")
+    any(v -> first(v) == result.vocabulary, MATH_VOCABULARIES) || mathfail("unknown maths vocabulary")
     all(s -> !isempty(strip(s)), (result.model.id, result.model.version)) ||
         mathfail("missing model id or version")
     previous = 1.0
     for c in result.candidates
         c.score <= previous || mathfail("candidate scores must not increase")
         previous = c.score
-        check_candidate(c)
+        check_candidate(c, result.vocabulary)
     end
     return result
 end

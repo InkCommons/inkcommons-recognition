@@ -6,14 +6,26 @@
 using InkCommonsML
 import Flux, JSON, SHA
 using LinearAlgebra: BLAS
-using Random: AbstractRNG, Xoshiro, randperm
+using Random: AbstractRNG, Xoshiro, randperm, shuffle
 
 const SYMBOLS_USAGE = """
-symbols.jl --features DIR --out NEW_DIR [--epochs 40] [--batch-size 256] [--hidden 256]
+symbols.jl --features DIR --out NEW_DIR [--extra-train DIR] [--epochs 40] [--batch-size 256] [--hidden 256]
            [--seed 7] [--threads 1] [--patience 6] [--rate 0.001]
+           [--init MODEL.safetensors] [--mix DIR --mix-share 0.15] [--replay DIR --replay-share 0.25]
+           [--keep best|last] [--extend-classes yes]
 symbols.jl evaluate --model FILE --features DIR --out NEW_FILE [--split test]
 DIR comes from inkrec math-symbols. Training uses train, early stopping valid,
-and the report test. evaluate scores a saved model on one split of any
+and the report test. --extra-train adds the train split of a second feature
+directory with the same classes (M8.11: real Detexify symbols) to training
+only. --init starts from a saved model with the same classes (fine-tuning,
+M8.11d). --mix adds minibatches drawn with replacement from the train split
+of a second feature directory, as a share of the steps of each epoch.
+--replay takes a share of the steps of each epoch from a third directory,
+the data the --init model was trained on (M8.12: old and new synthetic
+layouts mixed), in place of as many steps of --features: the number of
+steps per epoch is unchanged. The two shares together stay below 0.9.
+--keep last keeps the last epoch instead of the best on valid, without
+early stopping. evaluate scores a saved model on one split of any
 feature directory with the same classes, for example real ink.
 """
 
@@ -25,14 +37,31 @@ function symbol_options(args)
     length(flags) * 2 == length(args) || error("duplicate argument")
     features = pop!(flags, "--features", nothing)
     out = pop!(flags, "--out", nothing)
+    extra_train = pop!(flags, "--extra-train", nothing)
+    init = pop!(flags, "--init", nothing)
+    mix = pop!(flags, "--mix", nothing)
+    replay = pop!(flags, "--replay", nothing)
+    keep = pop!(flags, "--keep", "best")
+    extend_classes = pop!(flags, "--extend-classes", "no")
+    extend_classes in ("no", "yes") || error("--extend-classes is yes or no")
     number(T, key, default) = parse(T, pop!(flags, key, default))
-    o = (; features, out, epochs = number(Int, "--epochs", "40"),
+    o = (; features, out, extra_train, init, mix, replay, keep, extend_classes = extend_classes == "yes",
+         epochs = number(Int, "--epochs", "40"),
          batch = number(Int, "--batch-size", "256"), hidden = number(Int, "--hidden", "256"),
          seed = number(UInt64, "--seed", "7"), threads = number(Int, "--threads", "1"),
-         patience = number(Int, "--patience", "6"), rate = number(Float32, "--rate", "0.001"))
+         patience = number(Int, "--patience", "6"), rate = number(Float32, "--rate", "0.001"),
+         mix_share = number(Float32, "--mix-share", "0"),
+         replay_share = number(Float32, "--replay-share", "0"))
     isempty(flags) && !isnothing(features) && !isnothing(out) || error(SYMBOLS_USAGE)
     o.epochs > 0 && o.batch > 0 && o.hidden > 0 && o.patience > 0 && o.rate > 0 ||
         error("expected positive numbers")
+    o.keep in ("best", "last") || error("--keep is best or last")
+    0 <= o.mix_share < 0.9 && (isnothing(o.mix) == (o.mix_share == 0)) ||
+        error("--mix and a --mix-share between 0 and 0.9 go together")
+    0 <= o.replay_share < 0.9 && (isnothing(o.replay) == (o.replay_share == 0)) ||
+        error("--replay and a --replay-share between 0 and 0.9 go together")
+    o.mix_share + o.replay_share < 0.9 || error("--mix-share and --replay-share add up to 0.9 or more")
+    o.extend_classes && isnothing(o.init) && error("--extend-classes needs --init")
     return o
 end
 
@@ -119,30 +148,112 @@ function evaluate(logits, y, classes; confusions = 20)
 end
 
 """
+    with_extra(train, o, split, classes, values)
+
+Training rows, followed by the rows of `split` in `o.extra_train` when set.
+The class weights then count both sources.
+"""
+function with_extra(train, o, split, classes, values)
+    isnothing(o.extra_train) && return train
+    x, y = load_split(o.extra_train, split, classes, values)
+    return hcat(train[1], x), vcat(train[2], y)
+end
+
+"""
+    initialised(path, values, hidden, classes, rng)
+
+A trainable model (with dropout) holding the weights of the saved model at
+`path`, which must have the same inputs, width and classes.
+"""
+function initialised(path, values, hidden, classes, rng::AbstractRNG; extend = false)
+    saved, saved_classes = load_symbols(path)
+    n = length(saved_classes)
+    # M8.12: a model of vocabulary v1 starts a v2 model. v2 appends classes,
+    # so the saved classes must be the first ones; their output rows are
+    # copied and the new rows keep the seeded fresh initialisation.
+    same = saved_classes == classes
+    prefix = extend && n < length(classes) && classes[1:n] == saved_classes
+    same || prefix || error("$path: classes differ")
+    model = symbol_model(values, hidden, length(classes), rng)
+    dense = [l for l in model.layers if l isa Flux.Dense]
+    length(dense) == length(saved.layers) || error("$path: layer count differs")
+    for (k, (d, s)) in enumerate(zip(dense, saved.layers))
+        last = k == length(dense)
+        if last && prefix
+            size(d.weight, 2) == size(s.weight, 2) && size(s.weight, 1) == n ||
+                error("$path: layer shapes differ")
+            d.weight[1:n, :] .= s.weight
+            d.bias[1:n] .= s.bias
+        else
+            size(d.weight) == size(s.weight) || error("$path: layer shapes differ")
+            d.weight .= s.weight
+            d.bias .= s.bias
+        end
+    end
+    return model
+end
+
+option(o, key, default) = hasproperty(o, key) ? getproperty(o, key) : default
+
+"""
 Train with Adam on shuffled minibatches, keep the parameters with the best
 validation top-1, and stop after `patience` epochs without improvement.
+With `o.keep == "last"`, keep the last epoch and run every epoch. With
+`init`, start from a saved model. With `mix` (features and labels), each
+epoch adds `round(share / (1 - share) × synthetic steps)` minibatches drawn
+with replacement from `mix`, shuffled among the others. With `replay`,
+`round(replay share × all steps)` of the epoch's minibatches are drawn with
+replacement from `replay` in place of as many minibatches of `train` (the
+last ones of the epoch's order), so every arm takes the same number of
+steps. Without `replay`, training is as before, draw for draw.
 """
-function train_symbols(train, valid, classes, o; log = println)
+function train_symbols(train, valid, classes, o; log = println, init = nothing, mix = nothing,
+                       replay = nothing)
     (x, y), (vx, vy) = train, valid
     rng = Xoshiro(o.seed)
-    model = symbol_model(size(x, 1), o.hidden, length(classes), rng)
-    w = class_weights(y, length(classes))
+    model = isnothing(init) ? symbol_model(size(x, 1), o.hidden, length(classes), rng) :
+        initialised(init, size(x, 1), o.hidden, classes, rng; extend = option(o, :extend_classes, false))
+    labels = y
+    isnothing(mix) || (labels = vcat(labels, mix[2]))
+    isnothing(replay) || (labels = vcat(labels, replay[2]))
+    w = class_weights(labels, length(classes))
     state = Flux.setup(Flux.Adam(o.rate), model)
+    keep = option(o, :keep, "best")
+    share = option(o, :mix_share, 0f0)
+    steps = cld(length(y), o.batch)
+    extra = isnothing(mix) ? 0 : round(Int, share / (1 - share) * steps)
+    rextra = isnothing(replay) ? 0 : round(Int, option(o, :replay_share, 0f0) * (steps + extra))
+    rextra < steps || error("replay share too large for the synthetic steps")
     best, best_epoch, history = -1.0, 0, []
     best_model = deepcopy(model)
     for epoch in 1:o.epochs
         order = randperm(rng, length(y))
         total = 0.0
-        for start in 1:o.batch:length(order)
-            batch = order[start:min(start + o.batch - 1, end)]
-            loss, grads = Flux.withgradient(m -> weighted_loss(m, x[:, batch], y[batch], w), model)
+        plan = extra == 0 && rextra == 0 ? collect(1:steps) :
+            rextra == 0 ? shuffle(rng, vcat(1:steps, zeros(Int, extra))) :
+            shuffle(rng, vcat(1:steps - rextra, zeros(Int, extra), fill(-1, rextra)))
+        for step in plan
+            if step == 0
+                pick = rand(rng, 1:length(mix[2]), o.batch)
+                bx, by = mix[1][:, pick], mix[2][pick]
+            elseif step == -1
+                pick = rand(rng, 1:length(replay[2]), o.batch)
+                bx, by = replay[1][:, pick], replay[2][pick]
+            else
+                batch = order[(step - 1) * o.batch + 1:min(step * o.batch, end)]
+                bx, by = x[:, batch], y[batch]
+            end
+            loss, grads = Flux.withgradient(m -> weighted_loss(m, bx, by, w), model)
             Flux.update!(state, model, grads[1])
-            total += loss * length(batch)
+            step > 0 && (total += loss * length(by))
         end
         top1 = count(==(0), ranks(scores(model, vx), vy)) / length(vy)
-        push!(history, (; epoch, loss = total / length(y), valid_top1 = top1))
+        push!(history, (; epoch, loss = total / length(y), valid_top1 = top1, mixed_steps = extra,
+                        replayed_steps = rextra))
         log("epoch $epoch loss $(round(total / length(y); digits = 4)) valid top-1 $(round(top1; digits = 4))")
-        if top1 > best
+        if keep == "last"
+            best, best_epoch, best_model = top1, epoch, model
+        elseif top1 > best
             best, best_epoch, best_model = top1, epoch, deepcopy(model)
         elseif epoch - best_epoch >= o.patience
             break
@@ -241,6 +352,7 @@ function symbols_main(args)
     values = manifest["values"]
     mkdir(o.out)
     data = Dict(s => load_split(o.features, s, classes, values) for s in ("train", "valid", "test"))
+    data["train"] = with_extra(data["train"], o, "train", classes, values)
     started = time()
     run = train_symbols(data["train"], data["valid"], classes, o)
     seconds = time() - started
@@ -256,6 +368,9 @@ function symbols_main(args)
         flux = string(pkgversion(Flux)), features = o.features,
         features_manifest_sha256 = digest(manifest_path),
         features_sha256 = manifest["sha256"], engine_commit = manifest["engine_commit"],
+        extra_train_manifest_sha256 = isnothing(o.extra_train) ? nothing :
+            digest(joinpath(o.extra_train, "manifest.json")),
+        train_rows = length(data["train"][2]),
         counts = manifest["counts"], best_epoch = run.best_epoch, history = run.history,
         training_seconds = seconds, model_sha256 = digest(model_path))))
     t = metrics["test"]

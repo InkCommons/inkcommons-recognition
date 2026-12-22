@@ -121,6 +121,47 @@ Brush and context IDs do not count. Drawing shape indices can differ from
 stroke ordinals. Keep the XML separately when importing into a drawing model
 that cannot carry annotations.
 
+## Capture context and start time
+
+The site's capture pages (words, maths and multi-line captures) write one
+top-level `<context>` with X, Y, T and F channels. Since 2026-12-19 it may
+end with a standard InkML
+[`<timestamp>`](https://www.w3.org/TR/InkML/#timestamp) element: the
+absolute time of the first pen-down, from which the T channel ("ms from
+first point of sample") counts. It is the last child of `<context>`, right
+after `</traceFormat>`, with the `xml:id` `start` (unique beside the trace
+IDs `t0`, `t1`…):
+
+```xml
+  <context>
+    <traceFormat>
+      <channel name="X" type="decimal"/>
+      <channel name="Y" type="decimal"/>
+      <channel name="T" type="decimal" units="ms"/>
+      <channel name="F" type="decimal"/>
+    </traceFormat>
+    <timestamp xml:id="start" timeString="2026-12-19T17:17:15.851Z"/>
+  </context>
+```
+
+- `timeString` is ISO 8601 UTC with milliseconds and `Z`, exactly
+  `^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$`, and a real date that reads
+  back unchanged (as `Date.prototype.toISOString` writes it).
+- It is optional and goes with the sample's `startedAt` in the capture
+  manifest: present with the same value when the manifest has `startedAt`,
+  absent when it has none. Older captures have neither.
+- The end of writing (`endedAt` in the manifest) is not in the InkML. It
+  equals `startedAt` plus the last T to within 1 ms (the times are
+  truncated to whole milliseconds); readers do not enforce this.
+- Files keep UTC; pages that show the time show it in local time. Nothing
+  is normalised.
+
+The element is plain InkML, outside the annotation profile, whose version
+stays 1. The generic reader skips it for the ink and exposes its
+`timeString` as `Document::timestamp`. The capture readers check it against
+the manifest with `inkcommons_eval::capture_times::inkml`; the site's
+writer and reader do the same (`crates/wasm/js/collection.mjs`).
+
 ## Updates and failures
 
 The host binds a request to an exact input revision. Apply a matching partial

@@ -21,6 +21,7 @@ inkcommons-math = { path = "../math" }
 inkcommons-recognizer = { path = "../recognizer" }
 serde_json = "1"
 png = "0.18.1"
+roxmltree = "0.21"
 sha2 = "0.10"
 serde = { version = "1", features = ["derive"] }
 toml = "1.2"

@@ -9,14 +9,23 @@
 
 use crate::result::validate_ink;
 use crate::{Ink, InkRange, Model};
-use inkcommons_math::{Edge, GraphSymbol, LabelGraph, Symbol};
+use inkcommons_math::{Edge, GraphSymbol, LabelGraph, Symbol, Version};
 
 pub use inkcommons_math::Relation;
 
 /// Version of the maths result contract.
 pub const MATH_RESULT_VERSION: u32 = 1;
-/// The only vocabulary this version knows.
+/// Vocabulary v1, the vocabulary of every model and corpus before M8.12.
+/// Readers also accept the vocabularies in [`MATH_VOCABULARIES`].
 pub const MATH_VOCABULARY: &str = "inkcommons-math/1";
+/// Every vocabulary a result may declare, oldest first: v2 (ADR 0039) is a
+/// superset of v1, and a model declares the version of its output layer.
+pub const MATH_VOCABULARIES: [&str; 2] = ["inkcommons-math/1", "inkcommons-math/2"];
+
+/// The vocabulary version a result declares, if known.
+pub fn math_vocabulary(name: &str) -> Option<Version> {
+    Version::from_name(name)
+}
 /// Version of the `inkcommons-math` annotation.
 pub const MATH_ANNOTATION_VERSION: u32 = 1;
 
@@ -80,7 +89,7 @@ pub struct MathCandidate {
 pub struct MathRecognition {
     /// Must equal [`MATH_RESULT_VERSION`].
     pub version: u32,
-    /// Must equal [`MATH_VOCABULARY`].
+    /// One of [`MATH_VOCABULARIES`]: every label is in that version.
     pub vocabulary: String,
     pub partial: bool,
     pub model: Model,
@@ -147,13 +156,19 @@ fn score(value: f64) -> Check {
     }
 }
 
-fn symbol(label: &str) -> Result<Symbol, &'static str> {
-    Symbol::from_latex(label).ok_or("label not in the vocabulary")
+fn symbol(label: &str, version: Version) -> Result<Symbol, &'static str> {
+    Symbol::from_latex(label)
+        .filter(|&s| version.contains(s))
+        .ok_or("label not in the vocabulary")
 }
 
 /// Check that relations form a canonical label graph over the labels, and
 /// return it.
-fn graph(labels: &[&str], relations: &[MathRelation]) -> Result<LabelGraph, &'static str> {
+fn graph(
+    labels: &[&str],
+    relations: &[MathRelation],
+    version: Version,
+) -> Result<LabelGraph, &'static str> {
     if labels.is_empty() {
         return Err("expected at least one symbol");
     }
@@ -165,7 +180,7 @@ fn graph(labels: &[&str], relations: &[MathRelation]) -> Result<LabelGraph, &'st
             .iter()
             .map(|label| {
                 Ok(GraphSymbol {
-                    symbol: symbol(label)?,
+                    symbol: symbol(label, version)?,
                     strokes: Vec::new(),
                     source: None,
                 })
@@ -205,12 +220,12 @@ fn disjoint(ranges: &[(usize, InkRange)]) -> Check {
 }
 
 impl MathCandidate {
-    fn check(&self) -> Check {
+    fn check(&self, version: Version) -> Check {
         score(self.score)?;
         let mut owned = Vec::new();
         for (index, symbol) in self.symbols.iter().enumerate() {
             score(symbol.score)?;
-            let label = self::symbol(&symbol.label)?;
+            let label = self::symbol(&symbol.label, version)?;
             validate_ink(&symbol.ink, None)?;
             owned.extend(symbol.ink.iter().map(|&r| (index, r)));
             let mut previous = symbol.score;
@@ -220,7 +235,7 @@ impl MathCandidate {
                     return Err("alternatives must not increase or exceed their symbol's score");
                 }
                 previous = alternative.score;
-                if self::symbol(&alternative.label)? == label
+                if self::symbol(&alternative.label, version)? == label
                     || symbol.alternatives[..i]
                         .iter()
                         .any(|a| a.label == alternative.label)
@@ -235,7 +250,7 @@ impl MathCandidate {
         owned.extend(self.unassigned.iter().map(|&r| (usize::MAX, r)));
         disjoint(&owned)?;
         let labels: Vec<&str> = self.symbols.iter().map(|s| s.label.as_str()).collect();
-        let graph = graph(&labels, &self.relations)?;
+        let graph = graph(&labels, &self.relations, version)?;
         if graph.canonical_latex().ok().as_deref() != Some(self.latex.as_str()) {
             return Err("latex differs from the canonical LaTeX of the graph");
         }
@@ -293,9 +308,7 @@ impl MathRecognition {
         if self.version != MATH_RESULT_VERSION {
             return Err("unsupported maths result version");
         }
-        if self.vocabulary != MATH_VOCABULARY {
-            return Err("unknown maths vocabulary");
-        }
+        let version = math_vocabulary(&self.vocabulary).ok_or("unknown maths vocabulary")?;
         if self.model.id.trim().is_empty() || self.model.version.trim().is_empty() {
             return Err("missing model id or version");
         }
@@ -305,7 +318,7 @@ impl MathRecognition {
                 return Err("candidate scores must not increase");
             }
             previous = candidate.score;
-            candidate.check()?;
+            candidate.check(version)?;
         }
         Ok(())
     }
@@ -356,7 +369,9 @@ impl MathTruth {
             return Err("every region stroke belongs to a reference symbol");
         }
         let labels: Vec<&str> = self.symbols.iter().map(|s| s.label.as_str()).collect();
-        let graph = graph(&labels, &self.relations)?;
+        // References are written in the current vocabulary, a superset of
+        // every earlier one.
+        let graph = graph(&labels, &self.relations, Version::CURRENT)?;
         if graph.canonical_latex().ok().as_deref() != Some(self.latex.as_str()) {
             return Err("latex differs from the canonical LaTeX of the graph");
         }

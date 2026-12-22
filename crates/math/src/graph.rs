@@ -112,6 +112,11 @@ pub enum GraphError {
     MissingRadicand {
         symbol: usize,
     },
+    /// v2: a decoration needs the group it decorates (`Below`, or `Above`
+    /// for `\underline`).
+    MissingDecorated {
+        symbol: usize,
+    },
     /// `Sup` and `Above` (or `Sub` and `Below`) on the same symbol.
     ConflictingScripts {
         symbol: usize,
@@ -155,6 +160,9 @@ impl fmt::Display for GraphError {
             }
             GraphError::MissingRadicand { symbol } => {
                 write!(f, "root {symbol} has no Inside child")
+            }
+            GraphError::MissingDecorated { symbol } => {
+                write!(f, "decoration {symbol} has no decorated group")
             }
             GraphError::ConflictingScripts { symbol } => {
                 write!(
@@ -282,6 +290,19 @@ impl LabelGraph {
                 self.add_scripts(head, scripts, ScriptPlacement::Corner);
                 head
             }
+            Node::Decorated {
+                decoration,
+                body,
+                scripts,
+                span,
+            } => {
+                let head = self.push(*decoration, span.as_ref());
+                let relation = decoration.decorated_by().expect("a decoration symbol");
+                let child = self.add_row(body);
+                self.link(head, child, relation);
+                self.add_scripts(head, scripts, ScriptPlacement::Corner);
+                head
+            }
         }
     }
 
@@ -298,7 +319,8 @@ impl LabelGraph {
         }
     }
 
-    /// Layout tree of a valid graph. `Above` and `Below` limits of `\int`, and
+    /// Layout tree of a valid graph. `Above` and `Below` limits of `\int` and
+    /// `\iint`, and
     /// `Sup` and `Sub` scripts of `\sum`, `\prod` and `\lim`, are accepted and
     /// map to the same tree as the canonical placement.
     pub fn to_tree(&self) -> Result<Row, GraphError> {
@@ -467,6 +489,8 @@ impl LabelGraph {
                 && (slot(Relation::Above).is_some() || slot(Relation::Below).is_some())
             {
                 vec![slot(Relation::Above), slot(Relation::Below)]
+            } else if let Some(body) = symbol_kind.decorated_by() {
+                vec![slot(body), slot(Relation::Sub), slot(Relation::Sup)]
             } else if symbol_kind == root_symbol() {
                 vec![
                     slot(Relation::Above),
@@ -556,10 +580,28 @@ impl LabelGraph {
             });
         }
 
+        if let Some(body) = kind.decorated_by() {
+            for relation in [Relation::Above, Relation::Below, Relation::Inside] {
+                if relation != body && slot(relation).is_some() {
+                    return Err(invalid(relation));
+                }
+            }
+            let body = slot(body).ok_or(GraphError::MissingDecorated { symbol })?;
+            return Ok(Node::Decorated {
+                decoration: kind,
+                body: self.build_row(body, children, depth + 1)?,
+                scripts: Scripts {
+                    sub: row(slot(Relation::Sub))?,
+                    sup: row(slot(Relation::Sup))?,
+                },
+                span,
+            });
+        }
+
         if slot(Relation::Inside).is_some() {
             return Err(invalid(Relation::Inside));
         }
-        let takes_limits = kind.script_placement() == ScriptPlacement::Limits || kind.is("\\int");
+        let takes_limits = kind.script_placement() == ScriptPlacement::Limits || kind.is_integral();
         if !takes_limits {
             for relation in [Relation::Above, Relation::Below] {
                 if slot(relation).is_some() {

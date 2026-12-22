@@ -1,0 +1,460 @@
+# M8.12: maths vocabulary v2 run (ADR 0039 and its amendment 1: 64 new
+# classes, 182 in all),
+# cycle 2 of the improvement protocol (ADR 0041).
+#
+# Rules, committed before any M8.12 corpus is generated and before any
+# model is trained. Every choice is made on dev data only; the test is read
+# once, on the maintainer's signal. Single writer: every real set below was
+# written by the maintainer, who also wrote the real training ink; every
+# result carries that mention (ADR 0041, decision 1).
+#
+# Name: the ROADMAP's "M8.12" (model card) is a different item; this run
+# keeps the name used by ADR 0039 and data/synth/math-m812.toml.
+#
+# Kits: scripts/m812/ (generation on the synthetic-only host; the training
+# kit, modelled on scripts/m811e/, is added before START and follows this
+# file); selection: ml/scripts/m8_12_select.jl, added before any dev
+# reading. This file wins over them.
+#
+# Amendment 1 (2026-12-20, before any corpus is generated, any model is
+# trained and any dev reading; free under ADR 0041): writing order. The
+# maintainer wrote f(x) = (x^2 - 1)/2 right-hand side first on the formula
+# demo; symbols and relations were found, but the reading came out in
+# writing order (`\frac{x^2 - 1}{f} f(x) =`), the denominator misread (the
+# right class 4th in the n-best). Every synthetic line is written left to
+# right in reading order; real writers draw late fraction bars, write a
+# member first, add strokes later. Added: a generator option varying the
+# writing order ([synthetic.order]), one arm differing from v_mix by that
+# option only (v_order, [arms]), its in-order guard and preference
+# ([selection] 2d, 3), a slot for an order-normalisation decoding arm
+# ([decoding.order]) and a diagnostic count of R by writing order
+# ([data.order]). The three decision comparisons share alpha 0.05.
+#
+# Amendment 2 (2026-12-20, before any corpus, model or dev reading): the
+# order exploration (training-role ink and synthetic ink only; no dev or
+# test set read) froze the out-of-order test ([data.order]) and the order
+# normalisation ([decoding.order], registered); the generator weights of
+# [synthetic.order] follow the shares it measured on real ink.
+
+[hypothesis]
+# A model of vocabulary v2, fine-tuned from M8.11d on synthetic formulas of
+# grammar 3 drawn by the current engine, reads the 64 new symbols without
+# reading real v1 formulas worse than M8.11d; mixing old-layout synthetic
+# data into its training keeps what M8.11d read of the old layout without
+# costing real ink.
+primary_measure = "share of real dev formulas within 2 errors, v1 formulas (R_v1)"
+decision = "non-inferiority to the base on R_v1 (only large regressions resolvable, see [power]), then guards; gains claimed only as [selection] allows"
+
+[engine]
+# inkcommons-cursive main at this commit (the pin of Cargo.toml at
+# generation): every v2 symbol (decorations as accents, the engine's labels
+# \vec, \notni and the variant Greek letters mapped back by
+# crates/synth/src/math.rs), the integral layout and spacing of function
+# names and differentials (#40), and the descending school 9 as a seeded
+# variant (#41). Bold is drawn plain (\mathbf is an input spelling).
+cursive_commit = "7a5a3e9fde8961f373aae0b9a1e311b378b88722"
+old_layout_commit = "d594bb49"   # the engine of M8.11 to M8.11d's synthetic data and of V1
+
+[synthetic]
+# data/synth/math-m812.toml: the M8.11e writers, augmentation and realism
+# with grammar inksynth-math-3 (vocabulary v2). Half of the pages write ε
+# and φ as \varepsilon and \varphi (truth \epsilon and \phi). Every line
+# that is a formula of maths lists 1 to 4 or of math-eval-v1 (held_out())
+# or of list 5 (diagnostic_held_out()) is left out (crates/synth/src/
+# formula.rs; grammars 1 and 2 are unchanged, so M8.11e stays
+# byte-identical). 20,000 pages, seed 8120. MIT, no outside text.
+config = "data/synth/math-m812.toml"
+pages = 20000
+seed = 8120
+grammar = "inksynth-math-3"
+vocabulary = "inkcommons-math/2"
+# Control corpus of c1: data/synth/math-m812-c1.toml, the same config with
+# grammar inksynth-math-1 (the templates and vocabulary of M8.11d's data):
+# same writers, pages, seed and split, at the same engine.
+control_config = "data/synth/math-m812-c1.toml"
+# V1n set: data/synth/math.toml (the V1 config, same seed) at the M8.12 pin:
+# the V1 formulas and writers, only the engine changed. Valid split only.
+v1n_config = "data/synth/math.toml"
+# All are generated with their pair features on the synthetic-only
+# host (GEEKR9, scripts/m812/generate.sh); no private data ever goes there.
+# Order corpus (amendment 1): data/synth/math-m812-order.toml, see
+# [synthetic.order].
+order_config = "data/synth/math-m812-order.toml"
+
+[synthetic.mix]
+# Shares of pages by domain (template weights of math-m812, 70 in all).
+# The maintainer's own field is a niche family, not a driver (ADR 0041,
+# section 2.6). The quantified-sentence family may be appended before START
+# if every share moves by at most max_share_shift; the shares measured on
+# the generated corpus are recorded in selection.json at START.
+analysis = 0.27                 # derivatives, integrals, limits, sums, trig., log., ODE, named and arc functions, partial derivatives, double integrals
+algebra_arithmetic = 0.20       # equations, fractions, powers, identities, inequalities, capital fractions, factorials
+geometry_vectors = 0.16         # coordinates, Pythagoras, vectors (plane, algebra, physics)
+logic_sets = 0.16               # conditions, sets and intervals, equivalences, algorithms
+physics_chemistry = 0.10        # physics, Greek quantities (v1 and v2)
+probability_statistics = 0.06   # events (cap, cup, complement), statistics
+complex_numbers = 0.03          # conjugates
+control_engineering = 0.03      # transfer functions in p, xi, omega_0, PI, closed loop
+max_share_shift = 0.03
+
+[synthetic.order]
+# Amendment 1. math-m812-order: math-m812 with `[order]`
+# (crates/synth/src/order.rs). Half the formula lines (probability 0.5)
+# are written in another order, one variation per line among those that
+# apply, by relative weight: the bar of one fraction after its numerator
+# and denominator (0.3) or before its numerator (0.1); the part after one
+# relation of the main baseline first, then the part before it, then the
+# relation (0.1); one script before its base (0.3); the last stroke of one
+# or two multi-stroke symbols at the end of the line, as a late dot, bar or
+# correction (0.35). Amendment 2: weights from the real shares measured by
+# the order test on the 76 R_v1 formulas (stroke times only, no reading:
+# late bar 28, delayed stroke 6, script before base 4, left part later 0;
+# 10 out of order) and on 82 training-role formulas (22, 7, 5, 1): a right
+# member first is rare (1 in 158), delayed strokes and scripts before
+# their base about 4-8 % each, and on synthetic ink these two orders cost
+# the M8.11d reader the most (exact 274 -> 19 and 97 -> 4 lines), a late
+# bar almost nothing (amendment 1 had 0.3, 0.15, 0.15). Strokes keep their shapes and durations; a stroke that
+# no longer follows its predecessor waits 250 to 900 ms. Order draws come
+# from their own stream: the corpus is a paired twin of math-m812 (same
+# pages, writers, points and labels; test
+# the_order_corpus_is_math_m812_in_another_order). The shares measured on
+# the generated corpus (`order_lines`) are recorded at START. Lines with no
+# applicable variation stay in order, so the reordered share is below 0.5.
+probability = 0.5
+weights = { bar_late = 0.3, bar_first = 0.1, member_first = 0.1, script_first = 0.3, delayed = 0.35 }
+
+[diagnosis]
+# Why every M8.11e arm failed its V1 guard (eval/reports/m8.11e-coverage.md,
+# #249). V1 (grammar 1, old engine d594bb49) exact: M8.11d 95.4 %, the
+# trained arms about 77 %. V6 (grammar 2, current engine) exact: M8.11d
+# 68.5 %, the arms about 85 %. The arms followed the new engine's layout
+# (+16 on V6) and forgot the old one (-18.5 on V1): the guard measured
+# fidelity to an obsolete synthetic layout. On the real dev set D (60
+# formulas) n15 was slightly ahead of M8.11d (S 70.0 against 68.4, 53.3 %
+# against 51.1 % within two errors), within noise at that size; n00 (no
+# real ink) fell 12 points of S, the real ink M8.11d had learnt being absent
+# from its mix. Mechanism: fine-tuning on one source forgets what the mix
+# leaves out. M8.11e changed layout and templates at once; M8.12 separates
+# them with c1 and v_new, and tests the remedy, mixing both layouts, as one
+# arm (v_mix). A label or canonicalisation mismatch is unlikely (one reader
+# read every arm and the baseline; the arms read V6 at 85 %); the per-class
+# confusions of c1, v_new and v_mix on V1 check it in the report.
+
+[base]
+# M8.11d r05 (M8.11e kept no model). Each arm's seed s starts from the
+# M8.11d r05 model of seed s, for s = 7, 8, 9: three seeds per arm (ADR
+# 0041, 3.2), and no seed chosen on D, so D is not used once more for it.
+# (Seed 7 has the best S on D, seed 9 is the published one; starting all
+# arms from seed 7 would use D again and give one seed only.) SHA-256 of the
+# six base files recorded in selection.json at START; seed 9 is pairs
+# 16fae451..., context d75180d6....
+base = "m8.11d-r05"
+seeds = [7, 8, 9]
+# v2 arms copy the 118 output rows of the context model and start the 64
+# new rows fresh (`--extend-classes yes`); pair models have no class rows.
+extend_classes = true
+
+[real]
+# Every trained arm, as the base: the maintainer's two consented
+# math-eval-v1 sessions, aligned and augmented as M8.11e did (vocabulary v1
+# features, a class prefix of v2), 5 % of the steps (the base's share).
+# Private: never in the repository, on the Hub or on GEEKR9; only pair and
+# context features are staged on the training host (WULFENIX), and deleted
+# after the run.
+sessions = ["math-eval-v1", "math-eval-v1-2"]
+real_share = 0.05
+
+[replay]
+# Old-layout synthetic data for v_mix: the features M8.11d was trained on
+# (math-realism-v1-pairs, engine d594bb49, manifest 9c5867ad..., vocabulary
+# v1, a class prefix of v2). `--replay DIR --replay-share 0.25`
+# (ml/scripts/symbols.jl): a quarter of each epoch's steps are drawn from
+# them in place of as many steps of the new data, so v_mix takes exactly as
+# many steps as v_new. If no copy with that manifest hash is left, it is
+# regenerated from its recorded config and seed at d594bb49 on GEEKR9 and
+# must hash the same; otherwise v_mix is not run and the report says so.
+features = "math-realism-v1-pairs"
+manifest_sha256_prefix = "9c5867ad"
+replay_share = 0.25
+
+[arms]
+# One factor per comparison (ADR 0041, 3.2), same budget for every trained
+# arm (20,000 pages, 5 epochs, the same steps per epoch, real share 0.05):
+#   base    M8.11d r05, not retrained, M8.11c prior at 0.25 (its published
+#           reading).
+#   c1      control: grammar 1 at the current engine (new layout, old
+#           vocabulary), v1 model. Never eligible: it cannot read v2.
+#   v_new   grammar 3 at the current engine (new layout, new vocabulary).
+#   v_mix   v_new with 25 % of the synthetic steps from the old layout.
+#   v_order v_mix on math-m812-order instead of math-m812 (amendment 1):
+#           the same pages, writers, steps, replay, real share and init,
+#           half the lines written in another order.
+# Comparisons and the factor each isolates:
+#   c1 - base       fine-tuning on the new layout, vocabulary unchanged
+#   v_new - c1      the new vocabulary and templates, layout unchanged
+#   v_mix - v_new   mixing the old layout back in
+#   v_order - v_mix varied writing order
+c1 = { config = "data/synth/math-m812-c1.toml", vocabulary = "inkcommons-math/1", replay_share = 0.0, eligible = false }
+v_new = { config = "data/synth/math-m812.toml", vocabulary = "inkcommons-math/2", replay_share = 0.0, eligible = true }
+v_mix = { config = "data/synth/math-m812.toml", vocabulary = "inkcommons-math/2", replay_share = 0.25, eligible = true }
+v_order = { config = "data/synth/math-m812-order.toml", vocabulary = "inkcommons-math/2", replay_share = 0.25, eligible = true }
+
+[training]
+# ml/scripts/stroke_model.jl with --init (base of the same seed), --mix the
+# real features at 0.05, --replay for v_mix, --extend-classes yes for the v2
+# context models, --keep last. 4 arms x 3 seeds x (pairs, context) = 24
+# models, at the M8.11d and M8.11e settings. Two stages on the training
+# host (3 GB stage ceiling): c1, v_new and v_mix (18 models), then, after
+# fetch and cleanup, v_order (6 models, scripts/m812/stage.sh --order).
+seeds = [7, 8, 9]
+pairs = { epochs = 5, batch_size = 1024, rate = 0.0002, hidden = 256 }
+context = { epochs = 5, batch_size = 256, rate = 0.0002, hidden = 256 }
+
+[prior]
+# P3: `inkrec math-prior <M8.12 synthetic>,<math-v1> train OUT
+# --exclude-held-out`, list 5 left out as well (an M8.12-only exclusion
+# option, added before START; the M8.11e path is unchanged). Our own
+# templates only (MIT). SHA-256 in selection.json before any dev reading.
+# Read at one fixed weight, 0.25 (no weight search: it would wear the dev
+# set). v2 arms read with P3, c1 and the base with the M8.11c prior.
+weight = 0.25
+# p-text is not an arm: it read one formula fewer than the M8.11c prior on
+# the list 4 dev half (M8.11e step 4a) and has no v2 tokens.
+# Factorial check, reported, never selecting: for P3 and the M8.11c prior,
+# mean log P(`!` | `9`) - mean log P(`!` | `y`) over the contexts `= 9 !`,
+# `( 9 !`, `^ { 9 ! }` should be positive (a digit before `!` is more
+# probable than a letter, as in the grammar, about 3 to 1).
+factorial_check = { digit = "9", letter = "y", contexts = ["=", "(", "^ {"] }
+
+[data]
+# Real dev set R, read with `math-recognize --candidates 5`, split `valid`:
+#   list 2                 40 formulas, v1
+#   list 4, dev half       20 formulas (u01 to u20), v1
+#   list 5, dev            21 formulas: 16 v1, 5 v2 (category, step and
+#                          vocabulary tags)
+# R_v1 = the 76 v1 formulas (primary measure); R_v2 = the 5 v2 formulas,
+# outside the vocabulary of c1 and the base: counted apart, not as their
+# reading errors (ADR 0041, 1.2). If list 5 is not captured by the first
+# dev reading, R is lists 2 and 4 only (60 formulas) and the report says so.
+# Devices of each set are recorded and reported.
+real_dev = [
+  "inkcommons-volunteer-math:valid --list 2",
+  "inkcommons-volunteer-math:valid --list 4",
+  "inkcommons-volunteer-math:valid --list 5",
+]
+# Synthetic sets, no prior:
+synthetic_v1 = "math-v1:valid"            # V1: grammar 1, old engine (old layout)
+synthetic_v1n = "math-v1-e812:valid"      # V1n: the V1 formulas and writers at the current engine
+synthetic_v2 = "math-m812:valid"          # V2: grammar 3, current engine
+synthetic_v2o = "math-m812-order:valid"   # V2o (amendment 1): V2's pages, half the lines in another order
+# Dev wear (ADR 0041, 2.5): this rule reads R for the arm decision, the
+# syntax decoding arm, the release seed and, if registered, the order
+# decoding arm: up to four selections, within the limit of five. List 2 and
+# the list 4 dev half have served earlier selections (M8.11c to M8.11f):
+# after M8.12 both retire to diagnosis, and the next maths cycle needs a
+# fresh dev set.
+
+[data.order]
+# Amendment 1, diagnostic count, never selecting: R_v1 split into formulas
+# written in order and out of order, with each arm's count within 2 errors
+# (majority of seeds) on each part (`r_v1_order` in selection.json; column
+# `order` of r-groups.tsv). Amendment 2: the test is eval/order/r-order.jl
+# (`julia r-order.jl PREFIX CORPUS SPLIT OUT.tsv`), from stroke boxes and
+# writing order only, never the reading or the reference. With sc the
+# median stroke size (max of width and height): a bar is one stroke at
+# least 0.8 sc wide, at most 0.2 of its width high, with strokes centred
+# above and below it; a stroke j (not a bar) jumps back if an earlier
+# stroke starts more than 0.1 sc right of j's right end, except when both
+# are centred in the same bar span widened by 0.2 sc (numerator, then
+# denominator). At the first stroke of each run of jumps, an event:
+# script-before-base (the nearest earlier stroke on the right within 1 sc,
+# smaller than 0.8 of j, above or below j's middle), else left-part-later
+# (run of 3 strokes or more), else delayed-stroke; late-bar (a bar written
+# after a stroke above it) is reported apart. Out of order: any event
+# other than late-bar. Checked on 82 training-role formulas (13 out; the
+# right-side-first demo out, the in-order demo in). Known miss: a late
+# opening delimiter overlapping its content.
+out_of_order_test = "eval/order/r-order.jl"
+out_of_order_test_sha256 = "14d36ada223f20511604730691eacd67eea17f568ccc8bd7dfcdf0d48b903b6e"
+
+[statistics]
+# ADR 0041, 3.3, with the noise measured by cycle 0
+# (eval/reports/cycle0-noise-and-set-sizes.md, ml/scripts/noise.jl). Unit:
+# the formula; the "within 2 errors" outcome from label-graph errors
+# (`inkrec score-math --per-file`, `noise.jl formula-errors`).
+# - Sign test: `noise.jl sign --k 0,1,2`, exact two-sided, on the formulas
+#   where the two models' majority-of-seeds outcome (within 2 errors in at
+#   least 2 of 3 seeds) differs.
+# - Paired interval: per formula, each arm's mean outcome over its 3 seeds;
+#   paired bootstrap over the formulas of the set of the difference in mean
+#   rate, 10,000 draws, seed 20261220 (noise.jl's), 95 % interval.
+# - Between-seed spread: `noise.jl seeds --metric within2`, always
+#   reported. Cycle 0 on the 60 formulas of D: two seeds of one arm
+#   disagree on 10-18 % of the formulas, and the SD of the within-2 rate
+#   between seeds is 1.0-3.3 points. A difference of 1 or 2 formulas, or
+#   below twice the larger seed SD of the two arms, is not a result.
+# - Several arms: the order of the decision comparisons is fixed, (1)
+#   v_mix - base, (2) v_new - base, (3) v_order - base (amendment 1), each
+#   at alpha 0.05 / 3 (Bonferroni; 0.025 before amendment 1).
+draws = 10000
+seed = 20261220
+interval = 0.95
+alpha_per_comparison = 0.016667
+
+[power]
+# What R can and cannot show (computed with the exact sign test at 80 %
+# power, as cycle 0's power-formulas; plainly stated in the report):
+# - R_v1 (76 formulas): at the discordant shares cycle 0 observed between
+#   neighbouring models (20-30 %), the minimum detectable difference is
+#   about 16-20 points (12-15 formulas) at alpha 0.025 and 17-21 points
+#   (13-16 formulas) at alpha 0.05 / 3 (amendment 1); at 10 % no
+#   difference up to 10 points is detectable. The 95 % interval of a
+#   difference is about +-7 to +-10 points. So on v1 formulas only a large
+#   regression (about 8 formulas or more) can be excluded or shown;
+#   smaller losses or gains cannot be told from noise at this size (cycle
+#   0: 200 formulas per half for +10 points, 400-800 for +5).
+# - R_v2 (5 formulas): too few for any rate. The base and c1 cannot read
+#   them (outside their vocabulary), so the gain there is large by
+#   construction; it is reported as counts, with the synthetic V2 gate
+#   ([selection] 2a) as the measure of v2 coverage.
+mdd_r_v1_points = [17, 21]       # at 20 % and 30 % discordance, alpha 0.05 / 3 (16-20 at 0.025)
+r_v1_interval_half_width_points = [7, 10]
+
+[selection]
+# 1. Non-inferiority on R_v1 against the base: the lower bound of the 95 %
+#    paired interval of (arm - base) above -10 points (8 formulas of 76),
+#    the regression this set can resolve ([power]); and no sign test at
+#    p < alpha_per_comparison in favour of the base. A smaller margin cannot be resolved
+#    on 76 formulas; the report says that smaller losses are not excluded.
+non_inferiority_margin_points = 10.0
+#    The arm's mean within-2 rate on R_v1 is also reported against the
+#    base's with the seed spreads, as a description, not a decision.
+# 2. Guards (synthetic: both layouts, stated explicitly):
+#    a. Current layout, with a floor: V1n exact rate at least c1's minus
+#       2.0 points (c1 is the v1-vocabulary model on this layout at the
+#       same budget), and on V2 the recall of the 64 new classes at least
+#       0.80 (token counts, as M8.11e [categories]; 64 since amendment 1 of
+#       ADR 0039, the 9 classes number sets, \ell, *, \arg).
+v1n_max_drop_below_c1_points = 2.0
+v2_new_class_recall_min = 0.80
+#    b. Old layout, with a margin: V1 exact rate at most 10.0 points below
+#       the base's. Why a margin rather than M8.11e's 2.0: V1 is synthetic
+#       ink of an engine that laid formulas out unlike handwriting, and
+#       M8.11e lost 18.5 points of it with no loss on real ink. Why a guard
+#       at all: a model on the site must still read ink written like the
+#       old layout if real writers write that way. The real-ink evidence
+#       that decides is R per category: (c) below. If an arm passes (b) but
+#       fails (c) in the categories where its V1 errors concentrate
+#       (per-class confusions), the old layout is judged to matter and the
+#       margin is narrowed for the next cycle.
+v1_old_layout_max_drop_points = 10.0
+#    c. Real ink per category, as error counts (ADR 0041, 3.3): groups are
+#       the list 5 categories, list 2 and the list 4 dev half. For each
+#       group, the sum of label-graph errors of its formulas (mean over
+#       seeds, a wrong structure counted as the formula's symbol count)
+#       may rise by at most max(3, 25 % of the base's sum) against the
+#       base, and at most 2 of its formulas may leave "within 2 errors"
+#       (majority of seeds). These limits are coarse: with 2 to 3 formulas
+#       per list 5 category only a collapse shows.
+category_max_loss_formulas = 2
+category_max_error_rise = { absolute = 3, relative = 0.25 }
+#    d. v_order only (amendment 1), in-order reading does not regress: its
+#       V2 exact rate (every line in order) at least v_mix's minus 2.0
+#       points, besides a to c.
+in_order_max_drop_points = 2.0
+# 3. Winner, in the order of [statistics]: v_mix if it passes 1 and 2;
+#    else v_new if it passes; else no model, the base stays. If both pass,
+#    v_new replaces v_mix only if v_new - v_mix on R_v1 has a 95 % interval
+#    above zero and a sign test at p < 0.05.
+#    Amendment 1, after the above: if v_order passes 1 and 2, it replaces
+#    the base when no other arm passed, or the winner when its V2o exact
+#    rate (out-of-order synthetic ink, what it was trained for) is at least
+#    order_gain_min_points above the winner's; otherwise the winner stays.
+#    R cannot resolve an order effect on its own (few out-of-order
+#    formulas, [power]); V2o is the capability measure, as V2 recall is for
+#    the new classes, and R guards real ink through 1 and 2c.
+order_gain_min_points = 5.0
+# 4. Release seed (only if a model is proposed): the winner's seed with the
+#    highest within-2 share on R_v1 (uses R once more; the report says so).
+# A gain over the base is claimed, beyond non-inferiority, only if the
+# interval on R_v1 excludes zero, the sign test gives p < alpha_per_comparison (at least
+# 6 fixed and none broken, or the equivalent), and the difference exceeds
+# twice the seed SD; [power] says how unlikely that is at this size.
+
+[decoding]
+# Registered decoding arm, decided on R with the release seed and prior:
+#   syntax  `--syntax 0`, the syntactic validity filter
+#           (crates/recognizer/src/math_structure.rs, syntax_violations: an
+#           operator followed by a relation, an operator before a closing
+#           group, an opening group followed by an operator, a fraction bar
+#           with one part, an operator last in a row, a factorial after an
+#           operator or an opening group, a function or large operator with
+#           no argument). It reorders the n-best list, valid readings
+#           first; it never builds a reading. It counts no violation on the
+#           220 references of lists 1 to 4 and math-eval-v1.
+# Kept if, against the default (single model, structure off, as M8.11e
+# kept), the sign test on R at p < 0.05 favours it (at least 6 fixed and
+# none broken, or the equivalent) and no group of [selection]
+# 2c loses more than 2 formulas. It may be read on the M8.11d models later
+# as a separate diagnostic (ADR 0041, cycle 2); it is not part of M8.11e,
+# whose rule is frozen.
+syntax_penalty = 0.0
+alpha = 0.05
+
+[decoding.order]
+# Amendment 1 slot, registered by amendment 2: order-fix v3, an
+# inference-time order normalisation (eval/order/order-fix-v3.jl, mode
+# `fix`, function fixorder). It rewrites only the input stroke order of
+# each region (inkcommons-math `regions[].strokes`) of a copy of the dev
+# corpora; models, features and ink are untouched. With sc the median
+# stroke size and m = 0.3 sc: strokes, in writing order, join the current
+# cluster when their box meets the cluster's box widened by m, else start
+# a new one (writing order kept inside a cluster); each new cluster C is
+# inserted before the first placed cluster J lying right of it (centre of J
+# right of C's right end and J's left end right of C's centre) whose
+# vertical overlap with C exceeds -0.5 sc, else appended.
+# Evidence (M8.11d r05 seed 9, M8.11c prior 0.25, synthetic math-m811e
+# valid, 404 lines, exact lines original / permuted / permuted and fixed):
+# right side first 240 / 100 / 217 (326 lines), late bar 54 / 53 / 50
+# (78), script before base 97 / 4 / 49 (146), delayed last stroke 274 /
+# 19 / 193 (390); in-order lines 283 -> 275 (8 broken, all limits under
+# \lim, \sum or \prod, none fixed). Real training-role ink (80 formulas):
+# 3 reordered, no formula changed; the right-side-first demo goes from a
+# wrong structure to exact. v3 was chosen before v4's numbers were seen.
+# Decided on R after the syntax arm, on top of the kept syntax setting,
+# with the winner, release seed and prior: kept if the sign test on R
+# favours it at p < 0.05 (at least 6 fixed and none broken, or the
+# equivalent), no group of [selection] 2c loses more than 2 formulas, and
+# among the in-order formulas of [data.order] it breaks no more than it
+# fixes (the synthetic in-order cost above makes this the binding check).
+status = "registered"
+script = "eval/order/order-fix-v3.jl"
+script_sha256 = "8ba0d1afa2df931360f28c5e1afc6c92b3d1fd56a7cefb38a7c84c091761d4f4"
+mode = "fix"
+alpha = 0.05
+
+[categories]
+# Reported on R and on the test, never selecting beyond [selection] 2c:
+# list 5 tags (category, step, vocabulary), domain (maths, physics,
+# control engineering), device, and token recall of:
+#   v2_new     the 64 classes added by vocabulary v2 (R_v2 and V2)
+#   factorial  `!` and the digit or letter before it
+#   decorated  \overrightarrow, \overleftarrow, \overline, \underline
+#   logic      \forall \exists \nexists \neg \Rightarrow \Leftarrow \Leftrightarrow
+decorated = ["\\overrightarrow", "\\overleftarrow", "\\overline", "\\underline"]
+logic = ["\\forall", "\\exists", "\\nexists", "\\neg", "\\Rightarrow", "\\Leftarrow", "\\Leftrightarrow"]
+
+[test]
+# Read once, on the maintainer's signal, after the winner, seed and decoding
+# are frozen: the list 4 test half (u21 to u60, 40 formulas, v1, never read
+# or extracted; reserved for this reading) and the list 5 test split (38
+# formulas: 29 v1, 9 v2). The frozen configuration and the base are read
+# side by side, with the statistics of [statistics] on the v1 formulas
+# (T_v1, 69 formulas, the same limits of [power]); the 9 v2 formulas are
+# reported apart. The proposal stands if the non-inferiority of [selection]
+# 1 holds on T_v1 (margin 10 points); a gain is claimed only as
+# [selection] allows. Nobody reads
+# these splits before. Publishing any model needs the maintainer's explicit
+# go (trained on private ink).
+lists = ["4:test", "5:test"]
+non_inferiority_margin_points = 10.0

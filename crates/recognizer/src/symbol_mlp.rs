@@ -259,8 +259,22 @@ pub struct PairScores {
 
 /// The pair classifier and the symbol-in-context classifier of M8.8.
 pub struct StrokeModel {
-    pairs: SymbolMlp,
-    context: SymbolMlp,
+    /// One or more members; with several, every probability is the
+    /// arithmetic mean of the members' probabilities (seed ensemble).
+    pairs: Vec<SymbolMlp>,
+    context: Vec<SymbolMlp>,
+}
+
+fn mean_probabilities(models: &[SymbolMlp], input: &[f32]) -> Result<Vec<f32>, StrokeModelError> {
+    let mut sum = models[0].probabilities(input)?;
+    for m in &models[1..] {
+        for (s, p) in sum.iter_mut().zip(m.probabilities(input)?) {
+            *s += p;
+        }
+    }
+    let n = models.len() as f32;
+    sum.iter_mut().for_each(|s| *s /= n);
+    Ok(sum)
 }
 
 impl StrokeModel {
@@ -282,15 +296,51 @@ impl StrokeModel {
         if pairs.labels() != pair_labels() {
             return Err(invalid("unexpected pair labels"));
         }
-        if !context
-            .labels()
-            .iter()
-            .map(String::as_str)
-            .eq(Symbol::all().map(Symbol::latex))
-        {
+        // The context labels are one vocabulary version in order: v1 models
+        // keep working after v2 (ADR 0039).
+        let known = inkcommons_math::Version::from_len(context.labels().len())
+            .filter(|v| {
+                context
+                    .labels()
+                    .iter()
+                    .map(String::as_str)
+                    .eq(v.symbols().map(Symbol::latex))
+            })
+            .is_some();
+        if !known {
             return Err(invalid("context labels differ from the vocabulary"));
         }
-        Ok(Self { pairs, context })
+        Ok(Self {
+            pairs: vec![pairs],
+            context: vec![context],
+        })
+    }
+
+    /// A seed ensemble: every member is checked as by [`StrokeModel::new`]
+    /// and the scores are the mean of the members' probabilities.
+    pub fn ensemble(members: Vec<(SymbolMlp, SymbolMlp)>) -> Result<Self, StrokeModelError> {
+        let mut out = Self {
+            pairs: Vec::new(),
+            context: Vec::new(),
+        };
+        for (p, c) in members {
+            let one = Self::new(p, c)?;
+            if !out.context.is_empty() && one.vocabulary() != out.vocabulary() {
+                return Err(invalid("ensemble members use different vocabularies"));
+            }
+            out.pairs.extend(one.pairs);
+            out.context.extend(one.context);
+        }
+        if out.pairs.is_empty() {
+            return Err(invalid("an ensemble needs at least one member"));
+        }
+        Ok(out)
+    }
+
+    /// The vocabulary version of the context model's classes.
+    pub fn vocabulary(&self) -> inkcommons_math::Version {
+        inkcommons_math::Version::from_len(self.context[0].labels().len())
+            .expect("checked by StrokeModel::new")
     }
 
     /// Class probabilities of the region strokes `(a, b)`, `a < b`, as for
@@ -303,8 +353,7 @@ impl StrokeModel {
         b: u32,
         scale: f32,
     ) -> Result<Vec<f32>, StrokeModelError> {
-        self.pairs
-            .probabilities(&pair_features(ink, strokes, a, b, scale)?)
+        mean_probabilities(&self.pairs, &pair_features(ink, strokes, a, b, scale)?)
     }
 
     /// Region scale and the scores of every candidate pair of the region.
@@ -320,7 +369,7 @@ impl StrokeModel {
             out.push(PairScores {
                 a,
                 b,
-                probabilities: self.pairs.probabilities(&features)?,
+                probabilities: mean_probabilities(&self.pairs, &features)?,
             });
         }
         Ok((scale, out))
@@ -335,8 +384,10 @@ impl StrokeModel {
         symbol: &[u32],
         scale: f32,
     ) -> Result<Vec<f32>, StrokeModelError> {
-        self.context
-            .probabilities(&context_features(ink, strokes, symbol, scale)?)
+        mean_probabilities(
+            &self.context,
+            &context_features(ink, strokes, symbol, scale)?,
+        )
     }
 }
 
@@ -488,5 +539,33 @@ pub(crate) mod tests {
             .all(|p| (p - uniform).abs() < 1e-6));
         let symbol = model.score_symbol(&ink, &[0, 1], &[1], scale).unwrap();
         assert_eq!(symbol.len(), classes);
+
+        // A seed ensemble averages the members' probabilities: a member
+        // sure of the first label and a uniform one give half of each.
+        let sure = {
+            let mut bias = vec![0.; labels.len()];
+            bias[0] = 100.;
+            let bytes = export_with(
+                &[(
+                    labels.len(),
+                    PAIR_FEATURES,
+                    vec![0.; labels.len() * PAIR_FEATURES],
+                    bias,
+                )],
+                SYMBOL_MLP_ARCHITECTURE,
+                graph,
+                r#","kind":"pairs""#,
+            );
+            SymbolMlp::from_bytes(&bytes, pair_text.as_bytes()).unwrap()
+        };
+        assert!(StrokeModel::ensemble(Vec::new()).is_err());
+        assert!(StrokeModel::ensemble(vec![(context(graph), pairs(graph))]).is_err());
+        let both =
+            StrokeModel::ensemble(vec![(pairs(graph), context(graph)), (sure, context(graph))])
+                .unwrap();
+        let (_, mixed) = both.score_pairs(&ink, &[0, 1]).unwrap();
+        let p = &mixed[0].probabilities;
+        assert!((p[0] - (1. + uniform) / 2.).abs() < 1e-5);
+        assert!(p[1..].iter().all(|q| (q - uniform / 2.).abs() < 1e-5));
     }
 }

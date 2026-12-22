@@ -1,0 +1,63 @@
+{
+  "list": 3,
+  "read_at": "2026-12-19T16:42:16Z",
+  "registry": {
+    "excluded": 1
+  },
+  "prior_sha256": "8ef33c4a25c53f2e814130323d3a52198dbd597af9a6c2fca18e134bbcac4dd6",
+  "prior_weight": 0.25,
+  "formulas": 39,
+  "readers": {
+    "m8.11-a7": {
+      "models": "models/m8.11/a/7",
+      "pairs_sha256": "a4c94cee3672e9d768202de88d7a187dcdce8eb6d59caee8ab685374fd83c835",
+      "context_sha256": "11b595ce2f779653f398550ef9be3ef8fc01a90273a6402e58bc802c6964fe8a",
+      "as_read": {
+        "exact": 0.0513,
+        "within_2": 0.2564,
+        "symbol_recall": 0.4466,
+        "relation_recall": 0.7508
+      },
+      "decimal_merged": {
+        "exact": 0.0513,
+        "within_2": 0.2564,
+        "symbol_recall": 0.4466,
+        "relation_recall": 0.7508
+      }
+    },
+    "m8.11c": {
+      "models": "models/m8.11/a/7",
+      "pairs_sha256": "a4c94cee3672e9d768202de88d7a187dcdce8eb6d59caee8ab685374fd83c835",
+      "context_sha256": "11b595ce2f779653f398550ef9be3ef8fc01a90273a6402e58bc802c6964fe8a",
+      "as_read": {
+        "exact": 0.1026,
+        "within_2": 0.3077,
+        "symbol_recall": 0.5028,
+        "relation_recall": 0.7224
+      },
+      "decimal_merged": {
+        "exact": 0.1026,
+        "within_2": 0.3077,
+        "symbol_recall": 0.5028,
+        "relation_recall": 0.7224
+      }
+    },
+    "m8.11d": {
+      "models": "r05/9",
+      "pairs_sha256": "16fae4516f05b28568a30eced6445c4ac517b7e3b2c36091f97a08a3d20dfe4f",
+      "context_sha256": "d75180d6e02f5bb99cf072cd2a3506c3abe8f1d30ca1fad75fbb84b6d7e61367",
+      "as_read": {
+        "exact": 0.3077,
+        "within_2": 0.6154,
+        "symbol_recall": 0.7275,
+        "relation_recall": 0.8549
+      },
+      "decimal_merged": {
+        "exact": 0.3077,
+        "within_2": 0.6154,
+        "symbol_recall": 0.7275,
+        "relation_recall": 0.8549
+      }
+    }
+  }
+}

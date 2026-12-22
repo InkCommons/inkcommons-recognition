@@ -7,12 +7,22 @@
 <base href="{{BASE}}">
 <title>InkCommons intake</title>
 <link rel="stylesheet" href="app.css">
-<script src="app.js" defer></script>
+<script src="app.js"></script>
 </head>
 <body>
 <header>
   <h1 data-i18n="title">InkCommons intake</h1>
-  <nav><button type="button" id="lang" data-i18n="other">Français</button></nav>
+  <nav>
+    <button type="button" id="forget" data-i18n="forget" hidden>Forget token</button>
+    <a id="logout" href="{{LOGOUT}}" data-i18n="signOut" hidden>Sign out</a>
+    <label class="theme"><span data-i18n="theme">Theme</span>
+      <select id="theme">
+        <option value="auto" data-i18n="themeAuto">Auto</option>
+        <option value="light" data-i18n="themeLight">Light</option>
+        <option value="dark" data-i18n="themeDark">Dark</option>
+      </select></label>
+    <button type="button" id="lang" data-i18n="other">Français</button>
+  </nav>
 </header>
 <main>
   <section id="login">
@@ -27,12 +37,35 @@
   </section>
   <section id="upload" hidden>
     <p id="who"></p>
-    <h2 data-i18n="upload">Upload capture ZIPs</h2>
+    <h2 data-i18n="upload">Upload capture ZIPs or InkML files</h2>
     <div id="drop" tabindex="0">
       <p data-i18n="drop">Drop ZIPs here, or</p>
       <label class="button"><span data-i18n="choose">choose files</span>
-        <input type="file" id="files" accept=".zip,application/zip" multiple></label>
+        <input type="file" id="files" accept=".zip,application/zip,.inkml,application/inkml+xml" multiple></label>
     </div>
+    <form id="zip-batch" autocomplete="off">
+      <div aria-live="polite">
+        <p id="pending-title" data-i18n="pendingZips" hidden>ZIPs ready to send</p>
+        <ul id="pending-zips" hidden></ul>
+      </div>
+      <fieldset id="sender">
+        <legend data-i18n="sender">Sender of the e-mail (optional)</legend>
+        <label><span data-i18n="senderFrom">Sender address</span>
+          <input type="email" pattern="[^.@]+([.][^.@]+)*@.+[.][a-zA-Z]{2,}" id="sender-from" spellcheck="false" autocapitalize="off" autocomplete="off" maxlength="254"></label>
+        <label><span data-i18n="senderReceived">Date received</span>
+          <input type="date" id="sender-received"></label>
+        <label><span data-i18n="senderSubject">Subject</span>
+          <input type="text" id="sender-subject" autocomplete="off" maxlength="300"></label>
+        <label><span data-i18n="senderNotice">Notice version</span>
+          <input type="text" id="sender-notice" autocomplete="off" maxlength="16" size="6"></label>
+        <p data-i18n="senderHelp">Select ZIPs, then check the sender before sending. These details apply to every ZIP listed above and stay in the private consent register. You can add a missing address later on the capture page.</p>
+      </fieldset>
+      <p id="batch-actions" hidden>
+        <button id="submit-zips" type="submit" data-i18n="sendWithout">Send without an address</button>
+        <button id="cancel-zips" type="button" data-i18n="cancelZips">Cancel selection</button>
+      </p>
+    </form>
+    <div id="raw-forms"></div>
     <table id="results" hidden>
       <thead><tr><th data-i18n="file">File</th><th data-i18n="status">Status</th>
         <th data-i18n="samples">Samples</th><th data-i18n="reasons">Reasons</th>
@@ -41,14 +74,123 @@
     </table>
     <h2 data-i18n="recent">Recent ingests</h2>
     <div id="totals"></div>
+    <details id="writers"><summary data-i18n="writerCoverage">Writer profile coverage</summary>
+      <p data-i18n="writerCoverageHelp">Private counts. A report outside this page merges groups under 5 writers into “other”.</p>
+      <div id="writer-tables"></div></details>
     <table id="recent">
-      <thead><tr><th data-i18n="at">Time (UTC)</th><th data-i18n="status">Status</th>
+      <thead><tr><th data-i18n="at">Time</th><th data-i18n="status">Status</th>
         <th data-i18n="kind">Kind</th><th data-i18n="samples">Samples</th><th data-i18n="uses">Uses</th>
         <th data-i18n="input">Input</th><th data-i18n="by">By</th><th data-i18n="destination">Folder</th></tr></thead>
       <tbody></tbody>
     </table>
   </section>
+  <nav id="views" hidden>
+    <a href="#/" data-i18n="intake">Intake</a>
+    <a href="#/captures" data-i18n="captures">Captures</a>
+  </nav>
+  <section id="list" hidden>
+    <h2 data-i18n="captures">Captures</h2>
+    <table id="capture-list">
+      <thead><tr><th data-i18n="capture">Capture</th><th data-i18n="kind">Kind</th><th data-i18n="set">Set</th>
+        <th data-i18n="samples">Samples</th><th data-i18n="uses">Uses</th><th data-i18n="input">Input</th>
+        <th data-i18n="capturedAt" data-sort="captured">Captured</th><th data-i18n="receivedAt" data-sort="received">Received</th>
+        <th data-i18n="decisionAt" data-sort="decision">Decision</th><th data-i18n="analysedAt" data-sort="analysed">Analysed</th></tr></thead>
+      <tbody></tbody>
+    </table>
+    <p class="pager" id="list-pager"></p>
+  </section>
+  <section id="detail" hidden>
+    <p><a href="#/captures" data-i18n="back">← Captures</a></p>
+    <h2 id="detail-title"></h2>
+    <p id="detail-error" class="error" role="alert"></p>
+    <details id="add-sender" hidden>
+      <summary data-i18n="addSender">Add sender address</summary>
+      <form id="capture-sender" autocomplete="off">
+        <p class="muted" id="sender-scope"></p>
+        <label><span data-i18n="senderFrom">Sender address</span>
+          <input type="email" pattern="[^.@]+([.][^.@]+)*@.+[.][a-zA-Z]{2,}" id="capture-from" required maxlength="254" autocomplete="off"
+                 autocapitalize="off" spellcheck="false" aria-describedby="sender-scope"></label>
+        <button id="save-sender" type="submit" data-i18n="saveSender">Save address</button>
+        <p id="sender-error" class="error" role="alert"></p>
+      </form>
+    </details>
+    <p id="sender-saved" role="status" class="badge" hidden data-i18n="senderSaved">Sender address recorded</p>
+    <dl id="dates" class="dates"></dl>
+    <dl id="meta"></dl>
+    <h3 data-i18n="analysis">Analysis</h3>
+    <div id="analysis">
+      <button type="button" id="analyse" data-i18n="analyse">Analyse</button>
+      <progress id="progress" max="1" value="0" hidden></progress>
+      <span id="analysis-state"></span>
+      <table id="aggregates" hidden>
+        <thead><tr><th data-i18n="model">Model</th><th data-i18n="samples">Samples</th><th data-i18n="exact">Exact</th>
+          <th id="metric-head">CER</th><th data-i18n="inNbest">In n-best</th><th data-i18n="byType">By reading type</th>
+          <th data-i18n="errorTypes">Error types</th></tr></thead>
+        <tbody></tbody>
+      </table>
+      <div id="diagnostic" hidden></div>
+    </div>
+    <h3 data-i18n="routing">Routing</h3>
+    <div id="routing">
+      <p id="route-counts"></p>
+      <p id="route-rules"></p>
+      <p>
+        <label><span data-i18n="applyTo">Apply to</span>
+          <select id="route-scope">
+            <option value="selected" data-i18n="selectedSamples">selected samples</option>
+            <option value="all" data-i18n="allSamples">the whole capture</option>
+          </select></label>
+        <label><span data-i18n="split">Split</span>
+          <select id="route-split"><option value="" data-i18n="chooseSplit">choose…</option></select></label>
+        <label><span data-i18n="note">Note</span> <input id="route-note" maxlength="200" size="24"></label>
+      </p>
+      <p class="actions">
+        <button type="button" data-route="eval" data-i18n="routeEval">Evaluate</button>
+        <button type="button" data-route="train" data-i18n="routeTrain">Mark for training</button>
+        <button type="button" data-route="exclude" data-i18n="routeExclude">Exclude</button>
+        <button type="button" data-route="clear" data-i18n="routeClear">Clear route</button>
+        <button type="button" id="select-page" data-i18n="selectPage">Select this page</button>
+        <span id="route-result" role="status"></span>
+      </p>
+    </div>
+    <p class="pager" id="sample-pager"></p>
+    <p class="replay-bar" id="replay-bar">
+      <button type="button" id="replay-all" data-i18n="replayAll">Replay all</button>
+      <label><input type="checkbox" id="replay-sequence"> <span data-i18n="inSequence">in sequence</span></label>
+      <span class="replay-settings"></span>
+    </p>
+    <div id="grid"></div>
+    <p class="pager" id="sample-pager-bottom"></p>
+  </section>
 </main>
+<dialog id="viewer" aria-labelledby="viewer-title">
+  <header>
+    <h2 id="viewer-title"></h2>
+    <button type="button" id="viewer-close" data-i18n="close">Close</button>
+  </header>
+  <div id="viewer-reference"></div>
+  <p id="viewer-written" class="muted"></p>
+  <div id="viewer-ink" class="ink large"></div>
+  <p class="replay-controls">
+    <button type="button" id="viewer-play" data-i18n="replay">Replay</button>
+    <button type="button" id="viewer-restart" data-i18n="restart">Restart</button>
+    <input type="range" id="viewer-scrub" min="0" max="1" step="1" value="1">
+    <span id="viewer-time" class="muted"></span>
+  </p>
+  <p class="replay-controls">
+    <span class="replay-settings"></span>
+    <label><input type="checkbox" id="viewer-order"> <span data-i18n="strokeOrder">stroke order</span></label>
+    <label id="viewer-boxes-label" hidden><input type="checkbox" id="viewer-boxes" checked> <span data-i18n="lineBoxes">line boxes</span></label>
+    <span id="viewer-untimed" class="untimed" data-i18n="untimed" hidden></span>
+  </p>
+  <div id="viewer-lines" hidden></div>
+  <p class="muted" data-i18n="spaceHelp">Space: play or pause.</p>
+  <table id="viewer-strokes">
+    <thead><tr><th data-i18n="stroke">Stroke</th><th data-i18n="start">Start</th><th data-i18n="duration">Duration</th>
+      <th data-i18n="points">Points</th><th data-i18n="gapBefore">Pen up before</th></tr></thead>
+    <tbody></tbody>
+  </table>
+</dialog>
 <footer><p data-i18n="privacy">Private service. Nothing leaves this machine. Publication of any ink needs a separate explicit go.</p></footer>
 </body>
 </html>

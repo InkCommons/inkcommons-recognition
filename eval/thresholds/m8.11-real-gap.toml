@@ -1,0 +1,119 @@
+# M8.11: closing the gap between synthetic and real maths ink.
+#
+# Rules and acceptance thresholds, committed before any training of the arms
+# below. Every choice (arm, seed, checkpoint, threshold) is made on validation
+# data only. The real test set (inkcommons-volunteer-math, prompt list v1,
+# split `test`, 40 formulas) is held out: nothing is trained, tuned, selected
+# or thresholded on it. It is scored exactly once, at the end, with the winner
+# and the baseline, by `scripts/m8.11.sh test`.
+#
+# Driver: scripts/m8.11.sh (train, validate, dev, select, test). Selection:
+# ml/scripts/m8_11_select.jl, which applies the rules of this file to the
+# validation results and writes the winner.
+
+[data]
+# Synthetic training corpora (inksynth math, 10,000 pages each).
+baseline_corpus = "data/synth/math.toml"            # math-v1, as M8.7 to M8.9
+realism_corpus = "data/synth/math-realism.toml"     # math-realism-v1: same pages, realism variations
+# Real human symbols, ODbL 1.0, approved for training with commercial use.
+# Only its `train` split is used for training. Its `valid` split is
+# validation, its `test` split is not used by M8.11.
+detexify = "detexify-data"
+detexify_train_split = "train"
+
+[arms]
+# Pair model features / context model features (+ extra context rows).
+baseline = { pairs = "math-v1", context = "math-v1" }
+a = { pairs = "math-realism-v1", context = "math-realism-v1" }
+b = { pairs = "math-v1", context = "math-v1", extra_context = "detexify-v1:train" }
+ab = { pairs = "math-realism-v1", context = "math-realism-v1", extra_context = "detexify-v1:train" }
+
+[training]
+# Same model and loop as M8.8 (symbol-mlp-v1, two hidden layers of 256 units),
+# so the size stays that of M8.8 (pairs 349 KB + context 501 KB, within the
+# 1 MiB model budget of the M8.10 report and ADR 0033).
+seeds = [7, 8, 9]
+pairs = { epochs = 40, patience = 6, batch_size = 1024, rate = 0.001, hidden = 256 }
+context = { epochs = 40, patience = 6, batch_size = 256, rate = 0.001, hidden = 256 }
+# Checkpoint: the epoch with the best top-1 on the valid split of the arm's
+# own synthetic training corpus (hand anglaise), as in M8.8. Detexify rows
+# are added to training as they are, with the same class weighting
+# ((mean / count)^0.5 over the merged counts); no mixing weight is tuned.
+# The B arms reuse the pair models of the arms with the same pair features
+# (B uses baseline pairs, A+B uses A pairs), seed for seed.
+
+[validation]
+# Every arm and seed is read end to end (math-recognize --candidates 5) on:
+synthetic = "math-v1:valid"                  # V1, hand anglaise, engine layout
+realism = "math-realism-valid-v1:valid"      # V2, hand anglaise, data/synth/math-realism-valid.toml
+# and its context model is scored on isolated real symbols:
+detexify = "detexify-v1-pairs:valid"         # V3, top-1 over all 118 classes
+# The realism validation corpus has another seed than the training corpora
+# and wider realism bounds, frozen with this file. Its valid pages share no
+# formula with any training page (content split, split_seed 1729).
+#
+# Real dev set (V4): the second session of the maintainer, prompt list v2
+# (d01-d40), formulas distinct from the test list v1, loaded as the `dev`
+# split of inkcommons-volunteer-math (named `valid` in that corpus, PR #169).
+# When it is available,
+# `scripts/m8.11.sh dev` reads it with every arm and seed and the selection
+# below uses it. Until then the selection runs without it, and the report
+# says which rule chose the winner.
+real_dev = "inkcommons-volunteer-math:valid"
+
+[selection]
+# Scores per arm are means over its three seeds.
+# 1. Guard: an arm whose V1 exact rate is more than 2.0 points below the
+#    baseline arm's V1 exact rate is not eligible (it would trade the clean
+#    synthetic case for the noisy one).
+v1_max_drop_points = 2.0
+# 2. Score without dev: S = mean(V2 exact rate, V3 top-1).
+#    Score with dev:    S = mean(V2 exact rate,
+#                            V4 symbol recall, V4 relation recall, V4 within-2 rate),
+#    V4 by layout as in the M8.14 report. Symbol and relation recall are used
+#    because 40 formulas give too coarse an exact rate.
+# 3. Winner: the eligible arm with the highest S. When two arms are within
+#    1.0 point of S, the one with fewer training sources wins (baseline <
+#    a = b < ab), then the higher V2 exact rate.
+tie_points = 1.0
+# 4. Released checkpoint: the winner's seed with the highest S (same formula,
+#    per seed). The other two seeds are reported for spread.
+
+[acceptance]
+# On validation, the winner must reach, against the baseline arm (means over
+# seeds):
+v1_exact_min = 0.90                  # baseline M8.9 with 5 candidates: 0.9534
+v2_exact_gain_min_points = 10.0      # realism validation, exact rate
+v3_top1_min = 0.55                   # Detexify valid; M8.8 context is expected near the M8.7 0.48
+# If no arm meets these, the report says so and the PR proposes no model.
+#
+# Real test, read once with the winner and with the M8.8 baseline (pairs
+# dcbc1e70..., context 93bb65d4..., the models of the M8.14 report). The
+# report gives the M8.14 tables (overall, by family, by error kind). An
+# improvement is claimed only if the winner reads at least 4 more formulas
+# within two errors than the baseline (5 of 40 in M8.14) and its symbol
+# recall is at least 10 points higher (34.02% in M8.14). These thresholds
+# decide the wording of the report, not the choice of model.
+test_within2_gain_min = 4
+test_symbol_recall_gain_min_points = 10.0
+
+[isolated_symbols]
+# Side measurement, not part of the reader nor of the selection: the M8.7
+# isolated symbol classifier retrained on math-v1-symbols plus the Detexify
+# train split (math-symbols features), seeds 7, 8 and 9, scored on Detexify
+# valid against M8.7 (ce6db4cc..., 47.90% top-1 on valid in the M8.6 report).
+features = "math-v1-symbols"
+extra_train = "detexify-v1-symbols:train"
+seeds = [7, 8, 9]
+
+# Amendment 1, 2026-12-19, committed after the real dev set arrived and
+# before any arm was trained or any score on the dev set was read:
+# Detexify has no user IDs and is split per sample, so its valid split shares
+# writers with its train split. V3 therefore favours the arms that train on
+# Detexify (B, A+B) beyond what new writers would show. With the real dev set,
+# V3 leaves the selection score S (rule 2 above) and stays an acceptance
+# threshold (v3_top1_min) and a reported number. Without dev, rule 2 is
+# unchanged. The dev set (inkcommons-volunteer-math `valid`, list v2, 40
+# formulas, ZIP SHA-256 f7a46833...) is used for selection only, never for
+# training.
+amendment_1 = "V3 out of S when V4 exists"

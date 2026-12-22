@@ -51,7 +51,9 @@ using InkCommonsML: parse_math_result, parse_math_annotation, validate_math_resu
         for mutation in [
             o -> o["kind"] = "text",
             o -> o["version"] = 2,
-            o -> o["vocabulary"] = "inkcommons-math/2",
+            o -> o["vocabulary"] = "inkcommons-math/3",
+            o -> o["candidates"][1]["symbols"][1]["alternatives"] =
+                [Dict("label" => "\\forall", "score" => 0.0)],
             o -> o["extra"] = 1,
             o -> o["model"]["id"] = " ",
             o -> o["candidates"][2]["score"] = 0.9,
@@ -79,6 +81,28 @@ using InkCommonsML: parse_math_result, parse_math_annotation, validate_math_resu
             mutation(doc)
             @test_throws ArgumentError parse_math_result(JSON.json(doc))
         end
+    end
+
+    @testset "Vocabulary v2" begin
+        # A v1 result is a valid v2 result, and v2 labels need v2 (ADR 0039).
+        doc = JSON.parse(example("math-result.v1.json"))
+        doc["vocabulary"] = "inkcommons-math/2"
+        doc["candidates"][1]["symbols"][1]["alternatives"] = [Dict("label" => "\\forall", "score" => 0.0)]
+        @test parse_math_result(JSON.json(doc)).vocabulary == "inkcommons-math/2"
+        rel(p, c, r) = MathRelation(p, c, r)
+        arrow = "\\overrightarrow"
+        @test math_latex(math_graph([arrow, "u"], [rel(0, 1, "Below")])) == "\\vec { u }"
+        @test math_latex(math_graph([arrow, "A", "B"], [rel(0, 1, "Below"), rel(1, 2, "Right")])) ==
+              "\\overrightarrow { A B }"
+        @test math_latex(math_graph(["\\underline", "x"], [rel(0, 1, "Above")])) == "\\underline { x }"
+        @test_throws ArgumentError math_graph([arrow], MathRelation[])
+        @test_throws ArgumentError math_graph([arrow, "u"], [rel(0, 1, "Above")])
+        @test_throws ArgumentError math_graph(["\\underline", "u"], [rel(0, 1, "Below")])
+        @test_throws ArgumentError math_graph(["-", "z"], [rel(0, 1, "Below")])
+        @test_throws ArgumentError math_graph(["\\forall"], MathRelation[]; vocabulary = "inkcommons-math/1")
+        @test length(MATH_SYMBOLS) == 182
+        @test MATH_SYMBOLS[174] == ("\\mathbb{N}" => ("ℕ", "mi"))
+        @test last(MATH_SYMBOLS) == ("\\arg" => ("arg", "mi"))
     end
 
     @testset "Canonical relations" begin

@@ -1,7 +1,8 @@
-# Maths vocabulary, LaTeX subset and label graphs v1
+# Maths vocabulary, LaTeX subset and label graphs v1 and v2
 
 - Task: [M8.3 · #102](https://github.com/InkCommons/inkcommons-recognition/issues/102)
-- Decision: [ADR 0022](../adr/0022-mathematical-expressions-scope.md)
+- Decision: [ADR 0022](../adr/0022-mathematical-expressions-scope.md),
+  v2: [ADR 0039](../adr/0039-math-vocabulary-v2.md)
 - Implementation: [`crates/math`](../../crates/math) (`inkcommons-math`)
 
 These formats are internal to InkCommons maths work. Formula generation
@@ -97,10 +98,28 @@ character:
 | `\lbrace`, `\rbrace` | `\{`, `\}` |
 | `\vert`, `\mid` | `\|` |
 | `\prime`, `′` | `'` |
+| `\doubleprime`, `″` | `{ ' ' }`, so `f^\doubleprime` is `f ^ { ' ' }` |
 | `\varepsilon`, `\varphi` | `\epsilon`, `\phi` |
 | `−` (U+2212), en dash (U+2013) | `-` |
 | `± × ÷ · ⋅ ≈ ∞ ∑ ∏ ∫` | `\pm \times \div \cdot \cdot \approx \infty \sum \prod \int` |
 | Greek letters of the table, as characters | their command |
+| `\lvert`, `\rvert` | `\|` |
+| `\longrightarrow` | `\to` |
+| `\leqslant`, `\geqslant` | `\leq`, `\geq` |
+| `\cdotp`, `\centerdot` | `\cdot` |
+| `\exponentialE`, `\imaginaryI`, `\differentialD` | `e`, `i`, `d` |
+| `\Alpha \Beta \Epsilon \Zeta \Eta \Iota \Kappa \Mu \Nu \Omicron \Rho \Tau \Chi` and the characters `Α Β Ε Ζ Η Ι Κ Μ Ν Ο Ρ Τ Χ` | the Latin capital drawn the same: `A B E Z H I K M N O P T X` |
+| `\omicron`, `ο` | `o` |
+| `\char"0391`, `\char913` | the character with that code point, then as above |
+| `\operatorname{sin}`, `\mathrm{ln}`, `\mathit{exp}` | the function symbol `\sin`, `\ln`, `\exp` (also `\lim`) |
+| `\mathrm{d}`, `\mathit x`, `\mathrm{\Delta}` | the content, read as usual: `d`, `x`, `\Delta` |
+
+Greek capitals that look like Latin ones are not separate symbols: ink
+cannot tell them apart, so they read as Latin capitals. The formula editor's
+on-screen maths keyboard writes them as `\char"0391` and so on, and its
+differential d as `\mathrm{d}`. `\mathrm`, `\mathit` and `\operatorname`
+around any other word, `\mathrm{abs}` or `\operatorname{arcsin}`, are
+rejected rather than read as separate letters.
 
 Rules:
 
@@ -118,7 +137,8 @@ Rules:
 
 Matrices, systems, `cases`, accents, vector arrows, `\text` and other
 constructs outside the [initial scope](../adr/0022-mathematical-expressions-scope.md#1-scope)
-are rejected. They are not dropped silently.
+are rejected by v1. v2 reads vector arrows, `\overline` and `\underline`
+([below](#vocabulary-v2)). They are not dropped silently.
 
 ## Canonical LaTeX
 
@@ -223,8 +243,118 @@ R, s2, s3, Right, 1.0
 Using this format does not imply using CROHME data. Both CROHME and
 MathWriting are rejected in [`data/datasets.toml`](../../data/datasets.toml).
 
+## Vocabulary v2
+
+Vocabulary v2 (`inkcommons-math/2`, [ADR 0039](../adr/0039-math-vocabulary-v2.md),
+task M8.12) is the current version. It is a superset of v1: the 118 symbols
+above keep their order and spellings, and 64 symbols follow them, 182 in
+all: 55 from the start, then 9 by [amendment 1](../adr/0039-math-vocabulary-v2.md#amendment-1)
+(2026-12-20, before any v2 model), at indices 173 to 181. A v1 label graph is a valid v2 graph. A model declares the version of
+its output layer in its result (`vocabulary`); a v1 result is also a valid
+v2 result.
+
+| Class | Count | Labels |
+| --- | --- | --- |
+| Decoration | 4 | `\overrightarrow \overleftarrow \overline \underline` |
+| Delimiter | 2 | `\lVert \rVert` (norm bars) |
+| Operator | 6 | `\wedge \cup \cap \complement \partial`, `*` (amendment 1) |
+| Relation | 12 | `\perp \Rightarrow \Leftarrow \Leftrightarrow \leftarrow \leftrightarrow \in \notin \ni \not\ni \subset \subseteq` |
+| Logic | 4 | `\exists \nexists \forall \neg` |
+| Latin | 3 | `\imath \jmath` (dotless, for unit vectors), `\ell` (ℓ, amendment 1) |
+| Set | 6 | `\mathbb{N} \mathbb{Z} \mathbb{D} \mathbb{Q} \mathbb{R} \mathbb{C}` (ℕ ℤ 𝔻 ℚ ℝ ℂ, amendment 1) |
+| Large operator | 1 | `\iint` (limits like `\int`) |
+| Function | 4 | `\arcsin \arccos \arctan`, `\arg` (amendment 1) |
+| Punctuation | 2 | `; :` |
+| Greek | 20 | `\zeta \eta \iota \kappa \nu \xi \upsilon \chi \psi \vartheta \varpi \varrho \varsigma \Gamma \Theta \Lambda \Xi \Upsilon \Phi \Psi` |
+
+The exact order is the table in `crates/math/src/vocabulary.rs` (and the
+label list of `schema/math-result.v1.json`). `\not\ni`, `\notin` and
+`\nexists` are one symbol each, whose ink has several strokes, like `\neq`.
+
+A number set is one symbol and one canonical token, `\mathbb{R}`, written
+without spaces like `\not\ni`: canonical LaTeX separates tokens with
+spaces, so `\mathbb R` would read as two tokens, and `\mathbb{R}` is also
+valid LaTeX and the label of the cursive engine. The class `Set` keeps the
+number sets apart from letters: they are operands, never variable names.
+Their scripts are ordinary `Sub` and `Sup` relations,
+`\mathbb{R} _ { + } ^ { * }`, and the structure checks accept a lone sign
+as the script of a set.
+`\arg` is a function name like `\sin` and takes an argument.
+
+### Decorations
+
+A decoration is one symbol over or under a group, a new layout node:
+
+```text
+atom       = … | decoration
+decoration = ("\vec" | "\overrightarrow" | "\overleftarrow" | "\overline"
+             | "\underline" | "\mathbf" | "\boldsymbol") argument
+```
+
+In the label graph the decoration links to the first symbol of its group by
+`Below` (`\overrightarrow`, `\overleftarrow`, `\overline`) or `Above`
+(`\underline`). Scripts attach to the decorated group, by `Sub` and `Sup`
+on the decoration: `\vec { e } _ { x }`. Reading order is the decoration,
+its group, then its subscript and superscript. In MathML the group and the
+mark form `<mover accent="true">` (`<munder accentunder="true">` for the
+underline), the mark carrying `data-symbol`.
+
+The ink of a short and a long arrow is the same gesture, so there is one
+label, `\overrightarrow`. Canonical LaTeX writes `\vec { u }` when the
+group has one symbol and `\overrightarrow { A B }` otherwise.
+
+Validity rules, in addition to those of v1:
+
+- a decoration has its group (`Below`, or `Above` for `\underline`), not
+  the other one, and no `Inside`; it may have `Sub` and `Sup`;
+- `\iint`, like `\int`, may have `Above` and `Below` limits, which map to
+  the canonical `Sub` and `Sup`;
+- `-` keeps its v1 rule: a bar with only `Below` is an incomplete fraction,
+  not an overline.
+
+### Input spellings of v2
+
+Read on input, never written:
+
+| Input | Canonical |
+| --- | --- |
+| `\vec{AB}`, `\overrightarrow{u}` | `\overrightarrow { A B }`, `\vec { u }` |
+| `\mathbf{u}`, `\boldsymbol{u}`, `\vec{\mathbf{u}}` | `\vec { u }` (bold has no handwritten form: a bold letter is a vector) |
+| `\|`, `\Vert`, `‖` | `\lVert` when no norm is open, then `\rVert`; after `\left` and `\right`, as they say |
+| `\vec{i}`, `\vec{j}` | `\vec { \imath }`, `\vec { \jmath }` |
+| `\lnot`, `\owns`, `\not\owns`, `\not\in`, `\not\exists`, `\not=` | `\neg`, `\ni`, `\not\ni`, `\notin`, `\nexists`, `\neq` |
+| `\larr`, `\gets`, `\lArr`, `\impliedby`, `\lrarr`, `\lrArr`, `\iff`, `\implies`, `\land`, `\colon` | `\leftarrow`, `\leftarrow`, `\Leftarrow`, `\Leftarrow`, `\leftrightarrow`, `\Leftrightarrow`, `\Leftrightarrow`, `\Rightarrow`, `\wedge`, `:` |
+| `\operatorname{arcsin}` and the like | `\arcsin` |
+| `\mathbb R`, `\mathbb{ R }`, `\R` (and `\N \Z \D \Q \C`) | `\mathbb{R}` (and the other sets) |
+| `\ast`, `∗` | `*` |
+| `ϵ`, `ϕ` and the Unicode characters of the new symbols | their command |
+| `^{\prime}`, `^{\prime\prime}`, `^{\doubleprime}` | primes after the base, `f '` |
+
+The prime rule is the only canonical change: v1 reads `f^\prime` as
+`f ^ { ' }`, v2 as `f '`, as handwriting is read. `\;` and `\:` stay
+spacing commands; the symbols are the characters `;` and `:`.
+
+### Reading earlier references
+
+`latex::parse` and `latex::normalize` read v2. `latex::parse_version`
+reads a version exactly as specified: v1 rejects every v2 command and
+character, and keeps the v1 prime form. A prompt list is normalised under
+the version it was written for (`inkrec math-prompts`: lists math-v1 to
+math-v4 and math-eval-v1 are v1, later lists v2). No current list has a
+prime superscript, so their canonical forms are the same under both.
+
+Corpus manifests name their vocabulary; feature extraction for training
+(`inkrec math-symbols`, `math-pairs`) uses its classes, so a v1 corpus
+still trains a 118-class model.
+
+Out of v2 ([ADR 0039](../adr/0039-math-vocabulary-v2.md#5-out-of-v2)):
+column vectors and matrices, bold on output, `\varkappa`, `\varUpsilon`,
+Ɛ, and separate classes for `\varepsilon` and `\varphi` (`*` was out
+of v2 until amendment 1). `\mathbb` of any other letter is rejected, and
+`\mathbf{R}` stays a vector: bold has no handwritten form.
+
 ## Versioning
 
-This is vocabulary v1. Adding a symbol at the end of the list, or an alias, is compatible.
+This spec defines vocabularies v1 and v2. Adding a symbol at the end of the list, or an alias, is compatible.
 Removing or renaming a symbol, changing a canonical spelling or a relation
 mapping is not, and needs a new version and a note in the ADR log.

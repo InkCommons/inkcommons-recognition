@@ -33,6 +33,12 @@ cargo run --locked -p inkcommons-eval -- math-prompts data/prompts/math-v1.toml 
   ../inkcommons.github.io/recognition/capture/math-prompts.js
 cargo run --locked -p inkcommons-eval -- math-prompts data/prompts/math-v2.toml \
   ../inkcommons.github.io/recognition/capture/math-prompts-v2.js
+cargo run --locked -p inkcommons-eval -- math-prompts data/prompts/math-v3.toml \
+  ../inkcommons.github.io/recognition/capture/math-prompts-v3.js
+cargo run --locked -p inkcommons-eval -- math-prompts data/prompts/math-v4.toml \
+  ../inkcommons.github.io/recognition/capture/math-prompts-v4.js
+cargo run --locked -p inkcommons-eval -- math-prompts data/prompts/math-v5.toml \
+  ../inkcommons.github.io/recognition/capture/math-prompts-v5.js
 ```
 
 The module records the SHA-256 of the TOML source. Regenerate and commit it
@@ -46,6 +52,81 @@ tests), and none only renumbers a list 1 formula. Sessions written from list 1
 written from list 2 ("Set 2 (dev)") form the **dev** split, named `valid`
 as in the rest of this repository, for M8.11. The page offers Set 2 by
 default, and `?set=1` or `?set=2` selects a set in the address.
+
+**List 3, the M8.11b test.** [`math-v3.toml`](../../data/prompts/math-v3.toml)
+holds 40 more formulas, `t01` to `t40`, over the same topics in the same
+proportions as list 2, with no canonical form shared with lists 1 and 2.
+List 1 was read once, as the M8.11 test, and is not read again; list 3
+("Set 3 (test)") is the final test of M8.11b. Its sessions also go to the
+**test** split: `inkrec math-recognize ... test OUT --list 3` reads only the
+list 3 formulas of that split, and `scripts/m8.11b.sh test` reads them once.
+
+**List 4, the M8.11e held-out list, dev and test in one list.**
+[`math-v4.toml`](../../data/prompts/math-v4.toml) (CC0) holds 60 formulas,
+`u01` to `u60`, weighted towards integrals with bounds and `dt`, named
+functions (`\sin`, `\cos`, `\tan`, `\ln`, `\log`, `\exp`), Greek letters
+and capitals in fractions, plus ordinary school and college formulas. Each
+prompt has its own `split`: the 20 `dev` prompts (`u01` to `u20`) go to the
+**dev** split (`valid`), the 40 `test` prompts (`u21` to `u60`) to **test**.
+The tests check that no canonical form is shared with lists 1 to 3, the
+Evaluate list, or any line the synthetic formula templates draw, so neither
+synthetic training ink nor a LaTeX prior built from it contains them. The
+site copy names each prompt's split. In the intake a list 4 capture counts
+as test when any sample is on a test prompt (read once only, never
+analysed from the page), else as dev, as multi-line captures do; each
+sample is routed to the split of its prompt, and the corpus converter puts
+each sample in that split. `inkrec math-recognize ... test OUT --list 4`
+reads only the list 4 test formulas.
+
+**List 5, the broad maths diagnostic list.**
+[`math-v5.toml`](../../data/prompts/math-v5.toml) (CC0) holds 59 formulas,
+`g01` to `g59`, written in one session ("Set 5: maths diagnostic" on the
+capture page, `?set=5`). It shows where a model fails, by kind of formula;
+it does not drive model selection. Each prompt carries three tags besides
+its split:
+
+| Tag | Values |
+| --- | --- |
+| `category` | `lookalikes` (147 + 9 = 156, z = 2, b = 6, l = 1, 9!), `exponents`, `relations`, `functions`, `physics` (step 5); `fractions-roots`, `big-operators`, `control` (about 5 %) (step 6); `logic` (quantified sentences), `vectors-sets` (step 7) |
+| `step` | the step of the contributor's writing path: 5 simple formulas, 6 structured formulas, 7 mathematical sentences; fixed by the category |
+| `vocabulary` | `v1` or `v2`, the [maths vocabulary](../adr/0039-math-vocabulary-v2.md) the formula needs: a v1 model cannot read a v2 formula, so reports keep them apart |
+
+The tests check every tag (the vocabulary against the canonicaliser), the
+writing order (steps 5, 6, 7), each category in both splits, and that no
+canonical form is shared with lists 1 to 4 or the Evaluate list. References
+are canonical in vocabulary v2. Symbols outside v2 are not written: sets are
+capitals (`E`, `I`, `A`) rather than `\mathbb{R}`, a limit is `L` rather
+than `\ell`, and there is no `\text`.
+
+As in list 4, each prompt has its own split: 21 `dev` and 38 `test`
+prompts, routed the same way by the intake and the corpus converter. Unlike
+other test captures, a list 5 capture is analysed from the inkinbox page,
+on its **dev samples only**: the readings are scored per category, step
+and vocabulary (`by_category`, `by_step`, `by_vocabulary` in the
+aggregates). Its test samples are never read there; they stay read once,
+for a final report. Grammar 2 (M8.11e) and its LaTeX prior are left as
+registered; later grammars leave the list 5 formulas out
+(`diagnostic_held_out` in `crates/synth`).
+
+**The Evaluate page's list, never test or dev.**
+[`math-eval-v1.toml`](../../data/prompts/math-eval-v1.toml) (CC0) holds 40
+short school and college formulas, `e01` to `e40`, for the **Math formulas**
+set of the website's Evaluate recognition page. Writers see these prompts
+while testing the reader, so the list is separate: its manifest identifier is
+`inkcommons-math-eval-prompts` (version 1, short name `math-eval-v1`), no
+canonical form is shared with lists 1 to 3 (checked by the tests), and its
+sessions go to their own split, **`eval-extra`**. `inkrec math-recognize`
+reads only `train`, `valid` and `test`, so `eval-extra` is never used for
+model selection or testing. In the private intake, these sessions may be
+routed to `eval-private` or, with the contributor's training consent, to
+training ([registry.md](registry.md)). The Evaluate page writes the same ZIP format as
+the capture page, with this list in `prompts`. Its site copy is generated as
+for the other lists:
+
+```sh
+cargo run --locked -p inkcommons-eval -- math-prompts data/prompts/math-eval-v1.toml \
+  ../inkcommons.github.io/recognition/evaluate/math-eval-prompts.js
+```
 
 ## Consent, licence and confirmation
 
@@ -98,7 +179,10 @@ in the dialect of the word capture (ADR 0019):
   "samples": [
     { "id": "formula-0001", "file": "formula-0001.inkml", "prompt": "m04",
       "latex": "x ^ { 2 } - 5 x + 6 = 0", "confirmed": true, "pointerTypes": ["pen"],
-      "pressure": { "min": 0.12, "max": 0.71 } }
+      "pressure": { "min": 0.12, "max": 0.71 },
+      "guides": { "xHeight": 40, "lineHeight": 153.85, "baselineY": 107.7, "unit": "CSS px" },
+      "lang": "fr", "model_shown": false,
+      "startedAt": "2026-12-19T17:17:15.851Z", "endedAt": "2026-12-19T17:17:16.402Z" }
   ]
 }
 ```
@@ -109,6 +193,47 @@ point at the end of each stroke) are left out, and a sample with only such
 points gives 0 to 0. The loader checks it against the InkML when present, with
 the same rule (`Ink::pressure_range`), and also accepts the earlier
 definition that included lift points.
+`guides` (optional) is the geometry of the pad's writing guides when the
+formula was written, in exactly the frame of the ink's X and Y (CSS px):
+`xHeight` the lowercase height the paper rules, `lineHeight` one writing
+line of the pad and `baselineY` the baseline's Y, as defined (with the
+correction for older exports) in the contribution protocol. The writer can change the guide
+size on the page; ink is never rescaled, so the field only records where the
+guides were. The loader checks its form and copies it to the corpus index;
+captures without it read as before.
+It may also record the paper shown behind the pad: `paper` (`"none"`,
+`"baseline"`, `"lines"`, `"grid"` or `"seyes"`), `paperSize` (spacing of the
+drawn ruling in CSS px, 0.001 to 10000, only with a paper other than
+`"none"`) and `margin` (Seyès margin in main squares from the left edge,
+integer 0 to 3, only with `"seyes"`), and `ruling`, a catalogue ruling id
+from [`schema/ruling-ids.json`](../../schema/ruling-ids.json), only with a
+paper other than `"none"` (the closest of the five). All four are optional;
+the loader checks them and copies them with the rest of `guides`.
+`reading` (optional) is what the maths model read, written by the site's
+Evaluate page (list `inkcommons-math-eval-prompts`) and never by the capture
+page. It mirrors the word manifest's `reading`
+([input method and readings](contribution-protocol.md#input-method-and-readings)),
+with LaTeX tokens instead of text:
+
+```json
+"reading": {
+  "latex": "x ^ { 3 } + 1", "errors": 1, "ter": 0.142857, "exact": false,
+  "model": { "id": "InkCommons/inkcommons-recognition-preview", "revision": "965393b16ddd5ee1591a12df9d3378c16bbe3893" },
+  "outputType": "formula",
+  "decoding": { "maxCandidates": 5, "latexPrior": false, "priorWeight": null }
+}
+```
+
+`latex` is the best reading as canonical LaTeX tokens (NFC, one space
+between tokens, empty when nothing was read). `errors` is the token edit
+distance to the sample's `latex`, `ter` that distance over the number of
+truth tokens and `exact` whether it is 0; intake and the loader recompute
+all three. `model` is the Hub repository and commit of the maths model, or
+`local`. `decoding` follows the word rule (at most 16 identifier keys, each
+null, a boolean, a number, a short string or a short list) and must hold
+`latexPrior`, whether the LaTeX prior (M8.11c) rescored the reading; the page
+adds `priorWeight` when it is on. The rule is `inkcommons_eval::math_reading`.
+Manifests without it, the version 1 format so far, stay valid.
 `input` is the input method the writer confirmed before export, with the
 page's guess, as in the word capture
 ([input method and readings](contribution-protocol.md#input-method-and-readings)):
@@ -119,11 +244,73 @@ free text without personal or brand information. A manifest without
 `licence` and `publishable` have the same form and rule as in the word
 capture (ADR 0025), which writes `licence` only when it is accepted.
 `contributor` is the object of the word capture (ADR 0025); a named credit
-adds `name`, which intake moves to the consent register. Each InkML document
+adds `name`, which intake moves to the consent register. The optional
+`writer` profile ([writer-profile.md](writer-profile.md), ADR 0042) is
+allowed with its own closed lists and stays out of the corpus. Each InkML document
 uses the capture profile (X, Y, T, F channels, `inkcommons-profile`
 annotation) with these annotations: `truth` holds the canonical LaTeX,
 `source` is `inkcommons-math-capture`, `language` is `und` and `prompt` holds
 the prompt identifier. Traces are kept exactly as captured.
+
+### Page language, decimals and the handwritten model
+
+Two optional per-sample keys, added on 2026-12-19
+([contribution protocol](contribution-protocol.md#input-method-and-readings)):
+
+- `lang`: `"fr"` or `"en"`, the language of the page the formula was shown
+  on. It sets the decimal separator shown: a decimal comma in French, a
+  decimal point in English.
+- `model_shown`: `true` if the writer opened the handwritten version of the
+  formula ("show handwritten version") before or during writing, `false`
+  if not.
+
+The prompt lists keep one canonical form, with decimal points. The page
+shows, and exports in `latex`, `refs.tsv` and the InkML `truth`, exactly
+the form it displayed. The **French form** of a prompt is its canonical
+LaTeX with every `.` token that sits between two digit tokens replaced by
+`,`, which is the canonical form of the LaTeX decimal comma: the LaTeX
+subset reads `0{,}001` as `0 , 0 0 1` (braces are not kept). For example,
+t17 `10^{-3} = 0.001`:
+
+| Form | `latex` |
+| --- | --- |
+| prompt (English) | `1 0 ^ { - 3 } = 0 . 0 0 1` |
+| French | `1 0 ^ { - 3 } = 0 , 0 0 1` |
+
+A sample with `lang` `"en"` must have the prompt form, one with `"fr"` the
+French form, and one without `lang` either form (older ZIPs stay valid).
+For a prompt without decimals the two forms are the same. Any other
+spelling, such as `0 { , } 0 0 1`, is not canonical and is refused. The
+rule is `inkcommons_eval::decimals::check_math_latex`; the website must
+produce the same string (`decimals::french_latex`). The prompts it applies
+to today: math-v1 m18 (`\sqrt{2} \approx 1.414`) and m40
+(`g \approx 9.81~m/s^2`), math-v3 t17 (`10^{-3} = 0.001`) and math-eval-v1
+e13 (`4^{-1} = 0.25`) and e36 (`\pi \approx 3.14`). The lists themselves
+are unchanged. `inkinbox`, the converter and the readers check `lang` and
+`model_shown` and never rewrite `latex`. `reading` is scored against the
+sample's own `latex`.
+
+### Writing times
+
+Two optional per-sample keys, added on 2026-12-19, after `lang` and
+`model_shown` in the page's manifest:
+
+- `startedAt`: when the formula was started, the first pen-down;
+- `endedAt`: when it was finished, the last pen-up (the last point of the
+  last stroke).
+
+Both are ISO 8601 UTC with milliseconds and `Z`, exactly
+`^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$` (for example
+`2026-12-19T17:17:15.851Z`), and a real date that reads back unchanged.
+A sample has both or neither, and `startedAt <= endedAt`. When the sample
+has `startedAt`, its InkML context ends with
+`<timestamp xml:id="start" timeString="…"/>` holding the same time, the
+origin of the T channel ([InkML profile](../spec/inkml-profile.md#capture-context-and-start-time));
+without it, the InkML has no timestamp. `endedAt` is not in the InkML.
+Files keep UTC; pages, including `inkinbox`, show the times in the
+reader's local time. ZIPs without them stay valid. `inkinbox`, the
+converter and the site's reader check them and never rewrite them; the
+rule is `inkcommons_eval::capture_times`.
 
 ## Loading
 
@@ -138,25 +325,44 @@ annotations against the manifest, and drops:
 - formulas not confirmed by the writer.
 
 It writes a [maths corpus](../datasets/inkcommons-synthetic-math.md#layout-of-a-run)
-with a `test` split for list 1 and a `valid` (dev) split for list 2, laid
-out the same way:
+with a `test` split for lists 1 and 3, a `valid` (dev) split for list 2 and
+an `eval-extra` split for the Evaluate page's list, laid out the same way:
 
 ```text
 manifest.json     dataset approval, prompt list hash, split rule, counts,
                   exclusions, input and index hashes
 LICENSE           CC BY 4.0 notice
-test/index.jsonl  id, path, reference, prompt, latex (one per region),
-                  strokes, session, training, input
+test/index.jsonl  id, path, reference, prompt, latex (one per region, as
+                  written), strokes, session, training, input, and
+                  guides, reading, lang, model_shown, startedAt and
+                  endedAt (when recorded)
 test/<id>.inkml   ink with an inkcommons-math annotation: one region over
                   every stroke, truth null
 test/<id>.lg      layout-only reference label graph of the canonical LaTeX
 ```
 
 **Split.** Rule `by-prompt-list-v1`: the `prompts.version` field of each
-session manifest decides, never file names or order. List 1 sessions go to
-`test/`, list 2 sessions to `valid/` (dev), each with its own `index.jsonl`.
+session manifest decides, never file names or order. List 1 and 3 sessions go
+to `test/`, list 2 sessions to `valid/` (dev) and `math-eval-v1` sessions
+(`prompts.list` = `inkcommons-math-eval-prompts`) to `eval-extra/`, each with
+its own `index.jsonl`.
 Nothing is trained or tuned on the test split, whatever the training box
-says. The same session given twice is an error. Formulas are numbered after
+says. Supplying the very same manifest twice remains an error.
+
+A standalone ZIP and a session export can carry the same run with different
+input declarations. After validation, the converter counts the run once if
+all InkML files and `refs.tsv` match byte for byte with the same names, and
+the parsed manifests agree apart from `device` and `input`. Conflicting
+metadata on otherwise identical eligible runs stops conversion. This
+includes a difference in training permission. The retained session uses
+the smaller session identifier. If input methods disagree the corpus
+records `unknown`. The private register keeps any writer corrections.
+When copies are present the output manifest reports
+`excluded.duplicate_sessions` and `excluded.duplicate_formulas`. This
+whole-run check leaves raw archives intact. It does not merge partially
+overlapping runs or drawings that merely share a prompt.
+
+Formulas are numbered after
 sorting by split, session (a hash of the session manifest) and sample
 identifier, so the same inputs give
 the same bytes in any order. A later rule that sends some writers to train
@@ -164,8 +370,12 @@ must keep a writer once in test in test, as M1.5 requires.
 
 The `input` column of each index row is the session's input method, or
 `unknown` for a session without one, and the output manifest counts formulas
-per method in `input_methods`. The `detail` text of method `other` is never
-copied to the output.
+per method in `input_methods`. `lang` and `model_shown` are copied as
+written when the sample has them, and the manifest counts formulas by each
+(`langs` and `model_shown`, with `absent` for samples without the key).
+`startedAt` and `endedAt` are copied unchanged (UTC) to the index rows
+when the sample has them.
+The `detail` text of method `other` is never copied to the output.
 
 Credit names are never copied to the output.
 
@@ -190,6 +400,15 @@ with `comparison layout`, reports `symbols` instead of `strokes`, and
 `delta_s` is always 0. Expression rate, within one and two errors, structure
 rate and symbol and relation recall and precision keep their meaning.
 
+The summary ends with separator-insensitive rows, `separator_expression_rate`,
+`separator_within_1_error`, `separator_within_2_errors` and
+`separator_delta_c`: there a `,` between two digits reads as `.` in both
+the reference and the reading, so a French `0 , 2 5` read as `0 . 2 5`
+shows as a separator mismatch rather than a wrong formula. When any index
+row of the split records `model_shown`, `--score` adds a column
+`model_shown_false` next to `value`, with the same metrics over the
+formulas written without the handwritten model, and `run.json` counts the
+lines by `model_shown` (`true`, `false`, `absent`).
 ## Maintainer steps
 
 1. Approve `inkcommons-volunteer-math` in `data/datasets.toml` (reviewer,
@@ -234,3 +453,8 @@ cargo run --locked -p inkcommons-synth -- math-capture \
   --out crates/corpora/tests/data/math-capture/unlicensed --prompts m35 --seed 11 \
   --hand everyday --no-licence
 ```
+
+The `dev` session that `scripts/check.sh` regenerates is written with
+`--times`: synthetic writing times (formula *i* from 09:00 + *i* minutes UTC
+on 2026-12-19) and the matching InkML timestamp, so readers are tested with
+and without them.

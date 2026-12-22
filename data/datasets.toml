@@ -424,7 +424,7 @@ status = "approved"
 reviewer = "Sébastien Celles"
 licence = "ODbL-1.0"
 licence_url = "https://github.com/kirel/detexify-data/blob/master/odbl-10.txt"
-checked = "2026-12-18"
+checked = "2026-12-19"
 access = "Google Drive folder linked from the repository README"
 writers = "Unknown, anonymous web users"
 samples = "Isolated symbols labelled by LaTeX command, count not stated"
@@ -439,6 +439,37 @@ ODbL duties and the same open question about the drawings as hwrt. The repositor
 example.json shows a CouchDB view with 342,410 rows, which is not a release count.
 Most of hwrt comes from this source, so approve only one of the two for training
 or deduplicate first. Mouse and touch input in a browser.
+Re-checked on 2026-12-19 for M8.11: the README still states the ODbL and links
+odbl-10.txt, unchanged since the repository's last commit (daf0cab, 2021-09-19).
+M8.11 trains on the train split only (context and isolated symbol classifiers),
+keeps valid for selection and does not use test. A model trained on it is a
+Produced Work under ODbL 4.3: its card carries the notice "Contains information
+from the Detexify training data, made available under the ODbL 1.0". hwrt is not
+used, so the two sources are not mixed.
+"""
+
+[[dataset]]
+id = "aida-calculus"
+name = "Aida Calculus Math Handwriting Recognition Dataset"
+url = "https://www.kaggle.com/datasets/aidapearson/ocr-data"
+mode = "offline"
+languages = ["und"]
+status = "candidate"
+licence = "CDLA-Sharing-1.0"
+licence_url = "https://cdla.dev/sharing-1-0/"
+checked = "2026-12-19"
+samples = "100,000 images of generated handwritten calculus (limit) expressions with LaTeX"
+uses = { training = "allowed", evaluation = "allowed", commercial = "allowed" }
+notes = """
+Candidate added on the maintainer's request, 2026-12-19. The licence was read from
+the hosting platform's API metadata only: confirm CDLA-Sharing-1.0 on the primary
+dataset page before review. CDLA-Sharing allows commercial use. Modified or added
+data that is published must stay under the same licence; results of computational
+use are "Results" (section 1.11), on which the agreement imposes no obligations
+(section 3.5); whether trained weights count as Results is a reading to confirm.
+Images only, no strokes: a resource for the offline and rendering tracks. The
+handwriting is generated, so writers are not real people (unverified). Each image
+has bounding boxes and per-character masks.
 """
 
 # Volunteer maths ink written from the prompt list on the capture page (M8.14).
@@ -456,7 +487,7 @@ licence_url = "https://creativecommons.org/licenses/by/4.0/legalcode.en"
 checked = "2026-12-19"
 access = "Capture ZIPs exported locally from the website's maths capture mode, kept under data/raw/"
 writers = "1 in the first set (the maintainer)"
-samples = "Test: 40 formulas, one per prompt of list v1. Dev: list v2, up to 40 per session"
+samples = "Test: 40 formulas, one per prompt of list v1 (M8.11), and list v3 (M8.11b). Dev: list v2, up to 40 per session. eval-extra: the Evaluate page list math-eval-v1, never test or dev"
 uses = { training = "prohibited", evaluation = "allowed", commercial = "allowed" }
 notes = """
 Approved by the maintainer on 2026-12-19 for evaluation as a test set, commercial use
@@ -467,9 +498,78 @@ confirms each formula as written ("I wrote this formula as shown"), not each sym
 references are layout-only label graphs, scored by layout (symLG), so segmentation
 is not measured. The prompt list in each session manifest decides the split:
 list v1 sessions are the held-out test split, list v2 sessions (data/prompts/math-v2.toml)
-the dev split (valid) for M8.11. Nothing is ever trained or tuned on the test split.
+the dev split (valid) for M8.11. List v3 sessions (data/prompts/math-v3.toml) also go to
+the test split, as the M8.11b test, and are read apart with --list 3; list v1 is not read
+again after M8.11. Nothing is ever trained or tuned on the test split.
 Prompts are the MIT list data/prompts/math-v1.toml. Handwriting is personal data
 (docs/data/contribution-protocol.md): keep inputs and outputs private. Publication
 of the ink needs the maintainer's explicit go. Never include ink captured outside
 this flow, such as earlier private captures.
+"""
+
+[[dataset]]
+id = "inkcommons-volunteer-multiline"
+name = "InkCommons volunteer multi-line texts (prompt list multiline-v1)"
+url = "https://github.com/InkCommons/inkcommons-recognition/blob/main/docs/data/multiline-capture.md"
+mode = "online"
+languages = ["fr", "en"]
+status = "approved"
+reviewer = "Sébastien Celles"
+licence = "CC-BY-4.0"
+licence_url = "https://creativecommons.org/licenses/by/4.0/legalcode.en"
+checked = "2026-12-19"
+access = "Capture ZIPs exported locally from the website's multi-line capture mode, kept under data/raw/"
+writers = "none yet"
+samples = "valid: samples of the dev prompts; test: samples of the test prompts (data/prompts/multiline-v1.toml)"
+uses = { training = "prohibited", evaluation = "allowed", commercial = "allowed" }
+notes = """
+Approved by the maintainer on 2026-12-19 (UTC) for evaluation only: dev prompts go to
+valid, test prompts to test, read once on the maintainer's signal, and nothing ever goes
+to training. Each contribution is licensed CC BY 4.0 by its writer; the prompts are CC0.
+Each writer ticks CC BY 4.0, which allows commercial use,
+and evaluation on export. Sessions without both are personal exports and the loader drops
+them. The writer confirms each text as written ("I wrote this text as shown"). The prompt's
+split decides the corpus split: dev prompts go to valid, test prompts to test, read once on
+the maintainer's signal. Evaluation only: nothing goes to training, whatever the
+contributor ticked (ADR 0037). Prompts are the CC0 list data/prompts/multiline-v1.toml.
+Handwriting is personal data (docs/data/contribution-protocol.md): keep inputs and outputs
+private. Publication of the ink needs the maintainer's explicit go.
+"""
+
+# Text capture and evaluation pages. Separate from formula and multiline lists.
+
+[[dataset]]
+id = "inkcommons-volunteer-words-v1"
+name = "InkCommons volunteer letters, words, short lines, numbers and symbols"
+url = "https://github.com/InkCommons/inkcommons-recognition/blob/main/docs/data/contribution-protocol.md"
+mode = "online"
+languages = ["fr", "en"]
+status = "reviewing"
+licence = "CC-BY-4.0"
+licence_url = "https://creativecommons.org/licenses/by/4.0/legalcode.en"
+checked = "2026-12-20"
+access = "Private inkinbox storage only. Locally exported words ZIPs from the project text prompt pools."
+writers = "Adult volunteers. Report counts only after a cohort freeze and anonymity review."
+samples = "One labelled InkML sample per completed text prompt. Counts pending a reviewed cohort freeze."
+uses = { training = "conditional", evaluation = "conditional", commercial = "prohibited" }
+notes = """
+Pending maintainer review. No use while reviewing. Covers only verified project
+text prompts (CC0, docs/data/text-prompts.md), excluding custom inputs, reserved
+line lists, multiline captures and formula lists. Recheck the ZIP digest, prompt
+pool, recorded consent, restriction, withdrawal and expiry before
+each use. Apply the notice recorded for each contribution (current version
+1.1). Never infer new permissions from a later notice. Exclude missing or
+inconsistent records. Require adult confirmation,
+CC BY 4.0 acceptance and evaluation consent. Training requires separate opt-in
+and review of the proposed use.
+The project prohibits commercial processing of personal data. This restriction
+is distinct from the licence on the contribution (docs/data/consent-en.md).
+
+Use one split per writer across submissions before viewing ink (ADR 0041).
+Exclude held-out prompts and writers from training. Keep held-out samples on
+the storage machine. Retain contributions up to three years after the last
+contribution, with annual review, unless erased earlier. Never publish ink,
+receipts, addresses or per-writer results. Publish only anonymity-reviewed
+aggregates and respect the writer's credit choice. Apply ADR 0042 to optional
+profile groups.
 """

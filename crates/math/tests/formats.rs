@@ -1,6 +1,7 @@
 use inkcommons_math::latex::{self, ParseError};
 use inkcommons_math::{
-    lg, Edge, GraphError, GraphSymbol, LabelGraph, Relation, Symbol, SymbolClass, VOCABULARY,
+    lg, Edge, GraphError, GraphSymbol, LabelGraph, Relation, Symbol, SymbolClass, Version,
+    VOCABULARY,
 };
 
 fn sym(token: &str) -> Symbol {
@@ -34,17 +35,33 @@ const FORMULAS: &[&str] = &[
 
 #[test]
 fn vocabulary_is_complete_and_unique() {
-    assert_eq!(VOCABULARY.len(), 118);
+    assert_eq!(VOCABULARY.len(), 182);
+    assert_eq!(Version::V1.len(), 118);
+    assert_eq!(Version::V2.len(), 182);
+    assert_eq!(Version::CURRENT, Version::V2);
     for (i, a) in VOCABULARY.iter().enumerate() {
         for b in &VOCABULARY[i + 1..] {
             assert_ne!(a.latex, b.latex);
         }
     }
-    let count = |class| Symbol::all().filter(|s| s.class() == class).count();
-    assert_eq!(count(SymbolClass::Digit), 10);
-    assert_eq!(count(SymbolClass::Latin), 52);
-    assert_eq!(count(SymbolClass::Greek), 18);
-    assert_eq!(count(SymbolClass::Function), 6);
+    let count = |v: Version, class| v.symbols().filter(|s| s.class() == class).count();
+    assert_eq!(count(Version::V1, SymbolClass::Digit), 10);
+    assert_eq!(count(Version::V1, SymbolClass::Latin), 52);
+    assert_eq!(count(Version::V1, SymbolClass::Greek), 18);
+    assert_eq!(count(Version::V1, SymbolClass::Function), 6);
+    // v2: 64 new symbols (ADR 0039: 55, then 9 by amendment 1).
+    assert_eq!(count(Version::V2, SymbolClass::Latin), 55);
+    assert_eq!(count(Version::V2, SymbolClass::Greek), 38);
+    assert_eq!(count(Version::V2, SymbolClass::Function), 10);
+    assert_eq!(count(Version::V2, SymbolClass::Set), 6);
+    assert_eq!(count(Version::V2, SymbolClass::Decoration), 4);
+    assert_eq!(count(Version::V2, SymbolClass::Logic), 4);
+    for v in Version::ALL {
+        assert_eq!(Version::from_name(v.name()), Some(v));
+        assert_eq!(Version::from_len(v.len()), Some(v));
+    }
+    assert_eq!(Version::of(sym("x")), Version::V1);
+    assert_eq!(Version::of(sym(r"\forall")), Version::V2);
 }
 
 #[test]
@@ -53,9 +70,11 @@ fn every_symbol_round_trips() {
         assert_eq!(Symbol::from_latex(symbol.latex()), Some(symbol));
         assert_eq!(Symbol::from_index(symbol.index()), Some(symbol));
         assert_eq!(Symbol::from_lg_label(symbol.lg_label()), Some(symbol));
-        // Each symbol alone (the root sign needs an argument).
+        // Each symbol alone (the root sign and decorations need an argument).
         let source = if symbol.latex() == r"\sqrt" {
             format!("{} {{ x }}", symbol.latex())
+        } else if symbol.decorated_by().is_some() {
+            format!("{} {{ x y }}", symbol.latex())
         } else {
             symbol.latex().to_string()
         };
@@ -97,7 +116,16 @@ fn spellings_normalize_to_one_form() {
         (r"x \rightarrow \infty", r"x \to \infty"),
         (r"\lbrace x \rbrace", r"\{ x \}"),
         (r"\varepsilon \varphi", r"\epsilon \phi"),
-        (r"f^\prime", r"f ^ { ' }"),
+        // v2: primes are ordinary symbols after their base, as written.
+        (r"f^\prime", r"f '"),
+        // The formula editor's double prime, braced or not, and its character.
+        (r"f^{\doubleprime}(x)", r"f ' ' ( x )"),
+        (r"f^\doubleprime (x)", r"f ' ' ( x )"),
+        (r"f^{\prime\prime\prime}", r"f ' ' '"),
+        (r"f_1^{\prime}(x)", r"f _ { 1 } ' ( x )"),
+        (r"f'^2", r"f ' ^ { 2 }"),
+        ("f″", "f ' '"),
+        (r"y\doubleprime+y=0", "y ' ' + y = 0"),
         (
             r"\displaystyle \sum\limits_{i=1}^n",
             r"\sum _ { i = 1 } ^ { n }",
@@ -110,6 +138,24 @@ fn spellings_normalize_to_one_form() {
         ("x − 1 ≠ 0", r"x - 1 \neq 0"),
         ("√x · ∞ → ∑", r"\sqrt { x } \cdot \infty \to \sum"),
         (r"\sqrt[{]}]{x}", r"\sqrt [ { ] } ] { x }"),
+        // Spellings of the formula editor's on-screen maths keyboard.
+        (r"\int_0^1 x\,\mathrm{d}x", r"\int _ { 0 } ^ { 1 } x d x"),
+        (r"\mathrm d t", "d t"),
+        (
+            r"\operatorname{sin} x + \mathrm{ln}(x)",
+            r"\sin x + \ln ( x )",
+        ),
+        (r"\mathrm{\Delta} x", r"\Delta x"),
+        (r"\exponentialE^{\imaginaryI\pi}", r"e ^ { i \pi }"),
+        (r"\differentialD x", "d x"),
+        (r"\left\lvert x\right\rvert", "| x |"),
+        (r"x \longrightarrow 0", r"x \to 0"),
+        (r"a \leqslant b \geqslant c", r"a \leq b \geq c"),
+        (r"a \cdotp b \centerdot c", r"a \cdot b \cdot c"),
+        (r#"\char"0391 + \char"03A1 + \char913"#, "A + P + A"),
+        (r#"\char"03B1"#, r"\alpha"),
+        (r"\Kappa \Alpha \Rho \Chi \omicron", "K A P X o"),
+        ("Α Β Ε Ζ Η Ι Κ Μ Ν Ο Ρ Τ Χ ο", "A B E Z H I K M N O P T X o"),
     ];
     for (input, expected) in cases {
         assert_eq!(norm(input), expected, "{input}");
@@ -334,16 +380,16 @@ fn invalid_latex_is_rejected_with_positions() {
         ("", ParseError::Empty),
         ("  ", ParseError::Empty),
         (
-            r"x \in",
+            r"x \emptyset",
             ParseError::UnknownCommand {
-                name: "in".into(),
+                name: "emptyset".into(),
                 at: 2,
             },
         ),
         (
-            "x ∈ y",
+            "x ∅ y",
             ParseError::UnsupportedCharacter {
-                character: '∈',
+                character: '∅',
                 at: 2,
             },
         ),
@@ -374,6 +420,14 @@ fn invalid_latex_is_rejected_with_positions() {
         (r"\frac{1}", ParseError::MissingArgument { at: 0 }),
         ("^2", ParseError::ScriptWithoutBase { at: 0 }),
         ("x^2^3", ParseError::DuplicateScript { at: 3 }),
+        (r"\vec", ParseError::MissingArgument { at: 0 }),
+        (
+            r"\not x",
+            ParseError::UnknownCommand {
+                name: "not".into(),
+                at: 0,
+            },
+        ),
         (r"\frac12^2", ParseError::ScriptOnFraction { at: 7 }),
         (r"\left x", ParseError::BadDelimiter { at: 0 }),
         ("x^", ParseError::MissingArgument { at: 1 }),
@@ -501,4 +555,21 @@ fn invalid_graphs_are_rejected() {
 fn minus_without_fraction_parts_is_a_minus() {
     let graph = LabelGraph::from_latex("a - b").unwrap();
     assert_eq!(graph.canonical_latex().unwrap(), "a - b");
+}
+
+#[test]
+fn unknown_wrapped_words_are_rejected_not_spelled() {
+    for (input, name) in [
+        (r"\mathrm{abs}(x)", "mathrm{abs}"),
+        (r"\operatorname{arcsinh} x", "operatorname{arcsinh}"),
+        (r"\operatorname x", "operatorname"),
+    ] {
+        match inkcommons_math::latex::parse(input) {
+            Err(inkcommons_math::latex::ParseError::UnknownCommand { name: got, at }) => {
+                assert_eq!((got.as_str(), at), (name, 0), "{input}")
+            }
+            other => panic!("{input}: {other:?}"),
+        }
+    }
+    assert!(inkcommons_math::latex::parse(r#"\char"2205"#).is_err());
 }
