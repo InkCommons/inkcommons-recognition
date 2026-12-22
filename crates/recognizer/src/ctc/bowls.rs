@@ -1,23 +1,9 @@
 //! Optional isolated-stroke tie-break and joined-letter diagnostic.
 mod joined;
 use super::CtcRecognizer;
-use crate::bowl::{detect, Evidence};
+use crate::bowl::{detect, supports};
 use crate::decode::{BeamOptions, OutputType};
 use crate::{Candidate, Error, Ink, Options, Recognition, SpanKind};
-
-// Conservative geometric prior. A clockwise lower loop with a substantial
-// rise back towards the baseline distinguishes these cursive hands from a
-// typical 9. Abstain on the middle range of upper openings.
-fn supports(e: Evidence, letter: char) -> bool {
-    if e.upper_area > -0.15 || e.lower_area < 0.1 || e.recovery < 0.35 {
-        return false;
-    }
-    match letter {
-        'g' => e.contact || e.gap <= 0.35,
-        'y' => !e.contact && e.gap >= 0.65,
-        _ => false,
-    }
-}
 
 // Sparse CTC spans are emissions, not glyph outlines. Never crop to one
 // emission or attribute a whole joined stroke to one of its letters.

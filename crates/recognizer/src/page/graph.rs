@@ -15,7 +15,7 @@ pub(super) struct Node {
 }
 
 impl Node {
-    fn new(stroke: &Stroke) -> Result<Self, Error> {
+    pub(super) fn new(stroke: &Stroke) -> Result<Self, Error> {
         let Some(p) = stroke.points.first() else {
             return Ok(Self::default());
         };

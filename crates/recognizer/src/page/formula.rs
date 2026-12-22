@@ -5,6 +5,11 @@
 //! gap. Scripts, limits and small marks then join the closest row core
 //! within reach. Long cursive words never join, so a seed in prose stays a
 //! small region instead of taking the whole line.
+#[cfg(feature = "math-coordinate-pair")]
+pub(super) mod coordinates;
+#[cfg(feature = "math-operator-limits")]
+mod limits;
+
 use super::graph::{median, Graph, Node};
 use super::{Kind, PageLayout};
 use crate::{Ink, Stroke};
@@ -508,6 +513,10 @@ pub(super) fn formulas(ink: &Ink, g: &Graph, kinds: &mut [Kind], page: &mut Page
                 .extend_from_slice(&members[u]);
         }
     }
+    #[cfg(feature = "math-operator-limits")]
+    limits::recover(g, &units, &unit_of, &grows, &mut groups);
+    #[cfg(feature = "math-coordinate-pair")]
+    coordinates::recover(ink, g, &unit_of, &mut groups, &page.math);
     page.math = groups
         .into_values()
         .map(|mut strokes| {

@@ -24,6 +24,13 @@
 //! and each relation. [`recognize_n`] adds other candidates that change one
 //! uncertain decision of the best reading.
 
+#[cfg(feature = "math-equation-row")]
+mod equation_row;
+#[cfg(feature = "fraction-scope")]
+mod fraction_scope;
+#[cfg(feature = "vector-scope")]
+mod vector_scope;
+
 use crate::math::{
     MathAlternative, MathCandidate, MathRecognition, MathRelation, MathSymbol, MATH_RESULT_VERSION,
 };
@@ -67,6 +74,8 @@ pub const MERGE_THRESHOLD: f32 = 0.5;
 /// probabilities in vocabulary order.
 #[derive(Clone, Debug)]
 struct Group {
+    #[cfg(feature = "vector-scope")]
+    fence_end: Option<usize>,
     strokes: Vec<u32>,
     probabilities: Vec<f32>,
     /// Chosen class, an index into the vocabulary.
@@ -234,12 +243,43 @@ fn ranked(probabilities: &[f32]) -> Vec<usize> {
 fn layout(
     groups: &mut [Group],
     scores: &Scores,
+    banned: Vec<(usize, usize, Relation)>,
+) -> (LabelGraph, bool) {
+    #[cfg(feature = "vector-scope")]
+    if let Some(end) = groups.first().and_then(|g| g.fence_end) {
+        if let Some(g) = vector_scope::enclosed(groups, scores, &banned, end) {
+            return (g, false);
+        }
+    }
+    layout_plain(groups, scores, banned)
+}
+
+fn layout_plain(
+    groups: &mut [Group],
+    scores: &Scores,
     mut banned: Vec<(usize, usize, Relation)>,
 ) -> (LabelGraph, bool) {
     for _ in 0..(2 * groups.len() + 4) {
         let g = graph(groups, tree(groups, scores, &banned));
         match g.validate().and_then(|_| g.to_tree().map(|_| ())) {
-            Ok(()) => return (g, false),
+            Ok(()) => {
+                #[cfg(feature = "vector-scope")]
+                if g.symbols
+                    .iter()
+                    .any(|s| s.symbol.latex() == r"\overrightarrow")
+                {
+                    let mut alt = g.clone();
+                    vector_scope::repair(&mut alt, groups);
+                    if alt
+                        .validate()
+                        .and_then(|_| alt.to_tree().map(|_| ()))
+                        .is_ok()
+                    {
+                        return (alt, false);
+                    }
+                }
+                return (g, false);
+            }
             Err(GraphError::IncompleteFraction { symbol }) => {
                 banned.extend(
                     g.edges
@@ -337,6 +377,14 @@ fn build(
         pairs,
     } = *region;
     let n = strokes.len();
+    #[cfg(feature = "vector-scope")]
+    let (parts, fence_end) = match model.vocabulary() {
+        inkcommons_math::Version::V2 => match vector_scope::split(region, &parts) {
+            Some((split, end)) => (split, Some(end)),
+            None => (parts, None),
+        },
+        _ => (parts, None),
+    };
     let mut owner = vec![0; n];
     let mut groups = Vec::with_capacity(parts.len());
     for (k, part) in parts.into_iter().enumerate() {
@@ -358,6 +406,8 @@ fn build(
                 (b.0.min(p.x), b.1.min(p.y), b.2.max(p.x), b.3.max(p.y))
             });
         groups.push(Group {
+            #[cfg(feature = "vector-scope")]
+            fence_end,
             label: ranked(&probabilities)[0],
             strokes: part,
             probabilities,
@@ -659,6 +709,9 @@ pub fn recognize_n_ranked(
 /// syntax penalty applied the same way with
 /// [`crate::math_structure::syntax_violations`] (0: a syntactic validity
 /// filter, valid readings first).
+///
+/// With any ranking option, `n` limits the output after ranking. Without
+/// one, a request for a single reading keeps the fast greedy path.
 #[allow(clippy::too_many_arguments)]
 pub fn recognize_n_checked(
     model: &StrokeModel,
@@ -686,8 +739,8 @@ pub fn recognize_n_checked(
     )?;
     let (graph, _) = layout(&mut groups, &scores, Vec::new());
     let best = reading(&region, groups, &scores, &graph)?;
-    let mut readings = vec![best.candidate.clone()];
-    if let Some(r) = rescoring {
+    let mut readings = vec![best.candidate];
+    if rescoring.is_some() {
         for changes in combinations(&best.groups) {
             let mut groups = best.groups.clone();
             for &(g, k) in &changes {
@@ -696,18 +749,10 @@ pub fn recognize_n_checked(
             let (graph, _) = layout(&mut groups, &scores, Vec::new());
             readings.push(reading(&region, groups, &scores, &graph)?.candidate);
         }
-        if n == 1 {
-            rescore(&mut readings, r);
-            if let Some(p) = structure {
-                penalise(&mut readings, p, crate::math_structure::violations);
-            }
-            if let Some(p) = syntax {
-                penalise(&mut readings, p, crate::math_structure::syntax_violations);
-            }
-            readings.truncate(1);
-        }
     }
-    if n > 1 {
+    // Combinations omit single changes. Every ranker must also see those
+    // variants, including competing segmentations and fraction scopes.
+    if n > 1 || rescoring.is_some() || structure.is_some() || syntax.is_some() {
         let mut changes: Vec<(f32, Change)> = Vec::new();
         let loss = |a: f32, b: f32| a.max(1e-9).ln() - b.max(1e-9).ln();
         for pair in &pairs {
@@ -750,7 +795,7 @@ pub fn recognize_n_checked(
             readings.push(reading(&region, groups, &scores, &graph)?.candidate);
         }
         if let Some(r) = rescoring {
-            rescore(&mut readings, r);
+            rescore(&mut readings, r, &region);
         }
         if let Some(p) = structure {
             penalise(&mut readings, p, crate::math_structure::violations);
@@ -759,6 +804,9 @@ pub fn recognize_n_checked(
             penalise(&mut readings, p, crate::math_structure::syntax_violations);
         }
         readings.sort_by(|a, b| b.score.total_cmp(&a.score));
+    }
+    // Deduplication cannot change the first reading.
+    if n > 1 {
         let mut seen = std::collections::BTreeSet::new();
         readings.retain(|c| {
             let mut parts: Vec<Vec<u32>> = c
@@ -769,8 +817,8 @@ pub fn recognize_n_checked(
             parts.sort();
             seen.insert((c.latex.clone(), parts))
         });
-        readings.truncate(n);
     }
+    readings.truncate(n);
     Ok(MathRecognition {
         version: MATH_RESULT_VERSION,
         vocabulary: model.vocabulary().name().to_string(),
@@ -782,9 +830,24 @@ pub fn recognize_n_checked(
 
 /// Multiply each score by the prior's mean token probability to the power
 /// `weight`, best first.
-fn rescore(readings: &mut [MathCandidate], r: &Rescoring) {
+fn rescore(readings: &mut [MathCandidate], r: &Rescoring, _region: &Region) {
+    let factor = |c: &MathCandidate| (f64::from(r.weight) * r.prior.mean_log_prob(&c.latex)).exp();
+    #[cfg(not(any(feature = "fraction-scope", feature = "math-equation-row")))]
     for c in readings.iter_mut() {
-        c.score *= (f64::from(r.weight) * r.prior.mean_log_prob(&c.latex)).exp();
+        c.score *= factor(c);
+    }
+    #[cfg(any(feature = "fraction-scope", feature = "math-equation-row"))]
+    {
+        let mut factors: Vec<_> = readings.iter().map(factor).collect();
+        #[cfg(feature = "fraction-scope")]
+        fraction_scope::limit(_region, readings, &mut factors);
+        #[cfg(feature = "math-equation-row")]
+        if r.weight > 0. {
+            equation_row::limit(_region, readings, &mut factors);
+        }
+        for (c, f) in readings.iter_mut().zip(factors) {
+            c.score *= f;
+        }
     }
     readings.sort_by(|a, b| b.score.total_cmp(&a.score));
 }
@@ -871,6 +934,8 @@ mod tests {
         probabilities[label] = 0.9;
         probabilities[(label + 1) % n] = 0.1;
         Group {
+            #[cfg(feature = "vector-scope")]
+            fence_end: None,
             strokes: strokes.to_vec(),
             probabilities,
             label,
@@ -1017,41 +1082,84 @@ mod tests {
         assert!(StrokeModel::ensemble(vec![parts(Version::V1), parts(Version::V2)]).is_err());
     }
 
-    #[test]
-    fn uniform_models_still_give_a_valid_reading() {
+    fn constant_model(labels: &[(&str, f32)]) -> StrokeModel {
         use crate::stroke_graph::{CONTEXT_FEATURES, PAIR_FEATURES};
         use crate::symbol_mlp::tests::export_with;
         use crate::symbol_mlp::{SymbolMlp, SYMBOL_MLP_ARCHITECTURE};
-        let zero = |outputs: usize, inputs: usize, kind: &str| {
+        let constant = |bias: Vec<f32>, inputs: usize, kind: &str| {
+            let outputs = bias.len();
             export_with(
-                &[(
-                    outputs,
-                    inputs,
-                    vec![0.; outputs * inputs],
-                    vec![0.; outputs],
-                )],
+                &[(outputs, inputs, vec![0.; outputs * inputs], bias)],
                 SYMBOL_MLP_ARCHITECTURE,
                 "inkcommons-stroke-graph",
                 &format!(r#","kind":"{kind}""#),
             )
         };
+        let mut bias = vec![0.; Symbol::all().count()];
+        for &(label, value) in labels {
+            bias[Symbol::from_latex(label).unwrap().index()] = value;
+        }
         let labels = pair_labels();
-        let classes = Symbol::all().count();
         let pair_text: String = labels.iter().map(|l| format!("{l}\n")).collect();
         let symbol_text: String = Symbol::all().map(|s| format!("{}\n", s.latex())).collect();
-        let model = StrokeModel::new(
+        StrokeModel::new(
             SymbolMlp::from_bytes(
-                &zero(labels.len(), PAIR_FEATURES, "pairs"),
+                &constant(vec![0.; labels.len()], PAIR_FEATURES, "pairs"),
                 pair_text.as_bytes(),
             )
             .unwrap(),
             SymbolMlp::from_bytes(
-                &zero(classes, CONTEXT_FEATURES, "context"),
+                &constant(bias, CONTEXT_FEATURES, "context"),
                 symbol_text.as_bytes(),
             )
             .unwrap(),
         )
-        .unwrap();
+        .unwrap()
+    }
+
+    #[test]
+    fn one_ranked_candidate_matches_the_first_of_five() {
+        use crate::math_prior::LatexPrior;
+        let ink = Ink {
+            strokes: vec![crate::Stroke {
+                points: vec![crate::Point::new(0., 0.), crate::Point::new(1., 1.)],
+            }],
+        };
+        let id = Model {
+            id: "test".into(),
+            version: "1".into(),
+        };
+        let prior = LatexPrior::build(["1"; 10]);
+        let rank = Rescoring {
+            prior: &prior,
+            weight: 0.25,
+        };
+        // A single group has no multi-label combinations. The only way to
+        // recover the runner-up is to rank the single-decision variants.
+        for (first, rescoring, structure, syntax) in [
+            ("7", Some(&rank), None, None),
+            ("(", None, Some(0.), None),
+            ("\\sin", None, None, Some(0.5)),
+            ("+", Some(&rank), Some(0.), Some(0.)),
+        ] {
+            let model = constant_model(&[(first, 6.), ("1", 5.9)]);
+            let greedy = recognize(&model, &ink, &[0], &id).unwrap();
+            assert_eq!(greedy.best().unwrap().latex, first);
+            let read = |n| {
+                recognize_n_checked(&model, &ink, &[0], &id, n, rescoring, structure, syntax)
+                    .unwrap()
+            };
+            let many = read(5);
+            assert_eq!(many.best().unwrap().latex, "1");
+            let one = read(1);
+            one.validate_for(&ink).unwrap();
+            assert_eq!(one.candidates, many.candidates[..1], "first label {first}");
+        }
+    }
+
+    #[test]
+    fn uniform_models_still_give_a_valid_reading() {
+        let model = constant_model(&[]);
         let stroke = |x: f32| crate::Stroke {
             points: vec![crate::Point::new(x, 0.), crate::Point::new(x + 1., 1.)],
         };
