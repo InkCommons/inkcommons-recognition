@@ -24,14 +24,14 @@ struct Entry
     hand::String
 end
 
-# Inspect index metadata across all splits before reading any training labels.
-function indexes(corpus, manifest; nluk = false)
+# Inspect index metadata before reading labels. Development runs can omit test indexes.
+function indexes(corpus, manifest; nluk = false, include_test = true)
     manifest["version"] == 1 || error("expected an inksynth v1 manifest")
     groups = Dict{String,Vector{Entry}}()
     ids = Set{Int}()
     writers = Dict{String,String}()
     hashes = Dict{String,String}()
-    for split in ("train", "valid", "test")
+    for split in (include_test ? ("train", "valid", "test") : ("train", "valid"))
         entries = groups[split] = Entry[]
         for language in (nluk ? (split == "test" ? ["en", "nl"] : ["en"]) : LANGUAGES)
             group = "$split/$language"
@@ -55,7 +55,11 @@ function indexes(corpus, manifest; nluk = false)
                 error("incomplete index for $group")
         end
     end
-    length(ids) == manifest["samples"] || error("incomplete corpus")
+    expected = manifest["samples"]
+    if !include_test
+        expected -= sum(manifest["counts"]["test/$lang"] for lang in (nluk ? ["en", "nl"] : LANGUAGES))
+    end
+    length(ids) == expected || error("incomplete corpus")
     return groups, hashes
 end
 
