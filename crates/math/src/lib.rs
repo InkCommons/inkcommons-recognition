@@ -24,6 +24,7 @@ mod graph;
 pub mod latex;
 pub mod lg;
 pub mod mathml;
+pub mod meaning;
 mod tree;
 mod vocabulary;
 

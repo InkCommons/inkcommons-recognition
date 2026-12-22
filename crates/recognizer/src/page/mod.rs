@@ -1,10 +1,52 @@
 //! Deterministic, single-column page analysis before line preprocessing.
 //! Every source ordinal belongs to one text line, drawing, formula or the
 //! unresolved list. Layout order never changes capture order within a group.
+#[cfg(feature = "formula-alternatives")]
+mod alternatives;
+#[cfg(feature = "math-braced-rows")]
+mod braced_rows;
 mod formula;
 mod graph;
+#[cfg(feature = "math-late-comma")]
+mod late_comma;
+#[cfg(feature = "math-late-minus")]
+mod late_minus;
+#[cfg(feature = "math-late-rank")]
+mod late_rank;
 mod math;
+#[cfg(feature = "mixed-math")]
+mod mixed;
+#[cfg(feature = "product-scope")]
+mod product;
 mod read;
+#[cfg(any(
+    feature = "math-minus-row",
+    feature = "math-nine-tail",
+    feature = "math-late-row"
+))]
+mod row;
+#[cfg(feature = "math-script-return")]
+mod script_return;
+#[cfg(feature = "math-script-seven")]
+mod script_seven;
+#[cfg(any(
+    feature = "uncrossed-seven",
+    feature = "math-script-seven",
+    feature = "math-return-seven"
+))]
+mod seven;
+#[cfg(feature = "math-shape-context")]
+mod shape_context;
+#[cfg(feature = "math-signed-power")]
+mod signed_power;
+#[cfg(feature = "math-signed-script")]
+mod signed_script;
+#[cfg(feature = "spatial-math")]
+mod spatial;
+#[cfg(any(feature = "math-upper-bowl", feature = "math-late-rank"))]
+mod upper_bowl;
+#[cfg(feature = "view-probe")]
+pub mod view_probe;
 
 use crate::{Error, Ink};
 use graph::{median, Graph, Node};
@@ -274,6 +316,10 @@ fn host(g: &Graph, i: usize, owners: &[Option<(usize, usize)>]) -> Option<(usize
 /// Non-finite coordinates and unrepresentable source indices are errors.
 pub fn analyze_page(ink: &Ink, options: PageOptions) -> Result<PageLayout, Error> {
     let g = Graph::new(ink)?;
+    #[cfg(feature = "math-braced-rows")]
+    if let Some(layout) = braced_rows::detect(ink, &g) {
+        return Ok(layout);
+    }
     let mut page = PageLayout {
         overflow: g.overflow,
         ..Default::default()
@@ -321,5 +367,7 @@ pub fn analyze_page(ink: &Ink, options: PageOptions) -> Result<PageLayout, Error
         .filter(|(_, taken)| !**taken)
         .map(|(i, _)| i as u32)
         .collect();
+    #[cfg(feature = "mixed-math")]
+    mixed::separate(&mut page, &g.nodes);
     Ok(page)
 }

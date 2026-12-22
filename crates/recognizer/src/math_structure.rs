@@ -41,6 +41,11 @@
 
 use inkcommons_math::{LabelGraph, Relation, SymbolClass};
 
+/// Experimental, non-mutating evidence for quantified candidates.
+pub mod quantified;
+#[cfg(feature = "quantified-suggestions")]
+pub mod sentence;
+
 fn binary(latex: &str, class: SymbolClass) -> bool {
     matches!(class, SymbolClass::Relation)
         || matches!(

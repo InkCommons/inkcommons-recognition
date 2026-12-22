@@ -659,3 +659,34 @@ The maths module uses the same buffer and status conventions.
 | `load_math(pairsLen, pairsAlphabetLen, contextLen, contextAlphabetLen)` | The four files, then UTF-8 JSON `{id, version}` | Empty |
 | `recognize()` | JSON `{flat, maxCandidates}` | Maths result v1 JSON |
 | `recognize_page()` | JSON `{flat, maxCandidates, ruling}` | JSON `{layout, math}` |
+
+### Optional Formula reader M8.279
+
+The public experiment uses the existing M8.11d model, alphabets and
+LaTeX prior (weight 0.25). The reader is built separately and selected
+by the host. The feature list in `formula-preview.features` is the build
+configuration, including the spatial and late-stroke alternatives. It
+excludes the exploratory scope ranking and requires no new weights.
+
+```sh
+features=$(cat crates/wasm/formula-preview.features)
+cargo test --locked -p inkcommons-recognizer --lib --test page --features "$features"
+CARGO_PROFILE_RELEASE_LTO=true CARGO_PROFILE_RELEASE_STRIP=symbols \
+CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_RUSTFLAGS="-Clink-arg=--threads=1 -Copt-level=z" \
+cargo build --locked --release --target wasm32-unknown-unknown \
+    -p inkcommons-wasm --example math --features "$features"
+```
+
+With `math-braced-rows`, `recognizePage` can return two equation regions
+in top-to-bottom order for a one-stroke left brace. The brace stays in
+`layout.unresolved`. Stroke IDs in the region lists refer to the original
+page. Each candidate uses its own region's local indices. This preserves
+the existing API and does not assemble a system expression.
+
+This is an experimental reader. In a synthetic replay of three template
+pairs with repeated styles, brace orders, shears and spacings, both rows
+were first and exact on 246 of 300 positive pages. The comparison reader
+with the same features except braced rows achieved 74 of 300. The 270
+negative controls were unchanged. This replay informed development and
+cannot predict accuracy on other handwriting. No changes to the default
+model, alphabet, training or test data accompany this source snapshot.
