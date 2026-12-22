@@ -43,7 +43,7 @@ fn fit_and_generate_are_seeded_and_roundtrip_synthetic_metadata() {
     assert_eq!(metadata["seed"], "11");
     assert_eq!(
         metadata["cursive_revision"],
-        "d594bb49aa94a91e0290432362c2fd064c145ea8"
+        "70245e9b2f72606c13245925eecc9f82ece55368"
     );
     assert!(include_str!("../../../Cargo.toml")
         .contains(metadata["cursive_revision"].as_str().unwrap()));

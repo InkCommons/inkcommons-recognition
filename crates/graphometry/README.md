@@ -49,7 +49,7 @@ A profile stores exact sample ratios and transcript and may therefore be
 sensitive or identifying. Do not publish profiles or generated samples without
 reviewing source consent, leakage and rights.
 
-The Cursive dependency is the Recognition workspace's pinned `d594bb49`, which
+The Cursive dependency is the Recognition workspace's pinned `70245e9b`, which
 predates the merged Sigma-Lognormal implementation. This cycle does not use or
 fit Sigma-Lognormal. A separately reviewed dependency upgrade and evaluation are
 needed before that model can be used here.

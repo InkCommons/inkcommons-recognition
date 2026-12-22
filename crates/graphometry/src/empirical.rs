@@ -179,7 +179,7 @@ pub fn synthesize(profile: &Profile, seed: u64) -> Result<Synthetic, SynthesisEr
         .map_err(|_| SynthesisError::Export)?;
     let marker = "  <context>\n";
     let offset = inkml.find(marker).ok_or(SynthesisError::Export)?;
-    let annotations=format!("  <annotation type=\"inkcommons-graphometry-origin\">synthetic</annotation>\n  <annotation type=\"inkcommons-graphometry-generation\" encoding=\"application/json\">{{\"method\":\"empirical_word_aspect_v1\",\"cursive_revision\":\"d594bb49aa94a91e0290432362c2fd064c145ea8\",\"source_count\":{},\"seed\":\"{}\",\"target_aspect\":{},\"horizontal_scale\":{},\"timing\":\"synthetic\",\"pressure\":\"synthetic\",\"axes\":\"caller_asserted_same_unit_and_scale\"}}</annotation>\n",profile.aspect_ratios.len(),seed,target_aspect,horizontal_scale);
+    let annotations=format!("  <annotation type=\"inkcommons-graphometry-origin\">synthetic</annotation>\n  <annotation type=\"inkcommons-graphometry-generation\" encoding=\"application/json\">{{\"method\":\"empirical_word_aspect_v1\",\"cursive_revision\":\"70245e9b2f72606c13245925eecc9f82ece55368\",\"source_count\":{},\"seed\":\"{}\",\"target_aspect\":{},\"horizontal_scale\":{},\"timing\":\"synthetic\",\"pressure\":\"synthetic\",\"axes\":\"caller_asserted_same_unit_and_scale\"}}</annotation>\n",profile.aspect_ratios.len(),seed,target_aspect,horizontal_scale);
     inkml.insert_str(offset, &annotations);
     Ok(Synthetic {
         inkml,
