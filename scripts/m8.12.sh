@@ -150,6 +150,29 @@ print("|".join(x["id"] for x in p if x["split"] == "dev"))' "data/prompts/math-v
   ids=$(jq -r '[.samples[].id] | join("|")' "$L/input/capture/manifest.json")
   unzip -p "${zips[0]}" refs.tsv | awk -F'\t' -v re="^($ids)\$" '$1 ~ re' > "$L/input/capture/refs.tsv"
   [ "$(wc -l < "$L/input/capture/refs.tsv")" = "$got" ] || { echo "refs.tsv rows differ from the dev samples" >&2; exit 1; }
+  # The converter wants consecutive ids (formula-0001, …) whose file is
+  # <id>.inkml; dropping the test prompts leaves gaps, so renumber in
+  # capture order and keep the map. The corpus is keyed by prompt, not id.
+  python3 -I - "$L/input/capture" <<'EOF'
+import json, os, sys
+d = sys.argv[1]
+m = json.load(open(f"{d}/manifest.json"))
+refs = {r.split("\t", 1)[0]: r for r in open(f"{d}/refs.tsv").read().splitlines()}
+rows, out = [], []
+for i, s in enumerate(m["samples"], 1):
+    new = f"formula-{i:04}"
+    old, f = s["id"], s["file"]
+    assert f == f"{old}.inkml", f
+    os.rename(f"{d}/{f}", f"{d}/{new}.inkml.tmp")
+    rows.append(f"{old}\t{new}")
+    out.append(new + refs[old][len(old):])
+    s["id"], s["file"] = new, f"{new}.inkml"
+for s in m["samples"]:
+    os.rename(f"{d}/{s['file']}.tmp", f"{d}/{s['file']}")
+json.dump(m, open(f"{d}/manifest.json", "w"), ensure_ascii=False, indent=2)
+open(f"{d}/refs.tsv", "w").write("".join(r + "\n" for r in out))
+open(f"{os.path.dirname(os.path.dirname(d))}/id-map.tsv", "w").write("".join(r + "\n" for r in rows))
+EOF
   "$BIN/inkcorpus" convert --format math-capture \
     --dataset inkcommons-volunteer-math --input "$L/input" --out "$L/corpus" > /dev/null
   [ ! -e "$L/corpus/test" ] || { rm -rf "$L"; echo "a test formula reached the corpus: removed" >&2; exit 1; }
