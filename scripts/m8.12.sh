@@ -72,7 +72,10 @@ read_one() {
   rm -rf "$out"; mkdir -p "$(dirname "$out")"
   nice -n 19 "$BIN/inkrec" math-recognize "$2" "$3" "$4" "$5" "$out" --candidates 5 "${@:6}" > "$out.log"
   "$BIN/inkrec" score-math "$out/references" "$out/hypotheses" > "$out/scores.tsv"
-  "$BIN/inkrec" score-math "$out/references" "$out/hypotheses" --per-file | sed '/^$/q' | sed '/^$/d' > "$out/per-file.tsv"
+  # Through a file: under pipefail, `sed q` closing the pipe early made
+  # score-math panic on a broken pipe and stopped the step.
+  "$BIN/inkrec" score-math "$out/references" "$out/hypotheses" --per-file > "$out/per-file.all"
+  sed '/^$/q' "$out/per-file.all" | sed '/^$/d' > "$out/per-file.tsv"; rm "$out/per-file.all"
 }
 # merge_r NAME [OUT]: R = NAME/l2 + NAME/l4 + NAME/l5 (when read) into OUT
 # (default NAME/../r), file names and latex.tsv ids prefixed by the list so
@@ -91,7 +94,10 @@ merge_r() {
     tail -n +2 "$base/$l/latex.tsv" | sed "s/^/$l-/" >> "$r/latex.tsv"
   done
   "$BIN/inkrec" score-math "$r/references" "$r/hypotheses" > "$r/scores.tsv"
-  "$BIN/inkrec" score-math "$r/references" "$r/hypotheses" --per-file | sed '/^$/q' | sed '/^$/d' > "$r/per-file.tsv"
+  # Through a file: under pipefail, `sed q` closing the pipe early made
+  # score-math panic on a broken pipe and stopped the step.
+  "$BIN/inkrec" score-math "$r/references" "$r/hypotheses" --per-file > "$r/per-file.all"
+  sed '/^$/q' "$r/per-file.all" | sed '/^$/d' > "$r/per-file.tsv"; rm "$r/per-file.all"
 }
 
 case ${1:-} in
