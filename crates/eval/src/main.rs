@@ -97,10 +97,10 @@ fn main() -> ExitCode {
         }
         // Fail if a synthetic maths corpus holds a formula of a real prompt
         // list, or a language-model directory was built without the
-        // held-out filter or lists a held-out text in a lexicon.
+        // held-out filter.
         ["held-out-check", ref rest @ ..] if !rest.is_empty() => {
             inkcommons_eval::heldout::check(rest)
-                .map(|n| println!("held-out check: {n} lines and entries, none held out"))
+                .map(|n| println!("held-out check: {n} lines, none held out"))
         }
         ["check-texts", path] => check_texts(path, false),
         ["check-texts", path, "--training-chars"] => check_texts(path, true),

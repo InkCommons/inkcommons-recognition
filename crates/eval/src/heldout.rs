@@ -107,9 +107,11 @@ pub fn is_math_formula(latex: &str) -> bool {
 
 /// `inkrec held-out-check`: `--math CORPUS` checks every line of every split
 /// index of a synthetic maths corpus against [`math_formulas`]; `--lm DIR`
-/// checks that a `build-lm` directory records `held_out_removed` and that no
-/// lexicon entry is a held-out text. Returns the number of lines and entries
-/// checked; the error names the place, never the text.
+/// checks that a `build-lm` directory was built from pools without held-out
+/// texts (`held_out_removed` in its `run.json`). A lexicon is word-level: a
+/// held-out one-word prompt can still occur inside other training lines, so
+/// lexicon words are not compared. Returns the number of lines checked; the
+/// error names the place, never the text.
 pub fn check(args: &[&str]) -> Result<usize, String> {
     use std::path::Path;
     let mut n = 0;
@@ -153,19 +155,6 @@ pub fn check(args: &[&str]) -> Result<usize, String> {
                         "{}: built without the held-out filter",
                         path.display()
                     ));
-                }
-                for entry in std::fs::read_dir(dir).map_err(|e| e.to_string())? {
-                    let path = entry.map_err(|e| e.to_string())?.path();
-                    if path.extension().is_some_and(|e| e == "lex") {
-                        let text = std::fs::read_to_string(&path).map_err(|e| e.to_string())?;
-                        for (i, word) in text.lines().enumerate() {
-                            n += 1;
-                            let word = word.split('\t').next().unwrap_or_default();
-                            if place(word).is_some() {
-                                found.push(format!("{} line {}", path.display(), i + 1));
-                            }
-                        }
-                    }
                 }
             }
             other => return Err(format!("unknown flag {other}")),
@@ -274,7 +263,7 @@ mod tests {
         std::fs::create_dir_all(&lm).unwrap();
         std::fs::write(lm.join("run.json"), "{}").unwrap();
         assert!(check(&["--lm", lm.to_str().unwrap()]).is_err());
-        std::fs::write(lm.join("run.json"), "{\"held_out_removed\": 0}").unwrap();
+        std::fs::write(lm.join("run.json"), "{\"held_out_removed\": 5}").unwrap();
         assert_eq!(check(&["--lm", lm.to_str().unwrap()]), Ok(0));
         std::fs::remove_dir_all(&dir).unwrap();
     }
