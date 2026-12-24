@@ -106,7 +106,7 @@ pub fn stored_name(original: &str) -> String {
 }
 
 pub(crate) fn sha256(bytes: &[u8]) -> String {
-    format!("{:x}", Sha256::digest(bytes))
+    hex::encode(Sha256::digest(bytes))
 }
 
 /// Every ZIP already filed: SHA-256 to the folder holding it.

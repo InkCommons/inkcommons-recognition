@@ -149,6 +149,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "735eaa21a6a5ffb2e84362faaeb90c05ba8e19797ca30428478cb6ea3a4921bc"
 
 [[package]]
+name = "hex"
+version = "0.4.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7f24254aa9a54b5c858eaee2f5bccdb46aaf0e486a595ed5fd8f86ba55232a70"
+
+[[package]]
 name = "httpdate"
 version = "1.0.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -177,6 +183,7 @@ dependencies = [
 name = "inkcommons-corpora"
 version = "0.1.0"
 dependencies = [
+ "hex",
  "inkcommons-eval",
  "inkcommons-inkml",
  "inkcommons-math",
@@ -198,6 +205,7 @@ dependencies = [
 name = "inkcommons-eval"
 version = "0.1.0"
 dependencies = [
+ "hex",
  "inkcommons-inkml",
  "inkcommons-math",
  "inkcommons-recognizer",
@@ -224,6 +232,7 @@ dependencies = [
 name = "inkcommons-gesture"
 version = "0.1.0"
 dependencies = [
+ "hex",
  "inkcommons-cursive",
  "inkcommons-inkml",
  "inkcommons-recognizer",
@@ -236,6 +245,7 @@ dependencies = [
 name = "inkcommons-graphometry"
 version = "0.1.0"
 dependencies = [
+ "hex",
  "inkcommons-cursive",
  "inkcommons-inkml",
  "inkcommons-recognizer",
@@ -248,6 +258,7 @@ dependencies = [
 name = "inkcommons-inbox"
 version = "0.1.0"
 dependencies = [
+ "hex",
  "inkcommons-eval",
  "inkcommons-graphometry",
  "inkcommons-inkml",
@@ -289,6 +300,7 @@ dependencies = [
 name = "inkcommons-recognizer"
 version = "0.1.0"
 dependencies = [
+ "hex",
  "inkcommons-inkml",
  "inkcommons-math",
  "oxilangtag",
@@ -304,6 +316,7 @@ name = "inkcommons-synth"
 version = "0.1.0"
 dependencies = [
  "fastrand",
+ "hex",
  "inkcommons-cursive",
  "inkcommons-eval",
  "inkcommons-gesture",
@@ -321,6 +334,7 @@ dependencies = [
 name = "inkcommons-trace"
 version = "0.1.0"
 dependencies = [
+ "hex",
  "inkcommons-eval",
  "inkcommons-gesture",
  "inkcommons-inkml",
@@ -335,6 +349,7 @@ dependencies = [
 name = "inkcommons-wasm"
 version = "0.1.0"
 dependencies = [
+ "hex",
  "inkcommons-gesture",
  "inkcommons-graphometry",
  "inkcommons-inkml",

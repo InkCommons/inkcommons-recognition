@@ -230,7 +230,7 @@ fn digest_files(files: &BTreeMap<String, Vec<u8>>) -> String {
         h.update((bytes.len() as u64).to_le_bytes());
         h.update(bytes);
     }
-    format!("{:x}", h.finalize())
+    hex::encode(h.finalize())
 }
 
 /// Read and check one capture.
@@ -256,7 +256,7 @@ pub fn open(ctx: &Context, id: &str) -> Result<Loaded, String> {
     let (files, sha256, verified) = match &source {
         Source::Zip { name, listed } => {
             let bytes = ingest::read_limited(&dir.join(name), ctx.limits.max_zip)?;
-            let sum = format!("{:x}", Sha256::digest(&bytes));
+            let sum = hex::encode(Sha256::digest(&bytes));
             if listed.as_ref().is_some_and(|l| *l != sum) {
                 return Err("the ZIP changed since it was filed (SHA-256 mismatch)".into());
             }

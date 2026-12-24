@@ -920,7 +920,7 @@ fn hand_filed_folders_are_read_by_zip_or_extracted_files() {
     use sha2::Digest;
     std::fs::write(
         two.join("SHA256SUMS"),
-        format!("{:x}  a.zip\n", sha2::Sha256::digest(&a)),
+        format!("{}  a.zip\n", hex::encode(sha2::Sha256::digest(&a))),
     )
     .unwrap();
     // A v1 capture extracted by hand: the maintainer's own ink.
@@ -1480,7 +1480,7 @@ fn the_maths_font_is_served_from_this_origin_with_its_checksum() {
             "OFL.txt",
         ),
     ] {
-        let sum = format!("{:x}", Sha256::digest(bytes));
+        let sum = hex::encode(Sha256::digest(bytes));
         assert!(sums.contains(&format!("{sum}  {name}")), "{name}: {sum}");
     }
     let css = include_str!("../assets/app.css");

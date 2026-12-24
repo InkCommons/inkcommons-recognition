@@ -123,7 +123,7 @@ impl Options {
         Ok(json!({
             "path": path, "mask": foreground, "unit": if self.lines == 1 {"line"} else {"page"},
             "width": view.width, "height": view.height,
-            "rgb_sha256": format!("{:x}", Sha256::digest(&pixels)),
+            "rgb_sha256": hex::encode(Sha256::digest(&pixels)),
             "render_seed": render_seed, "paper": paper, "view": view, "scale": scale,
             "text": text, "boxes": boxes, "lines": sources
         }))

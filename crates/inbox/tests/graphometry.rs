@@ -67,7 +67,7 @@ fn tiny_model(root: &Path) -> PathBuf {
     let mut header = json!({"__metadata__": {
         "architecture":"bilstm-ctc-v1", "layers":"1", "hidden":"1", "classes":"3", "inputs":"3",
         "features_version":"1", "step":"0.5", "baseline":"0", "slant":"0",
-        "alphabet_sha256":format!("{:x}", Sha256::digest(alphabet)),
+        "alphabet_sha256":hex::encode(Sha256::digest(alphabet)),
         "id":"unit", "version":"2", "languages":"fr,en", "training_commit":"untrained"
     }});
     let mut data = Vec::new();
