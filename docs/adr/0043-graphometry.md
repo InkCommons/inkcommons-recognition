@@ -241,7 +241,12 @@ range, R²), and the pairs of parameters whose errors are correlated or
 whose measurements move together (confounded). A parameter that this
 round trip cannot recover is not put in a profile as `measured`. The first
 study is in
-[eval/reports/graphometry-roundtrip.md](../../eval/reports/graphometry-roundtrip.md).
+[eval/reports/graphometry-roundtrip.md](../../eval/reports/graphometry-roundtrip.md)
+(#295). On clean engine ink it recovers nine of ten parameters within 6 %
+of their range. Word spacing is confounded with width, so a profile stores
+it next to the letter width. Speed in x-heights per second is coupled with
+size and width, and the pen-up time separates them. The lift rate is
+limited by the number of lines, not by the measurement.
 
 **(b) Fidelity, real ink, after acceptance.** For each consenting
 training writer: measure their profile on one set of lines, generate ink
