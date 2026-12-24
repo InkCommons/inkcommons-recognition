@@ -94,7 +94,7 @@ const leftSpans = lefty.characters.map(({ index, strokes }) => ({
 }));
 const leftResult = { ...result, candidates: [{ text: 't', score: 1, spans: leftSpans }] };
 const quiet = await replay({ hand, result: leftResult, candidate: 0, inkml: lefty.inkml });
-assert.equal(quiet.report.version, 3);
+assert.equal(quiet.report.version, 4);
 assert.ok(quiet.report.characters.every(c => c.status === 'compared' && !c.findings.length));
 const strict = await replay({
     hand, result: leftResult, candidate: 0, inkml: lefty.inkml, writer: { crossbar: 'left-to-right' },
