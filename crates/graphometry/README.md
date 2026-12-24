@@ -168,3 +168,8 @@ rejects the sample. A rejected sample is never guessed: it counts only for
 the measures that need no character. `--no-align` skips the alignment. See
 [the alignment report](../../eval/reports/graphometry-alignment.md); the
 `align_eval` example reproduces it on synthetic ink.
+
+The inkinbox page **Style profiles** computes, shows and downloads a
+writer's profile, and previews a text in that style with the engine's
+global parameters fitted to the profile (in memory only; signatures and
+names refused). See `docs/data/ingest.md`.
