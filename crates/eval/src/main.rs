@@ -95,6 +95,13 @@ fn main() -> ExitCode {
             }
             Ok(())
         }
+        // Fail if a synthetic maths corpus holds a formula of a real prompt
+        // list, or a language-model directory was built without the
+        // held-out filter or lists a held-out text in a lexicon.
+        ["held-out-check", ref rest @ ..] if !rest.is_empty() => {
+            inkcommons_eval::heldout::check(rest)
+                .map(|n| println!("held-out check: {n} lines and entries, none held out"))
+        }
         ["check-texts", path] => check_texts(path, false),
         ["check-texts", path, "--training-chars"] => check_texts(path, true),
         ["build-lm", register, out] => {
@@ -292,6 +299,7 @@ fn main() -> ExitCode {
              inkrec latex-prior <out.tsv> <order> <min-count> <corpus.txt>...\n\
              inkrec check-texts <file> [--training-chars]\n\
              inkrec held-out-texts\n\
+             inkrec held-out-check [--math <corpus>]... [--lm <dir>]...\n\
              inkrec build-lm <texts.toml> <out> [--exclude-nluk FILE | --exclude-nluk-tokens FILE [--merge NAME]]\n\
              inkrec image-features <corpus> <out>\n\
              inkrec math-symbols <corpus> <out>\n\

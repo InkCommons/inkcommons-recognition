@@ -121,6 +121,8 @@ pub fn run(
         register.parent().ok_or("missing register directory")?,
     )
     .map_err(|e| e.join("\n"))?;
+    // Held-out prompt texts never reach a language model or lexicon.
+    let held_out_removed = inkcommons_eval::heldout::remove_from_training(&mut lists);
     let mut filter = None;
     if let Some(Filter::Tokens(path)) = nluk {
         texts::exclude_nluk_tokens(&mut lists, &fs::read_to_string(path)?)?;
@@ -162,7 +164,8 @@ pub fn run(
         "inkrec": env!("CARGO_PKG_VERSION"), "texts": register,
         "texts_sha256": sha256(input.as_bytes()), "split": "train",
         "format": "inkcommons-char-lm-v1", "smoothing": "interpolated Witten-Bell",
-        "unknown_count": 1, "min_history_count": MIN_HISTORY, "languages": languages
+        "unknown_count": 1, "min_history_count": MIN_HISTORY, "languages": languages,
+        "held_out_removed": held_out_removed
     });
     if let Some(f) = filter {
         run["filter"] = f;
