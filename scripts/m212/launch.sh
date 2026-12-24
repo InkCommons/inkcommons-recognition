@@ -39,7 +39,7 @@ systemd-run --user --slice="$slice" --scope --quiet -p MemoryMax=9.5G -p MemoryS
 mkdir -p "$top/logs" "$top/out"
 rm -f "$top/done"
 : > "$top/pids"
-scope "m212-watch-$$" -- "${limits[@]}" scripts/m211/watch.sh "$top" cgroup >> "$top/logs/watch.out" 2>&1 &
+scope "m212-watch-$$" -- "${limits[@]}" bash scripts/m211/watch.sh "$top" cgroup >> "$top/logs/watch.out" 2>&1 &
 watcher=$!
 status=0
 trap 'touch "$top/done"; wait "$watcher" 2>/dev/null || true' EXIT
