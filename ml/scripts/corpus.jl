@@ -7,6 +7,13 @@ const LANGUAGES = ["fr", "en"]
 
 digest(path) = bytes2hex(open(SHA.sha256, path))
 
+# Held-out prompt texts, as listed by Rust (`inkrec held-out-texts`, the one
+# source: crates/eval/src/heldout.rs). Compare with held_out_key: NFC,
+# whitespace runs collapsed. inksynth already leaves them out of the training
+# pools it draws from; training scripts check again on the loaded truths.
+held_out_key(text) = join(split(Base.Unicode.normalize(text, :NFC)), " ")
+held_out_texts(inkrec = INKREC) = Set(readlines(`$inkrec held-out-texts`))
+
 # Reserve the survey repertoire independently of the held-out prompts.
 function repertoire(texts)
     chars = Set(" ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789" *

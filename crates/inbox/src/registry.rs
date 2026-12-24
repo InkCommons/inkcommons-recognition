@@ -297,53 +297,14 @@ pub fn register_refusal(l: &Loaded) -> Option<String> {
     dataset(l).and_then(|id| inkcommons_eval::manifest::training_refusal(REGISTER, id))
 }
 
-/// Whitespace collapsed, for comparing texts.
-fn norm(text: &str) -> String {
-    text.split_whitespace().collect::<Vec<_>>().join(" ")
-}
-
-/// Every text of a held-out test or dev half, with where it comes from:
-/// the maths lists 1 to 5 (test and dev prompts, written and canonical
-/// LaTeX), the held-out line list and the multi-line list. The Evaluate
-/// page's maths list (`eval-extra`) and the contributor path are not sealed.
-fn sealed_texts() -> &'static BTreeMap<String, String> {
-    static SEALED: std::sync::OnceLock<BTreeMap<String, String>> = std::sync::OnceLock::new();
-    SEALED.get_or_init(|| {
-        use inkcommons_eval::{line_prompts, math_prompts, multiline_prompts};
-        let mut out = BTreeMap::new();
-        for version in 1..=9 {
-            let Some(list) = math_prompts::list_version(version) else {
-                continue;
-            };
-            for p in &list.prompts {
-                let half = if p.split == "test" { "test" } else { "dev" };
-                let place = format!("maths list {version}, {half} prompt {}", p.id);
-                out.entry(norm(&p.canonical)).or_insert(place.clone());
-                out.entry(norm(&p.latex)).or_insert(place);
-            }
-        }
-        for p in line_prompts::repository().prompts {
-            out.entry(norm(&p.text))
-                .or_insert(format!("held-out line list, {} prompt {}", p.split, p.id));
-        }
-        for p in multiline_prompts::repository().prompts {
-            out.entry(norm(&p.truth()))
-                .or_insert(format!("multi-line list, {} prompt {}", p.split, p.id));
-        }
-        out.remove("");
-        out
-    })
-}
-
 /// Where a sample's text is sealed for evaluation, if it is the text of a
 /// held-out test or dev prompt, whatever the capture's kind or list: its
 /// formula or text must never reach training, even written by another
 /// writer on another page.
 pub fn sealed(s: &crate::capture::Sample) -> Option<&'static str> {
-    let texts = sealed_texts();
     [&s.text, &s.prompt]
         .into_iter()
-        .find_map(|t| texts.get(&norm(t)).map(String::as_str))
+        .find_map(|t| inkcommons_eval::heldout::place(t))
 }
 
 /// Whether a capture's samples carry their prompt's split: multi-line

@@ -87,6 +87,14 @@ fn main() -> ExitCode {
             let held = rest.get(split + 1..).unwrap_or(&[]);
             formula_cli::corpus(out, &rest[..split], held, repeats)
         }
+        // Held-out prompt texts (NFC, whitespace collapsed), one per line, for
+        // training scripts that must leave them out (docs/data/line-heldout-capture.md).
+        ["held-out-texts"] => {
+            for text in inkcommons_eval::heldout::texts().keys() {
+                println!("{text}");
+            }
+            Ok(())
+        }
         ["check-texts", path] => check_texts(path, false),
         ["check-texts", path, "--training-chars"] => check_texts(path, true),
         ["build-lm", register, out] => {
@@ -283,6 +291,7 @@ fn main() -> ExitCode {
              inkrec formula-corpus <out.txt> [--repeats] <candidates.txt>... --held-out <list.toml>...\n\
              inkrec latex-prior <out.tsv> <order> <min-count> <corpus.txt>...\n\
              inkrec check-texts <file> [--training-chars]\n\
+             inkrec held-out-texts\n\
              inkrec build-lm <texts.toml> <out> [--exclude-nluk FILE | --exclude-nluk-tokens FILE [--merge NAME]]\n\
              inkrec image-features <corpus> <out>\n\
              inkrec math-symbols <corpus> <out>\n\
