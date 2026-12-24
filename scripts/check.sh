@@ -32,6 +32,11 @@ cargo build --locked --target wasm32-unknown-unknown -p inkcommons-wasm --exampl
 
 step "WebAssembly package and native parity in Node"
 ./scripts/build-wasm.sh target/wasm
+# Graphometry is backend only (ADR 0043): nothing of it may reach the site package.
+if ls target/wasm | grep -i graphometry; then
+  echo "graphometry files in the site Wasm package (ADR 0043, backend only)" >&2
+  exit 1
+fi
 cargo run --quiet --locked -p inkcommons-wasm --example smoke | node crates/wasm/js/smoke.mjs target/wasm
 cargo run --quiet --locked -p inkcommons-wasm --example math_smoke | node crates/wasm/js/math-smoke.mjs target/wasm
 # Graphometry measurements: same JSON from the native example and the Wasm module.

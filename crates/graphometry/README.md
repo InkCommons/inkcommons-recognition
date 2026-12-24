@@ -128,3 +128,8 @@ The `roundtrip` example draws synthetic writers, writes them with the
 pinned Cursive engine and measures them. `ml/scripts/graphometry_roundtrip.jl`
 then checks which engine parameters can be recovered. See
 [the report](../../eval/reports/graphometry-roundtrip.md).
+
+The Wasm adapter above is a feasibility test only. Graphometry is backend
+only (ADR 0043): the public site computes, exports and generates nothing
+with it. `scripts/build-wasm.sh` does not package it, and `check.sh` fails
+if a graphometry file appears in the site package.
