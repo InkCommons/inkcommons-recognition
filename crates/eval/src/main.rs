@@ -30,6 +30,7 @@
 //! inkrec recognize model.safetensors line.inkml LANGUAGE [--lm FILE WEIGHT WORD_BONUS CHAR_BONUS] [--mark-order off|strokes|split] [--order LIST]
 //!     [--output-type TYPE] [--beam WIDTH] [--symbol-lm FILE ORDER WEIGHT WORD_BONUS CHAR_BONUS class|plain]
 //! inkrec score-math reference_dir hypothesis_dir [--per-file]
+//! inkrec math-case latex.tsv...   (letter case confusions of maths readings, aggregates only)
 //! inkrec fuse online.safetensors offline.safetensors corpus split|refs.tsv out --n N --lm DIR [--letter-order] [--language LANG] [--limit K] [--png K]
 //! inkrec fuse-score out [--lambda L] [--lm-weight W] [--word-bonus B] [--char-bonus C] [--hyps DIR]
 //! inkrec fuse-grid DIR:GROUP=WEIGHT... --lambdas L,... --lm-weights W,...
@@ -286,6 +287,7 @@ fn main() -> ExitCode {
         ["recognize", model, inkml, language, ref flags @ ..] => {
             recognize::run(model, inkml, language, flags).map_err(|e| format!("recognize: {e}"))
         }
+        ["math-case", ref files @ ..] if !files.is_empty() => math_case(files),
         ["score-math", references, hypotheses] => {
             math_cli::run(references.as_ref(), hypotheses.as_ref(), false)
         }
@@ -808,5 +810,24 @@ fn score_marks(references: &str, hypotheses: &str) -> Result<(), String> {
         tally.sum(|c| matches!(c, 'œ' | 'æ' | 'Œ' | 'Æ')),
     );
     row("cedilla", tally.sum(|c| matches!(c, 'ç' | 'Ç')));
+    Ok(())
+}
+
+/// `inkrec math-case latex.tsv...`: letter case confusions of the readings
+/// of `inkrec math-recognize` (aggregates only, never a formula).
+fn math_case(files: &[&str]) -> Result<(), String> {
+    let mut tally = inkcommons_eval::math_case::CaseTally::default();
+    for file in files {
+        let text = std::fs::read_to_string(file).map_err(|e| format!("{file}: {e}"))?;
+        for line in text.lines().skip(1) {
+            let mut cols = line.split('\t');
+            let (Some(_), Some(reference), hypothesis) = (cols.next(), cols.next(), cols.next())
+            else {
+                return Err(format!("{file}: expected id, reference and hypothesis"));
+            };
+            tally.add(reference, hypothesis.unwrap_or(""));
+        }
+    }
+    print!("{}", tally.report());
     Ok(())
 }

@@ -9,6 +9,7 @@ pub mod line_prompts;
 pub mod manifest;
 pub mod marks;
 pub mod math;
+pub mod math_case;
 pub mod math_prompts;
 pub mod math_reading;
 pub mod metrics;
