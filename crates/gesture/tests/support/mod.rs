@@ -46,6 +46,7 @@ pub fn biased_model(alphabet: &str, bias: f32) -> CtcRecognizer {
     CtcRecognizer::from_bytes(&weights, alphabet.as_bytes()).unwrap()
 }
 
+#[allow(dead_code)]
 pub fn trained_model() -> CtcRecognizer {
     let dir = PathBuf::from(env::var_os("INKCOMMONS_TRAINED_DIR").unwrap());
     let weights = fs::read(dir.join("model.safetensors")).unwrap();
