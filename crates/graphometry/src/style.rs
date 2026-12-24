@@ -15,7 +15,7 @@
 use inkcommons_recognizer::Ink;
 
 /// Definition version of every measurement in [`LineStyle`].
-pub const STYLE_VERSION: u32 = 1;
+pub const STYLE_VERSION: u32 = 2;
 
 /// Letters without ascender, descender or mark, used for the x-height.
 const BODY: &str = "acemnorsuvwxz";
@@ -39,7 +39,7 @@ pub struct AlignedLine<'a> {
 pub struct LineStyle {
     /// Median vertical extent of body letters, in source units.
     pub x_height: Option<f64>,
-    /// Shear of downstrokes (positive leans right), from the length-weighted
+    /// Shear of downstrokes (positive leans right), in the baseline frame, from the length-weighted
     /// median of dx/dy over descending segments within 45° of vertical.
     pub slant: Option<f64>,
     /// Median extent of b h k l over the x-height.
@@ -54,6 +54,9 @@ pub struct LineStyle {
     pub height_cv: Option<f64>,
     /// Standard deviation of body-letter bottoms around a fitted baseline, over the x-height.
     pub baseline_sd: Option<f64>,
+    /// Angle of the fitted baseline in degrees, positive when it descends to
+    /// the right (y down). Slant and widths are measured in the line's frame.
+    pub baseline_angle: Option<f64>,
     /// Share of word-internal letter boundaries crossed without a pen lift.
     pub connection_rate: Option<f64>,
     /// Share of word-internal round letters that start a new stroke.
@@ -70,7 +73,7 @@ pub struct LineStyle {
 
 impl LineStyle {
     /// Names and values in a fixed order, for tables.
-    pub fn fields(&self) -> [(&'static str, Option<f64>); 14] {
+    pub fn fields(&self) -> [(&'static str, Option<f64>); 15] {
         [
             ("x_height", self.x_height),
             ("slant", self.slant),
@@ -80,6 +83,7 @@ impl LineStyle {
             ("word_gap", self.word_gap),
             ("height_cv", self.height_cv),
             ("baseline_sd", self.baseline_sd),
+            ("baseline_angle", self.baseline_angle),
             ("connection_rate", self.connection_rate),
             ("lift_before_round", self.lift_before_round),
             ("strokes_per_word", self.strokes_per_word),
@@ -156,7 +160,7 @@ pub fn measure_line(line: &AlignedLine<'_>) -> Result<LineStyle, StyleError> {
     {
         return Err(StyleError::IndexOutOfText);
     }
-    let strokes: Vec<Vec<(P, Option<f64>, u32)>> = line
+    let mut strokes: Vec<Vec<(P, Option<f64>, u32)>> = line
         .ink
         .strokes
         .iter()
@@ -207,6 +211,7 @@ pub fn measure_line(line: &AlignedLine<'_>) -> Result<LineStyle, StyleError> {
     out.ascender_ratio = median(&mut extent(ASCENDERS)).map(|h| h / xh);
     out.descender_ratio = median(&mut extent(DESCENDERS)).map(|h| h / xh - 1.0);
     body.clear();
+    let mut angle = 0.0_f64;
 
     // Baseline: least squares line through the bottoms of body letters.
     let bases: Vec<P> = (0..n)
@@ -227,6 +232,14 @@ pub fn measure_line(line: &AlignedLine<'_>) -> Result<LineStyle, StyleError> {
             .map(|p| (p.1 - my - slope * (p.0 - mx)).powi(2))
             .sum();
         out.baseline_sd = Some((ss / (m - 2.0)).sqrt() / xh);
+        angle = slope.atan();
+        out.baseline_angle = Some(angle.to_degrees());
+    }
+    // Work in the line's frame from here on: rotate the baseline to horizontal.
+    let (sin, cos) = angle.sin_cos();
+    for p in strokes.iter_mut().flatten() {
+        let (x, y) = p.0;
+        p.0 = (x * cos + y * sin, -x * sin + y * cos);
     }
 
     // Slant from descending, near-vertical segments.
