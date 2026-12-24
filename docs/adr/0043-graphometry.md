@@ -1,7 +1,9 @@
 # 0043 · Graphometry: measure a handwriting style and regenerate it
 
-- Status: proposed (the maintainer accepts it; privacy rule 1 also needs
-  the maintainer's explicit confirmation)
+- Status: proposed (the maintainer accepts it). Section 6, the privacy and
+  data rules, and the use of the maintainer's own ink were decided by the
+  maintainer on 2026-12-24. The file format of section 3 waits for the
+  maintainer's approval
 - Date: 2026-12-24
 - Task: M5.5 graphometry (ROADMAP), first slice in
   [#283](https://github.com/InkCommons/inkcommons-recognition/pull/283)
@@ -53,7 +55,7 @@ imitation of a particular person.
    only when its unit is stated.
 2. **Style profiles**: interpretable, versioned summaries of many
    measurements, with uncertainty, from which a generator draws engine
-   parameters. A profile is either a **writer profile** (one writer,
+   parameters. A profile is either an **individual profile** (one writer,
    private, section 6) or a **population profile** (pooled, publishable,
    section 6).
 
@@ -133,62 +135,112 @@ Every measurement of a writer is a distribution over the writer's words or
 letters, not a single value. Definitions are versioned; changing one bumps
 its version and invalidates profiles built with the old one.
 
-### 3. Style profile representation
+### 3. Style profile file format (`inkcommons-style-profile`, version 1)
 
-A JSON document with a versioned schema
-(`schema/graphometry-profile-v1.schema.json`, added with the first
-implementation, after this ADR is accepted):
+The profile is one JSON object. Its schema is
+[`schema/style-profile.v1.json`](../../schema/style-profile.v1.json). The
+`graphometry profile` command writes it for one writer, and the generator
+consumes the same object as a style profile. *The format waits for the
+maintainer's approval: neither the schema nor the command is merged before
+it.*
+
+The format is not called "writer profile". That name already means the
+three schooling answers of ADR 0042 (`docs/data/writer-profile.md`, the
+manifest key `writer`), and the two must never be confused or merged.
 
 ```json
 {
-  "schema": "inkcommons-graphometry-profile",
+  "format": "inkcommons-style-profile",
   "version": 1,
-  "kind": "population",
-  "basis": { "writers": 12, "lines": 480, "measurements": "graphometry 0.2.0" },
-  "parameters": {
-    "slant": {
-      "unit": "shear", "definition": "word.slant@1",
-      "between": { "family": "normal", "mean": 0.19, "sd": 0.08, "range": [-0.1, 0.5] },
-      "within": { "family": "normal", "sd": 0.03 },
-      "status": "measured"
+  "catalogue": "inkcommons-graphometry-measures/1",
+  "created": "2026-12",
+  "tool": { "name": "inkcommons-graphometry", "version": "0.1.0", "commit": "0ad0e1f",
+            "parameters": { "bootstrap": 500, "seed": 1, "min_n": 20 } },
+  "scope": "individual",
+  "input": {
+    "files": 12, "samples": 240, "strokes": 3100, "characters": 4800,
+    "text_aligned": true, "languages": { "fr": 240 }, "scripts": { "Latn": 240 },
+    "roles": { "training": 240 },
+    "channels": { "time": true, "pressure": "variable", "tilt": false },
+    "input_methods": { "stylus-screen": 240 }, "devices": { "tablet": 240 },
+    "rulings": { "seyes": 200, "plain": 40 }, "notice_versions": { "1.1": 240 },
+    "length_units": ["x_height"]
+  },
+  "measures": {
+    "word.slant": {
+      "level": "word", "kind": "continuous", "unit": "deg",
+      "status": "ok", "n": 1900, "n_of": "words", "coverage": 0.98,
+      "within": { "mean": 11.2, "sd": 4.1, "q05": 4.6, "q25": 8.5, "median": 11.0, "q75": 13.9, "q95": 18.0 },
+      "estimate": { "mean_ci95": [10.9, 11.5], "method": "bootstrap over samples" }
     },
-    "lift_before_round": {
-      "unit": "1", "definition": "stroke.lift_before_round@1",
-      "between": { "family": "beta", "a": 1.4, "b": 3.1 },
-      "status": "measured"
+    "letter.allograph.k": {
+      "level": "letter", "kind": "categorical", "unit": "1",
+      "status": "low_n", "n": 14, "n_of": "letters", "coverage": 1.0,
+      "within": { "frequencies": { "looped": 0.86, "plain": 0.14 } }
     },
-    "e_form": {
-      "between": { "family": "categorical", "p": { "looped": 0.85, "broken": 0.15 } },
-      "status": "hand-set"
+    "kinematics.speed": {
+      "level": "kinematics", "kind": "continuous", "unit": "x_height/s",
+      "status": "unavailable", "reason": "no_time_channel", "n": 0, "n_of": "strokes", "coverage": 0
     }
   },
-  "correlations": { "parameters": ["slant", "width"], "matrix": [[1, 0.2], [0.2, 1]] }
+  "privacy": { "classification": "personal", "publishable": false }
 }
 ```
 
-- **Interpretable parameters** in measurement space (x-height ratios,
-  shears, rates, x-heights per second), not engine knobs. The mapping to
-  the engine (section 4) is a separate, versioned table, so the engine
-  can change without invalidating profiles.
-- **Uncertainty everywhere**: `between` is the distribution of writer
-  values in a population; `within` is the spread inside one writer.
-  A writer profile has, per parameter, the estimate of the writer's
-  value (mean and standard error from a bootstrap over lines) and its
-  `within` spread. Families: normal, log-normal, beta, categorical,
-  truncated by an allowed `range`.
-- **Status per parameter**: `measured`, `hand-set` (a range chosen by a
-  person) or `unavailable` (with a reason: no time channel, too few
-  letters). A generator falls back to hand-set ranges for unavailable
-  parameters and records it.
-- **Correlations** are optional (a matrix over continuous parameters, or a
-  Gaussian copula); without them parameters are drawn independently.
-- **No ink, no text, no identifiers** in a profile: no sample, transcript,
-  writer key, capture id or date. A writer profile is still personal data
-  (section 6).
-- The measurement report of `crates/graphometry` keeps its own
-  experimental schema (`report-v0.x`), local to the crate. Neither schema
-  is shared with `inkcommons-core`, neither is written into InkML, and
-  neither changes the recognition result or InkML annotation contracts.
+Fields:
+
+- `scope`: `individual` (one writer, as asserted by the user) or
+  `population`. In the second case, `population` is
+  `{ "writers": N, "method": "pooled" }` with N ≥ 5, and each measure adds
+  `between`, which has the same shape as `within` and describes the
+  distribution of per-writer values.
+- `input` holds counts only. `roles` counts samples per data role
+  (`training`, `dev`, `test`, `unrouted`). A generator refuses a profile
+  unless every sample is `training`.
+- Each key in `measures` is `<level>.<name>` from the catalogue.
+  `level` repeats the prefix.
+  - `kind` is `continuous`, `circular`, `categorical` or `count`.
+  - `unit` is `x_height`, `mm` (only when the ink declares physical
+    units), `deg`, `ms`, `x_height/s`, `mm/s`, `ratio` or `1`.
+  - `status` is `ok`, `low_n` (fewer than the catalogue's `min_n`) or
+    `unavailable`, with a `reason` such as `no_time_channel`,
+    `no_text_alignment`, `no_pressure`, `too_few_lines` or
+    `not_applicable`.
+  - `n` counts observations of the unit given by `n_of` (letters, words,
+    lines, strokes or samples). `coverage` is the share of samples where
+    the measure could be computed.
+- `within` gives the spread inside the writer:
+  - continuous and count: `mean`, `sd`, `q05`, `q25`, `median`, `q75`,
+    `q95`;
+  - circular: `mean_direction`, `resultant_length`;
+  - categorical (allographs): `frequencies`.
+- `estimate` gives the uncertainty of the writer's own value, from a
+  bootstrap over samples, for example `mean_ci95`. The generator uses it to
+  tell a well-measured trait from a guess.
+- `by_character` (optional): one entry per character, with the same shape
+  plus `n`, for letter measures and allographs.
+
+Fixed rules:
+
+- The file contains no ink, no per-sample values, no text, prompts or
+  characters' contexts, no names, file paths, e-mail, capture ids or
+  capture dates, and no ADR 0042 answers. `created` is a month, not a day.
+  `tool.parameters` holds no path.
+- Quantiles are given only when `n ≥ 20`; below that, only `mean` and
+  `sd`. A `by_character` entry is omitted when its `n < 5`. Histograms
+  appear only as these summaries.
+- `publishable` is true only for `scope: population` with N ≥ 5 writers.
+  `classification` is then `aggregate`.
+- Readers ignore unknown measures and refuse an unknown `format` or
+  `version`. The catalogue document holds each measure's exact
+  computation; changing a computation changes the catalogue version.
+- The generator draws from `within` for an individual profile. For a
+  population profile, it draws a writer from `between`, then samples from
+  `within`. The mapping from measures to engine parameters (section 4) is
+  separate and versioned.
+- The measurement report of `crates/graphometry` (`report-v0.x`) stays a
+  separate, crate-local experimental schema. Neither schema is shared with
+  `inkcommons-core`, and neither is written into InkML.
 
 ### 4. Mapping to the Cursive engine
 
@@ -265,8 +317,9 @@ read on the real dev set. Fidelity (b) is a guard, not a decision.
 
 ### 6. Privacy and data rules
 
+*Decided by the maintainer on 2026-12-24.*
+
 1. **A writer's profile is personal data derived from handwriting.**
-   *(Pending the maintainer's explicit confirmation.)*
 2. Per-writer profiles stay in private storage, are never published and
    are never sent off the machines allowed for private data.
 3. Profiles are only built from captures whose contributor ticked
@@ -288,8 +341,15 @@ read on the real dev set. Fidelity (b) is a guard, not a decision.
 7. The participant notice needs a new purpose sentence before third-party
    contributors' profiles are used. The current notice (version 1.1) says
    trained models "produce no ink"; a style profile is used to produce
-   ink. The records of processing are updated with it. The maintainer's
-   own ink can be used once the maintainer agrees.
+   ink. The records of processing are updated with it. Until then, third-party
+   contributors' ink stays excluded from graphometry.
+8. The maintainer agreed (2026-12-24) that their own ink is used. For the
+   next phase, real-ink measurement uses only the maintainer's own
+   captures routed to training. They are read locally from the private
+   store on the workstation that holds it, and never copied to another
+   machine. Reports and commits carry aggregates only. Dev and test
+   captures are never used. No profile, and no ink generated from one, is
+   published.
 
 Consequences for the code: the measurement crate takes ink and returns
 numbers, without file system or network access; profile building runs
@@ -314,8 +374,8 @@ from the real test sets.
 | Phase | Content | Data |
 | --- | --- | --- |
 | 0–1 (this ADR, now) | Catalogue, measurement subset the engine can vary, synthetic round trip | synthetic only |
-| 2 | Maintainer's own ink: measure, fidelity check (b) "single writer", first population ranges from hand-set + measured | maintainer, after acceptance and agreement |
-| 3 | Third-party contributors | after the notice update (rule 7) |
+| 2 | Maintainer's own ink: profile file, fidelity check (b) "single writer" | maintainer's training captures, locally (rule 8) |
+| 3 | Third-party contributors; first population profile once 5 writers exist | after the notice update (rule 7) |
 | 4 | ADR 0041 experiment (c) | as registered |
 | Engine | New Cursive parameters (section 4), one pull request each | synthetic |
 
@@ -327,7 +387,7 @@ from the real test sets.
 - Measurements that need alignment depend on `crates/gesture` forced
   alignment for real ink; its errors become measurement noise and are
   reported as such.
-- A new kind of personal data (writer profiles) to keep, to give back on
+- A new kind of personal data (individual style profiles) to keep, to give back on
   access requests and to erase on withdrawal, like the captures.
 - The engine gains a list of parameters to add; each is useful only once a
   round trip shows it can be measured.

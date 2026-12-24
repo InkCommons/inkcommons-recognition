@@ -1,0 +1,36 @@
+{
+  "format": "inkcommons-style-profile",
+  "version": 1,
+  "catalogue": "inkcommons-graphometry-measures/1",
+  "created": "2026-12",
+  "tool": { "name": "inkcommons-graphometry", "version": "0.1.0", "commit": "0ad0e1f",
+            "parameters": { "bootstrap": 500, "seed": 1, "min_n": 20 } },
+  "scope": "individual",
+  "input": {
+    "files": 12, "samples": 240, "strokes": 3100, "characters": 4800,
+    "text_aligned": true, "languages": { "fr": 240 }, "scripts": { "Latn": 240 },
+    "roles": { "training": 240 },
+    "channels": { "time": true, "pressure": "variable", "tilt": false },
+    "input_methods": { "stylus-screen": 240 }, "devices": { "tablet": 240 },
+    "rulings": { "seyes": 200, "plain": 40 }, "notice_versions": { "1.1": 240 },
+    "length_units": ["x_height"]
+  },
+  "measures": {
+    "word.slant": {
+      "level": "word", "kind": "continuous", "unit": "deg",
+      "status": "ok", "n": 1900, "n_of": "words", "coverage": 0.98,
+      "within": { "mean": 11.2, "sd": 4.1, "q05": 4.6, "q25": 8.5, "median": 11.0, "q75": 13.9, "q95": 18.0 },
+      "estimate": { "mean_ci95": [10.9, 11.5], "method": "bootstrap over samples" }
+    },
+    "letter.allograph.k": {
+      "level": "letter", "kind": "categorical", "unit": "1",
+      "status": "low_n", "n": 14, "n_of": "letters", "coverage": 1.0,
+      "within": { "frequencies": { "looped": 0.86, "plain": 0.14 } }
+    },
+    "kinematics.speed": {
+      "level": "kinematics", "kind": "continuous", "unit": "x_height/s",
+      "status": "unavailable", "reason": "no_time_channel", "n": 0, "n_of": "strokes", "coverage": 0
+    }
+  },
+  "privacy": { "classification": "personal", "publishable": false }
+}

@@ -1,0 +1,252 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/InkCommons/inkcommons-recognition/main/schema/style-profile.v1.json",
+  "title": "InkCommons style profile v1",
+  "description": "Graphometric summary of one writer (individual) or of at least 5 writers (population), ADR 0043 section 3. Holds no ink, no per-sample values, no text, prompts, names, paths, e-mail, capture ids or dates. Personal data when scope is individual.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["format", "version", "catalogue", "created", "tool", "scope", "input", "measures", "privacy"],
+  "properties": {
+    "format": { "const": "inkcommons-style-profile" },
+    "version": { "const": 1 },
+    "catalogue": {
+      "type": "string",
+      "pattern": "^inkcommons-graphometry-measures/[0-9]+$",
+      "description": "Version of the measure definitions (docs: graphometry catalogue)."
+    },
+    "created": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$",
+      "description": "Month of creation only."
+    },
+    "tool": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "version"],
+      "properties": {
+        "name": { "type": "string", "minLength": 1 },
+        "version": { "type": "string", "minLength": 1 },
+        "commit": { "type": "string", "pattern": "^[0-9a-f]{7,40}$" },
+        "parameters": {
+          "type": "object",
+          "description": "Numbers, booleans and short identifiers only; never a path.",
+          "additionalProperties": { "type": ["number", "boolean", "string"], "maxLength": 64, "not": { "type": "string", "pattern": "[/\\\\@]" } }
+        }
+      }
+    },
+    "scope": { "enum": ["individual", "population"] },
+    "population": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["writers", "method"],
+      "properties": {
+        "writers": { "type": "integer", "minimum": 5 },
+        "method": { "const": "pooled" }
+      }
+    },
+    "input": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["files", "samples", "strokes", "text_aligned", "roles", "channels", "length_units"],
+      "properties": {
+        "files": { "type": "integer", "minimum": 0 },
+        "samples": { "type": "integer", "minimum": 0 },
+        "strokes": { "type": "integer", "minimum": 0 },
+        "characters": { "type": "integer", "minimum": 0 },
+        "text_aligned": { "type": "boolean" },
+        "languages": { "$ref": "#/$defs/counts" },
+        "scripts": { "$ref": "#/$defs/counts" },
+        "roles": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "training": { "type": "integer", "minimum": 0 },
+            "dev": { "type": "integer", "minimum": 0 },
+            "test": { "type": "integer", "minimum": 0 },
+            "unrouted": { "type": "integer", "minimum": 0 }
+          },
+          "description": "Samples per data role. A generator refuses any profile with a non-training sample."
+        },
+        "channels": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["time", "pressure", "tilt"],
+          "properties": {
+            "time": { "type": "boolean" },
+            "pressure": { "enum": ["variable", "constant", "absent"] },
+            "tilt": { "type": "boolean" }
+          }
+        },
+        "input_methods": { "$ref": "#/$defs/counts" },
+        "devices": { "$ref": "#/$defs/counts" },
+        "rulings": { "$ref": "#/$defs/counts" },
+        "notice_versions": { "$ref": "#/$defs/counts" },
+        "length_units": {
+          "type": "array",
+          "items": { "enum": ["x_height", "mm"] },
+          "minItems": 1,
+          "uniqueItems": true,
+          "description": "mm only when the ink declares physical units."
+        }
+      }
+    },
+    "measures": {
+      "type": "object",
+      "propertyNames": { "pattern": "^(page|line|word|letter|stroke|kinematics|pressure)\\.[a-z0-9_.]+$" },
+      "additionalProperties": { "$ref": "#/$defs/measure" },
+      "description": "Readers ignore measures they do not know."
+    },
+    "privacy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["classification", "publishable"],
+      "properties": {
+        "classification": { "enum": ["personal", "aggregate"] },
+        "publishable": { "type": "boolean" }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "scope": { "const": "population" } } },
+      "then": {
+        "required": ["population"],
+        "properties": {
+          "measures": {
+            "additionalProperties": {
+              "if": { "properties": { "status": { "const": "unavailable" } } },
+              "else": { "required": ["between"] }
+            }
+          }
+        }
+      },
+      "else": {
+        "not": { "required": ["population"] },
+        "properties": {
+          "privacy": { "properties": { "classification": { "const": "personal" }, "publishable": { "const": false } } },
+          "measures": { "additionalProperties": { "not": { "required": ["between"] } } }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "counts": {
+      "type": "object",
+      "propertyNames": { "pattern": "^[A-Za-z0-9._-]{1,32}$" },
+      "additionalProperties": { "type": "integer", "minimum": 0 }
+    },
+    "continuous": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["mean", "sd"],
+      "properties": {
+        "mean": { "type": "number" },
+        "sd": { "type": "number", "minimum": 0 },
+        "q05": { "type": "number" },
+        "q25": { "type": "number" },
+        "median": { "type": "number" },
+        "q75": { "type": "number" },
+        "q95": { "type": "number" },
+        "n": { "type": "integer", "minimum": 1 }
+      },
+      "dependentRequired": {
+        "q05": ["q25", "median", "q75", "q95"],
+        "q25": ["q05", "median", "q75", "q95"],
+        "median": ["q05", "q25", "q75", "q95"],
+        "q75": ["q05", "q25", "median", "q95"],
+        "q95": ["q05", "q25", "median", "q75"]
+      }
+    },
+    "circular": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["mean_direction", "resultant_length"],
+      "properties": {
+        "mean_direction": { "type": "number", "minimum": -180, "maximum": 180 },
+        "resultant_length": { "type": "number", "minimum": 0, "maximum": 1 },
+        "n": { "type": "integer", "minimum": 1 }
+      }
+    },
+    "categorical": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["frequencies"],
+      "properties": {
+        "frequencies": {
+          "type": "object",
+          "minProperties": 1,
+          "propertyNames": { "pattern": "^[a-z0-9_-]{1,32}$" },
+          "additionalProperties": { "type": "number", "minimum": 0, "maximum": 1 }
+        },
+        "n": { "type": "integer", "minimum": 1 }
+      }
+    },
+    "summary": {
+      "oneOf": [
+        { "$ref": "#/$defs/continuous" },
+        { "$ref": "#/$defs/circular" },
+        { "$ref": "#/$defs/categorical" }
+      ]
+    },
+    "measure": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["level", "kind", "unit", "status", "n", "n_of", "coverage"],
+      "properties": {
+        "level": { "enum": ["page", "line", "word", "letter", "stroke", "kinematics", "pressure"] },
+        "kind": { "enum": ["continuous", "circular", "categorical", "count"] },
+        "unit": { "enum": ["x_height", "mm", "deg", "ms", "x_height/s", "mm/s", "ratio", "1"] },
+        "status": { "enum": ["ok", "low_n", "unavailable"] },
+        "reason": {
+          "type": "string",
+          "pattern": "^[a-z0-9_]{1,48}$",
+          "description": "Why the measure is unavailable or low_n, e.g. no_time_channel, no_text_alignment, no_pressure, too_few_lines, not_applicable."
+        },
+        "n": { "type": "integer", "minimum": 0 },
+        "n_of": { "enum": ["samples", "lines", "words", "letters", "strokes", "boundaries", "pauses"] },
+        "coverage": { "type": "number", "minimum": 0, "maximum": 1 },
+        "within": { "$ref": "#/$defs/summary" },
+        "between": { "$ref": "#/$defs/summary" },
+        "estimate": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["method"],
+          "properties": {
+            "mean_ci95": { "type": "array", "items": { "type": "number" }, "minItems": 2, "maxItems": 2 },
+            "frequencies_ci95": {
+              "type": "object",
+              "additionalProperties": { "type": "array", "items": { "type": "number", "minimum": 0, "maximum": 1 }, "minItems": 2, "maxItems": 2 }
+            },
+            "method": { "enum": ["bootstrap over samples", "bootstrap over writers", "none"] }
+          }
+        },
+        "by_character": {
+          "type": "object",
+          "propertyNames": { "minLength": 1, "maxLength": 4 },
+          "additionalProperties": {
+            "allOf": [{ "$ref": "#/$defs/summary" }, { "required": ["n"], "properties": { "n": { "minimum": 5 } } }]
+          }
+        }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "status": { "const": "unavailable" } } },
+          "then": { "required": ["reason"], "not": { "anyOf": [{ "required": ["within"] }, { "required": ["between"] }] } },
+          "else": { "required": ["within"] }
+        },
+        {
+          "if": { "properties": { "kind": { "const": "categorical" } } },
+          "then": { "properties": { "within": { "$ref": "#/$defs/categorical" }, "between": { "$ref": "#/$defs/categorical" } } }
+        },
+        {
+          "if": { "properties": { "kind": { "const": "circular" } } },
+          "then": { "properties": { "within": { "$ref": "#/$defs/circular" }, "between": { "$ref": "#/$defs/circular" } } }
+        },
+        {
+          "if": { "properties": { "kind": { "enum": ["continuous", "count"] } } },
+          "then": { "properties": { "within": { "$ref": "#/$defs/continuous" }, "between": { "$ref": "#/$defs/continuous" } } }
+        }
+      ]
+    }
+  }
+}
