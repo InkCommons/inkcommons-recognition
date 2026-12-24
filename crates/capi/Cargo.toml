@@ -15,12 +15,14 @@ name = "inkcommons"
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
+inkcommons-cursive.workspace = true
 inkcommons-inkml = { path = "../inkml" }
 inkcommons-recognizer = { path = "../recognizer", features = ["serde"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["float_roundtrip"] }
 
 [dev-dependencies]
+inkcommons-inkml = { path = "../inkml", features = ["profile"] }
 hex.workspace = true
 inkcommons-math = { path = "../math" }
 sha2 = "0.11"

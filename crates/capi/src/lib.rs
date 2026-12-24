@@ -7,8 +7,18 @@
 
 mod engine;
 mod ink;
+mod synthesis;
 
 pub use engine::{Engine, MAX_MATH_CANDIDATES, REQUEST_VERSION};
+pub use synthesis::{lines, ENGINE_MAX, LINE_PAUSE_MS, LINE_SPACING, LINE_WIDTH};
+
+/// The reply of [`inkcommons_synthesize`] for a JSON request, without the C
+/// boundary: the native reference of host parity tests.
+pub fn synthesize_json(request: &[u8]) -> Result<Vec<u8>, String> {
+    engine::parse(request)
+        .and_then(synthesis::synthesize)
+        .map_err(|f| f.message())
+}
 use engine::{Failure, LoadRequest, MathRequest, PageRequest, TextRequest};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::ptr::null_mut;
@@ -211,6 +221,24 @@ pub unsafe extern "C" fn inkcommons_analyze_page(
     unsafe {
         call(request, request_len, reply, reply_len, |bytes| {
             engine::analyze(engine::parse::<PageRequest>(bytes)?)
+        })
+    }
+}
+
+/// # Safety
+/// See inkcommons.h. `engine` is not used and may be null.
+#[no_mangle]
+pub unsafe extern "C" fn inkcommons_synthesize(
+    _engine: *const InkcommonsEngine,
+    request: *const u8,
+    request_len: usize,
+    reply: *mut *mut u8,
+    reply_len: *mut usize,
+) -> i32 {
+    // SAFETY: forwarded caller guarantees.
+    unsafe {
+        call(request, request_len, reply, reply_len, |bytes| {
+            synthesis::synthesize(engine::parse(bytes)?)
         })
     }
 }
