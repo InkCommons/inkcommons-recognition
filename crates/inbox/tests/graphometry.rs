@@ -251,6 +251,17 @@ fn notice_versions_before_1_2_never_cover_style_measurement() {
     }
 }
 
+#[test]
+fn only_notice_1_2_itself_promised_that_names_are_never_generated() {
+    use inkcommons_inbox::graphometry::notice_promises_names;
+    for v in ["1.2", " 1.2 ", "1.2.0"] {
+        assert!(notice_promises_names(v), "{v}");
+    }
+    for v in ["1.1", "1.3", "1.20", "2", "1", "", "x", "1.2.1"] {
+        assert!(!notice_promises_names(v), "{v}");
+    }
+}
+
 /// A contributor's capture, routed to training, recorded under `notice`.
 fn contributor_capture(root: &Path, cfg: &Path, date: &str, notice: &str, variant: bool) -> String {
     let mut zip = allow_training(&math_eval_zip());

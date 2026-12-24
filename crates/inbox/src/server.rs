@@ -56,7 +56,8 @@ pub struct App {
     pub jobs: Mutex<Vec<Child>>,
     /// The last capture read, so its page of ink is not read again per sample.
     pub cache: Mutex<Option<Arc<Loaded>>>,
-    /// The maintainer's names, refused in previews of their own ink (`own_names`).
+    /// The maintainer's names (`own_names`). Kept for compatibility: previews of
+    /// the maintainer's own ink have no text restriction.
     pub own_names: Vec<String>,
 }
 
@@ -884,7 +885,7 @@ fn style_writers(app: &App) -> Reply {
             });
             json!({
                 "id": w.id, "own": w.own, "entries": w.entries, "captures": w.captures.len(),
-                "refusal": w.refusal, "profile": profile,
+                "refusal": w.refusal, "protected": w.protected, "profile": profile,
             })
         })
         .collect();
@@ -957,9 +958,15 @@ fn style_generate(app: &App, req: &mut Request) -> Reply {
         Ok(None) => return error(404, "no profile computed yet for this writer"),
         Err(r) => return r,
     };
-    let names = if w.own { &app.own_names } else { &w.names };
-    if let Some(why) = crate::style_generate::refusal(text, names) {
-        return error(422, &why);
+    if text.is_empty() {
+        return error(422, "empty text");
+    }
+    // No text restriction, except for writers measured under notice 1.2,
+    // which promised that their names and signatures are never generated.
+    if w.protected {
+        if let Some(why) = crate::style_generate::refusal(text, &w.names) {
+            return error(422, &why);
+        }
     }
     let fitted = crate::style_generate::fit(&profile);
     let spacing = inkcommons_graphometry::engine::central(&profile["layout"]["line"]["spacing"]);
