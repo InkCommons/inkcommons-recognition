@@ -822,8 +822,19 @@ For an allowed writer, the page offers four actions:
   the profile has no letters and the page says so. It writes
   `graphometry/<writer>.json` in the private root (folder mode 700, file
   mode 600).
-- **The view** draws the summary measures, the mean letter shapes, the
-  joins and the marks.
+- **The view** shows the stored profile section by section, as in the v1
+  format: frame and input counts, summary measures, letters and
+  allographs, marks, joins, layout, kinematics, pressure and tilt, and
+  maths. Each summary shows its estimate (mean), the 95 % interval of the
+  mean, the sd, a small distribution (5–95 % line, 25–75 % box, median and
+  mean; mean ± sd below 20 observations), the coverage, n and the status.
+  Unavailable elements are greyed out with their reason (no text-to-ink
+  alignment, no time channel, too few observations). Letters are listed
+  with n, status, class and allographs, and drawn as mean strokes with a
+  light envelope of ±2 sd along each variation mode. Joins are sortable
+  tables of letter pairs and letter class pairs with p(connect) and n,
+  showing n ≥ 5 by default. The page draws in plain HTML and inline SVG
+  (`assets/stats.js`), with no library and no outbound request.
 - **Download** saves the stored profile from the page itself, on the
   maintainer's machine. There is no public link.
 - **Test generation** writes a text with the pinned Cursive engine, through

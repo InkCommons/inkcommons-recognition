@@ -7,6 +7,7 @@ use std::collections::BTreeMap;
 
 const STYLE: &str = include_str!("../assets/app.css");
 const SCRIPT: &str = include_str!("../assets/app.js");
+const STATS: &str = include_str!("../assets/stats.js");
 const PAGE: &str = include_str!("../assets/index.html");
 
 const LIGHT: &str = ":root, :root[data-theme=light] {";
@@ -167,7 +168,11 @@ fn no_colour_outside_the_theme_variables() {
     ] {
         assert!(!rest.contains(f), "{f} outside the variable blocks");
     }
-    for (name, text) in [("app.js", SCRIPT), ("index.html", PAGE)] {
+    for (name, text) in [
+        ("app.js", SCRIPT),
+        ("stats.js", STATS),
+        ("index.html", PAGE),
+    ] {
         assert!(
             hex_colours(text).is_empty(),
             "{name}: {:?}",

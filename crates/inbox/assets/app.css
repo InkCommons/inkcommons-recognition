@@ -204,3 +204,27 @@ table.line-readings tbody th.alt { color: var(--line-alt); }
 .style-gallery { display: flex; flex-wrap: wrap; gap: .75rem; margin-top: .5rem; }
 .style-gallery figure { margin: 0; padding: .3rem .5rem; text-align: center; border: 1px solid var(--border); border-radius: 4px; }
 .style-gallery figcaption { font-size: .8rem; color: var(--muted); }
+/* Style statistics (stats.js): unavailable rows greyed, charts in currentColor. */
+table.stats tr.unavailable td { color: var(--muted); font-style: italic; }
+table.stats tr.low-n td { color: var(--muted); }
+table.stats th.level { background: var(--surface); text-transform: capitalize; }
+table.stats td.char { font-weight: 600; }
+table.stats td.far { color: var(--warn); font-weight: 600; }
+table.stats button.sort { padding: 0; border: 0; background: none; color: var(--link); font-weight: 600; text-decoration: underline; }
+table.stats th[aria-sort="ascending"] button.sort::after { content: " ▲"; }
+table.stats th[aria-sort="descending"] button.sort::after { content: " ▼"; }
+svg.dist { display: block; color: var(--fg); }
+svg.dist .whisker, svg.dist .median { stroke: currentColor; stroke-width: 1.5; fill: none; }
+svg.dist .box { fill: currentColor; opacity: .25; stroke: currentColor; stroke-width: 1; }
+svg.dist .mean { fill: currentColor; }
+svg.dist .mark { fill: var(--warn); }
+svg.glyph .guide { stroke: currentColor; stroke-width: .01; opacity: .4; }
+svg.glyph .stroke { stroke-width: .05; stroke-linecap: round; stroke-linejoin: round; }
+svg.glyph .envelope { stroke-width: .025; opacity: .3; }
+svg.glyph .envelope.between { stroke-dasharray: .06 .05; opacity: .45; }
+dl.frame { display: grid; grid-template-columns: max-content 1fr; gap: .1rem 1rem; font-size: .9rem; }
+dl.frame dt { font-weight: 600; }
+dl.frame dd { margin: 0; overflow-wrap: anywhere; }
+figure.curve { display: inline-block; margin: .3rem .8rem .3rem 0; }
+figure.curve figcaption { font-size: .8rem; color: var(--muted); }
+label.inline { display: inline-flex; gap: .3rem; align-items: center; }
