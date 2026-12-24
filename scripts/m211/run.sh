@@ -31,7 +31,8 @@
 #                         host), into OUT/scores/test
 #
 # Every step is resumable (OUT/status), logs to OUT/logs and OUT/progress.log,
-# and ends by rewriting OUT/outputs.sha256 over every output file. Base is
+# and ends by rewriting OUT/outputs.sha256 over every output file. Scoring
+# runs M211_JOBS inkrec workers (default 3). Base is
 # the M2.9 delayed checkpoint of each seed (models/m29/SEED/delayed).
 set -euo pipefail
 [ $# -ge 2 ] || { sed -n 2,33p "$0" >&2; exit 2; }
@@ -46,6 +47,9 @@ g=data/generated
 lm=models/m24c/lm
 inkrec=$PWD/target/release/inkrec
 seeds=(7 17 27)
+# Scoring workers (inkrec), 3 unless M211_JOBS says otherwise.
+workers=${M211_JOBS:-3}
+[[ $workers =~ ^[1-9][0-9]*$ ]] || { echo "M211_JOBS is a positive integer" >&2; exit 2; }
 inputs=("$g/m24c/tablet" "$g/m28/robust" "$g/m29/robust" "$g/m27b/numeric" "$g/m29/numeric"
         "$g/m26b/special" "$g/m29/special" "$g/plucoll" "$g/plucoll-sessions" "$g/m24c/nluk.txt" data/texts.toml)
 note() { echo "$(date -u) $*" | tee -a "$out/progress.log"; }
@@ -160,9 +164,9 @@ score() {
   writers "$g/plucoll-sessions/valid/en/index.jsonl" > "$dir/dev/writers.tsv"
   for p in "${pairs[@]}"; do
     echo "batch ${p#*=} $g/plucoll-sessions valid $dir/dev/${p%%=*} plain"
-  done | run_jobs 3 0
+  done | run_jobs "$workers" 0
   rm -rf "$dir/guards"
-  scripts/m29-score.sh valid "$dir/guards" 3 "$lm" "$g/m24c/tablet" "$g/m26b/special" "$g/plucoll" \
+  scripts/m29-score.sh valid "$dir/guards" "$workers" "$lm" "$g/m24c/tablet" "$g/m26b/special" "$g/plucoll" \
     "$g/m28/numeric-eval" "$g/m28" "$g/m29" "${pairs[@]}" > "$out/logs/guards-$phase.log" 2>&1
   touch "$out/status/scores-$phase"
   note "scored $phase"
@@ -256,7 +260,7 @@ case "$step" in
     echo "$1 $2 $(sha256sum < "$model" | cut -d' ' -f1)" > "$out/scores/phase2/decoding.txt"
     for arm in plain lm06 tta tta_lm06; do
       echo "batch $model $g/plucoll-sessions valid $out/scores/phase2/decoding/$arm $arm"
-    done | run_jobs 3 0
+    done | run_jobs "$workers" 0
     ;;
   test)
     [ $# = 5 ] || { echo "test CANDIDATE_DIR DECODING M29_DIR M28_DIR M210_DIR" >&2; exit 2; }
@@ -274,8 +278,8 @@ case "$step" in
       echo "batch $3/model.safetensors $g/plucoll test $dir/test/m2.9 plain"
       echo "batch $4/model.safetensors $g/plucoll test $dir/test/m2.8 plain"
       echo "batch $5/model.safetensors $g/plucoll test $dir/test/m2.10 plain"
-    } | run_jobs 3 0
-    scripts/m29-score.sh test "$dir/test-guards" 3 "$lm" "$g/m24c/tablet" "$g/m26b/special" "$g/plucoll" \
+    } | run_jobs "$workers" 0
+    scripts/m29-score.sh test "$dir/test-guards" "$workers" "$lm" "$g/m24c/tablet" "$g/m26b/special" "$g/plucoll" \
       "$g/m28/numeric-eval" "$g/m28" "$g/m29" "m2.9/test=$3/model.safetensors" "candidate/test=$1/model.safetensors" \
       > "$out/logs/guards-test.log" 2>&1
     sha256sum "$1/model.safetensors" "$3/model.safetensors" "$4/model.safetensors" "$5/model.safetensors" > "$dir/models.sha256"
