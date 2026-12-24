@@ -137,110 +137,255 @@ its version and invalidates profiles built with the old one.
 
 ### 3. Style profile file format (`inkcommons-style-profile`, version 1)
 
-The profile is one JSON object. Its schema is
-[`schema/style-profile.v1.json`](../../schema/style-profile.v1.json). The
-`graphometry profile` command writes it for one writer, and the generator
-consumes the same object as a style profile. *The format waits for the
-maintainer's approval: neither the schema nor the command is merged before
-it.*
+*This format waits for the maintainer's approval. Neither the schema nor
+any tool that writes it is merged before that approval.*
 
-The format is not called "writer profile". That name already means the
-three schooling answers of ADR 0042 (`docs/data/writer-profile.md`, the
-manifest key `writer`), and the two must never be confused or merged.
+One JSON object, stored as `PROFILE.json` or `PROFILE.json.gz`, with schema
+[`schema/style-profile.v1.json`](../../schema/style-profile.v1.json). The
+generator reads the same object it is written as. The format is not called
+"writer profile": that name already means the three schooling answers of
+ADR 0042, and the two are never mixed.
+
+An individual profile describes one writer in depth and is private
+personal data (section 6). A population profile has the same structure,
+with an extra between-writer layer.
+
+#### 3.1 Envelope
 
 ```json
 {
-  "format": "inkcommons-style-profile",
-  "version": 1,
+  "format": "inkcommons-style-profile", "version": 1,
   "catalogue": "inkcommons-graphometry-measures/1",
   "created": "2026-12",
-  "tool": { "name": "inkcommons-graphometry", "version": "0.1.0", "commit": "0ad0e1f",
-            "parameters": { "bootstrap": 500, "seed": 1, "min_n": 20 } },
+  "tool": { "name": "inkcommons-graphometry", "version": "0.2.0", "commit": "0ad0e1f",
+            "parameters": { "points_per_stroke": 32, "modes": 4, "min_n_shape": 5, "bootstrap": 500, "seed": 1 } },
   "scope": "individual",
-  "input": {
-    "files": 12, "samples": 240, "strokes": 3100, "characters": 4800,
-    "text_aligned": true, "languages": { "fr": 240 }, "scripts": { "Latn": 240 },
-    "roles": { "training": 240 },
-    "channels": { "time": true, "pressure": "variable", "tilt": false },
-    "input_methods": { "stylus-screen": 240 }, "devices": { "tablet": 240 },
-    "rulings": { "seyes": 200, "plain": 40 }, "notice_versions": { "1.1": 240 },
-    "length_units": ["x_height"]
-  },
-  "measures": {
-    "word.slant": {
-      "level": "word", "kind": "continuous", "unit": "deg",
-      "status": "ok", "n": 1900, "n_of": "words", "coverage": 0.98,
-      "within": { "mean": 11.2, "sd": 4.1, "q05": 4.6, "q25": 8.5, "median": 11.0, "q75": 13.9, "q95": 18.0 },
-      "estimate": { "mean_ci95": [10.9, 11.5], "method": "bootstrap over samples" }
-    },
-    "letter.allograph.k": {
-      "level": "letter", "kind": "categorical", "unit": "1",
-      "status": "low_n", "n": 14, "n_of": "letters", "coverage": 1.0,
-      "within": { "frequencies": { "looped": 0.86, "plain": 0.14 } }
-    },
-    "kinematics.speed": {
-      "level": "kinematics", "kind": "continuous", "unit": "x_height/s",
-      "status": "unavailable", "reason": "no_time_channel", "n": 0, "n_of": "strokes", "coverage": 0
-    }
-  },
+  "input": { "files": 12, "samples": 240, "strokes": 3100, "characters": 4800,
+             "text_aligned": true, "alignment": "truth-spans",
+             "languages": { "fr": 240 }, "scripts": { "Latn": 240 },
+             "roles": { "training": 240 }, "excluded": { "dev": 40, "test": 40 },
+             "channels": { "time": true, "pressure": "variable", "tilt": false },
+             "input_methods": { "stylus-screen": 240 }, "devices": { "tablet": 240 },
+             "rulings": { "seyes": 200, "plain": 40 }, "notice_versions": { "1.1": 240 },
+             "length_units": ["x_height"] },
+  "frame": { "length": "x_height", "origin": "letter baseline-left", "y": "up", "deslanted": true },
+  "measures": { },
+  "letters": { }, "marks": { }, "joins": { }, "layout": { },
+  "kinematics": { }, "pressure": { }, "tilt": { }, "math": { },
   "privacy": { "classification": "personal", "publishable": false }
 }
 ```
 
-Fields:
+- `input` holds counts only. `roles` counts the samples used, which must
+  all be `training`. `excluded` counts what was left out and why.
+- `frame`: all geometry is in x-heights. The origin is the letter's left
+  baseline point and y points up. Shapes are de-slanted by the writer's
+  slant, which is stored once, so a generator re-applies it.
 
-- `scope`: `individual` (one writer, as asserted by the user) or
-  `population`. In the second case, `population` is
-  `{ "writers": N, "method": "pooled" }` with N ≥ 5, and each measure adds
-  `between`, which has the same shape as `within` and describes the
-  distribution of per-writer values.
-- `input` holds counts only. `roles` counts samples per data role
-  (`training`, `dev`, `test`, `unrouted`). A generator refuses a profile
-  unless every sample is `training`.
-- Each key in `measures` is `<level>.<name>` from the catalogue.
-  `level` repeats the prefix.
-  - `kind` is `continuous`, `circular`, `categorical` or `count`.
-  - `unit` is `x_height`, `mm` (only when the ink declares physical
-    units), `deg`, `ms`, `x_height/s`, `mm/s`, `ratio` or `1`.
-  - `status` is `ok`, `low_n` (fewer than the catalogue's `min_n`) or
-    `unavailable`, with a `reason` such as `no_time_channel`,
-    `no_text_alignment`, `no_pressure`, `too_few_lines` or
-    `not_applicable`.
-  - `n` counts observations of the unit given by `n_of` (letters, words,
-    lines, strokes or samples). `coverage` is the share of samples where
-    the measure could be computed.
-- `within` gives the spread inside the writer:
-  - continuous and count: `mean`, `sd`, `q05`, `q25`, `median`, `q75`,
-    `q95`;
-  - circular: `mean_direction`, `resultant_length`;
-  - categorical (allographs): `frequencies`.
-- `estimate` gives the uncertainty of the writer's own value, from a
-  bootstrap over samples, for example `mean_ci95`. The generator uses it to
-  tell a well-measured trait from a guess.
-- `by_character` (optional): one entry per character, with the same shape
-  plus `n`, for letter measures and allographs.
+#### 3.2 Shared building blocks
 
-Fixed rules:
+Every element below (a summary, a shape, a join, a mark) carries:
 
-- The file contains no ink, no per-sample values, no text, prompts or
-  characters' contexts, no names, file paths, e-mail, capture ids or
-  capture dates, and no ADR 0042 answers. `created` is a month, not a day.
-  `tool.parameters` holds no path.
-- Quantiles are given only when `n ≥ 20`; below that, only `mean` and
-  `sd`. A `by_character` entry is omitted when its `n < 5`. Histograms
-  appear only as these summaries.
+- `n`, the number of observations, and `n_of`, their unit;
+- `status`: `ok`, `low_n` (below the element's minimum) or `unavailable`.
+  A `reason` is required for the last two, for example
+  `no_time_channel`, `no_text_alignment`, `no_pressure`, `too_few`,
+  `not_applicable`;
+- `fallback`, when the element is not measured well enough: `{ "from":
+  "class:round_lowercase" | "allograph:<id>" | "population:<profile id>" |
+  "hand:<engine hand>", "reason": "too_few" }`. A generator then uses the
+  parent and says so. A fallback is declared in the file, never implied.
+
+**Summary** (`within`, and `between` in population profiles):
+
+| Kind | Content |
+| --- | --- |
+| continuous or count | `mean`, `sd`, and `q05`, `q25`, `median`, `q75`, `q95` when n ≥ 20 |
+| circular | `mean_direction` (degrees), `resultant_length` |
+| categorical | `frequencies` |
+
+An `estimate` gives the uncertainty of the writer's own value, for
+example `mean_ci95` from a bootstrap over samples.
+
+**Shape model**, one per stroke of a letter form, a mark or a ligature
+curve. It is a point distribution model:
+
+```json
+{ "points": 32, "parameterisation": "arc_length",
+  "mean": [[0.00, 0.02], [0.03, 0.11], "…32 points…"],
+  "modes": [ { "variance": 0.0041, "vector": [[0.01, -0.02], "…32 points…"] } ],
+  "residual_sd": 0.012, "n": 41, "status": "ok" }
+```
+
+- `mean` is the stroke resampled to `points` points, equally spaced along
+  its arc length, in the profile frame.
+- `modes` are the first principal components of the resampled instances,
+  at most `tool.parameters.modes`. Each mode gives its variance and a unit
+  vector of the same size as `mean`. A new instance is drawn as
+  `mean + Σ zₖ √varianceₖ · vectorₖ`, with standard normal zₖ.
+  `residual_sd` covers the rest.
+- A shape model needs n ≥ `min_n_shape` (5 by default) instances; its modes
+  need n ≥ 10. Below these counts the element has no shape and falls back,
+  so that a mean of one or two instances, which would be a copy of real
+  ink, is never stored.
+
+#### 3.3 Summary measures (`measures`)
+
+This is the top layer, kept for quick reading and for engine parameters
+that are global today. There is one entry per catalogue measure (section
+2), keyed `<level>.<name>`, for example `word.slant`, `letter.x_height`,
+`letter.ascender_ratio`, `word.gap`, `line.baseline_drift`,
+`line.spacing`, `stroke.lifts_per_word`, `stroke.connection_rate`,
+`kinematics.speed`, `kinematics.word_pause` or `pressure.level`. Each
+entry has `level`, `kind`, `unit`, a summary and `coverage`, the share of
+samples where the measure could be computed.
+
+#### 3.4 Letters (`letters`)
+
+The key is the character: lowercase and capital letters, digits,
+punctuation and maths symbols, each written as its canonical label.
+
+```json
+"k": {
+  "n": 52, "status": "ok",
+  "allographs": {
+    "looped": { "frequency": 0.81, "n": 42, "assignment": "catalogue", "…": "…" },
+    "plain":  { "frequency": 0.19, "n": 10 }
+  }
+}
+```
+
+Each allograph holds:
+
+- `frequency` and how it was assigned (`assignment`):
+  - `catalogue`: a named form of the catalogue, such as looped, plain,
+    open, closed, crossed or descending;
+  - `cluster`: a k-medoids cluster on the resampled shapes, with
+    `cluster_method` recorded. Its id is `c1`, `c2`, and so on.
+- `strokes`: the distribution of the number of pen-down strokes. For the
+  most frequent stroke structure, each stroke has its shape model, the
+  order frequencies, and summaries of its start point, end point and
+  initial and final direction.
+- `geometry`: summaries of height, width (advance), slant offset from the
+  writer's slant, and baseline offset.
+- `loops`: per loop of the form, its presence frequency, width and height,
+  and closure (the gap at the crossing).
+- `timing`: summaries of the duration and of the number of speed peaks.
+  When fitted, `sigma_lognormal` gives per primitive `t0`, `mu`, `sigma`,
+  `D` and the start and end angles, each as a summary, with the fit
+  signal-to-noise ratio.
+- `pressure` and `tilt` (when present): the mean curve along the
+  normalised arc length (16 points) and its standard deviation.
+
+A character's distribution over allographs is the allograph frequencies.
+Letters with few instances fall back to their class (for example
+`class:round_lowercase` for o when there are 3 instances), to a population
+profile or to the engine hand.
+
+#### 3.5 Marks (`marks`)
+
+The keys are `i_dot`, `j_dot`, `t_bar`, `acute`, `grave`, `circumflex`,
+`diaeresis`, `cedilla`, `ring`, `tilde`, and the bars of 4, 5, 7 and f.
+Each holds:
+
+- a shape model;
+- `position`: offset relative to the letter's body, in x-heights, as
+  summaries of dx and dy, plus length and angle;
+- `timing`: the frequencies of `letter` (immediate), `lift` (at the next
+  break) and `word` (after the word), with the pause before the mark;
+- for `t_bar`, the frequencies of its direction.
+
+#### 3.6 Joins (`joins`)
+
+The key is a bigram (`"on"`). When a bigram has few instances, a key for
+its exit and entry classes (`"exit:high>entry:arch"`) is used instead, and
+the bigram falls back to it. Each join holds:
+
+- `p_connect`: the probability of a connection rather than a lift, with
+  its interval;
+- summaries of `exit_height` and `entry_height` (x-heights) and of the
+  horizontal `gap` when lifted;
+- `curve`: a shape model of the ligature between the exit and the entry
+  point, for connected instances.
+
+#### 3.7 Layout (`layout`)
+
+- `letter_spacing`, per context class pair (for example
+  `round>round`): summaries of the de-slanted gap between letters.
+- `word_gap`, as a summary.
+- `line`: summaries of line spacing, baseline angle, baseline drift,
+  baseline curvature, left margin and its drift down the page, right edge
+  use, and alignment (`left` or `ragged` frequencies).
+- `line_start`: summaries of the first letter's size and of the indent.
+- `size_drift`: the slope of x-height along a line and down a page.
+
+These require line segmentation and several lines, otherwise they are
+`unavailable`.
+
+#### 3.8 Kinematics (`kinematics`)
+
+- `speed`: summaries of mean pen-down speed, peak-to-mean ratio, the
+  speed-curvature exponent, and acceleration and deceleration times.
+- `pauses`: summaries within words (lifts), between words, before delayed
+  marks, and at line ends.
+- `order`: frequencies of writing-order habits: delayed strokes,
+  left-to-right versus return order, and in formulas the order of fraction
+  parts, exponents and late bars.
+- Per-letter durations and Sigma-Lognormal parameters live in `letters`.
+
+#### 3.9 Pressure and tilt (`pressure`, `tilt`)
+
+Present only when the channel varies. Each holds summaries of level and
+range, the mean profile along the normalised arc length per stroke class
+(first stroke, inner stroke, mark), the rise and fall at stroke ends, and
+the relation to stroke direction. With a constant channel (a device
+without pressure), the status is `unavailable` with reason
+`constant_channel`.
+
+#### 3.10 Maths habits (`math`)
+
+Present only when formula ink exists:
+
+- the forms of digits and operators, in `letters` under their labels;
+- `fraction_bar`: overhang beyond the numerator and the denominator, gap,
+  and drawing order;
+- `scripts`: exponent and index offset and scale relative to the base;
+- `relations_spacing`: spacing around relations and operators;
+- `delimiters`: height relative to the content.
+
+#### 3.11 Population profiles
+
+`scope: population` requires `population: { "writers": N ≥ 5, "method":
+"pooled" }`. Every summary has `within` (the pooled within-writer spread)
+and `between` (the distribution of the per-writer values). Every shape
+model has a between-writer model of the per-writer means, with its own
+`mean` and `modes`, next to the pooled within-writer modes. A generator
+draws a writer from `between`, then instances from `within`. No per-writer
+value is stored.
+
+#### 3.12 Size and encoding
+
+With 32 points per stroke, 4 modes and 4 decimal places, a full
+individual profile is about 0.5–2 MB of JSON and about 150–500 kB
+gzipped. Writers may use `PROFILE.json.gz`, and readers accept both.
+
+#### 3.13 Fixed rules
+
+- No ink, no per-sample values, no text, prompts or word lists, no names,
+  file paths, e-mail, capture ids or capture dates, and no ADR 0042
+  answers. `created` is a month. `tool.parameters` contains no path.
+- Quantiles appear only when n ≥ 20. A shape needs n ≥ 5 and its modes
+  n ≥ 10. A per-character or per-bigram entry below its minimum carries
+  only its status and fallback.
 - `publishable` is true only for `scope: population` with N ≥ 5 writers.
-  `classification` is then `aggregate`.
-- Readers ignore unknown measures and refuse an unknown `format` or
-  `version`. The catalogue document holds each measure's exact
-  computation; changing a computation changes the catalogue version.
-- The generator draws from `within` for an individual profile. For a
-  population profile, it draws a writer from `between`, then samples from
-  `within`. The mapping from measures to engine parameters (section 4) is
-  separate and versioned.
+  An individual profile is `personal` and not publishable.
+- Readers ignore unknown keys inside `measures`, `letters`, `marks`,
+  `joins` and `layout`, and refuse an unknown `format` or `version`. The
+  catalogue document holds each element's exact computation; changing one
+  bumps `catalogue`.
 - The measurement report of `crates/graphometry` (`report-v0.x`) stays a
-  separate, crate-local experimental schema. Neither schema is shared with
-  `inkcommons-core`, and neither is written into InkML.
+  separate, crate-local, experimental schema. Neither schema is shared
+  with `inkcommons-core`, and neither is written into InkML.
 
 ### 4. Mapping to the Cursive engine
 
@@ -261,24 +406,40 @@ Fixed rules:
 | Baseline angle and drift, line spacing, margins | `crates/synth` realism and page layout | recognition side |
 | Tremor, jitter | `crates/synth` augmentation `point_jitter` | recognition side, not physiological |
 
-Needs new engine parameters (Cursive pull requests, later, one per item):
+Needs engine support. Planned as a series of `inkcommons-cursive` pull
+requests, one per step, each started only after the format is approved,
+each with its own tests and a synthetic round trip:
 
-1. Separate width, height and pause variability instead of one
-   `variation`; a separate pause factor from the pen-down speed.
-2. Per-letter allograph choice with probabilities (for example 80 %
-   looped l), instead of one choice per call; digit forms settable in
-   text layout.
-3. Per-letter width and proportion offsets (narrow m, wide o).
-4. Loop size control (area of upper and lower loops).
-5. Capital height and mark offset.
-6. Proportions for the non-school hands.
-7. A speed profile model (Sigma-Lognormal in the default layout, after the
-   qualification its documentation asks for), with settable sigma and mu
-   distributions.
-8. A per-word connection probability inside one call.
+1. **Global style parameters.** Separate width, height and baseline
+   variability instead of one `variation`. A pause factor separate from
+   the pen-down speed. Proportions (ascender, descender, t and d) for every
+   hand, not only the school hands. Capital height. A per-word connection
+   probability inside one call.
+2. **Allograph choice per character.** A seeded draw among the engine's
+   forms of a character with given probabilities (for example 80 %
+   looped l), and digit and operator forms settable in text layout.
+3. **Mark placement and timing per mark kind.** Offset, angle, length, and
+   a timing distribution (letter, lift, word).
+4. **Letter templates.** A `StyleTemplates` input that replaces a
+   character's engine path with a shape model drawn from the profile
+   (mean plus modes, in x-heights, de-slanted), keeping entry and exit
+   anchors so joins still work. Unknown characters keep the engine form.
+5. **Join curves per bigram or class.** A ligature drawn from the
+   profile's join shape model between the exit and entry anchors,
+   connection probability per bigram, exit and entry heights.
+6. **Timing from the profile.** Per-letter durations and, once the
+   Sigma-Lognormal layout is qualified, primitives drawn from the
+   profile's parameters.
+7. **Layout.** Letter spacing per context, line spacing, baseline drift
+   and curvature, margins and size drift, for multi-line pages (today in
+   `crates/synth`).
 
-Cannot be reproduced (and should not be attempted from a profile): the
-exact shape of a person's letters, signatures, corrections and crossings
+Templates (steps 4 and 5) produce ink close to a writer's own shapes. They
+are therefore used only inside the private backend (section 9) for an
+individual profile, or with a population profile.
+
+Cannot be reproduced (and should not be attempted from a profile):
+signatures, corrections and crossings
 out, hesitations tied to spelling, real pressure physiology, fatigue
 within a page, and the device's own sampling artefacts (these belong to
 augmentation, not to style).
@@ -337,7 +498,15 @@ read on the real dev set. Fidelity (b) is a guard, not a decision.
    specific person's handwriting: there is no "clone a signature" path,
    and inputs that look like signatures (a capture labelled as a
    signature, a single isolated name, ink without a matching prompt) are
-   refused before measurement.
+   refused before measurement. *Open point for the maintainer:* the deep
+   format and the writer page's test generation (section 9) do produce
+   ink in one writer's style. This ADR allows it only (a) inside the
+   private backend, (b) for the writer's own training-routed captures,
+   with a register entry that allows training, (c) as an in-memory
+   preview or as private training data, never exported or published, and
+   (d) with the text of the preview checked: at most 200 characters, and
+   refused when it matches a name or the contributor's credit name, or
+   looks like a signature line.
 7. The participant notice needs a new purpose sentence before third-party
    contributors' profiles are used. The current notice (version 1.1) says
    trained models "produce no ink"; a style profile is used to produce
@@ -374,10 +543,45 @@ from the real test sets.
 | Phase | Content | Data |
 | --- | --- | --- |
 | 0–1 (this ADR, now) | Catalogue, measurement subset the engine can vary, synthetic round trip | synthetic only |
-| 2 | Maintainer's own ink: profile file, fidelity check (b) "single writer" | maintainer's training captures, locally (rule 8) |
+| 2 | After the format is approved: profile command, inkinbox writer page, fidelity check (b) "single writer" | maintainer's training captures, locally (rule 8) |
+| 2b | Engine series (section 4): global parameters, then allographs, marks, templates, joins, timing, layout; test generation on the writer page | synthetic tests; maintainer's profile privately |
 | 3 | Third-party contributors; first population profile once 5 writers exist | after the notice update (rule 7) |
 | 4 | ADR 0041 experiment (c) | as registered |
 | Engine | New Cursive parameters (section 4), one pull request each | synthetic |
+
+### 9. Backend only: no graphometry on the public site
+
+- The public site exposes no graphometry: no profile computation, no
+  export and no style generation. The graphometry Wasm module and
+  TypeScript interface of `crates/graphometry` stay a test of Wasm
+  feasibility. They are left out of `scripts/build-wasm.sh` and of every
+  site build, and a check fails if a graphometry file appears in the
+  packaged Wasm folder.
+- The backend is `inkinbox` (`crates/inbox`): the private LAN page that is
+  already authenticated (docs/data/ingest.md). It gains a **writer page**
+  per contributor key of the consent register; the maintainer is one
+  writer.
+  - **Profile.** Compute or refresh the profile from this writer's
+    training-routed captures only (registry route `train`). Dev, test and
+    unrouted samples are never used; the page shows the counts used and
+    excluded.
+  - **Summary.** Summary charts, a letter-shape gallery (the mean shape and
+    ±2 standard deviations along each mode, per allograph), the join table
+    and the list of unavailable elements with their reasons.
+  - **Download.** The profile file is downloaded from the backend only and
+    stored with mode 600 under the private root.
+  - **Test generation.** Type a text, choose a seed, generate ink with this
+    writer's profile through the engine, and show it as an animated
+    preview next to a real sample of the same writer (ink that inkinbox
+    already displays). Previews stay in memory or in the private store and
+    are never published.
+  - The page refuses, with a clear message, any writer whose register entry
+    does not allow training, and any writer whose consent is restricted or
+    withdrawn.
+- A command-line `graphometry profile` writes the same file locally. It
+  writes with mode 600, refuses (unless `--force`) to write inside a Git
+  working tree, and prints a reminder that the file must not be committed
+  or shared.
 
 ## Consequences
 

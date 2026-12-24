@@ -26,8 +26,9 @@ Core catalogue that a capture manifest may name in `guides.ruling` (see the
 copy: add the ids of new core rulings, never remove or rename one, and keep
 `crates/wasm/js/collection.mjs` in step (its test compares the two).
 
-[Style profile v1](style-profile.v1.json) is the graphometry statistics file
-of one writer (`individual`, personal data, never published) or of at least
+[Style profile v1](style-profile.v1.json) (draft, waits for the maintainer's
+approval) is the graphometry profile, summary measures and letter, mark,
+join, layout, kinematics, pressure and maths models, of one writer (`individual`, personal data, never published) or of at least
 5 writers (`population`), defined in ADR 0043 section 3, with an
 [illustrative example](examples/style-profile.v1.individual.json) whose
 values are invented. It is not the ADR 0042 writer profile, and it is never
