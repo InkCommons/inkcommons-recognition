@@ -836,9 +836,12 @@ For an allowed writer, the page offers four actions:
   in memory and is never stored or exported.
 
 Test generation refuses some texts: signature wording, a short
-capitalised name-like text, and any word of the writer's names. For a
-contributor these are the credit name and the address local part; for the
-maintainer, `own_names`. Texts have no length limit.
+capitalised name-like text, and any word of the writer's names, for every writer. The names are read
+at request time, never stored in the profile and never echoed: for a
+contributor, the credit name and the address local part from the consent
+register; for the maintainer, `own_names`. Matching ignores case, accents,
+digits and punctuation, takes name parts of two letters or more, and skips
+particles such as "de" or "van" on their own. Texts have no length limit.
 
 ## Security limits
 

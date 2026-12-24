@@ -2110,8 +2110,15 @@ fn style_profiles_are_private_and_refused_without_a_covering_notice() {
             body.as_bytes(),
         )
     };
-    for refused in ["Jean Dupont", "merci quill", "signature"] {
-        assert_eq!(generate(refused).status, 422, "{refused}");
+    for refused in ["Jean Dupont", "merci QUÏLL", "signature"] {
+        let reply = generate(refused);
+        assert_eq!(reply.status, 422, "{refused}");
+        // Neither the name nor the text is echoed.
+        let body = reply.body.to_lowercase();
+        assert!(
+            !body.contains("quill") && !body.contains("dupont"),
+            "{body}"
+        );
     }
     let preview = generate("le chat dort");
     assert_eq!(preview.status, 200, "{}", preview.body);
