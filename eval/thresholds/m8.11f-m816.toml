@@ -1,0 +1,59 @@
+# M8.11f follow-up: does the p-text prior help the shipped M8.16 reader?
+# Rules, committed before any reading with the rebuilt prior (issue #232).
+#
+# p-text (order-4 Kneser-Ney, permissive formula text) beat the M8.11c
+# trigram on list 2 with the M8.11d reader by one formula
+# (eval/reports/m8.11f-latex-prior.md). Its weight was chosen on list 2,
+# and it was built on 2026-12-20, before maths lists 4 and 5 existed.
+# Here it is rebuilt with the current held-out filter and compared once,
+# with the frozen M8.16 reader, on real dev formulas it was not tuned on.
+#
+# Driver: scripts/m8.11f-m816.sh (prior, dev, select).
+
+[prior]
+# The permissive variant only (never CC BY-SA or non-commercial text): the
+# four canonical sources of data/formulas.toml, checked by their SHA-256
+# there. `inkrec formula-corpus` always removes every formula of every real
+# prompt list (heldout::math_formulas, PR #310: dev and test halves of maths
+# lists 1 to 5, the Evaluate list, the held-out line and multi-line lists),
+# and `inkrec held-out-check --math` must pass on the result.
+sources = ["grammar", "math-competition", "textbooks", "arxiv"]
+order = 4
+min_counts = [1, 2, 3, 5, 8, 16, 32, 64]   # smallest whose file is at most max_bytes
+max_bytes = 5000000
+# The rebuilt prior, built before this file was committed and not read on
+# any ink yet.
+# 117,168 distinct formulas (the 2026-12-20 build had 117,241), 298,617
+# n-grams at min_count 1, 3,381,684 bytes.
+p_text_sha256 = "e55e6166cb0c35e78d9fa33f58a51ffc16cc77e845c8a0d337ed480106706bdf"
+# Reference arm: the M8.11c trigram shipped with M8.16.
+trigram_sha256 = "8ef33c4a25c53f2e814130323d3a52198dbd597af9a6c2fca18e134bbcac4dd6"
+# Both arms at the shipped weight; no weight is tuned here.
+weight = 0.25
+
+[reader]
+# M8.16 (M8.12 arm c1, seed 9), docs/models/m8.16-math-preview.md, frozen.
+pairs_sha256 = "b4857e250dde089000346ae229209f0e16fb4f9afe9efd2fb0d9a6edc8b91f87"
+context_sha256 = "32692c4d862c67e3fe22f0e97cd1e86c496c8782b2618917af36b781cfd290f4"
+candidates = 5
+
+[dev]
+# Real dev halves only: the `valid` splits of the private list 4 and list 5
+# dev corpora built by `scripts/m8.12.sh dev-list` (every dev formula of
+# each list, 20 + 21 = 41). List 2 is not used: the p-text weight was
+# chosen on it. No test half is extracted or read. Readings run on the
+# maintainer's workstation; only aggregates are reported.
+lists = [4, 5]
+list4_manifest_sha256 = "71adbf20a31697470c875341b703f38692c9ad3745a33ea989436ac8199119e4"
+list5_manifest_sha256 = "8d45aba3ce2eb469833f5a64aacca5fd01a318d2e931cadd78ba6a7b72dd2814"
+
+[selection]
+# One reading per arm. The two lists are merged and scored once with
+# `inkrec score-math`.
+# S = mean(within-2 rate, symbol class recall, relation class recall), as in
+# M8.11d and M8.11f.
+# p-text is adopted only if both hold:
+#   - S(p-text) > S(trigram), strictly;
+#   - within-1 count(p-text) >= within-1 count(trigram) - 1 (formulas).
+# Otherwise the M8.11c trigram stays and the result is recorded.
+max_within1_drop = 1
