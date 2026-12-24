@@ -160,19 +160,8 @@ pub fn run(weights: &Path, corpus: &Path, split: &str, out: &Path, flags: &[&str
     if !augment.is_empty() && matches!(reader, Reader::Images(..)) {
         return Err("--tta reads ink, not images".into());
     }
-    let languages: &[&str] = if nluk {
-        let source = &manifest["sources"][0];
-        if source["id"] != "plucoll"
-            || source["protocol"]["id"] != "nluk-v1"
-            || manifest["config"]["y_axis"] != "up"
-        {
-            return Err("expected PluColl NLUK v1 with upward Y".into());
-        }
-        if split == "test" {
-            &["en", "nl"]
-        } else {
-            &["en"]
-        }
+    let languages = if nluk {
+        nluk_languages(&manifest, split)?
     } else {
         &["fr", "en"]
     };
@@ -411,4 +400,53 @@ pub fn run(weights: &Path, corpus: &Path, split: &str, out: &Path, flags: &[&str
     }
     fs::write(out.join("run.json"), serde_json::to_vec_pretty(&run)?)?;
     Ok(())
+}
+
+/// Languages of a PluColl corpus written by inkcorpus: NLUK v1 (English, and
+/// Dutch on the test split) or its sessions view (M2.11: English train and
+/// valid only, same writers, spellings and upward Y).
+fn nluk_languages(manifest: &Value, split: &str) -> Result<&'static [&'static str]> {
+    let source = &manifest["sources"][0];
+    let protocol = source["protocol"]["id"].as_str().unwrap_or_default();
+    if source["id"] != "plucoll"
+        || !matches!(protocol, "nluk-v1" | "nluk-v1-sessions")
+        || manifest["config"]["y_axis"] != "up"
+    {
+        return Err("expected PluColl NLUK v1 with upward Y".into());
+    }
+    match (protocol, split) {
+        ("nluk-v1", "test") => Ok(&["en", "nl"]),
+        ("nluk-v1-sessions", "test") => Err("the PluColl sessions view has no test split".into()),
+        _ => Ok(&["en"]),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn manifest(protocol: &str) -> Value {
+        json!({"sources": [{"id": "plucoll", "protocol": {"id": protocol}}], "config": {"y_axis": "up"}})
+    }
+
+    #[test]
+    fn plucoll_views_read_their_languages() {
+        assert_eq!(
+            nluk_languages(&manifest("nluk-v1"), "test").unwrap(),
+            &["en", "nl"]
+        );
+        assert_eq!(
+            nluk_languages(&manifest("nluk-v1"), "valid").unwrap(),
+            &["en"]
+        );
+        assert_eq!(
+            nluk_languages(&manifest("nluk-v1-sessions"), "valid").unwrap(),
+            &["en"]
+        );
+        assert!(nluk_languages(&manifest("nluk-v1-sessions"), "test").is_err());
+        assert!(nluk_languages(&manifest("other"), "valid").is_err());
+        let mut down = manifest("nluk-v1");
+        down["config"]["y_axis"] = json!("down");
+        assert!(nluk_languages(&down, "valid").is_err());
+    }
 }
