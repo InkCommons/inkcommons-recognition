@@ -96,9 +96,7 @@ const strings = {
     compute: 'Compute the profile', recompute: 'Recompute', download: 'Download (private)', computing: 'Computing…',
     ownInk: 'Maintainer (own ink)', contributor: 'Contributor', notComputed: 'not computed', refused: 'refused',
     styleSummary: 'Input', samplesUsed: 'samples used', leftOut: 'left out', alignmentOutcome: 'alignment',
-    styleMeasures: 'Summary measures', measureCol: 'Measure', valueCol: 'Median or mean', spreadCol: '5–95 % or sd',
-    styleLetters: 'Letter shapes (mean, baseline and x-height)', styleJoins: 'Joins', pairCol: 'Pair', joinedCol: 'Joined without lift',
-    styleMarks: 'Marks', unavailableCol: 'unavailable', savedPrivately: 'saved privately on the server',
+    savedPrivately: 'saved privately on the server',
     testGeneration: 'Test generation', generate: 'Generate', textLabel: 'Text', seedLabel: 'Seed',
     previewNote: 'Preview only: held in memory, never saved or exported. Signatures and names are refused.',
     previewCaption: 'Preview (engine in the writer\'s style)', fallbackLetters: 'School model, no letter template', realCaption: 'A training sample of this writer',
@@ -196,9 +194,7 @@ const strings = {
     compute: 'Calculer le profil', recompute: 'Recalculer', download: 'Télécharger (privé)', computing: 'Calcul…',
     ownInk: 'Mainteneur (encre personnelle)', contributor: 'Contributeur', notComputed: 'non calculé', refused: 'refusé',
     styleSummary: 'Entrées', samplesUsed: 'échantillons utilisés', leftOut: 'écartés', alignmentOutcome: 'alignement',
-    styleMeasures: 'Mesures de synthèse', measureCol: 'Mesure', valueCol: 'Médiane ou moyenne', spreadCol: '5–95 % ou écart type',
-    styleLetters: 'Formes des lettres (moyenne, ligne de base et hauteur d’x)', styleJoins: 'Liaisons', pairCol: 'Paire', joinedCol: 'Liée sans lever',
-    styleMarks: 'Signes', unavailableCol: 'indisponible', savedPrivately: 'enregistré en privé sur le serveur',
+    savedPrivately: 'enregistré en privé sur le serveur',
     testGeneration: 'Génération de test', generate: 'Générer', textLabel: 'Texte', seedLabel: 'Graine',
     previewNote: 'Aperçu seulement : gardé en mémoire, jamais enregistré ni exporté. Signatures et noms refusés.',
     previewCaption: 'Aperçu (moteur dans le style du scripteur)', fallbackLetters: 'Modèle scolaire, sans gabarit de lettre', realCaption: 'Un échantillon d’entraînement de ce scripteur',
@@ -406,115 +402,6 @@ async function styleList() {
   }
 }
 
-function fmt(v) {
-  if (typeof v !== 'number') return '–';
-  return Math.abs(v) >= 100 ? v.toFixed(0) : v.toFixed(3);
-}
-
-function centre(s) {
-  const w = s?.within || {};
-  if (typeof w.median === 'number') return fmt(w.median);
-  if (typeof w.mean === 'number') return fmt(w.mean);
-  if (w.frequencies) return Object.entries(w.frequencies).map(([k, v]) => `${k} ${fmt(v)}`).join(', ');
-  return '–';
-}
-
-function spread(s) {
-  const w = s?.within || {};
-  if (typeof w.q05 === 'number') return `${fmt(w.q05)} – ${fmt(w.q95)}`;
-  if (typeof w.sd === 'number') return `sd ${fmt(w.sd)}`;
-  return '–';
-}
-
-function statusText(s) {
-  return s.reason ? `${s.status} (${s.reason}, n=${s.n})` : `${s.status} (n=${s.n})`;
-}
-
-function styleTable(head, rows) {
-  const table = el('table');
-  const tr = table.createTHead().insertRow();
-  for (const h of head) tr.append(el('th', h));
-  const body = table.createTBody();
-  for (const r of rows) {
-    const row = body.insertRow();
-    for (const [text, cls] of r) cell(row, text, cls);
-  }
-  return table;
-}
-
-// Mean strokes of one allograph, y up, with the baseline and the x-height.
-function glyphSvg(allograph) {
-  const strokes = (allograph.strokes || [])
-    .map(s => s.shape?.mean)
-    .filter(Boolean);
-  if (!strokes.length) return null;
-  let [x0, x1, y0, y1] = [Infinity, -Infinity, -0.6, 1];
-  for (const p of strokes.flat()) {
-    x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]);
-    y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]);
-  }
-  const pad = 0.15;
-  const [w, h] = [x1 - x0 + 2 * pad, y1 - y0 + 2 * pad];
-  const svg = svgEl('svg', {
-    viewBox: `${x0 - pad} ${-y1 - pad} ${w} ${h}`, width: Math.round(72 * w / h), height: 72, role: 'img',
-  });
-  for (const y of [0, -1]) {
-    svg.append(svgEl('line', {
-      x1: x0 - pad, x2: x1 + pad, y1: y, y2: y, stroke: 'currentColor', 'stroke-width': 0.01, opacity: 0.4,
-    }));
-  }
-  for (const s of strokes) {
-    svg.append(svgEl('polyline', {
-      points: s.map(p => `${p[0]},${-p[1]}`).join(' '), fill: 'none', stroke: 'currentColor',
-      'stroke-width': 0.05, 'stroke-linecap': 'round', 'stroke-linejoin': 'round',
-    }));
-  }
-  return svg;
-}
-
-function drawProfile(p) {
-  const body = $('style-body');
-  body.replaceChildren();
-  const input = p.input || {};
-  const left = Object.entries(input.excluded || {}).map(([k, v]) => `${k} ${v}`).join(', ') || '0';
-  body.append(el('h3', t('styleSummary')), el('p',
-    `${p.created} · ${input.samples} ${t('samplesUsed')} · ${t('leftOut')}: ${left} · ` +
-    `${t('alignmentOutcome')}: ${input.alignment} · time ${input.channels?.time} · pressure ${input.channels?.pressure}`));
-  body.append(el('h3', t('styleMeasures')), styleTable(
-    [t('measureCol'), t('valueCol'), t('spreadCol'), t('status')],
-    Object.entries(p.measures || {}).map(([k, s]) => [
-      [`${k} (${s.unit})`], [centre(s)], [spread(s)], [statusText(s), s.status === 'ok' ? '' : 'muted'],
-    ]),
-  ));
-  body.append(el('h3', t('styleLetters')));
-  const gallery = el('div', undefined, 'style-gallery');
-  for (const [c, entry] of Object.entries(p.letters || {})) {
-    for (const [name, a] of Object.entries(entry.allographs || {})) {
-      const svg = glyphSvg(a);
-      if (!svg) continue;
-      const fig = el('figure');
-      fig.append(svg, el('figcaption', `${c} · ${name} · n=${a.n} · ${fmt(a.frequency)}`));
-      gallery.append(fig);
-    }
-  }
-  if (!gallery.childElementCount) gallery.append(el('p', t('unavailableCol'), 'muted'));
-  body.append(gallery);
-  const joins = Object.entries(p.joins || {})
-    .filter(([, j]) => j.status === 'ok')
-    .sort((a, b) => b[1].n - a[1].n)
-    .slice(0, 40);
-  body.append(el('h3', t('styleJoins')), styleTable(
-    [t('pairCol'), 'n', t('joinedCol')],
-    joins.map(([k, j]) => [[k], [j.n], [fmt(j.p_connect?.within?.mean)]]),
-  ));
-  body.append(el('h3', t('styleMarks')), styleTable(
-    ['', t('status'), 'dx', 'dy'],
-    Object.entries(p.marks || {}).map(([k, m]) => [
-      [k], [statusText(m)], [centre(m.position?.dx)], [centre(m.position?.dy)],
-    ]),
-  ));
-}
-
 async function stylePage(id) {
   styleWriter = id;
   styleProfile = null;
@@ -528,7 +415,7 @@ async function stylePage(id) {
   $('style-compute').textContent = t('compute');
   try {
     styleProfile = await api(`api/style/profile?writer=${encodeURIComponent(id)}`, { headers: headers() });
-    drawProfile(styleProfile);
+    drawStats($('style-body'), styleProfile);
     $('style-download').hidden = false;
     $('style-generate').hidden = false;
     $('style-compute').textContent = t('recompute');

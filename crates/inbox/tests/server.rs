@@ -434,6 +434,7 @@ fn the_page_works_at_the_root_and_under_a_prefix() {
     );
     assert!(bad.body.contains(r#"<base href="/">"#));
     assert_eq!(request(&r, "GET", "/app.js", &[], b"").status, 200);
+    assert_eq!(request(&r, "GET", "/stats.js", &[], b"").status, 200);
     assert_eq!(request(&r, "GET", "/nope", &[], b"").status, 404);
 
     let r = start(

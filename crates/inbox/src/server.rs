@@ -18,6 +18,8 @@ use tiny_http::{Header, Method, Request, Response, Server};
 
 const PAGE: &str = include_str!("../assets/index.html");
 const SCRIPT: &str = include_str!("../assets/app.js");
+/// Style statistics (profiles and populations), loaded after `app.js`.
+const STATS_SCRIPT: &str = include_str!("../assets/stats.js");
 const STYLE: &str = include_str!("../assets/app.css");
 /// STIX Two Math (SIL OFL 1.1), vendored with its provenance and SHA-256 in
 /// `assets/fonts/` (see `assets/fonts/README.md`).
@@ -1003,6 +1005,9 @@ pub fn handle(app: &App, req: &mut Request) -> Reply {
         }
         (Method::Get, "/" | "/index.html") => page(app, &seen),
         (Method::Get, "/app.js") => reply(200, "text/javascript; charset=utf-8", SCRIPT.into()),
+        (Method::Get, "/stats.js") => {
+            reply(200, "text/javascript; charset=utf-8", STATS_SCRIPT.into())
+        }
         (Method::Get, "/app.css") => reply(200, "text/css; charset=utf-8", STYLE.into()),
         (Method::Get, "/fonts/STIXTwoMath-Regular.woff2") => {
             reply(200, "font/woff2", MATH_FONT.into())
