@@ -29,6 +29,7 @@ threads may share it.
 | `inkcommons_recognize_text` | `{version, ink, language, maxCandidates, markOrder, outputType, greedy, beamWidth, lmOrder, lmWeight, wordBonus, charBonus}` | [Recognition result v1](../../docs/spec/recognition-result.md) |
 | `inkcommons_recognize_math` | `{version, ink, maxCandidates, prior}` | [Maths result v1](../../docs/spec/math-result.md) |
 | `inkcommons_analyze_page` | `{version, ink, ruling}` | Page layout: `{lines, drawings, math, unresolved, overflow}` |
+| `inkcommons_synthesize` | `{version, text, hand, seed, language, lineWidth, lineSpacing}` | `{version, inkml, lines}`: synthetic ink as one [InkML profile v1](../../docs/spec/inkml-profile.md) document |
 
 `ink` is either `{"flat": {x, y, t, pressure, offsets}}` (the flat channels
 of the WebAssembly wrapper: `offsets` starts at 0 and ends at the point
@@ -42,6 +43,30 @@ an LM for the request's `language`, beam 4, LM order 4, weight 0.35, word
 bonus 1.5 and character bonus 1.0; `inline-math` and `alphanumeric` use the
 maths LM if one is loaded. Maths requests read 1 to 16 candidates (5 by
 default) and use the LaTeX prior when one is loaded, unless `"prior": false`.
+
+## Synthesis
+
+`inkcommons_synthesize` writes `text` with a hand of the Cursive engine
+(`hand` is its engine name: `connected`, `everyday`, `anglaise`, `ronde`,
+`manuscript`, `ecole`, `anglaise-1900`, `traditionnelle`, `eduscol-2013-a`
+or `eduscol-2013-b`) and `seed`. It needs no engine and no model: pass a
+null engine. It was added to ABI version 1 after the other functions, so
+hosts look its symbol up before use ([ADR 0046](../../docs/adr/0046-synthesis-in-the-c-interface.md)).
+
+Any text length: the text is wrapped into page lines like the style
+preview of `crates/inbox`: newlines kept, lines wrapped at word boundaries
+to `lineWidth` characters (60 by default, at most 128, the engine's limit
+per call), a longer word cut. Line `i` is laid out with seed `seed + i`;
+lines are stacked downwards at `lineSpacing` x-heights (4 by default),
+600 ms apart. The whole page is exported once by the engine's InkML writer:
+the truth is the wrapped text with lines joined by `\n`, every inked letter
+has a truth span, and strokes keep the hand's writing order. `lines` lists
+the page lines, blank lines included. One line gives exactly the engine's
+own `export_inkml` output.
+
+```sh
+cargo run -p inkcommons-capi --example synthesize -- "Bonjour" ecole 7 fr
+```
 
 ## Model files
 

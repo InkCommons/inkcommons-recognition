@@ -53,6 +53,14 @@ int32_t inkcommons_analyze_page(const InkcommonsEngine *engine,
                                 const uint8_t *request, size_t request_len,
                                 uint8_t **reply, size_t *reply_len);
 
+/* Synthetic ink from a hand of the Cursive engine, any text length: one
+ * InkCommons InkML profile v1 document with per-letter truth spans. Added
+ * in ABI version 1 after the first functions: look the symbol up before
+ * use. engine may be null. */
+int32_t inkcommons_synthesize(const InkcommonsEngine *engine,
+                              const uint8_t *request, size_t request_len,
+                              uint8_t **reply, size_t *reply_len);
+
 /* Pass NULL or an engine exactly once, after its last call. */
 void inkcommons_engine_free(InkcommonsEngine *engine);
 

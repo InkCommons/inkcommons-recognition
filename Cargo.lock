@@ -184,6 +184,7 @@ name = "inkcommons-capi"
 version = "0.1.0"
 dependencies = [
  "hex",
+ "inkcommons-cursive",
  "inkcommons-inkml",
  "inkcommons-math",
  "inkcommons-recognizer",
