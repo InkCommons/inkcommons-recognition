@@ -11,15 +11,16 @@
 # --exclude-nluk-tokens); POPULATION_SHA256 is the population file they
 # were drawn with (checked in the pool manifests). START_DIR holds the
 # model.safetensors and model.alphabet.txt to start from ([start] of the
-# rule), whose SHA-256 must begin with START_SHA_PREFIX (16 hex digits).
-# ARM is one of
-#   C, P, R, PR             real words as M2.11 arm C (2,310 session-1 words);
-#   C-SA, P-SA, R-SA, PR-SA real words as M2.11 arm SA (sessions draw and
+# rule), whose SHA-256 must begin with START_SHA_PREFIX (16 hex digits) and
+# with the start of ARM and SEED in amendment 1 of the rule (M2.9 delayed;
+# for I-SA, the M2.11 SA checkpoint). ARM is one of
+#   C-SA, P-SA, R-SA, PR-SA, I-SA
+#                           real words as M2.11 arm SA (sessions draw and
 #                           augmentation, fresh each epoch, drawn as epochs
 #                           13-18 so they differ from the M2.11 draws);
 # and the letter part names the pool of the 2,310 extra synthetic samples of
-# each epoch: C control, P population, R random prior, PR one of P or R per
-# sample by a seeded coin. The extra ids are drawn per seed and epoch only,
+# each epoch: C and I control, P population, R random prior, PR one of P or
+# R per sample by a seeded coin. The extra ids are drawn per seed and epoch only,
 # so every arm of a seed sees the same texts. The other 4,383 samples are
 # the M2.9 delayed mix's, as M2.11 drew them: 9,003 samples per epoch.
 #
@@ -32,7 +33,9 @@
 # `--blas N` sets the BLAS threads (1 or 2, [training] of the rule).
 include("m2_11.jl")
 
-const M212_ARMS = ["C", "P", "R", "PR", "C-SA", "P-SA", "R-SA", "PR-SA"]
+# Amendment 1 of the rule: the SA levers in every arm, control C-SA, and
+# I-SA (C-SA from the M2.11 SA checkpoint).
+const M212_ARMS = ["C-SA", "P-SA", "R-SA", "PR-SA", "I-SA"]
 const M212_EXTRA = 2310
 const M212_POOL_SEED = 212
 const POOL_OFFSET = 8_000_000
@@ -51,6 +54,13 @@ function coherence_rule()
                                           "max_read_cer", "max_attempts"))
     return (; thresholds, model = c["read_model_sha256"], max_fallback_share = c["max_fallback_share"],
             letter_forms = rule["pools"]["letter_forms"])
+end
+
+"First 16 hex digits of the SHA-256 of the start of `arm` and `seed` (amendment 1 of the rule)."
+function rule_start(arm, seed)
+    a = TOML.parsefile(RULE)["amendment1"]
+    table = arm == "I-SA" ? a["i_sa_start_sha256_prefix"] : a["start_sha256_prefix"]
+    return table[string(seed)]
 end
 
 # One inksynth pool: the corpus checks of load_corpus (NLUK exclusion, texts
@@ -118,7 +128,7 @@ pr_source(seed, epoch, id) = rand(Xoshiro(hash((seed, epoch, id, :m212_pr)))) < 
 
 function extra_source(arm, seed, epoch, id)
     f = family(arm)
-    f == "C" && return "control"
+    f in ("C", "I") && return "control"
     f == "P" && return "population"
     f == "R" && return "random"
     return pr_source(seed, epoch, id)
@@ -181,6 +191,8 @@ function m2_12(synth, robust28, robust29, numeric, numeric29, special, special29
     readlines(labels) == [string.(chars); "<blank>"] || error("unexpected alphabet in $start")
     base_sha = digest(weights)
     startswith(base_sha, start_prefix) || error("start model $base_sha does not match $start_prefix")
+    startswith(base_sha, rule_start(arm, seed)) ||
+        error("start model $base_sha is not the rule's start of $arm, seed $seed")
     header = open(io -> JSON.parse(read(io, Int(ltoh(read(io, UInt64))))), weights)
     hidden = parse(Int, header["__metadata__"]["hidden"])
     model = CtcModel(length(chars) + 1; layers = 3, hidden, seed)

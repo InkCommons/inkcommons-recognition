@@ -12,26 +12,31 @@
 #   pools           the four inksynth pools of [pools] with their coherence
 #                   checks, 4 at a time, into data/generated/m212 (never
 #                   copied back); their manifests (no ink) to OUT/pools
-#   dry             seed 27, arms C and PR-SA: one update on the 32 longest
+#   dry             seed 27, arms C-SA and PR-SA: one update on the 32 longest
 #                   samples with 1 and with 2 BLAS threads, one process at a
 #                   time; peak RSS to OUT/dry-rss.tsv, the BLAS choice of
 #                   [training] to OUT/blas.txt
-#   train           the 8 arms x 3 seeds from the start checkpoints,
+#   train           the 5 arms x 3 seeds from the start checkpoints,
 #                   min(3, 9.0e9 / dry-run peak RSS) processes at a time
-#   score DECODING  valid-rep with DECODING ([decoder]: plain, lm06, tta or
-#                   tta_lm06), the school pool valid split and the synthetic
-#                   guards of base and the 24 checkpoints, 4 workers, then
-#                   the selection, OUT/scores/choice.json
-#   test CANDIDATE_DIR DECODING M211_DIR M211_DECODING M29_DIR
+#   score lm06      valid-cross (the selection view) and valid-rep (reported)
+#                   with lm06 (amendment 1), the school pool valid split and
+#                   the synthetic guards of base and the 15 checkpoints, 4
+#                   workers, then the selection, OUT/scores/choice.json
+#   test CANDIDATE_DIR M211_DIR M29_DIR
 #                   the single test reading, on the maintainer's signal only,
 #                   from a checkout that holds the PluColl test ink (never
-#                   staged on the training host), into OUT/scores/test*
+#                   staged on the training host): test-late with the
+#                   candidate (lm06), M2.9 (shipped) and the M2.11 candidate
+#                   (lm06), the NLUK v1 test with the same (continuity), and
+#                   the synthetic test views, into OUT/scores/test*
 #
 # Every step is resumable (OUT/status), logs to OUT/logs and OUT/progress.log,
 # and ends by rewriting OUT/outputs.sha256 over every output file. "base" is
-# the start checkpoint of each seed (models/m212-start/SEED, start.tsv).
+# the M2.9 delayed checkpoint of each seed (models/m212-start/SEED); I-SA
+# starts from the M2.11 SA checkpoint (models/m212-start-sa/SEED). Hashes:
+# start.tsv.
 set -euo pipefail
-[ $# -ge 2 ] || { sed -n 2,31p "$0" >&2; exit 2; }
+[ $# -ge 2 ] || { sed -n 2,37p "$0" >&2; exit 2; }
 out=$1 step=$2
 shift 2
 cd "$(dirname "$0")/../.."
@@ -44,7 +49,7 @@ lm=models/m24c/lm
 inkrec=$PWD/target/release/inkrec
 inksynth=$PWD/target/release/inksynth
 seeds=(7 17 27)
-arms=(C P R PR C-SA P-SA R-SA PR-SA)
+arms=(C-SA P-SA R-SA PR-SA I-SA)
 pools=(control population random school)
 population=$g/m212/population.json
 read_model=models/m29/27/delayed
@@ -55,9 +60,10 @@ note() { echo "$(date -u) $*" | tee -a "$out/progress.log"; }
 # launch.sh: this process leads the group the watcher pauses.
 [ -e "$top/pids" ] && echo "pgid $(ps -o pgid= $$ | tr -d ' ')" >> "$top/pids"
 
-# Start checkpoint of a seed and the first 16 hex digits of its SHA-256.
-start_dir() { echo "models/m212-start/$1"; }
-start_sha() { awk -v s="$1" '$1 == s { print $2 }' "$top/start.tsv"; }
+# Start checkpoint of SEED [ARM] and the first 16 hex digits of its SHA-256.
+start_kind() { [ "${2:-}" = I-SA ] && echo m212-start-sa || echo m212-start; }
+start_dir() { echo "models/$(start_kind "$@")/$1"; }
+start_sha() { awk -v k="$(start_kind "$@")" -v s="$1" '$1 == k && $2 == s { print $3 }' "$top/start.tsv"; }
 
 # Limits seen from inside: the CPUs of M212_CPUS (default 8-15), nice 19 and
 # MemoryMax 9.5G without swap on this process's own cgroup.
@@ -133,7 +139,7 @@ train() {
   [ -e "$out/status/$seed-$name" ] && { note "kept $seed $name"; return 0; }
   rm -rf "${out:?}/runs/$seed/$name" "${out:?}/runs/$seed/$name-dry"
   julia -t1,0 --gcthreads=1 --project=ml ml/scripts/m2_12.jl "${inputs[@]}" "$(sha256sum < "$population" | cut -d' ' -f1)" \
-    "$(start_dir "$seed")" "$(start_sha "$seed")" "$out/runs" "$seed" "$arm" "$@" \
+    "$(start_dir "$seed" "$arm")" "$(start_sha "$seed" "$arm")" "$out/runs" "$seed" "$arm" "$@" \
     > "$out/logs/$seed-$name.log" 2>&1 ||
     { note "FAILED $seed $name (log $out/logs/$seed-$name.log)"; return 1; }
   local result=$out/runs/$seed/$arm/model.safetensors
@@ -209,10 +215,10 @@ case "$step" in
   dry)
     check_limits
     check_inputs
-    for arm in C PR-SA; do
+    for arm in C-SA PR-SA; do
       for b in 1 2; do echo "train 27 $arm $arm-blas$b --dry-run --blas $b"; done
     done | run_jobs 1 0
-    for arm in C PR-SA; do
+    for arm in C-SA PR-SA; do
       for b in 1 2; do
         f=$out/runs/27/dry/$arm-blas$b.json
         printf '%s\t%s\t%s\t%s\n' "$arm" "$b" "$(json_get "$f" max_rss_bytes)" "$(json_get "$f" seconds)"
@@ -233,22 +239,23 @@ case "$step" in
     done | run_jobs "$(concurrency)" 30
     ;;
   score)
-    [ $# = 1 ] || { echo "score DECODING" >&2; exit 2; }
+    [ $# = 1 ] && [ "$1" = lm06 ] || { echo "score lm06 (amendment 1 [decoder])" >&2; exit 2; }
     check_limits
     check_inputs
-    flags "$1" > /dev/null
     [ -e "$out/status/scores" ] || {
       dir=$out/scores
-      mkdir -p "$dir/dev"
+      mkdir -p "$dir/dev" "$dir/rep"
       echo "$1" > "$dir/decoding.txt"
-      writers "$g/plucoll-sessions/valid/en/index.jsonl" > "$dir/dev/writers.tsv"
+      writers "$g/plucoll-m212/valid/en/index.jsonl" > "$dir/dev/writers.tsv"
+      writers "$g/plucoll-sessions/valid/en/index.jsonl" > "$dir/rep/writers.tsv"
       pairs=()
       for seed in "${seeds[@]}"; do
         pairs+=("base/$seed=$(start_dir "$seed")/model.safetensors")
         for arm in "${arms[@]}"; do pairs+=("$arm/$seed=$out/runs/$seed/$arm/model.safetensors"); done
       done
       for p in "${pairs[@]}"; do
-        echo "batch ${p#*=} $g/plucoll-sessions valid $dir/dev/${p%%=*} $1"
+        echo "batch ${p#*=} $g/plucoll-m212 valid $dir/dev/${p%%=*} $1"
+        echo "batch ${p#*=} $g/plucoll-sessions valid $dir/rep/${p%%=*} $1"
         echo "batch ${p#*=} $g/m212/school valid $dir/school/${p%%=*} plain"
       done | run_jobs 4 0
       rm -rf "$dir/guards"
@@ -261,11 +268,15 @@ case "$step" in
       --runs "$out/runs" | tee -a "$out/progress.log"
     ;;
   test)
-    [ $# = 5 ] || { echo "test CANDIDATE_DIR DECODING M211_DIR M211_DECODING M29_DIR" >&2; exit 2; }
-    [ -n "$(find "$g/plucoll/test" -name '*.inkml' -print -quit)" ] ||
-      { echo "no PluColl test ink here: read the test on the maintainer's signal, from a checkout that holds it" >&2; exit 1; }
-    [ -e "$out/scores/test" ] && { echo "the test was already read: $out/scores/test" >&2; exit 1; }
-    flags "$2" > /dev/null && flags "$4" > /dev/null
+    [ $# = 3 ] || { echo "test CANDIDATE_DIR M211_DIR M29_DIR" >&2; exit 2; }
+    for c in plucoll-m212 plucoll; do
+      [ -n "$(find "$g/$c/test" -name '*.inkml' -print -quit)" ] ||
+        { echo "no $c test ink here: read the test on the maintainer's signal, from a checkout that holds it" >&2; exit 1; }
+    done
+    [ -e "$out/scores/test-late" ] && { echo "the test was already read: $out/scores/test-late" >&2; exit 1; }
+    # Amendment 1: test-late index as pre-registered.
+    sha256sum "$g/plucoll-m212/test/en/index.jsonl" | grep -q '^811a6aeb12c21bac' ||
+      { echo "$g/plucoll-m212/test/en is not the rule's test-late view" >&2; exit 1; }
     # The school pool, generated again here: the same commit and seed give
     # the same pool, checked against the training host's index hashes.
     [ -e "$g/m212/school" ] || "$inksynth" --out "$g/m212/school" --config data/synth/m212/school.toml \
@@ -273,22 +284,32 @@ case "$step" in
     (cd "$g/m212/school" && sha256sum --quiet -c "$out/pools/school.index.sha256") ||
       { echo "the local school pool differs from the training host's" >&2; exit 1; }
     dir=$out/scores
-    mkdir -p "$dir/test"
+    mkdir -p "$dir/test-late" "$dir/test"
+    writers "$g/plucoll-m212/test/en/index.jsonl" > "$dir/test-late/writers.tsv"
+    # id<TAB>session from the manifest's session blocks.
+    julia --startup-file=no --project=ml -e 'import JSON
+      for b in JSON.parsefile(ARGS[1])["sources"][1]["protocol"]["session_blocks"]["test"], i in 0:b["words"]-1
+        println(b["first_id"] + i, "\t", b["session"])
+      end' "$g/plucoll-m212/manifest.json" > "$dir/test-late/sessions.tsv"
+    [ "$(cut -f1 "$dir/test-late/sessions.tsv" | sort)" = "$(cut -f1 "$dir/test-late/writers.tsv" | sort)" ] ||
+      { echo "session blocks do not cover the test-late words" >&2; exit 1; }
     writers "$g/plucoll/test/en/index.jsonl" > "$dir/test/writers-en.tsv"
     writers "$g/plucoll/test/nl/index.jsonl" > "$dir/test/writers-nl.tsv"
     {
-      echo "batch $1/model.safetensors $g/plucoll test $dir/test/candidate $2"
-      echo "batch $3/model.safetensors $g/plucoll test $dir/test/m2.11 $4"
-      echo "batch $5/model.safetensors $g/plucoll test $dir/test/m2.9 plain"
+      echo "batch $1/model.safetensors $g/plucoll-m212 test $dir/test-late/candidate lm06"
+      echo "batch $3/model.safetensors $g/plucoll-m212 test $dir/test-late/m2.9 plain"
+      echo "batch $2/model.safetensors $g/plucoll-m212 test $dir/test-late/m2.11 lm06"
+      echo "batch $1/model.safetensors $g/plucoll test $dir/test/candidate lm06"
+      echo "batch $3/model.safetensors $g/plucoll test $dir/test/m2.9 plain"
+      echo "batch $2/model.safetensors $g/plucoll test $dir/test/m2.11 lm06"
       echo "batch $1/model.safetensors $g/m212/school test $dir/test-school/candidate plain"
-      echo "batch $3/model.safetensors $g/m212/school test $dir/test-school/m2.11 plain"
-      echo "batch $5/model.safetensors $g/m212/school test $dir/test-school/m2.9 plain"
+      echo "batch $3/model.safetensors $g/m212/school test $dir/test-school/m2.9 plain"
     } | run_jobs 3 0
     scripts/m29-score.sh test "$dir/test-guards" 3 "$lm" "$g/m24c/tablet" "$g/m26b/special" "$g/plucoll" \
-      "$g/m28/numeric-eval" "$g/m28" "$g/m29" "m2.9/test=$5/model.safetensors" "m2.11/test=$3/model.safetensors" \
+      "$g/m28/numeric-eval" "$g/m28" "$g/m29" "m2.9/test=$3/model.safetensors" "m2.11/test=$2/model.safetensors" \
       "candidate/test=$1/model.safetensors" > "$out/logs/guards-test.log" 2>&1
-    sha256sum "$1/model.safetensors" "$3/model.safetensors" "$5/model.safetensors" > "$dir/test-models.sha256"
-    note "test read with $2; run ml/scripts/m2_12_select.jl test $dir OUT.json --budget BUDGET.json"
+    sha256sum "$1/model.safetensors" "$2/model.safetensors" "$3/model.safetensors" > "$dir/test-models.sha256"
+    note "test read; run ml/scripts/m2_12_select.jl test $dir OUT.json --budget BUDGET.json"
     ;;
   *) echo "unknown step $step" >&2; exit 2 ;;
 esac
