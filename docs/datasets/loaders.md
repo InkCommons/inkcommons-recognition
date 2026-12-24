@@ -100,6 +100,41 @@ evaluation views of separate recordings. Neither identifies a writer's
 language. The standard writer split is crossed with a fixed prompt split
 so adaptation cannot see the validation or test spellings.
 
+#### Sessions view (M2.11)
+
+NLUK v1 uses only the first complete session of each writer. Each writer
+recorded about five sessions. `--plucoll-nluk-sessions`, with the same
+input and dataset, writes a **separate corpus** (for example
+`data/generated/plucoll-sessions`) from the other complete sessions, in
+numbered order:
+
+- `train/en`: the 33 training writers, their 70 training spellings;
+- `valid/en`: the 7 validation writers, their 35 validation spellings.
+  This is the never-read dev of [M2.11](../../eval/thresholds/m2.11-plucoll.toml).
+
+The 3 test writers are skipped before their files are parsed, so the view
+has no `test` split. Writers, spellings and licence are those of NLUK v1:
+PluColl, L. Schomaker et al., NICI/HP 1994, Zenodo 7894283, CC BY 4.0,
+approved 2026-12-17. Changes: selection, pseudonymisation, InkML
+conversion and reconstructed timing, as for NLUK v1. The NLUK v1 corpus is
+unchanged: its InkML files and indexes reconvert byte for byte.
+
+- Session 1 is hashed, not emitted, so no word of the view repeats a v1
+  trajectory.
+- A later word whose trajectory was already seen is dropped. The release
+  repeats some recordings: one validation session is a full repeat and is
+  dropped, and one training word is a repeat.
+- A later session whose word blocks do not match the list is skipped
+  whole: one training session.
+- The manifest's `protocol` records sessions, words, skipped sessions and
+  dropped repeats per split.
+
+Result on the frozen inventory: 9,099 training words (130 sessions) and
+875 validation words (25 sessions). Manifest SHA-256 `f4b8a769…` (it
+includes the register hash, so it changes when `data/datasets.toml`
+changes). Index SHA-256 values: `train/en` `54643f60…`, `valid/en`
+`55c0dc36…`.
+
 ## IAM-OnDB
 
 The [data layout](https://fki.tic.heia-fr.ch/DBs/iamOnDB/data.html),

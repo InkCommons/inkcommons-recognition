@@ -343,6 +343,10 @@ https://zenodo.org/records/7894283/files/plucoll-1994-2023.pdf
 Approved by the maintainer on 2026-12-17 for training and evaluation (CC BY 4.0:
 credit "PluColl, L. Schomaker et al., NICI/HP 1994, Zenodo 7894283", link the licence,
 indicate changes in any redistributed derivative).
+M2.11 (2026-12-24): the same deposit and licence also supply the sessions view
+(inkcorpus --plucoll-nluk-sessions, docs/datasets/loaders.md): sessions 2-5 of the
+NLUK v1 training writers for training and of the validation writers as a dev set;
+the test writers are not converted. Commercial use unchanged (CC BY 4.0).
 """
 
 [[dataset]]

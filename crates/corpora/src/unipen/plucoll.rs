@@ -1,9 +1,12 @@
 //! Frozen NLUK-210 word protocol for Zenodo 7894283. The two language
-//! views use different repetitions of the same bilingual prompt list.
+//! views use different repetitions of the same bilingual prompt list. The
+//! M2.11 sessions view adds the other complete sessions of the train and
+//! valid writers as a separate corpus.
 use super::{File, Set};
-use crate::{hash, output::partition, Corpus, Inputs, Result};
+use crate::{hash, output::partition, Corpus, Inputs, Point, Result};
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet};
+use std::path::PathBuf;
 
 // Appendix A, one word per line, LF including the last line.
 const NLUK: &str = "dd3c4cf00b9ae2b690b246238faf87e34eeb34a8906f3bdfd2475f923c7c38a1";
@@ -48,7 +51,12 @@ fn select_prompts(set: &mut Set, split: &str) {
     set.segments = set.segments.drain(ranks).collect();
 }
 
-pub fn convert(inputs: &mut Inputs, corpus: &mut Corpus, source: &mut Value) -> Result<()> {
+type Sessions = BTreeMap<String, Vec<PathBuf>>;
+
+/// Complete numbered sessions per writer (sorted paths: for this release
+/// set1 through set6 sort numerically) and the count of incomplete ones,
+/// after checking the frozen inventory of the release.
+fn complete_sessions(inputs: &mut Inputs) -> Result<(Sessions, usize)> {
     let mut writers = BTreeMap::new();
     let mut incomplete = 0;
     for path in inputs.paths("dat") {
@@ -86,7 +94,24 @@ pub fn convert(inputs: &mut Inputs, corpus: &mut Corpus, source: &mut Value) -> 
     if inputs.fingerprint()? != INPUTS || writers.len() != 43 || incomplete != 2 {
         return Err("expected complete Zenodo 7894283 numbered-session inventory".into());
     }
-    // Inputs::paths is sorted. For this release set1 through set6 sort numerically.
+    Ok((writers, incomplete))
+}
+
+/// Hash of a word's contact trajectory, for the duplicate check.
+fn trajectory(strokes: &[&[Point]]) -> String {
+    let mut xy = Vec::new();
+    for stroke in strokes {
+        xy.extend((stroke.len() as u64).to_le_bytes());
+        for p in *stroke {
+            xy.extend(p.x.to_le_bytes());
+            xy.extend(p.y.to_le_bytes());
+        }
+    }
+    hash(xy)
+}
+
+pub fn convert(inputs: &mut Inputs, corpus: &mut Corpus, source: &mut Value) -> Result<()> {
+    let (writers, incomplete) = complete_sessions(inputs)?;
     let mut ink = BTreeSet::new();
     for (writer, paths) in writers {
         let split = partition(&corpus.writer_key(&writer));
@@ -109,15 +134,7 @@ pub fn convert(inputs: &mut Inputs, corpus: &mut Corpus, source: &mut Value) -> 
             select_prompts(set, split);
             for s in &set.segments {
                 let (_, strokes) = set.select(&s.range)?;
-                let mut xy = Vec::new();
-                for stroke in strokes {
-                    xy.extend((stroke.len() as u64).to_le_bytes());
-                    for p in stroke {
-                        xy.extend(p.x.to_le_bytes());
-                        xy.extend(p.y.to_le_bytes());
-                    }
-                }
-                if !ink.insert(hash(xy)) {
+                if !ink.insert(trajectory(&strokes)) {
                     return Err("duplicate PluColl trajectory".into());
                 }
             }
@@ -130,6 +147,86 @@ pub fn convert(inputs: &mut Inputs, corpus: &mut Corpus, source: &mut Value) -> 
     source["protocol"] = json!({"id":"nluk-v1","list_sha256":NLUK,"incomplete":incomplete,
       "prompt_split":"SHA-256(1729:word), first 70 train, next 35 valid, last 105 test",
       "views":"first complete numbered session en, second nl (test only), shared bilingual vocabulary"});
+    Ok(())
+}
+
+/// Drop the words whose trajectory is already in `ink` (and record the
+/// others). In session 1 a repeat is an error, as in [`convert`]. Returns
+/// the number of words dropped.
+fn drop_repeated(set: &mut Set, ink: &mut BTreeSet<String>, first: bool) -> Result<usize> {
+    let mut kept = Vec::new();
+    let mut dropped = 0;
+    for s in std::mem::take(&mut set.segments) {
+        let (_, strokes) = set.select(&s.range)?;
+        if ink.insert(trajectory(&strokes)) {
+            kept.push(s);
+        } else if first {
+            return Err("duplicate PluColl trajectory".into());
+        } else {
+            dropped += 1;
+        }
+    }
+    set.segments = kept;
+    Ok(dropped)
+}
+
+/// M2.11 sessions view of NLUK v1: sessions 2 to 5 (numbered order, complete
+/// lists only) of the training and validation writers, with the prompts of
+/// their own NLUK v1 split. Training writers go to `train`, validation
+/// writers to `valid`. Test writers are skipped without being parsed, so
+/// the view has no `test` split and never reads test ink. The NLUK v1
+/// corpus itself is written by [`convert`] and is unchanged.
+pub fn convert_sessions(
+    inputs: &mut Inputs,
+    corpus: &mut Corpus,
+    source: &mut Value,
+) -> Result<()> {
+    let (writers, incomplete) = complete_sessions(inputs)?;
+    let mut ink = BTreeSet::new();
+    let mut counts = BTreeMap::new();
+    let (mut sessions, mut skipped, mut repeated) =
+        (BTreeMap::new(), BTreeMap::new(), BTreeMap::new());
+    for (writer, paths) in writers {
+        let split = partition(&corpus.writer_key(&writer));
+        if split == "test" {
+            continue;
+        }
+        // Session 1 is NLUK v1: it must pass as in `convert`, and it is hashed,
+        // not emitted, so no word of this view repeats a v1 trajectory. A later
+        // session whose word blocks do not match the list is skipped whole; a
+        // later word whose trajectory was already seen (the release repeats
+        // some recordings) is dropped, the first occurrence winning.
+        for (session, path) in paths.iter().enumerate() {
+            let mut file = File {
+                nluk: true,
+                ..Default::default()
+            };
+            file.parse(path, inputs, corpus, false)?;
+            let set = &mut file.set;
+            if let Err(e) = validate(set, &writer, NLUK) {
+                if session == 0 {
+                    return Err(e);
+                }
+                *skipped.entry(split).or_insert(0usize) += 1;
+                continue;
+            }
+            select_prompts(set, split);
+            *repeated.entry(split).or_insert(0usize) += drop_repeated(set, &mut ink, session == 0)?;
+            if session == 0 || set.segments.is_empty() {
+                continue;
+            }
+            for c in &mut set.components {
+                c.header.language = Some("en".into());
+            }
+            set.emit(corpus)?;
+            *sessions.entry(split).or_insert(0usize) += 1;
+            *counts.entry(split).or_insert(0usize) += set.segments.len();
+        }
+    }
+    source["protocol"] = json!({"id":"nluk-v1-sessions","list_sha256":NLUK,"incomplete":incomplete,
+      "prompt_split":"as nluk-v1: SHA-256(1729:word), first 70 train, next 35 valid",
+      "views":"sessions 2-5 (complete, numbered order) of the train and valid writers, en; test writers not read",
+      "sessions":sessions,"words":counts,"skipped_sessions":skipped,"repeated_words_dropped":repeated});
     Ok(())
 }
 
@@ -160,6 +257,42 @@ mod tests {
         assert!(validate(&set, "synthetic", &hash("toy\nox\n")).is_err());
         set.segments[0].range = "0-3".into();
         assert!(validate(&set, "synthetic", &list).is_err());
+    }
+
+    #[test]
+    fn repeated_trajectories_are_dropped_after_session_one() {
+        let header = Header {
+            writer: "synthetic".into(),
+            hz: Some(100.),
+            channels: vec!["X".into(), "Y".into()],
+            ..Default::default()
+        };
+        let session = |second: &str| {
+            let mut set = Set::default();
+            set.segment(r#"WORD 0-0 OK "ox""#).unwrap();
+            set.pen(&header, true, "1 1\n2 2").unwrap();
+            set.segment(r#"WORD 1-1 OK "toy""#).unwrap();
+            set.pen(&header, true, second).unwrap();
+            set
+        };
+        let mut ink = BTreeSet::new();
+        let mut first = session("5 5");
+        assert_eq!(drop_repeated(&mut first, &mut ink, true).unwrap(), 0);
+        // A later session repeating one recording keeps only the new word.
+        let mut later = session("6 6");
+        assert_eq!(drop_repeated(&mut later, &mut ink, false).unwrap(), 1);
+        let kept: Vec<_> = later
+            .segments
+            .iter()
+            .map(|s| s.truth.clone().unwrap())
+            .collect();
+        assert_eq!(kept, ["toy"]);
+        assert_eq!(
+            later.select(&later.segments[0].range).unwrap().1[0][0].x,
+            6.
+        );
+        // In session 1 a repeat stays an error, as in the v1 conversion.
+        assert!(drop_repeated(&mut session("7 7"), &mut ink, true).is_err());
     }
 
     #[test]

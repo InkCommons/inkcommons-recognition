@@ -18,7 +18,7 @@ use std::path::Path;
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 const USAGE: &str =
     "inkcorpus convert --format unipen|iam-ondb|detexify|math-capture|multiline-capture --input DIR --dataset ID --out NEW_DIR
-    [--official-splits] [--language TAG] [--y-axis up|down] [--test-fixtures] [--plucoll-nluk]";
+    [--official-splits] [--language TAG] [--y-axis up|down] [--test-fixtures] [--plucoll-nluk | --plucoll-nluk-sessions]";
 
 fn hash(bytes: impl AsRef<[u8]>) -> String {
     hex::encode(Sha256::digest(bytes))
@@ -58,7 +58,7 @@ fn main() -> Result<()> {
     }
     let (mut format, mut input, mut dataset, mut out) = (None, None, None, None);
     let (mut language, mut axis) = (None, None);
-    let mut nluk = false;
+    let (mut nluk, mut sessions) = (false, false);
     let (mut fixtures, mut official) = (false, false);
     while let Some(flag) = args.next() {
         let mut value = || args.next().ok_or(USAGE);
@@ -71,6 +71,7 @@ fn main() -> Result<()> {
             "--y-axis" => axis = Some(value()?),
             "--test-fixtures" => fixtures = true,
             "--plucoll-nluk" => nluk = true,
+            "--plucoll-nluk-sessions" => (nluk, sessions) = (true, true),
             "--official-splits" => official = true,
             _ => return Err(USAGE.into()),
         }
@@ -139,6 +140,9 @@ fn main() -> Result<()> {
     }
     let mut corpus = Corpus::new(out, id, format, language, axis, official, &mut inputs)?;
     let result = match format {
+        "unipen" if sessions => {
+            unipen::plucoll::convert_sessions(&mut inputs, &mut corpus, &mut source)
+        }
         "unipen" if nluk => unipen::plucoll::convert(&mut inputs, &mut corpus, &mut source),
         "unipen" => unipen::convert(&mut inputs, &mut corpus),
         _ => iam::convert(&mut inputs, &mut corpus),
