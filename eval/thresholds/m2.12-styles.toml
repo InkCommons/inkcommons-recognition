@@ -21,12 +21,13 @@
 # Synthetic writers drawn much more widely should close part of that gap
 # without new real ink:
 #   P   writers drawn from the PluColl training population (between-writer
-#       distribution of fitted engine parameters, letter forms and pair
-#       connection rates pooled over groups of at least 5 writers);
+#       distribution of fitted engine parameters and pair connection rates
+#       pooled over groups of at least 5 writers), with the letter forms of
+#       the Traditionnelle hand;
 #   R   writers drawn from a wide random prior (slant, width, proportions,
-#       spacing, speed, variation, loops, forms of the five school hands and
-#       of the PluColl allograph bank, pair connection rates from print to
-#       cursive);
+#       spacing, speed, variation, loops, forms of the five school hands,
+#       pair connection rates from print to cursive);
+# Pooled PluColl letter forms are not used ([pools] letter_forms).
 #   PR  both, half and half.
 # Each against a control C whose extra synthetic share is the current
 # engine's, same prompts, same budget. The same comparison is repeated with
@@ -97,6 +98,37 @@ population = "data/synth/m212/population.toml (control + a fresh population writ
 random = "data/synth/m212/random.toml (control + a fresh random-prior writer per sample)"
 school_guard = "data/synth/m212/school.toml (the five school hands unstyled; valid split guards, test split read once)"
 samples = 18000
+# Profile letter forms render incoherently on the pinned engine (letters
+# overlap around own-structure glyphs, entry and exit ligatures stay in the
+# letter spans, descenders too long): every pool uses letter_forms = "none"
+# (docs/data/style-sampler.md). Changing it needs a dated amendment before
+# any pool is generated, after the rendering fix is merged and the forms
+# pass the checks below.
+letter_forms = "none"
+
+[coherence]
+# Every sample of the four pools is checked by inksynth ([coherence] of the
+# pool configurations, crates/synth/src/coherence.rs) and drawn again (new
+# layout seed and, for P and R, a new writer) until it passes, at most 8
+# times; then a styled sample falls back to a school hand with the neutral
+# profile and a control sample to its first attempt. Read back with the M2.9
+# preview ([population] alignment model), greedy. Thresholds set on 1,500
+# synthetic samples per pool, before any training, so that the current
+# engine loses about 1 % or less to each check.
+max_overlap = 0.5
+max_body_cv = 0.40
+ascender = [0.6, 1.6]
+descender = [0.6, 1.6]
+max_read_cer = 0.5
+max_attempts = 8
+read_model_sha256 = "a9fca0f86f48871a7b47e6655a3ba1accc2a3a75f8ec8b1015244eaf57613106"
+# A pool is refused (the driver fails closed) if more than 1 % of its
+# samples fall back, or if its manifest thresholds or read-back model differ
+# from these. The report gives, per pool and per arm (PR: over the P and R
+# samples it drew), the share of samples drawn again, the fallbacks and the
+# rejected attempts by check. Calibration, 2,000 samples per pool: control
+# 1.10 % drawn again (7 fallbacks), P 0.45 %, R 0.45 %, school 0.15 %.
+max_fallback_share = 0.01
 
 [statistics]
 # ml/scripts/noise.jl conventions: paired resampling of the same dev words,
