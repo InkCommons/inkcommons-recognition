@@ -35,6 +35,10 @@
 # test set read) froze the out-of-order test ([data.order]) and the order
 # normalisation ([decoding.order], registered); the generator weights of
 # [synthetic.order] follow the shares it measured on real ink.
+#
+# Amendment 3 (2026-12-24, maintainer's decision, AFTER the dev selection
+# and BEFORE any test reading): c1 becomes a candidate against the base;
+# see [amendment3]. Not free under ADR 0041: it is decided on dev results.
 
 [hypothesis]
 # A model of vocabulary v2, fine-tuned from M8.11d on synthetic formulas of
@@ -458,3 +462,59 @@ logic = ["\\forall", "\\exists", "\\nexists", "\\neg", "\\Rightarrow", "\\Leftar
 # go (trained on private ink).
 lists = ["4:test", "5:test"]
 non_inferiority_margin_points = 10.0
+
+[amendment3]
+# Amendment 3 (2026-12-24), the maintainer's decision, written down and
+# merged before the test is extracted or read.
+#
+# What was seen first, plainly: this amendment is decided AFTER the dev
+# result and the synthetic guards, not before. The registered selection
+# (selection.json, 2026-12-23) kept the base: v_new, v_mix and v_order all
+# failed the V1n and V1 guards and the category limits. c1 was a control
+# there, not a candidate, and it was the one clear difference of the run
+# on real ink: within 2 errors on R_v1 (76 formulas, 3 seeds), c1 62.3 %
+# against the base's 51.3 %, +11.0 points [+4.8, +17.5] (paired bootstrap),
+# sign test 10 fixed / 3 broken. On the synthetic old layout V1 it fails
+# guard 2b: exact 75.3 % against the base's 95.4 % (margin 10 points).
+# Because c1 was picked after seeing R, R cannot confirm it: the test
+# decides, read once.
+#
+# Comparison: c1 (the M8.11d model of each seed fine-tuned on grammar-1
+# formulas at the M8.12 engine, [arms]) against the base (M8.11d r05),
+# seeds 7, 8, 9, both with the M8.11c prior ([prior]) and the default
+# decoding: no syntax or order-fix arm (neither was selected; the base
+# won, so neither was read on R). The V1 guard (2b) is reported for c1 but
+# does not block this comparison: V1 is synthetic ink at the old engine,
+# and real ink decides. No other arm and no other setting is read.
+#
+# Test set T: the list 4 test half (u21 to u60, 40 formulas, v1) and the
+# list 5 test split (38 formulas: 29 v1, 9 v2), as [test]; extracted on the
+# workstation that holds the captures only (scripts/m8.12.sh test-list),
+# read once (scripts/m8.12.sh test), never read again with other settings.
+#
+# Primary: the share of T_v1 formulas (69) within 2 label-graph errors,
+# 3-seed mean per formula; paired bootstrap of c1 - base over the formulas
+# (10,000 draws, seed 20261220, 95 %) and the sign test on the
+# majority-of-seeds outcomes, as [statistics] (noise.jl). The exact share
+# (0 errors) is reported with the same statistics. Per group (list 4, the
+# list 5 categories): counts, descriptive. The 9 v2 formulas: counts
+# within 2 and exact, descriptive only (outside both models' vocabulary).
+#
+# Verdict: c1 is accepted only if (a) it is non-inferior on T_v1 by
+# [selection] 1 (lower bound of the interval above -10 points, and no sign
+# test at p < alpha in favour of the base) AND (b) its point estimate is
+# above the base's. One comparison: alpha 0.05. A gain is claimed only as
+# [selection] allows (lower bound above 0, sign test at p < alpha in c1's
+# favour, difference above twice the larger seed SD). Release seed: the
+# rule's procedure (m8_12_select.jl: best within-2 rate on R_v1, ties to
+# the lower seed) applied to c1's R readings already made: 7 61.8, 8 61.8,
+# 9 63.2, so seed 9. Accepted or not, publishing needs the maintainer's
+# explicit go (trained on private ink).
+reference = "base"
+candidate = "c1"
+primary = "within2"
+non_inferiority_margin_points = 10.0
+alpha = 0.05
+release_seed = "9"
+decoding = "default"
+v1_guard_blocking = false

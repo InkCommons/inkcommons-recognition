@@ -3,8 +3,9 @@
 **Status: collection is open by e-mail** since the maintainer decision of
 2026-12-19 (see [collection by e-mail](#collection-by-e-mail)). The site
 has no server: writers export a ZIP on the capture or evaluation page and
-send it themselves. The participant notice is final, version 1.1 of
-2026-12-20 (1.0 plus the optional writer profile of ADR 0042), in
+send it themselves. The participant notice is final, version 1.2 of
+2026-12-24 (1.0, plus the optional writer profile of ADR 0042 in 1.1 and
+the style measurement for training of ADR 0043 in 1.2), in
 [English](consent-en.md) and [French](consent-fr.md); the
 two versions are equivalent. The parts of this protocol about a receipt,
 an online withdrawal page and an intake server remain a draft for any
@@ -17,10 +18,20 @@ measure how accurately a recogniser transcribes words and lines. Publish only
 aggregates that pass an anonymity review. Training models is allowed only
 for writers who tick its separate, optional box (see [credit and
 uses](#credit-and-uses)). Exclude commercial processing of personal data,
-tuning on the test set, writer identification, imitation, profiling,
-decisions about people and public release of volunteer ink, whatever the
-writer ticked. A new purpose needs a new
-review, notice and separate consent before use. Keep ordinary recognition
+tuning on the test set, writer identification, profiling, decisions about
+people and public release of volunteer ink, whatever the writer ticked.
+Profiling here means inferring anything about the person (identity,
+health, personality, age or any other trait) from their handwriting; the
+style measurement for private synthetic training data described below is
+not profiling.
+Generating handwriting in a contributor's style is allowed only privately,
+as synthetic training data, for a contributor who ticked training under
+notice 1.2 or later (ADR 0043). The style measurements and the generated
+ink are never published, and signatures and names are never generated.
+Style measurement is covered by the training choice from notice 1.2;
+captures recorded under an earlier notice are never style-measured. Any
+other new purpose needs a new review, notice and separate consent before
+use. Keep ordinary recognition
 local and independent of participation.
 
 Accept only adults aged 18 or over, of legal age where they live, copying
@@ -41,7 +52,7 @@ Adults only, in practice:
   even adults, since refusal may not feel free. Generic public links are
   fine.
 - **The register keeps the notice version.** File each ZIP with
-  `--notice 1.1` (or the version in force): the consent register records
+  `--notice 1.2` (or the version in force): the consent register records
   the notice version only when it is given. The declaration itself is the
   act of sending under that notice; the register never stores a date of
   birth or an identity document.
@@ -456,9 +467,13 @@ creates no entry or approval.
    `checked` date, restricted `access`, `writers` and `samples` (“pending
    collection” initially). Document the combined scope in `uses` and
    `notes`. For this proposal use `evaluation = "conditional"`,
-   `training = "conditional"` (only ink from writers who opted in, pending
-   legal review) and `commercial = "prohibited"` for this project’s
-   processing of personal data. Explain the separate CC BY grant,
+   `training = "prohibited"` and `commercial = "prohibited"` for this
+   project’s processing of personal data. The words collection
+   `inkcommons-volunteer-words-v1` is never used for training (maintainer
+   decision, 2026-12-24, recorded in its `training_decision`): InkCommons
+   models must allow commercial use, and the training opt-in does not lift
+   this. Training pools refuse it ([data policy](../data-policy.md)).
+   Explain the separate CC BY grant,
    consent version, prompt terms, retention and prohibition on publication
    of samples. Never include receipts or individual records.
 3. Only a maintainer supplies `reviewer` and sets `status = "approved"`.
@@ -596,8 +611,10 @@ changes.
 - **What the models do.** The recognition models read pen strokes and
   return text from a fixed alphabet or maths symbol set, with scores.
   They are not designed to return information about the writers who
-  trained them (§§ 29–30). They generate no ink and cannot be asked for a
-  writer's sample.
+  trained them (§§ 29–30). The recognition models generate no ink and
+  cannot be asked for a writer's sample. Private generation of synthetic
+  training ink in a contributor's style is a separate step, described in
+  [scope and responsibility](#scope-and-responsibility).
 - **What they learn from.** Mostly synthetic ink from the InkCommons
   Cursive engine, with a minority of real ink from writers who ticked
   training. The texts are prompts the project wrote, so the labels hold no

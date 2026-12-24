@@ -210,6 +210,8 @@ pub fn corpus(out: &str, inputs: &[&str], held_out: &[&str], repeats: bool) -> R
         let text = std::fs::read_to_string(list).map_err(|e| format!("{list}: {e}"))?;
         forms.extend(formulas::held_out_forms(&text).map_err(|e| format!("{list}: {e}"))?);
     }
+    // Always also every formula of a real prompt list (dev, test, Evaluate).
+    forms.extend(inkcommons_eval::heldout::math_formulas().iter().cloned());
     // Stream the candidates: the question-and-answer source alone has tens
     // of millions of lines.
     let mut readers = Vec::new();

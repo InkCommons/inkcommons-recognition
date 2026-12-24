@@ -35,10 +35,7 @@ fn trained_frame_agreement() {
     let read = |file: &str| fs::read(dir.join(file)).unwrap();
     let run: Value = serde_json::from_slice(&read("run.json")).unwrap();
     let weights = read("model.safetensors");
-    assert_eq!(
-        run["best"]["sha256"],
-        format!("{:x}", Sha256::digest(&weights))
-    );
+    assert_eq!(run["best"]["sha256"], hex::encode(Sha256::digest(&weights)));
     let model = CtcRecognizer::from_bytes(&weights, &read("model.alphabet.txt")).unwrap();
     let classes = model.alphabet().classes().len();
     let probes: Vec<Value> = serde_json::from_slice(&read("probes.json")).unwrap();

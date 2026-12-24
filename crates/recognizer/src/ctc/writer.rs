@@ -367,7 +367,7 @@ impl<'a> WriterAdapter<'a> {
         reader.base_hash = (!changed).then_some(self.base_hash);
         reader.model.version = if changed {
             let digest = Sha256::digest(self.payload(reader));
-            format!("{}+writer.{digest:x}", self.base.model.version)
+            format!("{}+writer.{}", self.base.model.version, hex::encode(digest))
         } else {
             self.base.model.version.clone()
         };

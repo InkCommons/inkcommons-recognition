@@ -950,6 +950,7 @@ pub fn generate(
         "version": 1, "kind": "math", "generator": env!("CARGO_PKG_VERSION"),
         "engine_commit": engine_commit()?, "grammar": cfg.formula.grammar().name(), "vocabulary": cfg.formula.grammar().vocabulary().name(),
         "annotation": inkcommons_inkml::math::TYPE,
+        "held_out_formulas": inkcommons_eval::heldout::FORMULA_FILTER,
         "config_sha256": sha256(config), "config": cfg, "samples": count, "counts": counts,
         "hands": split_hands, "symbol_counts": symbol_counts,
         "split_algorithm": "SHA-256 of the little-endian split_seed and the canonical LaTeX of the page lines joined by newlines, first 8 bytes little-endian mod 10: 0-7 train, 8 valid, 9 test. Hands: fastrand shuffle of FrenchHand::ALL with split_seed, 8/1/1, as for text corpora",

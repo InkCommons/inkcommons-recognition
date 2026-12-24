@@ -30,6 +30,10 @@ usage:
       3 years after the writer's last one (erase them with request), reduced proofs 5 years after erasure (purged with --confirm)
   inkinbox registry correct ID --input METHOD --note TEXT [--by NAME] [--config FILE]   a correction declared by the
       writer after the upload; the received ZIP stays byte-identical
+  inkinbox graphometry profile (--own | CAPTURE...) --out PROFILE.json [--report PROFILE.html] [--lang fr|en]
+      [--model TAG|DIR | --no-align] [--force] [--config FILE]   style profile of one writer from training-routed
+      samples only (ADR 0043); texts are aligned to the ink with the line model (default m2.10-preview),
+      low-confidence alignments are dropped; personal data: mode 600, refused inside a Git working tree without --force
   inkinbox request [ADDRESS] [--date YYYY-MM-DD] [--subject TEXT] [--entry ID]
       list|export OUT|restrict|erase|rename NAME|rename --anonymous
       [--confirm] [--reason withdrawal|expiry|rejected] [--by NAME] [--config FILE]
@@ -66,6 +70,13 @@ struct Args {
     anonymous: bool,
     input: Option<String>,
     today: Option<String>,
+    own: bool,
+    force: bool,
+    out: Option<PathBuf>,
+    report: Option<PathBuf>,
+    lang: Option<String>,
+    model: Option<String>,
+    no_align: bool,
     files: Vec<PathBuf>,
 }
 
@@ -97,6 +108,13 @@ fn parse() -> Result<Args, String> {
         anonymous: false,
         input: None,
         today: None,
+        own: false,
+        force: false,
+        out: None,
+        report: None,
+        lang: None,
+        model: None,
+        no_align: false,
         files: Vec::new(),
     };
     while let Some(a) = it.next() {
@@ -123,6 +141,13 @@ fn parse() -> Result<Args, String> {
             "--anonymous" => args.anonymous = true,
             "--input" => args.input = Some(value("--input")?),
             "--today" => args.today = Some(value("--today")?),
+            "--own" => args.own = true,
+            "--force" => args.force = true,
+            "--out" => args.out = Some(value("--out")?.into()),
+            "--report" => args.report = Some(value("--report")?.into()),
+            "--lang" => args.lang = Some(value("--lang")?),
+            "--model" => args.model = Some(value("--model")?),
+            "--no-align" => args.no_align = true,
             "--confirm-test" => args.confirm_test = true,
             "--read-test-once" => args.read_test_once = true,
             "-h" | "--help" => return Err(USAGE.into()),
@@ -228,6 +253,7 @@ fn main_inner() -> Result<ExitCode, String> {
             let mut app = server::App::new(config.serve.clone(), ctx, token)?;
             app.analysis = config.analysis.settings()?;
             app.notice = config.notice.clone().unwrap_or_default();
+            app.own_names = config.own_names.clone();
             // The page starts analyses as a separate process at the lowest priority.
             let exe = std::env::current_exe().map_err(|e| e.to_string())?;
             app.analyse_command = vec![
@@ -252,6 +278,98 @@ fn main_inner() -> Result<ExitCode, String> {
                 path.display()
             );
             server::run(&listener, &app);
+            Ok(ExitCode::SUCCESS)
+        }
+        "graphometry" => {
+            use inkcommons_graphometry::{profile::Options, report};
+            use inkcommons_inbox::graphometry as g;
+            let Some((sub, ids)) = args.files.split_first() else {
+                return Err(USAGE.into());
+            };
+            let out = args.out.as_ref().ok_or("give --out PROFILE.json")?;
+            if sub.as_os_str() != "profile" || args.own == !ids.is_empty() {
+                return Err(format!("give --own or capture ids, not both\n{USAGE}"));
+            }
+            let lang = match args.lang.as_deref() {
+                None => report::Lang::En,
+                Some(l) => report::Lang::parse(l).ok_or("--lang is fr or en")?,
+            };
+            // Refuse before reading anything.
+            for p in std::iter::once(out).chain(args.report.as_ref()) {
+                if let (Some(tree), false) = (g::git_tree(p), args.force) {
+                    return Err(format!(
+                        "{} is inside the Git working tree {}: pass --force to write there",
+                        p.display(),
+                        tree.display()
+                    ));
+                }
+            }
+            let config = Config::load(&path)?;
+            let root = config.private_root()?;
+            let ctx = context(&config)?;
+            let sel = if args.own {
+                g::Selection::Own
+            } else {
+                g::Selection::Captures(
+                    ids.iter()
+                        .map(|i| i.to_string_lossy().into_owned())
+                        .collect(),
+                )
+            };
+            let mut collected = g::collect(&ctx, &root, &sel)?;
+            if collected.samples.is_empty() {
+                return Err(format!(
+                    "no training-routed sample in {} capture(s); left out: {:?}; captures refused: {:?}",
+                    collected.captures, collected.excluded, collected.refused
+                ));
+            }
+            if !args.no_align {
+                let model = alignment_model(&config, args.model.as_deref())?;
+                g::align_all(&mut collected, &model, Default::default());
+            }
+            let (date, _) = inkcommons_inbox::util::now();
+            let opts = Options {
+                created: date.chars().take(7).collect(),
+                ..Options::default()
+            };
+            let profile = g::build(&collected, &opts);
+            let json = serde_json::to_string_pretty(&profile).map_err(|e| e.to_string())?;
+            g::write_private(out, json.as_bytes(), args.force)?;
+            if let Some(r) = &args.report {
+                g::write_private(r, report::render(&profile, lang).as_bytes(), args.force)?;
+            }
+            // Counts and availability only: no measured value on the terminal.
+            let available: Vec<&String> = profile["measures"]
+                .as_object()
+                .map(|m| {
+                    m.iter()
+                        .filter(|(_, v)| v["status"] != "unavailable")
+                        .map(|(k, _)| k)
+                        .collect()
+                })
+                .unwrap_or_default();
+            eprintln!(
+                "{} sample(s) from {} capture(s); left out: {:?}; captures refused: {:?}; alignment: {:?}; measures available: {}",
+                collected.samples.len(),
+                collected.captures,
+                collected.excluded,
+                collected.refused,
+                collected.alignment,
+                if available.is_empty() {
+                    "none".into()
+                } else {
+                    available
+                        .iter()
+                        .map(|s| s.as_str())
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                }
+            );
+            println!("{}", out.display());
+            if let Some(r) = &args.report {
+                println!("{}", r.display());
+            }
+            eprintln!("{}", g::REMINDER);
             Ok(ExitCode::SUCCESS)
         }
         "read-lines" => {
@@ -455,10 +573,12 @@ fn main_inner() -> Result<ExitCode, String> {
             let r = registry::load(&root)?;
             let ctx = context(&config)?;
             // Train routes of samples whose text is a held-out test or dev
-            // prompt (recorded before this guard) are never listed.
-            let mut sealed_ids: std::collections::BTreeMap<String, Vec<String>> =
+            // prompt, or of captures the dataset register bars from training
+            // (both recorded before these guards), are never listed.
+            // None: the whole capture is barred.
+            let mut sealed_ids: std::collections::BTreeMap<String, Option<Vec<String>>> =
                 std::collections::BTreeMap::new();
-            let mut left_out = 0;
+            let (mut left_out, mut barred) = (0, 0);
             // Training routes of captures whose writer withdrew training are left out.
             for ((capture, sha), samples) in registry::effective_for_training(&root, &r)? {
                 for (sample, current) in samples {
@@ -470,18 +590,26 @@ fn main_inner() -> Result<ExitCode, String> {
                             let l = inkcommons_inbox::store::open(&ctx, &capture).map_err(|e| {
                                 format!("{capture}: routed to training but unreadable: {e}")
                             })?;
-                            let ids = l
-                                .capture
-                                .samples
-                                .iter()
-                                .filter(|s| registry::sealed(s).is_some())
-                                .map(|s| s.id.clone())
-                                .collect();
+                            let ids = registry::register_refusal(&l).is_none().then(|| {
+                                l.capture
+                                    .samples
+                                    .iter()
+                                    .filter(|s| registry::sealed(s).is_some())
+                                    .map(|s| s.id.clone())
+                                    .collect()
+                            });
                             sealed_ids.insert(capture.clone(), ids);
                         }
-                        if sealed_ids[&capture].contains(&sample) {
-                            left_out += 1;
-                            continue;
+                        match &sealed_ids[&capture] {
+                            None => {
+                                barred += 1;
+                                continue;
+                            }
+                            Some(ids) if ids.contains(&sample) => {
+                                left_out += 1;
+                                continue;
+                            }
+                            Some(_) => {}
                         }
                     }
                     println!(
@@ -497,6 +625,12 @@ fn main_inner() -> Result<ExitCode, String> {
             if left_out > 0 {
                 eprintln!(
                     "{left_out} training route(s) left out: texts of held-out test or dev prompts"
+                );
+            }
+            if barred > 0 {
+                eprintln!(
+                    "{barred} training route(s) left out: the dataset register bars {} from training",
+                    registry::WORDS_DATASET
                 );
             }
             Ok(ExitCode::SUCCESS)
@@ -689,4 +823,23 @@ fn print_outcome(o: &consent::Outcome, confirm: bool) {
     if !confirm {
         println!("Dry run: nothing changed. Run again with --confirm.");
     }
+}
+
+fn alignment_model(
+    config: &Config,
+    model: Option<&str>,
+) -> Result<inkcommons_recognizer::CtcRecognizer, String> {
+    let model = model.unwrap_or(inkcommons_inbox::graphometry::DEFAULT_MODEL);
+    let cache = if model.contains('/') {
+        None
+    } else {
+        Some(
+            config
+                .analysis
+                .settings()?
+                .model_cache
+                .ok_or("set [analysis] model_cache, or pass --model DIR or --no-align")?,
+        )
+    };
+    inkcommons_inbox::graphometry::alignment_model(cache.as_deref(), model)
 }

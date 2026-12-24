@@ -21,7 +21,7 @@ const USAGE: &str =
     [--official-splits] [--language TAG] [--y-axis up|down] [--test-fixtures] [--plucoll-nluk]";
 
 fn hash(bytes: impl AsRef<[u8]>) -> String {
-    format!("{:x}", Sha256::digest(bytes))
+    hex::encode(Sha256::digest(bytes))
 }
 
 fn approval(register: &str, id: &str, format: &str) -> Result<Value> {

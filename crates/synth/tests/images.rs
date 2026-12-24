@@ -59,13 +59,13 @@ fn seeded_pixels_and_regions_match_source_ink() {
         let h = row["height"].as_u64().unwrap() as usize;
         let load = |field: &str| decode(&out.join(row[field].as_str().unwrap()), w, h);
         let pixels = load("path");
-        assert_eq!(format!("{:x}", Sha256::digest(pixels)), expected);
+        assert_eq!(hex::encode(Sha256::digest(pixels)), expected);
         assert_eq!(row["rgb_sha256"], expected);
 
         let mut texts = Vec::new();
         for line in row["lines"].as_array().unwrap() {
             let xml = fs::read_to_string(out.join(line["inkml"].as_str().unwrap())).unwrap();
-            assert_eq!(line["sha256"], format!("{:x}", Sha256::digest(&xml)));
+            assert_eq!(line["sha256"], hex::encode(Sha256::digest(&xml)));
             let (_, ann) = profile::read(&xml).unwrap();
             let source: Value = serde_json::from_str(&ann.source.unwrap()).unwrap();
             assert_eq!(source["writer"], row["writer"]);

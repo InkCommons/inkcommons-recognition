@@ -7,7 +7,7 @@ mod language;
 mod output;
 mod path;
 
-pub use align::ForcedAlignment;
+pub use align::{AlignmentConfidence, ForcedAlignment};
 pub use beam::{BeamOptions, LanguageTerms, ScoreParts, SymbolLm, NUMERIC_LOG_PROB};
 pub use language::{LanguageModel, Lexicon};
 pub use output::OutputType;

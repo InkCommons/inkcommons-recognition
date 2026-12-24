@@ -25,3 +25,11 @@ Core catalogue that a capture manifest may name in `guides.ruling` (see the
 [contribution protocol](../docs/data/contribution-protocol.md)). It is a
 copy: add the ids of new core rulings, never remove or rename one, and keep
 `crates/wasm/js/collection.mjs` in step (its test compares the two).
+
+[Style profile v1](style-profile.v1.json) (ADR 0043, approved on
+2026-12-24) is the graphometry profile, summary measures and letter, mark,
+join, layout, kinematics, pressure and maths models, of one writer (`individual`, personal data, never published) or of at least
+5 writers (`population`), defined in ADR 0043 section 3, with an
+[illustrative example](examples/style-profile.v1.individual.json) whose
+values are invented. It is not the ADR 0042 writer profile, and it is never
+written into InkML.

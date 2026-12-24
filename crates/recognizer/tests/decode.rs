@@ -496,6 +496,15 @@ fn forced_alignment_optimizes_the_entire_target_and_keeps_nonblank_runs() {
     let map = [[0, 0], [0, 2], [0, 8], [0, 11], [0, 15]];
     let alignment = alphabet.force_align(&scores, &map, &ink, "ab").unwrap();
     assert_eq!(alignment.frames, [1..2, 2..4]);
+    // Forced _abb_ against the frame-wise best a?b b b _: one frame differs.
+    let confidence = alignment.confidence.as_ref().unwrap();
+    let margin = ((0.45f64 / 0.55).ln() / 5.0) as f32;
+    assert!(
+        (confidence.frame_margin - margin).abs() < 1e-6,
+        "{confidence:?}"
+    );
+    assert!((confidence.characters[0] - 0.45).abs() < 1e-6);
+    assert!((confidence.characters[1] - 0.85).abs() < 1e-6);
     assert_eq!(
         alignment.spans[0].ink,
         [InkRange {

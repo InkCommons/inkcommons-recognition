@@ -66,7 +66,8 @@ function one_run(dir, p, seed, base, chars, commit)
     file = joinpath(corpus, "manifest.json")
     manifest = JSON.parsefile(file)
     manifest["samples"] == p.samples && manifest["config"]["seed"] == seed &&
-        manifest["config_sha256"] == digest(recipe) && manifest["texts_sha256"] == digest(texts) ||
+        manifest["config_sha256"] == digest(recipe) && manifest["texts_sha256"] == digest(texts) &&
+        haskey(manifest, "held_out_removed") ||
         error("Unexpected synthetic corpus")
     groups, hashes = indexes(corpus, manifest; include_test = false)
 
@@ -83,7 +84,9 @@ function one_run(dir, p, seed, base, chars, commit)
     valid = load_samples(groups["valid"], config, classes)
     training = load_samples(groups["train"], config, classes)
     held = Set(s.truth for s in valid)
-    filter!(s -> !(s.truth in held), training)
+    # Never train on the text of a held-out test or dev prompt.
+    sealed = held_out_texts()
+    filter!(s -> !(s.truth in held) && !(held_out_key(s.truth) in sealed), training)
     isempty(training) && error("No training examples after validation exclusions")
     out = joinpath(run_dir, "candidate")
     settings = (; out, seed, p.batch_size, p.epochs, p.learning_rate, p.clip_norm,

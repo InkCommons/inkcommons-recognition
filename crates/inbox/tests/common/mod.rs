@@ -276,7 +276,7 @@ pub fn line_zip(split: &str, prompts: &[&str], training: bool) -> Vec<u8> {
     m["split"] = json!(split);
     m["prompts"] = json!({
         "list": line_prompts::LIST_ID, "version": list.version,
-        "sha256": format!("{:x}", Sha256::digest(line_prompts::LIST)),
+        "sha256": hex::encode(Sha256::digest(line_prompts::LIST)),
     });
     m["contributor"]["uses"]["training"] = Value::Bool(training);
     m["samples"] = json!(samples);
@@ -306,7 +306,7 @@ pub fn math_list_zip(version: u32, prompts: [&str; 3]) -> Vec<u8> {
     let files = zip::read(&math_eval_zip(), &zip::Limits::default()).unwrap();
     let mut m: Value = serde_json::from_slice(&files["manifest.json"]).unwrap();
     m["prompts"] = json!({"list": math_prompts::LIST_ID, "version": version,
-        "sha256": format!("{:x}", Sha256::digest(source))});
+        "sha256": hex::encode(Sha256::digest(source))});
     let mut out: Vec<(String, Vec<u8>)> = Vec::new();
     let mut refs = String::new();
     for (i, new) in prompts.into_iter().enumerate() {

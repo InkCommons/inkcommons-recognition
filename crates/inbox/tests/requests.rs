@@ -305,6 +305,12 @@ fn restrict_removes_training_routes_and_is_recorded_once() {
         SUBJECT,
     );
     let id = folder_of(&report);
+    // Volunteer words never train (dataset register): route the capture
+    // under own-ink rules to exercise the restriction.
+    let (code, _, err) = s.run(&["registry", "route", &id, "--route", "train"]);
+    assert_ne!(code, 0);
+    assert!(err.contains("inkcommons-volunteer-words-v1"), "{err}");
+    s.config_line(&format!("own_captures = [\"{id}\"]"));
     let (code, _, err) = s.run(&["registry", "route", &id, "--route", "train"]);
     assert_eq!(code, 0, "{err}");
     let (_, list, _) = s.run(&["registry", "list", "--route", "train"]);

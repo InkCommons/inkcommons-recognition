@@ -1,0 +1,95 @@
+{
+  "format": "inkcommons-style-profile",
+  "version": 1,
+  "catalogue": "inkcommons-graphometry-measures/1",
+  "created": "2026-12",
+  "tool": { "name": "inkcommons-graphometry", "version": "0.2.0", "commit": "0ad0e1f",
+            "parameters": { "points_per_stroke": 4, "modes": 1, "min_n_shape": 5, "bootstrap": 500, "seed": 1 } },
+  "scope": "individual",
+  "input": {
+    "files": 3, "samples": 60, "strokes": 700, "characters": 1100,
+    "text_aligned": true, "alignment": "truth-spans",
+    "languages": { "fr": 60 }, "scripts": { "Latn": 60 },
+    "roles": { "training": 60 }, "excluded": { "dev": 10, "test": 10 },
+    "channels": { "time": true, "pressure": "constant", "tilt": false },
+    "input_methods": { "stylus-screen": 60 }, "devices": { "tablet": 60 },
+    "rulings": { "seyes": 60 }, "notice_versions": { "1.1": 60 },
+    "length_units": ["x_height"]
+  },
+  "frame": { "length": "x_height", "origin": "letter baseline-left", "y": "up", "deslanted": true },
+  "measures": {
+    "word.slant": {
+      "level": "word", "kind": "continuous", "unit": "deg",
+      "status": "ok", "n": 420, "n_of": "words", "coverage": 0.98,
+      "within": { "mean": 10.0, "sd": 4.0, "q05": 3.5, "q25": 7.3, "median": 10.0, "q75": 12.7, "q95": 16.5 },
+      "estimate": { "mean_ci95": [9.6, 10.4], "method": "bootstrap over samples" }
+    },
+    "kinematics.speed": {
+      "level": "kinematics", "kind": "continuous", "unit": "x_height/s",
+      "status": "ok", "n": 700, "n_of": "strokes", "coverage": 1.0,
+      "within": { "mean": 6.0, "sd": 1.5, "q05": 3.6, "q25": 5.0, "median": 6.0, "q75": 7.0, "q95": 8.5 }
+    },
+    "pressure.level": {
+      "level": "pressure", "kind": "continuous", "unit": "pressure",
+      "status": "unavailable", "reason": "constant_channel", "n": 0, "n_of": "strokes", "coverage": 0
+    }
+  },
+  "letters": {
+    "l": {
+      "n": 40, "n_of": "letters", "status": "ok", "class": "ascender_lowercase",
+      "allographs": {
+        "looped": {
+          "n": 34, "status": "ok", "frequency": 0.85, "assignment": "catalogue",
+          "stroke_count": { "n": 34, "status": "ok", "kind": "count", "unit": "1", "within": { "mean": 1.0, "sd": 0.0, "q05": 1, "q25": 1, "median": 1, "q75": 1, "q95": 1 } },
+          "strokes": [
+            { "shape": { "n": 34, "n_of": "instances", "status": "ok", "points": 4, "parameterisation": "arc_length",
+                         "mean": [[0.0, 0.0], [0.4, 2.5], [0.2, 2.6], [0.6, 0.0]],
+                         "modes": [ { "variance": 0.01, "vector": [[0.0, 0.0], [0.0, 0.7], [0.0, 0.7], [0.0, 0.0]] } ],
+                         "residual_sd": 0.02 },
+              "start_direction": { "n": 34, "status": "ok", "kind": "circular", "unit": "deg", "within": { "mean_direction": 60, "resultant_length": 0.9 } } }
+          ],
+          "geometry": {
+            "height": { "n": 34, "status": "ok", "kind": "continuous", "unit": "x_height", "within": { "mean": 2.6, "sd": 0.2, "q05": 2.3, "q25": 2.5, "median": 2.6, "q75": 2.7, "q95": 2.9 } }
+          },
+          "loops": [
+            { "presence": { "n": 34, "status": "ok", "kind": "categorical", "unit": "1", "within": { "frequencies": { "closed": 0.9, "open": 0.1 } } } }
+          ]
+        },
+        "plain": {
+          "n": 6, "status": "low_n", "reason": "too_few", "frequency": 0.15, "assignment": "catalogue",
+          "fallback": { "from": "hand:traditionnelle", "reason": "too_few" }
+        }
+      }
+    },
+    "q": { "n": 2, "n_of": "letters", "status": "low_n", "reason": "too_few", "fallback": { "from": "class:round_lowercase", "reason": "too_few" } }
+  },
+  "marks": {
+    "i_dot": {
+      "n": 50, "n_of": "marks", "status": "ok",
+      "position": {
+        "dy": { "n": 50, "status": "ok", "kind": "continuous", "unit": "x_height", "within": { "mean": 1.5, "sd": 0.2, "q05": 1.2, "q25": 1.4, "median": 1.5, "q75": 1.6, "q95": 1.8 } }
+      },
+      "timing": { "n": 50, "status": "ok", "kind": "categorical", "unit": "1", "within": { "frequencies": { "letter": 0.2, "lift": 0.3, "word": 0.5 } } }
+    }
+  },
+  "joins": {
+    "on": {
+      "n": 18, "n_of": "boundaries", "status": "low_n", "reason": "too_few",
+      "fallback": { "from": "bigram_class:exit:high>entry:arch", "reason": "too_few" },
+      "p_connect": { "n": 18, "status": "ok", "kind": "continuous", "unit": "ratio", "within": { "mean": 0.9, "sd": 0.3 } }
+    }
+  },
+  "layout": {
+    "word_gap": { "n": 360, "status": "ok", "kind": "continuous", "unit": "x_height", "within": { "mean": 1.4, "sd": 0.3, "q05": 0.9, "q25": 1.2, "median": 1.4, "q75": 1.6, "q95": 1.9 } },
+    "line": {
+      "spacing": { "n": 0, "status": "unavailable", "reason": "too_few_lines" }
+    }
+  },
+  "kinematics": {
+    "pauses": {
+      "between_words": { "n": 360, "status": "ok", "kind": "continuous", "unit": "ms", "within": { "mean": 300, "sd": 120, "q05": 140, "q25": 210, "median": 280, "q75": 370, "q95": 520 } }
+    }
+  },
+  "pressure": { "profile": { "n": 0, "status": "unavailable", "reason": "constant_channel", "points": 16 } },
+  "privacy": { "classification": "personal", "publishable": false }
+}
