@@ -239,3 +239,74 @@ fn profile_refuses_git_trees_and_captures_without_training_routes() {
     assert!(!ok);
     let _ = std::fs::remove_dir_all(&root);
 }
+
+#[test]
+fn notice_versions_before_1_2_never_cover_style_measurement() {
+    use inkcommons_inbox::graphometry::notice_covers;
+    for v in ["1.2", "1.10", "2", "2.0", "1.2.1", " 1.3 "] {
+        assert!(notice_covers(v), "{v}");
+    }
+    for v in ["1.0", "1.1", "1", "0.9", "", "draft", "1.x"] {
+        assert!(!notice_covers(v), "{v}");
+    }
+}
+
+/// A contributor's capture, routed to training, recorded under `notice`.
+fn contributor_capture(root: &Path, cfg: &Path, date: &str, notice: &str, variant: bool) -> String {
+    let mut zip = allow_training(&math_eval_zip());
+    if variant {
+        // The same capture with its entries in another order: other ZIP bytes.
+        let files = inkcommons_inbox::zip::read(&zip, &Default::default()).unwrap();
+        let mut entries: Vec<(&str, &[u8])> = files
+            .iter()
+            .map(|(n, b)| (n.as_str(), b.as_slice()))
+            .collect();
+        entries.reverse();
+        zip = inkcommons_inbox::zip::write(&entries);
+    }
+    let id = file(root, &zip, date);
+    let mut ctx = Context::new(root.join("private"));
+    ctx.rebuild_math = false;
+    let l = inkcommons_inbox::store::open(&ctx, &id).unwrap();
+    let sender = inkcommons_inbox::consent::Sender::new(
+        Some("writer@example.org"),
+        Some(date),
+        None,
+        Some(notice),
+    )
+    .unwrap();
+    inkcommons_inbox::consent::record(&ctx, &l.sha256, &sender, "test").unwrap();
+    let (ok, _, err) = inkinbox(cfg, &["registry", "route", &id, "--route", "train"]);
+    assert!(ok, "{err}");
+    id
+}
+
+#[test]
+fn the_profile_command_refuses_captures_recorded_before_notice_1_2() {
+    let root = private_root("notice");
+    let cfg = config_own(&root, &[]);
+    let old = contributor_capture(&root, &cfg, "2026-01-02", "1.1", false);
+    let new = contributor_capture(&root, &cfg, "2026-01-03", "1.2", true);
+    let out = root.join("p.json");
+    let run = |ids: &[&str]| {
+        let mut args = vec!["graphometry", "profile"];
+        args.extend_from_slice(ids);
+        args.extend(["--no-align", "--out", out.to_str().unwrap()]);
+        inkinbox(&cfg, &args)
+    };
+    // Both given: only the 1.2 capture is read; the other is refused, by reason.
+    let (ok, _, err) = run(&[&old, &new]);
+    assert!(ok, "{err}");
+    assert!(err.contains("notice before 1.2"), "{err}");
+    assert!(!err.contains("writer@example.org"), "{err}");
+    let p: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&out).unwrap()).unwrap();
+    assert_eq!(p["input"]["files"], 1);
+    assert!(p["input"]["excluded"]["restricted"].as_u64().unwrap() > 0);
+    std::fs::remove_file(&out).unwrap();
+    // Only the 1.1 capture: refused with the reason, nothing written.
+    let (ok, _, err) = run(&[&old]);
+    assert!(!ok && err.contains("notice before 1.2"), "{err}");
+    assert!(!out.exists());
+    let _ = std::fs::remove_dir_all(&root);
+}

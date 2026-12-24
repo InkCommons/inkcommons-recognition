@@ -13,6 +13,12 @@ SPDX-License-Identifier: MIT
   thresholds, a strict stroke-gap fallback and rejection otherwise;
   `inkinbox graphometry profile` aligns training samples before building the
   profile. Synthetic accuracy report and `align_eval` example.
+- inkinbox **Style profiles** page: one writer at a time (own ink; contributors
+  only for captures recorded under notice 1.2 or later with training allowed,
+  in the page and in `inkinbox graphometry profile`), profile computed from training
+  routes, summary, letter shapes, joins and marks, download from the page, and an
+  in-memory test preview with the engine's global parameters fitted to the
+  profile; signatures and names refused.
 - Style profiles: `profile::build` (format `inkcommons-style-profile` v1, ADR
   0043) and an offline HTML report in French or English; `inkinbox graphometry
   profile` reads one writer's training-routed captures and writes mode 600 files.

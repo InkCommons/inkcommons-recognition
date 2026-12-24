@@ -87,6 +87,7 @@
   <nav id="views" hidden>
     <a href="#/" data-i18n="intake">Intake</a>
     <a href="#/captures" data-i18n="captures">Captures</a>
+    <a href="#/styles" data-i18n="styleProfiles">Style profiles</a>
   </nav>
   <section id="list" hidden>
     <h2 data-i18n="captures">Captures</h2>
@@ -98,6 +99,36 @@
       <tbody></tbody>
     </table>
     <p class="pager" id="list-pager"></p>
+  </section>
+  <section id="styles" hidden>
+    <h2 data-i18n="styleProfiles">Style profiles</h2>
+    <p class="muted" data-i18n="styleHelp">Private. A profile is computed from samples routed to training only, aligned to their text. It is never published.</p>
+    <p id="styles-error" class="error" role="alert"></p>
+    <table id="style-list">
+      <thead><tr><th data-i18n="writerCol">Writer</th><th data-i18n="captures">Captures</th><th data-i18n="profileCol">Profile</th></tr></thead>
+      <tbody></tbody>
+    </table>
+  </section>
+  <section id="style" hidden>
+    <p><a href="#/styles" data-i18n="backStyles">← Style profiles</a></p>
+    <h2 id="style-title"></h2>
+    <p class="muted" data-i18n="styleHelp">Private. A profile is computed from samples routed to training only, aligned to their text. It is never published.</p>
+    <p id="style-error" class="error" role="alert"></p>
+    <p><button type="button" id="style-compute" data-i18n="compute">Compute the profile</button>
+      <button type="button" id="style-download" data-i18n="download" hidden>Download (private)</button>
+      <span id="style-state" class="muted"></span></p>
+    <details id="style-generate" hidden>
+      <summary data-i18n="testGeneration">Test generation</summary>
+      <p class="muted" data-i18n="previewNote">Preview only: held in memory, never saved or exported. Signatures and names are refused.</p>
+      <form id="style-generate-form" autocomplete="off">
+        <label><span data-i18n="textLabel">Text</span> <textarea id="style-text" rows="2" cols="60"></textarea></label>
+        <label><span data-i18n="seedLabel">Seed</span> <input id="style-seed" type="number" min="1" value="1"></label>
+        <button type="submit" data-i18n="generate">Generate</button>
+      </form>
+      <p id="style-generate-error" class="error" role="alert"></p>
+      <div id="style-preview" class="style-gallery"></div>
+    </details>
+    <div id="style-body"></div>
   </section>
   <section id="detail" hidden>
     <p><a href="#/captures" data-i18n="back">← Captures</a></p>

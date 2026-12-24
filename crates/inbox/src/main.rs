@@ -253,6 +253,7 @@ fn main_inner() -> Result<ExitCode, String> {
             let mut app = server::App::new(config.serve.clone(), ctx, token)?;
             app.analysis = config.analysis.settings()?;
             app.notice = config.notice.clone().unwrap_or_default();
+            app.own_names = config.own_names.clone();
             // The page starts analyses as a separate process at the lowest priority.
             let exe = std::env::current_exe().map_err(|e| e.to_string())?;
             app.analyse_command = vec![
@@ -318,8 +319,8 @@ fn main_inner() -> Result<ExitCode, String> {
             let mut collected = g::collect(&ctx, &root, &sel)?;
             if collected.samples.is_empty() {
                 return Err(format!(
-                    "no training-routed sample in {} capture(s); left out: {:?}",
-                    collected.captures, collected.excluded
+                    "no training-routed sample in {} capture(s); left out: {:?}; captures refused: {:?}",
+                    collected.captures, collected.excluded, collected.refused
                 ));
             }
             if !args.no_align {
@@ -348,10 +349,11 @@ fn main_inner() -> Result<ExitCode, String> {
                 })
                 .unwrap_or_default();
             eprintln!(
-                "{} sample(s) from {} capture(s); left out: {:?}; alignment: {:?}; measures available: {}",
+                "{} sample(s) from {} capture(s); left out: {:?}; captures refused: {:?}; alignment: {:?}; measures available: {}",
                 collected.samples.len(),
                 collected.captures,
                 collected.excluded,
+                collected.refused,
                 collected.alignment,
                 if available.is_empty() {
                     "none".into()
@@ -823,29 +825,21 @@ fn print_outcome(o: &consent::Outcome, confirm: bool) {
     }
 }
 
-/// The CTC line model used to align texts to ink: a pinned bundle tag in
-/// `[analysis] model_cache`, or a directory with `model.safetensors` and
-/// `model.alphabet.txt`.
 fn alignment_model(
     config: &Config,
     model: Option<&str>,
 ) -> Result<inkcommons_recognizer::CtcRecognizer, String> {
-    let model = model.unwrap_or("m2.10-preview");
-    let dir = if model.contains('/') {
-        PathBuf::from(model)
+    let model = model.unwrap_or(inkcommons_inbox::graphometry::DEFAULT_MODEL);
+    let cache = if model.contains('/') {
+        None
     } else {
-        let cache = config
-            .analysis
-            .settings()?
-            .model_cache
-            .ok_or("set [analysis] model_cache, or pass --model DIR or --no-align")?;
-        models::verify(&cache, model)?.dir
+        Some(
+            config
+                .analysis
+                .settings()?
+                .model_cache
+                .ok_or("set [analysis] model_cache, or pass --model DIR or --no-align")?,
+        )
     };
-    let read =
-        |f: &str| std::fs::read(dir.join(f)).map_err(|e| format!("{}: {e}", dir.join(f).display()));
-    inkcommons_recognizer::CtcRecognizer::from_bytes(
-        &read("model.safetensors")?,
-        &read("model.alphabet.txt")?,
-    )
-    .map_err(|e| format!("{model}: {e}"))
+    inkcommons_inbox::graphometry::alignment_model(cache.as_deref(), model)
 }

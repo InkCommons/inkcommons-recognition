@@ -54,6 +54,8 @@ pub struct App {
     pub jobs: Mutex<Vec<Child>>,
     /// The last capture read, so its page of ink is not read again per sample.
     pub cache: Mutex<Option<Arc<Loaded>>>,
+    /// The maintainer's names, refused in previews of their own ink (`own_names`).
+    pub own_names: Vec<String>,
 }
 
 impl App {
@@ -74,6 +76,7 @@ impl App {
             analyse_command: Vec::new(),
             jobs: Mutex::new(Vec::new()),
             cache: Mutex::new(None),
+            own_names: Vec::new(),
         })
     }
 }
@@ -830,6 +833,146 @@ impl Mode600 for fs::OpenOptions {
     }
 }
 
+// ---------------------------------------------------------------------------
+// Style profiles (ADR 0043): backend only, one writer at a time. The page shows
+// a stored profile and downloads it; nothing is published or sent elsewhere.
+
+fn style_root(app: &App) -> &std::path::Path {
+    app.ctx.private_root.as_path()
+}
+
+fn stored_profile(app: &App, id: &str) -> Result<Option<Value>, Reply> {
+    let root = style_root(app);
+    let path =
+        crate::graphometry::stored(root, id).ok_or_else(|| error(400, "invalid writer id"))?;
+    match std::fs::read(&path) {
+        Ok(bytes) => serde_json::from_slice(&bytes)
+            .map(Some)
+            .map_err(|_| error(500, "unreadable stored profile")),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(_) => Err(error(500, "unreadable stored profile")),
+    }
+}
+
+/// The writer's profile, if it may have one. Refusals are 403 with the reason.
+fn allowed_profile(app: &App, url: &str) -> Result<(String, Value), Reply> {
+    let id = query(url, "writer");
+    let root = style_root(app);
+    crate::graphometry::selection(&app.ctx, root, &id).map_err(|m| error(403, &m))?;
+    match stored_profile(app, &id)? {
+        Some(p) => Ok((id, p)),
+        None => Err(error(404, "no profile computed yet for this writer")),
+    }
+}
+
+fn style_writers(app: &App) -> Reply {
+    let root = style_root(app);
+    let writers = match crate::graphometry::writers(&app.ctx, root) {
+        Ok(w) => w,
+        Err(e) => return error(500, &e),
+    };
+    let rows: Vec<Value> = writers
+        .iter()
+        .map(|w| {
+            let profile = stored_profile(app, &w.id).ok().flatten().map(|p| {
+                json!({
+                    "created": p["created"], "samples": p["input"]["samples"],
+                    "alignment": p["input"]["alignment"],
+                })
+            });
+            json!({
+                "id": w.id, "own": w.own, "entries": w.entries, "captures": w.captures.len(),
+                "refusal": w.refusal, "profile": profile,
+            })
+        })
+        .collect();
+    json_reply(200, &json!({ "writers": rows }))
+}
+
+fn style_compute(app: &App, url: &str) -> Reply {
+    let id = query(url, "writer");
+    let root = style_root(app);
+    let Some(path) = crate::graphometry::stored(root, &id) else {
+        return error(400, "invalid writer id");
+    };
+    let sel = match crate::graphometry::selection(&app.ctx, root, &id) {
+        Ok(s) => s,
+        Err(m) => return error(403, &m),
+    };
+    // Without the pinned line model the profile is built without letters.
+    let model = crate::graphometry::alignment_model(
+        app.analysis.model_cache.as_deref(),
+        crate::graphometry::DEFAULT_MODEL,
+    );
+    let (date, _) = util::now();
+    let month: String = date.chars().take(7).collect();
+    let (profile, mut summary) =
+        match crate::graphometry::compute(&app.ctx, root, &sel, model.as_ref().ok(), &month) {
+            Ok(r) => r,
+            Err(m) => return error(422, &m),
+        };
+    if let Err(e) = &model {
+        summary["alignment_unavailable"] = json!(e);
+    }
+    let bytes = match serde_json::to_vec_pretty(&profile) {
+        Ok(b) => b,
+        Err(e) => return error(500, &e.to_string()),
+    };
+    // The private root was checked to be outside any Git working tree when
+    // the configuration was read (`Config::private_root`).
+    if let Err(e) = crate::graphometry::write_private(&path, &bytes, true) {
+        return error(500, &e);
+    }
+    json_reply(200, &json!({ "summary": summary }))
+}
+
+/// A test preview in the writer's style, held in memory only, next to one of
+/// the writer's training samples. Signatures and names are refused.
+fn style_generate(app: &App, req: &mut Request) -> Reply {
+    let body = match json_body(req) {
+        Ok(b) => b,
+        Err((s, m)) => return error(s, m),
+    };
+    let id = body["writer"].as_str().unwrap_or_default();
+    let text = body["text"].as_str().unwrap_or_default().trim();
+    let seed = body["seed"].as_u64().unwrap_or(1);
+    let root = style_root(app);
+    let w = match crate::graphometry::allowed(&app.ctx, root, id) {
+        Ok(w) => w,
+        Err(m) => return error(403, &m),
+    };
+    let profile = match stored_profile(app, id) {
+        Ok(Some(p)) => p,
+        Ok(None) => return error(404, "no profile computed yet for this writer"),
+        Err(r) => return r,
+    };
+    let names = if w.own { &app.own_names } else { &w.names };
+    if let Some(why) = crate::style_generate::refusal(text, names) {
+        return error(422, &why);
+    }
+    let fitted = crate::style_generate::fit(&profile);
+    let preview = match crate::style_generate::generate(&fitted, text, seed) {
+        Ok(p) => p,
+        Err(m) => return error(422, &m),
+    };
+    let real = crate::graphometry::collect(&app.ctx, root, &w.selection())
+        .ok()
+        .filter(|c| !c.samples.is_empty())
+        .map(|c| {
+            let (capture, sample) = &c.samples[(seed as usize) % c.samples.len()].source;
+            json!({ "capture": capture, "sample": sample })
+        });
+    json_reply(200, &json!({ "preview": preview, "real": real }))
+}
+
+/// The stored profile of an allowed writer, for the page to draw and save.
+fn style_profile(app: &App, url: &str) -> Reply {
+    match allowed_profile(app, url) {
+        Ok((_, profile)) => json_reply(200, &profile),
+        Err(r) => r,
+    }
+}
+
 /// Answer one request.
 pub fn handle(app: &App, req: &mut Request) -> Reply {
     let seen = seen(app, req);
@@ -906,6 +1049,25 @@ pub fn handle(app: &App, req: &mut Request) -> Reply {
                     "/api/capture" => capture_page(app, &url),
                     "/api/ink" => ink(app, &url),
                     _ => analysis_status(app, &url),
+                },
+                Err((s, m)) => error(s, m),
+            }
+        }
+        (Method::Get, "/api/style/writers" | "/api/style/profile") => {
+            match authenticate(app, req, &seen) {
+                Ok(_) => match path {
+                    "/api/style/writers" => style_writers(app),
+                    _ => style_profile(app, &url),
+                },
+                Err((s, m)) => error(s, m),
+            }
+        }
+        (Method::Post, "/api/style/compute" | "/api/style/generate") => {
+            match authenticate(app, req, &seen) {
+                Ok(_) => match same_origin(app, req, &seen) {
+                    Ok(()) if path == "/api/style/generate" => style_generate(app, req),
+                    Ok(()) => style_compute(app, &url),
+                    Err(m) => error(403, m),
                 },
                 Err((s, m)) => error(s, m),
             }

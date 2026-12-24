@@ -18,10 +18,20 @@ measure how accurately a recogniser transcribes words and lines. Publish only
 aggregates that pass an anonymity review. Training models is allowed only
 for writers who tick its separate, optional box (see [credit and
 uses](#credit-and-uses)). Exclude commercial processing of personal data,
-tuning on the test set, writer identification, imitation, profiling,
-decisions about people and public release of volunteer ink, whatever the
-writer ticked. A new purpose needs a new
-review, notice and separate consent before use. Keep ordinary recognition
+tuning on the test set, writer identification, profiling, decisions about
+people and public release of volunteer ink, whatever the writer ticked.
+Profiling here means inferring anything about the person (identity,
+health, personality, age or any other trait) from their handwriting; the
+style measurement for private synthetic training data described below is
+not profiling.
+Generating handwriting in a contributor's style is allowed only privately,
+as synthetic training data, for a contributor who ticked training under
+notice 1.2 or later (ADR 0043). The style measurements and the generated
+ink are never published, and signatures and names are never generated.
+Style measurement is covered by the training choice from notice 1.2;
+captures recorded under an earlier notice are never style-measured. Any
+other new purpose needs a new review, notice and separate consent before
+use. Keep ordinary recognition
 local and independent of participation.
 
 Accept only adults aged 18 or over, of legal age where they live, copying
@@ -601,8 +611,10 @@ changes.
 - **What the models do.** The recognition models read pen strokes and
   return text from a fixed alphabet or maths symbol set, with scores.
   They are not designed to return information about the writers who
-  trained them (§§ 29–30). They generate no ink and cannot be asked for a
-  writer's sample.
+  trained them (§§ 29–30). The recognition models generate no ink and
+  cannot be asked for a writer's sample. Private generation of synthetic
+  training ink in a contributor's style is a separate step, described in
+  [scope and responsibility](#scope-and-responsibility).
 - **What they learn from.** Mostly synthetic ink from the InkCommons
   Cursive engine, with a minority of real ink from writers who ticked
   training. The texts are prompts the project wrote, so the labels hold no

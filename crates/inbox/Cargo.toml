@@ -18,6 +18,7 @@ path = "src/main.rs"
 # Native maintainer tool, Unix only (file modes, /dev/urandom). Never part of
 # the WebAssembly build. No HTTP client and no outbound network.
 [dependencies]
+inkcommons-cursive.workspace = true
 inkcommons-eval = { path = "../eval" }
 inkcommons-graphometry = { path = "../graphometry" }
 inkcommons-inkml = { path = "../inkml" }
