@@ -61,13 +61,14 @@ function check_same_truth(plain, twins)
     return true
 end
 
-function m29(synth, robust28, robust29, numeric, numeric29, special, special29, real, list, texts,
-             prior, out, seed, names; mode = :strokes, epochs = 6)
+# The M2.9 mix of one seed, drawn exactly as M2.9 drew it (shared with M2.11,
+# ml/scripts/m2_11.jl): `v1` holds the control data, `delayed1` the delayed
+# arm's (built only if `delayed`).
+function m29_mix(synth, robust28, robust29, numeric, numeric29, special, special29, real, list, texts,
+                 seed; delayed = true, mode = :strokes)
     BLAS.set_num_threads(1)
     threads = Threads.nthreads()
     threads <= 4 || error("use at most four threads")
-    issubset(names, M29_ARMS) || error("arms: $(join(M29_ARMS, ", "))")
-    "start" in names && error("the start arm read line features v2 (ADR 0035, rejected): run it from commit 70d040d")
     excluded = exclusions(list)
     numeric_texts = joinpath(ROOT, "data", "texts-numeric.toml")
     eval_texts = joinpath(ROOT, "data", "texts-numeric-eval.toml")
@@ -147,7 +148,7 @@ function m29(synth, robust28, robust29, numeric, numeric29, special, special29, 
     for (name, ids) in (("special29", v1.special_ids), ("numeric29", v1.numeric_ids), ("robust29", v1.ids))
         assigned[name] = order_shares([(; id) for id in ids], M29_ORDERS, seed, salts[name])
     end
-    delayed1 = "delayed" in names ? build(FeatureConfig(step = 0.15f0), assigned) : nothing
+    delayed1 = delayed ? build(FeatureConfig(step = 0.15f0), assigned) : nothing
     variants = Dict{String,Int}()
     for (name, ids) in (("special29", v1.special_ids), ("numeric29", v1.numeric_ids), ("robust29", v1.ids))
         wanted = Set(ids)
@@ -164,6 +165,16 @@ function m29(synth, robust28, robust29, numeric, numeric29, special, special29, 
                  "orders" => Dict(n => Dict(string(k) => count(==(k), values(a)) for k in (:school, :letter))
                                   for (n, a) in assigned))
 
+    return (; threads, excluded, numeric_texts, eval_texts, recipe, corpora, chars, v1, delayed1, audit)
+end
+
+function m29(synth, robust28, robust29, numeric, numeric29, special, special29, real, list, texts,
+             prior, out, seed, names; mode = :strokes, epochs = 6)
+    issubset(names, M29_ARMS) || error("arms: $(join(M29_ARMS, ", "))")
+    "start" in names && error("the start arm read line features v2 (ADR 0035, rejected): run it from commit 70d040d")
+    (; threads, excluded, numeric_texts, eval_texts, recipe, corpora, chars, v1, delayed1, audit) =
+        m29_mix(synth, robust28, robust29, numeric, numeric29, special, special29, real, list, texts, seed;
+                delayed = "delayed" in names, mode)
     dir = joinpath(prior, string(seed), "robust")
     weights = check_m28(dir, seed, chars)
     model = CtcModel(length(chars) + 1; layers = 3, hidden = 64, seed)

@@ -290,3 +290,66 @@ p5 = "optional, for TTA: recognizeInkML option in the browser module, M3.3 laten
 # mismatch. No checkpoint, epoch, seed or decoding is chosen on test data,
 # on training loss or on private ink. If GEEKR9 is not available, nothing
 # runs elsewhere without a dated amendment.
+
+# ------------------------------------------------------------ amendment 1
+# 2026-12-24, before any M2.11 model is trained and before any reading of
+# the sessions view (ADR 0041 section 3.4). It records what the converters
+# and kits actually produce and fixes two rules that could not be met as
+# written; no threshold of the hypothesis, of [selection1], [selection2],
+# [decoding] or [acceptance] changes.
+[amendment1]
+date = "2026-12-24"
+# [data.sessions]: inkcorpus --plucoll-nluk-sessions writes a separate
+# corpus, data/generated/plucoll-sessions (docs/datasets/loaders.md), whose
+# splits are named train/en and valid/en. "train-rep" and "valid-rep" in
+# this file mean those splits. Counts (manifest): train/en 9,099 words in
+# 130 sessions, valid/en 875 words in 25 sessions. One training session
+# whose word blocks do not match the list is skipped whole; one training
+# word and one full validation session repeat earlier recordings and are
+# dropped. The NLUK v1 corpus is copied as converted (its manifest is
+# pinned by the M2.9 run), and its InkML and indexes reconvert byte for byte.
+sessions_corpus = "data/generated/plucoll-sessions"
+train_rep_words = 9099
+valid_rep_words = 875
+# [dev]: the primary measure is read on plucoll-sessions valid/en.
+dev = "plucoll-sessions valid/en (875 words, 7 writers, 35 spellings), shipped decoder"
+# [arms.S]: the pool is 2,310 + 9,099 = 11,409 words.
+s_pool_words = 11409
+# [arms.P]: its tooling (population profile, inksynth draw) was not merged,
+# so the arm is dropped, as the rule foresees. Phase 1 is C, S, A and SA.
+dropped_arms = ["P"]
+# [selection1] ties, made explicit: W1 is the first of A, S, SA (in that
+# order) whose gain is less than 0.5 point below the largest qualifying
+# gain. SA thus wins only with at least 0.5 point over S and over A.
+# [budget] wasm_raw_max_bytes: recognizer.wasm built from main is already
+# 888,994 bytes raw (no wasm-opt), above the 524,288 copied from M3.3, and
+# M2.11 does not change the module. The limit becomes the raw size built
+# from main at START plus 1 %; for 888,994 bytes, 897,883 bytes.
+wasm_raw_max_rule = "raw recognizer.wasm from main at START, plus 1 % (floor)"
+# [budget] latency: the baseline (M2.9) is measured in the same run. If the
+# baseline itself misses the live budget, the host was too loaded: the
+# measurement is void (scripts/m211/budget.sh exit 3) and is repeated on an
+# idle machine. A void measurement neither passes nor fails a candidate.
+latency_void_if_baseline_fails = true
+# Synthetic guards ([dev], [selection1] 4) compare each arm, pooled over
+# the three seeds, with the M2.9 delayed checkpoints of the same seeds
+# ("base"), as in the M2.9 report table.
+guard_reference = "M2.9 delayed checkpoints of seeds 7, 17, 27"
+# Phase 2 continues epochs 7 to 12 of W1's recipe (--epoch-offset 6): the S
+# draws and A augmentations of phase 2 are fresh, not phase 1's again.
+phase2_epochs = "7-12"
+# [compute] dry run: one update on the 32 longest samples of epoch 1, per
+# phase 1 arm and for W128 (seed 27), one process at a time; it measures
+# peak RSS and the epoch's sample ids. Memory cap: a user cgroup scope
+# (MemoryMax=6G, MemorySwapMax=0) checked from inside; where the host has
+# none, `ulimit -v` 6 GiB per process and the watcher's group cap (SIGTERM
+# above 6 GiB resident or on any swap). Kit: scripts/m211/README.md.
+dry_run = "one update on the 32 longest samples, every phase 1 arm and W128, seed 27"
+# [compute] as arranged on GEEKR9 on 2026-12-24 (the owner's standing
+# share): CPUs 8 to 15 instead of 0 to 3 (taskset -c 8-15), every process
+# inside the owner's user slice inkcommons.slice (10G, no swap, shared with
+# a CI job), M2.11 itself capped at 6G without swap in its own scope inside
+# that slice; Julia 1.13.4 and Rust from a temporary Nix shell (the tested
+# Manifest was resolved with Julia 1.13.3). Work directory ~/inkcommons-m211.
+cpus = "8-15"
+slice = "inkcommons.slice"
