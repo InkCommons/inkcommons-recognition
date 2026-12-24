@@ -14,7 +14,9 @@ mod v2;
 
 use fastrand::Rng;
 use inkcommons_math::{latex, Node, Row, Version};
+#[cfg(test)]
 use std::collections::BTreeSet;
+#[cfg(test)]
 use std::sync::OnceLock;
 
 /// Name of grammar 1, recorded in manifests. Change it whenever its
@@ -159,6 +161,7 @@ pub fn template_names(grammar: Grammar) -> impl Iterator<Item = &'static str> {
 /// 4 of `inkcommons-math-prompts`): test and dev formulas that no synthetic
 /// line of grammar 2 may be. Frozen for M8.11e: list 5 is in
 /// [`diagnostic_held_out`].
+#[cfg(test)]
 pub fn held_out() -> &'static BTreeSet<String> {
     static HELD: OnceLock<BTreeSet<String>> = OnceLock::new();
     HELD.get_or_init(|| {
@@ -177,6 +180,7 @@ pub fn held_out() -> &'static BTreeSet<String> {
 /// Canonical forms of the diagnostic list (version 5 of
 /// `inkcommons-math-prompts`, dev and test prompts). Grammar 2 stays as
 /// registered for M8.11e; grammars after it must leave these out too.
+#[cfg(test)]
 pub fn diagnostic_held_out() -> &'static BTreeSet<String> {
     static HELD: OnceLock<BTreeSet<String>> = OnceLock::new();
     HELD.get_or_init(|| {
