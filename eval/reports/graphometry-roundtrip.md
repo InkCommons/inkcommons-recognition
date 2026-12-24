@@ -142,3 +142,62 @@ within-writer distance is 1.13; the median between-writer distance is 5.19.
   parameters, not physiological traits. Fidelity on real ink is ADR 0043
   section 5 (b). Usefulness for recognition is decided only by an ADR 0041
   experiment.
+
+## Run 2: capture degradations and several hands (definitions version 2)
+
+Version 2 of the definitions adds `baseline_angle`. Slant and word boxes
+are now measured in the frame of the fitted baseline, so a rotated line is
+not read as slanted. Same 600 writers, same seeds. Four variants:
+
+- `base`: as above;
+- `--capture`: each line is rotated by U(−3°, 3°), resampled at a fixed
+  step of U(4, 12) ms, and given Gaussian jitter of up to 0.02 layout units
+  (about 4 % of an x-height);
+- `--hands`: each writer starts from one of three school hands
+  (traditionnelle, école, 2013 model A) before the overrides;
+- `both`: capture degradations and several hands together.
+
+R² of the quadratic estimator on the held-out writers, with RMSE / range
+in brackets:
+
+| Parameter | base | capture | hands | both |
+| --- | --- | --- | --- | --- |
+| slant | 0.999 (0.010) | 0.971 (0.048) | 0.999 (0.011) | 0.970 (0.051) |
+| width | 0.979 (0.040) | 0.972 (0.047) | 0.939 (0.074) | 0.916 (0.086) |
+| size | 0.998 (0.013) | 0.997 (0.015) | 0.998 (0.011) | 0.996 (0.018) |
+| word_spacing | 0.990 (0.031) | 0.984 (0.036) | 0.976 (0.043) | 0.972 (0.049) |
+| speed | 0.998 (0.012) | 0.993 (0.024) | 0.995 (0.020) | 0.989 (0.032) |
+| variation | 0.976 (0.045) | 0.920 (0.081) | 0.969 (0.051) | 0.923 (0.084) |
+| upper_height | 0.977 (0.042) | 0.961 (0.054) | 0.976 (0.043) | 0.969 (0.051) |
+| lower_depth | 0.951 (0.060) | 0.956 (0.060) | 0.957 (0.061) | 0.961 (0.056) |
+| lift_rate | 0.767 (0.142) | 0.814 (0.131) | 0.782 (0.141) | 0.778 (0.136) |
+| upper_loops (accuracy) | 1.000 | 0.972 | 1.000 | 0.978 |
+
+On different text, the nearest second profile is the writer's own for 86 %
+of writers (base), 77 % (capture), 88 % (hands) and 79 % (both). Every
+writer stays closer to their own second profile than the median distance
+between writers.
+
+Reading:
+
+- **Rotation and jitter hurt slant and variation the most.** Without the
+  baseline frame, slant reached R² 0.963 under capture degradations; with
+  it, 0.971. The residual error comes from the per-line baseline estimate,
+  which uses about 20 body letters. Height variability absorbs the jitter:
+  the noise of the device inflates the measured variability of the writer.
+  On real ink, the variability must therefore be corrected for the
+  device's noise, or reported per device.
+- **The base hand is a nuisance for width.** Letter widths differ between
+  hands, so a single width parameter explains less (R² 0.94). The
+  confounding of word spacing with width strengthens to −0.70. A profile
+  stores widths per character (format section 3.4), which removes this
+  nuisance. A single global width cannot.
+- **Loops** stay well detected (accuracy ≥ 0.97). The errors come from
+  jitter near the 0.15 x-height width threshold.
+- Size, speed, ascender and descender ratios are robust to both
+  degradations.
+
+Reproduce: add `--capture` and/or `--hands` after the seed in the
+`roundtrip` command; the analysis is unchanged. The base writers, texts
+and ink are those of run 1. Only the measurements change (version 2), so
+the base column differs slightly from the run 1 table.

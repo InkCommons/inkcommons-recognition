@@ -229,16 +229,92 @@ const RANGES: [(&str, [f64; 2]); 10] = [
     ("upper_loops", [0.0, 1.0]),
 ];
 
-fn line_ink(points: &[inkcommons_cursive::PenPoint], size: f64) -> (Ink, Vec<Vec<u32>>) {
+/// Capture degradations applied after layout when `--capture` is given:
+/// a small rotation of the line, resampling at a fixed time step (a device
+/// rate) and Gaussian jitter of the points.
+struct Capture {
+    rotation: f64,
+    step_ms: f64,
+    jitter: f64,
+}
+
+impl Rng {
+    fn normal(&mut self) -> f64 {
+        let (u, v) = (self.unit().max(1e-12), self.unit());
+        (-2.0 * u.ln()).sqrt() * (std::f64::consts::TAU * v).cos()
+    }
+}
+
+/// Resample each pen-down run at `step` ms by linear interpolation; the
+/// character index of a new point is that of the earlier source point.
+fn resample(
+    points: &[inkcommons_cursive::PenPoint],
+    step: f64,
+) -> Vec<inkcommons_cursive::PenPoint> {
+    let mut out = Vec::new();
+    for run in points.chunk_by(|_, b| b.pen_down != 0) {
+        let (t0, t1) = (run[0].time_ms, run[run.len() - 1].time_ms);
+        let mut t = t0;
+        let mut i = 0;
+        loop {
+            while i + 1 < run.len() && run[i + 1].time_ms < t {
+                i += 1;
+            }
+            let (a, b) = (&run[i], &run[(i + 1).min(run.len() - 1)]);
+            let f = if b.time_ms > a.time_ms {
+                ((t - a.time_ms) / (b.time_ms - a.time_ms)).clamp(0.0, 1.0)
+            } else {
+                0.0
+            };
+            let mut p = *a;
+            p.x = a.x + f * (b.x - a.x);
+            p.y = a.y + f * (b.y - a.y);
+            p.time_ms = t;
+            p.pen_down = u8::from(t > t0);
+            out.push(p);
+            if t >= t1 {
+                break;
+            }
+            t = (t + step).min(t1);
+        }
+    }
+    out
+}
+
+fn line_ink(
+    points: &[inkcommons_cursive::PenPoint],
+    size: f64,
+    capture: Option<(&Capture, &mut Rng)>,
+) -> (Ink, Vec<Vec<u32>>) {
+    let resampled;
+    let (points, transform) = match capture {
+        Some((c, rng)) => {
+            resampled = resample(points, c.step_ms);
+            let (s, k) = c.rotation.sin_cos();
+            let noise: Vec<(f64, f64)> = resampled
+                .iter()
+                .map(|_| (rng.normal() * c.jitter, rng.normal() * c.jitter))
+                .collect();
+            (&resampled[..], Some((s, k, noise)))
+        }
+        None => (points, None),
+    };
     let (mut ink, mut letters) = (Ink::default(), Vec::new());
     for p in points {
         if p.pen_down == 0 || ink.strokes.is_empty() {
             ink.strokes.push(Stroke { points: Vec::new() });
             letters.push(Vec::new());
         }
+        let (mut x, mut y) = (p.x * size, p.y * size);
+        if let Some((s, k, noise)) = &transform {
+            (x, y) = (k * x - s * y, s * x + k * y);
+            let i = ink.strokes.iter().map(|s| s.points.len()).sum::<usize>();
+            x += noise[i].0 * size;
+            y += noise[i].1 * size;
+        }
         ink.strokes.last_mut().unwrap().points.push(Point {
-            x: (p.x * size) as f32,
-            y: (p.y * size) as f32,
+            x: x as f32,
+            y: y as f32,
             t: Some(p.time_ms as f32),
             pressure: None,
         });
@@ -248,18 +324,28 @@ fn line_ink(points: &[inkcommons_cursive::PenPoint], size: f64) -> (Ink, Vec<Vec
 }
 
 fn main() {
-    let args: Vec<String> = std::env::args().collect();
+    let all: Vec<String> = std::env::args().collect();
+    let capture_mode = all.iter().any(|a| a == "--capture");
+    let hands_mode = all.iter().any(|a| a == "--hands");
+    let args: Vec<String> = all.into_iter().filter(|a| !a.starts_with("--")).collect();
     let out = std::path::PathBuf::from(
         args.get(1)
-            .expect("usage: roundtrip OUT_DIR [WRITERS] [SEED]"),
+            .expect("usage: roundtrip OUT_DIR [WRITERS] [SEED] [--capture] [--hands]"),
     );
     let writers: usize = args.get(2).map_or(400, |a| a.parse().expect("WRITERS"));
     let seed: u64 = args.get(3).map_or(43, |a| a.parse().expect("SEED"));
     std::fs::create_dir_all(&out).expect("create OUT_DIR");
 
-    let base = FrenchHand::Traditionnelle
-        .school_features()
-        .expect("school hand");
+    // With --hands each writer starts from one of three school hands.
+    let hands = if hands_mode {
+        vec![
+            FrenchHand::Traditionnelle,
+            FrenchHand::Ecole,
+            FrenchHand::Eduscol2013A,
+        ]
+    } else {
+        vec![FrenchHand::Traditionnelle]
+    };
     let mut rows = String::new();
     let names: Vec<&str> = RANGES.iter().map(|r| r.0).collect();
     let mut header_done = false;
@@ -271,6 +357,12 @@ fn main() {
             *value = rng.range(range);
         }
         let upper_loops = p[9] < 0.5;
+        let hand = if hands.len() > 1 {
+            hands[(rng.next() % hands.len() as u64) as usize]
+        } else {
+            hands[0]
+        };
+        let base = hand.school_features().expect("school hand");
         p[9] = f64::from(u8::from(upper_loops));
         for set in ["a", "b"] {
             for line in 0..LINES_PER_SET {
@@ -308,7 +400,13 @@ fn main() {
                     failures += 1;
                     continue;
                 };
-                let (ink, letters) = line_ink(&points, p[2]);
+                let capture = capture_mode.then(|| Capture {
+                    rotation: rng.range([-3.0, 3.0]).to_radians(),
+                    step_ms: rng.range([4.0, 12.0]),
+                    jitter: rng.range([0.0, 0.02]),
+                });
+                let (ink, letters) =
+                    line_ink(&points, p[2], capture.as_ref().map(|c| (c, &mut rng)));
                 let style = measure_line(&AlignedLine {
                     ink: &ink,
                     letters: &letters,
@@ -316,7 +414,7 @@ fn main() {
                 })
                 .expect("aligned synthetic line");
                 if !header_done {
-                    rows.push_str("writer\tset\tline\tlifted");
+                    rows.push_str("writer\tset\tline\tlifted\thand");
                     for n in &names {
                         write!(rows, "\tp_{n}").unwrap();
                     }
@@ -326,7 +424,13 @@ fn main() {
                     rows.push('\n');
                     header_done = true;
                 }
-                write!(rows, "{writer}\t{set}\t{line}\t{}", u8::from(lift)).unwrap();
+                write!(
+                    rows,
+                    "{writer}\t{set}\t{line}\t{}\t{}",
+                    u8::from(lift),
+                    hand.name()
+                )
+                .unwrap();
                 for v in p {
                     write!(rows, "\t{v}").unwrap();
                 }
@@ -346,7 +450,9 @@ fn main() {
         .map(|(n, [lo, hi])| format!("\"{n}\": [{lo}, {hi}]"))
         .collect();
     let manifest = format!(
-        "{{\n  \"study\": \"graphometry identifiability round trip (ADR 0043, 5a)\",\n  \"data\": \"synthetic only, no real ink\",\n  \"engine\": \"inkcommons-cursive\",\n  \"engine_revision\": \"{CURSIVE_REVISION}\",\n  \"hand\": \"traditionnelle school features, proportions and loops overridden\",\n  \"style_definitions_version\": {STYLE_VERSION},\n  \"graphometry_version\": \"{}\",\n  \"writers\": {writers},\n  \"sets_per_writer\": 2,\n  \"lines_per_set\": {LINES_PER_SET},\n  \"words_per_line\": {WORDS_PER_LINE},\n  \"vocabulary_size\": {},\n  \"seed\": {seed},\n  \"layout_failures\": {failures},\n  \"ranges\": {{ {} }},\n  \"notes\": \"upper_loops is drawn as Bernoulli(0.5); lift_rate is the per-line probability of lift_before_rounds; size scales coordinates after layout\"\n}}\n",
+        "{{\n  \"study\": \"graphometry identifiability round trip (ADR 0043, 5a)\",\n  \"data\": \"synthetic only, no real ink\",\n  \"engine\": \"inkcommons-cursive\",\n  \"engine_revision\": \"{CURSIVE_REVISION}\",\n  \"hands\": \"{}\",\n  \"capture_degradations\": {},\n  \"style_definitions_version\": {STYLE_VERSION},\n  \"graphometry_version\": \"{}\",\n  \"writers\": {writers},\n  \"sets_per_writer\": 2,\n  \"lines_per_set\": {LINES_PER_SET},\n  \"words_per_line\": {WORDS_PER_LINE},\n  \"vocabulary_size\": {},\n  \"seed\": {seed},\n  \"layout_failures\": {failures},\n  \"ranges\": {{ {} }},\n  \"notes\": \"upper_loops is drawn as Bernoulli(0.5); lift_rate is the per-line probability of lift_before_rounds; size scales coordinates after layout\"\n}}\n",
+        hands.iter().map(|h| h.name()).collect::<Vec<_>>().join(", "),
+        if capture_mode { "\"rotation U(-3,3) deg per line, resampling U(4,12) ms, Gaussian jitter U(0,0.02) layout units times size\"" } else { "null" },
         env!("CARGO_PKG_VERSION"),
         WORDS.len(),
         ranges.join(", ")

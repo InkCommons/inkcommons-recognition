@@ -28,6 +28,10 @@ This is not a stable interchange contract or a validated population model.
 
 ### Added (style)
 
+- Style definitions version 2: `baseline_angle`, with slant and word boxes
+  measured in the baseline frame. The `roundtrip` example gains `--capture`
+  (rotation, resampling, jitter) and `--hands` (three school hands).
+
 - `style` module: line style measurements, definitions version 1, and a
   synthetic-only `roundtrip` example (ADR 0043, section 5a).
 
