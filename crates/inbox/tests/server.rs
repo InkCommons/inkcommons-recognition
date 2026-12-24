@@ -78,6 +78,14 @@ fn request(r: &Running, method: &str, path: &str, headers: &[(&str, &str)], body
     let _ = stream.read_to_end(&mut raw);
     let text = String::from_utf8_lossy(&raw).into_owned();
     let (headers, body) = text.split_once("\r\n\r\n").unwrap_or((&text, ""));
+    let body = if headers
+        .to_ascii_lowercase()
+        .contains("transfer-encoding: chunked")
+    {
+        dechunk(body)
+    } else {
+        body.to_string()
+    };
     let status = headers
         .split(' ')
         .nth(1)
@@ -86,8 +94,22 @@ fn request(r: &Running, method: &str, path: &str, headers: &[(&str, &str)], body
     Reply {
         status,
         headers: headers.to_string(),
-        body: body.to_string(),
+        body,
     }
+}
+
+/// Decode a chunked HTTP body (large replies).
+fn dechunk(mut rest: &str) -> String {
+    let mut out = String::new();
+    while let Some((size, tail)) = rest.split_once("\r\n") {
+        let n = usize::from_str_radix(size.trim(), 16).unwrap_or(0);
+        if n == 0 || tail.len() < n {
+            break;
+        }
+        out.push_str(&tail[..n]);
+        rest = tail[n..].trim_start_matches("\r\n");
+    }
+    out
 }
 
 fn proxied<'a>(extra: &[(&'a str, &'a str)]) -> Vec<(&'a str, &'a str)> {
@@ -1993,4 +2015,149 @@ fn missing_sender_reopens_the_zip_after_the_page_is_cached() {
         409
     );
     assert!(!r.root.join("consent/register.json").exists());
+}
+
+fn style_post(r: &Running, writer: &str, csrf: bool) -> Reply {
+    let origin = format!("http://{}", r.addr);
+    let mut h = vec![("Origin", origin.as_str())];
+    if csrf {
+        h.push(("X-CSRF-Token", r.csrf.as_str()));
+    }
+    request(
+        r,
+        "POST",
+        &format!("/api/style/compute?writer={writer}"),
+        &proxied(&h),
+        b"",
+    )
+}
+
+#[test]
+fn style_profiles_are_private_and_refused_without_a_covering_notice() {
+    use inkcommons_inbox::registry::{self, Request, Route};
+    use std::os::unix::fs::PermissionsExt;
+    let zips = [
+        words_zip_texts(["chaton", "lune"]),
+        words_zip_texts(["soleil", "nuage"]),
+    ];
+    let (r, ids) = start_filed_ids("srv-style", &zips, |app, ids| {
+        let root = app.ctx.private_root.clone();
+        app.ctx.own_captures = vec![ids[0].clone()];
+        app.own_names = vec!["Sam Quill".into()];
+        let own = inkcommons_inbox::store::open(&app.ctx, &ids[0]).unwrap();
+        let req = Request {
+            route: Route::Train,
+            split: None,
+            samples: None,
+            confirm_test: false,
+            note: String::new(),
+        };
+        registry::decide(&root, &own, &req, "test").unwrap();
+        // A contributor who allowed training under notice 1.0.
+        let other = inkcommons_inbox::store::open(&app.ctx, &ids[1]).unwrap();
+        let sender = inkcommons_inbox::consent::Sender::new(
+            Some("writer@example.org"),
+            Some("2026-01-02"),
+            None,
+            Some("1.0"),
+        )
+        .unwrap();
+        inkcommons_inbox::consent::record(&app.ctx, &other.sha256, &sender, "test").unwrap();
+    });
+    let writers = get(&r, "/api/style/writers").json();
+    let list = writers["writers"].as_array().unwrap();
+    assert_eq!(list.len(), 2, "{writers}");
+    assert_eq!(list[0]["id"], "own");
+    assert!(list[0]["refusal"].is_null());
+    let contributor = list[1]["id"].as_str().unwrap().to_string();
+    assert!(list[1]["refusal"].as_str().unwrap().contains("notice"));
+    // No address or name in the list.
+    assert!(!writers.to_string().contains("example.org"));
+
+    assert_eq!(get(&r, "/api/style/profile?writer=own").status, 404);
+    assert_eq!(style_post(&r, "own", false).status, 403);
+    assert_eq!(style_post(&r, "..%2Fx", true).status, 400);
+    let computed = style_post(&r, "own", true);
+    assert_eq!(computed.status, 200, "{}", computed.body);
+    let summary = &computed.json()["summary"];
+    assert_eq!(summary["samples"], 2);
+    // No model cache in the test: built without letters, and said so.
+    assert!(summary["alignment_unavailable"].is_string());
+    let stored = r.root.join("graphometry/own.json");
+    let mode = |p: &std::path::Path| std::fs::metadata(p).unwrap().permissions().mode() & 0o777;
+    assert_eq!(mode(&stored), 0o600);
+    assert_eq!(mode(&r.root.join("graphometry")), 0o700);
+    let p = get(&r, "/api/style/profile?writer=own");
+    assert_eq!(p.status, 200);
+    assert_eq!(p.json()["format"], "inkcommons-style-profile");
+    assert!(!p.body.contains("chaton"));
+    let listed = get(&r, "/api/style/writers").json();
+    assert_eq!(listed["writers"][0]["profile"]["samples"], 2);
+
+    // Test generation: in memory, names and signatures refused.
+    let generate = |text: &str| {
+        let origin = format!("http://{}", r.addr);
+        let body = json!({"writer": "own", "text": text, "seed": 2}).to_string();
+        request(
+            &r,
+            "POST",
+            "/api/style/generate",
+            &proxied(&[
+                ("Content-Type", "application/json"),
+                ("Origin", &origin),
+                ("X-CSRF-Token", &r.csrf),
+            ]),
+            body.as_bytes(),
+        )
+    };
+    for refused in ["Jean Dupont", "merci quill", "signature"] {
+        assert_eq!(generate(refused).status, 422, "{refused}");
+    }
+    let preview = generate("le chat dort");
+    assert_eq!(preview.status, 200, "{}", preview.body);
+    let p = preview.json();
+    assert!(
+        p.is_object(),
+        "{}",
+        &preview.body[..preview.body.len().min(300)]
+    );
+    assert!(!p["preview"]["ink"]["strokes"]
+        .as_array()
+        .unwrap()
+        .is_empty());
+    assert_eq!(p["real"]["capture"], ids[0].as_str());
+    // Nothing was written but the profile.
+    let files: Vec<_> = std::fs::read_dir(r.root.join("graphometry"))
+        .unwrap()
+        .collect();
+    assert_eq!(files.len(), 1);
+
+    // The contributor is refused, with the reason.
+    let refused = style_post(&r, &contributor, true);
+    assert_eq!(refused.status, 403);
+    assert!(refused.body.contains("notice"), "{}", refused.body);
+    let refused = get(&r, &format!("/api/style/profile?writer={contributor}"));
+    assert_eq!(refused.status, 403);
+    drop(r);
+
+    // Once the notice covers style profiles, the volunteer words are still
+    // barred from training: nothing to profile.
+    let (r, _) = start_filed_ids("srv-style-notice", &zips[1..], |app, ids| {
+        app.style_notices = vec!["1.0".into()];
+        let other = inkcommons_inbox::store::open(&app.ctx, &ids[0]).unwrap();
+        let sender = inkcommons_inbox::consent::Sender::new(
+            Some("writer@example.org"),
+            Some("2026-01-02"),
+            None,
+            Some("1.0"),
+        )
+        .unwrap();
+        inkcommons_inbox::consent::record(&app.ctx, &other.sha256, &sender, "test").unwrap();
+    });
+    let writers = get(&r, "/api/style/writers").json();
+    let w = &writers["writers"][0];
+    assert!(w["refusal"].is_null(), "{writers}");
+    let none = style_post(&r, w["id"].as_str().unwrap(), true);
+    assert_eq!(none.status, 422, "{}", none.body);
+    assert!(none.body.contains("no training-routed sample"));
 }

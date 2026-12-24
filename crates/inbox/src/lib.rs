@@ -18,6 +18,7 @@ pub mod raw;
 pub mod registry;
 pub mod server;
 pub mod store;
+pub mod style_generate;
 pub mod util;
 pub mod writers;
 pub mod zip;

@@ -199,3 +199,8 @@ table.line-readings tbody th { color: var(--route-eval); white-space: nowrap; }
 table.line-readings tbody tr { cursor: default; }
 table.line-readings tbody tr.active, table.line-readings tbody tr:focus { outline: 2px solid var(--route-eval); outline-offset: -2px; }
 table.line-readings tbody th.alt { color: var(--line-alt); }
+
+/* Style profiles: mean letter shapes drawn in currentColor. */
+.style-gallery { display: flex; flex-wrap: wrap; gap: .75rem; margin-top: .5rem; }
+.style-gallery figure { margin: 0; padding: .3rem .5rem; text-align: center; border: 1px solid var(--border); border-radius: 4px; }
+.style-gallery figcaption { font-size: .8rem; color: var(--muted); }

@@ -322,6 +322,11 @@ notice = "1.2"                                   # optional; notice version reco
 # evaluation and training allowed privately, never published. Top-level key,
 # so before the first [table].
 own_captures = []
+# Style profiles (ADR 0043): notice versions whose purpose covers them. Empty:
+# contributors are refused and only the maintainer's own ink has a profile.
+style_notices = []
+# Names a style preview of the maintainer's own ink refuses to write. Private.
+own_names = []
 
 [serve]
 bind = "127.0.0.1"           # default; one LAN or gateway address is possible
@@ -794,6 +799,46 @@ support are dropped, not guessed. The files are personal
 data, written with mode 600; a path inside a Git working tree is refused
 without `--force`. The terminal shows counts and the names of the available
 measures only.
+
+### Style profiles
+
+The **Style profiles** view (`#/styles`) lists the writers: the
+maintainer's own ink, then each contributor, by consent register entry id
+and grouped by sender address. It shows no address and no name.
+
+A contributor is refused, with the reason shown, in these cases:
+
+- the writer withdrew training;
+- the writer did not allow training;
+- the writer's entries were erased;
+- the notice version they accepted is not in `style_notices`.
+
+`style_notices` is empty until the notice covers style profiles (ADR 0043,
+rule 7).
+
+For an allowed writer, the page offers four actions:
+
+- **Compute the profile** reads that writer's samples routed to training
+  only, as `inkinbox graphometry profile` does. It aligns their text to the
+  ink with the pinned line model in `[analysis] model_cache`; without it,
+  the profile has no letters and the page says so. It writes
+  `graphometry/<writer>.json` in the private root (folder mode 700, file
+  mode 600).
+- **The view** draws the summary measures, the mean letter shapes, the
+  joins and the marks.
+- **Download** saves the stored profile from the page itself, on the
+  maintainer's machine. There is no public link.
+- **Test generation** writes a text with the pinned Cursive engine. The
+  engine's global parameters (slant, width, word spacing, speed,
+  variation, ascender and descender proportions, loops, lifts before round
+  letters) are fitted so that its own ink matches the profile's measures.
+  One of the writer's training samples is shown alongside. The preview stays
+  in memory and is never stored or exported.
+
+Test generation refuses some texts: signature wording, a short
+capitalised name-like text, and any word of the writer's names. For a
+contributor these are the credit name and the address local part; for the
+maintainer, `own_names`. Texts have no length limit.
 
 ## Security limits
 

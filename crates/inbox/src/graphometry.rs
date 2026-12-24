@@ -25,6 +25,8 @@ pub enum Selection {
 
 /// One usable sample, owned.
 pub struct Owned {
+    /// Capture id and sample id, to show a real sample next to a preview.
+    pub source: (String, String),
     pub ink: Ink,
     pub text: String,
     /// Character index per point, after [align_all], when accepted.
@@ -101,6 +103,7 @@ fn from_capture(
             .unwrap_or(&l.capture.language);
         let ruling = entry.and_then(|e| e["guides"]["ruling"].as_str());
         out.samples.push(Owned {
+            source: (l.id.clone(), s.id.clone()),
             ink,
             text: s.text.clone(),
             letters: None,
@@ -220,3 +223,201 @@ pub fn write_private(path: &Path, bytes: &[u8], force: bool) -> Result<(), Strin
 /// Printed after every write.
 pub const REMINDER: &str = "This style profile is personal data (ADR 0043): \
 do not commit it, publish it, upload it or copy it to another machine.";
+
+/// Writer id of the maintainer's own ink.
+pub const OWN: &str = "own";
+
+/// One writer the page can show, without any name or address.
+#[derive(Clone, Debug)]
+pub struct Writer {
+    /// `own`, or the id of the writer's first consent register entry.
+    pub id: String,
+    pub own: bool,
+    pub entries: usize,
+    pub captures: Vec<String>,
+    /// Why a profile is refused, if it is.
+    pub refusal: Option<String>,
+    /// Names a style preview must never write (credit name, address local
+    /// part). Private: never sent to the page.
+    pub names: Vec<String>,
+}
+
+/// The writers: the maintainer's own ink, then each contributor (consent
+/// register entries grouped by sender address). `style_notices` lists the
+/// notice versions whose purpose covers style profiles.
+pub fn writers(
+    ctx: &Context,
+    private_root: &Path,
+    style_notices: &[String],
+) -> Result<Vec<Writer>, String> {
+    let mut out = Vec::new();
+    if !ctx.own_captures.is_empty() {
+        out.push(Writer {
+            id: OWN.into(),
+            own: true,
+            entries: 0,
+            captures: Vec::new(),
+            refusal: None,
+            names: Vec::new(),
+        });
+    }
+    let register = crate::consent::load(private_root)?;
+    let mut groups: BTreeMap<String, Vec<&crate::consent::Entry>> = BTreeMap::new();
+    let mut order = Vec::new();
+    for e in &register.entries {
+        let key = match &e.sender {
+            Some(s) => s.trim().to_lowercase(),
+            None => format!("entry:{}", e.id),
+        };
+        if !groups.contains_key(&key) {
+            order.push(key.clone());
+        }
+        groups.entry(key).or_default().push(e);
+    }
+    for key in order {
+        let entries = &groups[&key];
+        let captures: Vec<String> = entries
+            .iter()
+            .flat_map(|e| e.captures.iter())
+            .filter_map(|c| c.capture_id().map(str::to_string))
+            .collect();
+        let refusal = if entries
+            .iter()
+            .any(|e| e.erasure.is_some() || e.sender.is_none())
+        {
+            Some("erased or without a sender address: a writer cannot be identified".to_string())
+        } else if entries.iter().any(|e| e.restricted) {
+            Some("the writer withdrew training".into())
+        } else if !entries.iter().all(|e| e.choices.training) {
+            Some("the writer did not allow training".into())
+        } else if !entries
+            .iter()
+            .all(|e| e.notice.as_ref().is_some_and(|n| style_notices.contains(n)))
+        {
+            Some(
+                "the notice this writer accepted does not cover style profiles yet (ADR 0043, rule 7)"
+                    .into(),
+            )
+        } else if captures.is_empty() {
+            Some("no filed capture".into())
+        } else {
+            None
+        };
+        out.push(Writer {
+            id: entries[0].id.clone(),
+            own: false,
+            entries: entries.len(),
+            captures,
+            refusal,
+            names: entries
+                .iter()
+                .flat_map(|e| {
+                    let local = e
+                        .sender
+                        .as_ref()
+                        .and_then(|s| s.split('@').next().map(str::to_string));
+                    e.choices.name.clone().into_iter().chain(local)
+                })
+                .collect(),
+        });
+    }
+    Ok(out)
+}
+
+/// An allowed writer, or the reason for refusing it.
+pub fn allowed(
+    ctx: &Context,
+    private_root: &Path,
+    style_notices: &[String],
+    id: &str,
+) -> Result<Writer, String> {
+    let w = writers(ctx, private_root, style_notices)?
+        .into_iter()
+        .find(|w| w.id == id)
+        .ok_or("unknown writer")?;
+    match &w.refusal {
+        Some(r) => Err(format!("no style profile for this writer: {r}")),
+        None => Ok(w),
+    }
+}
+
+impl Writer {
+    pub fn selection(&self) -> Selection {
+        if self.own {
+            Selection::Own
+        } else {
+            Selection::Captures(self.captures.clone())
+        }
+    }
+}
+
+/// The selection of an allowed writer, or the reason for refusing it.
+pub fn selection(
+    ctx: &Context,
+    private_root: &Path,
+    style_notices: &[String],
+    id: &str,
+) -> Result<Selection, String> {
+    allowed(ctx, private_root, style_notices, id).map(|w| w.selection())
+}
+
+/// Where the page keeps a writer's profile: `graphometry/<id>.json` in the
+/// private root (mode 700 folder, mode 600 file).
+pub fn stored(private_root: &Path, id: &str) -> Option<std::path::PathBuf> {
+    let ok = !id.is_empty()
+        && id.len() <= 40
+        && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-');
+    ok.then(|| private_root.join("graphometry").join(format!("{id}.json")))
+}
+
+/// Collect, align (when a model is given) and build one writer's profile.
+/// Returns the profile and a summary of counts for the page.
+pub fn compute(
+    ctx: &Context,
+    private_root: &Path,
+    sel: &Selection,
+    model: Option<&CtcRecognizer>,
+    month: &str,
+) -> Result<(Value, Value), String> {
+    let mut collected = collect(ctx, private_root, sel)?;
+    if collected.samples.is_empty() {
+        return Err(format!(
+            "no training-routed sample in {} capture(s)",
+            collected.captures
+        ));
+    }
+    if let Some(m) = model {
+        align_all(&mut collected, m, Thresholds::default());
+    }
+    let opts = Options {
+        created: month.into(),
+        ..Options::default()
+    };
+    let profile = build(&collected, &opts);
+    let summary = serde_json::json!({
+        "captures": collected.captures,
+        "samples": collected.samples.len(),
+        "excluded": collected.excluded,
+        "alignment": collected.alignment,
+    });
+    Ok((profile, summary))
+}
+
+/// Default line model of the alignment.
+pub const DEFAULT_MODEL: &str = "m2.10-preview";
+
+/// The CTC line model used to align texts to ink: a pinned bundle tag in the
+/// model cache, or a directory (any value with a `/`) holding
+/// `model.safetensors` and `model.alphabet.txt`.
+pub fn alignment_model(cache: Option<&Path>, model: &str) -> Result<CtcRecognizer, String> {
+    let dir = if model.contains('/') {
+        std::path::PathBuf::from(model)
+    } else {
+        let cache = cache.ok_or("no [analysis] model_cache for the alignment model")?;
+        crate::models::verify(cache, model)?.dir
+    };
+    let read =
+        |f: &str| std::fs::read(dir.join(f)).map_err(|e| format!("{}: {e}", dir.join(f).display()));
+    CtcRecognizer::from_bytes(&read("model.safetensors")?, &read("model.alphabet.txt")?)
+        .map_err(|e| format!("{model}: {e}"))
+}
