@@ -54,8 +54,6 @@ pub struct App {
     pub jobs: Mutex<Vec<Child>>,
     /// The last capture read, so its page of ink is not read again per sample.
     pub cache: Mutex<Option<Arc<Loaded>>>,
-    /// Notice versions covering style profiles (`style_notices`, ADR 0043).
-    pub style_notices: Vec<String>,
     /// The maintainer's names, refused in previews of their own ink (`own_names`).
     pub own_names: Vec<String>,
 }
@@ -78,7 +76,6 @@ impl App {
             analyse_command: Vec::new(),
             jobs: Mutex::new(Vec::new()),
             cache: Mutex::new(None),
-            style_notices: Vec::new(),
             own_names: Vec::new(),
         })
     }
@@ -861,8 +858,7 @@ fn stored_profile(app: &App, id: &str) -> Result<Option<Value>, Reply> {
 fn allowed_profile(app: &App, url: &str) -> Result<(String, Value), Reply> {
     let id = query(url, "writer");
     let root = style_root(app);
-    crate::graphometry::selection(&app.ctx, root, &app.style_notices, &id)
-        .map_err(|m| error(403, &m))?;
+    crate::graphometry::selection(&app.ctx, root, &id).map_err(|m| error(403, &m))?;
     match stored_profile(app, &id)? {
         Some(p) => Ok((id, p)),
         None => Err(error(404, "no profile computed yet for this writer")),
@@ -871,7 +867,7 @@ fn allowed_profile(app: &App, url: &str) -> Result<(String, Value), Reply> {
 
 fn style_writers(app: &App) -> Reply {
     let root = style_root(app);
-    let writers = match crate::graphometry::writers(&app.ctx, root, &app.style_notices) {
+    let writers = match crate::graphometry::writers(&app.ctx, root) {
         Ok(w) => w,
         Err(e) => return error(500, &e),
     };
@@ -899,7 +895,7 @@ fn style_compute(app: &App, url: &str) -> Reply {
     let Some(path) = crate::graphometry::stored(root, &id) else {
         return error(400, "invalid writer id");
     };
-    let sel = match crate::graphometry::selection(&app.ctx, root, &app.style_notices, &id) {
+    let sel = match crate::graphometry::selection(&app.ctx, root, &id) {
         Ok(s) => s,
         Err(m) => return error(403, &m),
     };
@@ -941,7 +937,7 @@ fn style_generate(app: &App, req: &mut Request) -> Reply {
     let text = body["text"].as_str().unwrap_or_default().trim();
     let seed = body["seed"].as_u64().unwrap_or(1);
     let root = style_root(app);
-    let w = match crate::graphometry::allowed(&app.ctx, root, &app.style_notices, id) {
+    let w = match crate::graphometry::allowed(&app.ctx, root, id) {
         Ok(w) => w,
         Err(m) => return error(403, &m),
     };

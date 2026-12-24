@@ -93,11 +93,6 @@ pub struct Config {
     /// repository) whatever the manifest says. Never published.
     #[serde(default)]
     pub own_captures: Vec<String>,
-    /// Notice versions whose purpose covers style profiles (ADR 0043, rule 7).
-    /// Contributors who accepted another version get no profile. Empty by
-    /// default: only the maintainer's own ink.
-    #[serde(default)]
-    pub style_notices: Vec<String>,
     /// The maintainer's names, which a style preview of their own ink refuses to
     /// write (ADR 0043, rule 6). Private: never sent to the page.
     #[serde(default)]
