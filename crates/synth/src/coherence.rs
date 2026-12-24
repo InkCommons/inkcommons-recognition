@@ -311,7 +311,7 @@ impl Geometry {
         let n = hs.len() as f64;
         let mean = hs.iter().sum::<f64>() / n;
         let sd = (hs.iter().map(|h| (h - mean).powi(2)).sum::<f64>() / n).sqrt();
-        (mean > 0.0).then(|| sd / mean)
+        (mean > 0.0).then_some(sd / mean)
     }
 
     /// Median extent above the top line (`up`) or below the bottom line, in
