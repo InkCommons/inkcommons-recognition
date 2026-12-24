@@ -95,7 +95,7 @@ physiological features or a substitute for a validated smoothing protocol.
 
 Handwriting is personal data even without a name, and measurements derived
 from it can be too. The design and its data rules are in
-ADR 0043 (proposed, [#293](https://github.com/InkCommons/inkcommons-recognition/pull/293)). In short:
+[ADR 0043](../../docs/adr/0043-graphometry.md). In short:
 
 - This crate only takes ink in memory and returns numbers. It has no file
   system or network access, writes no InkML and adds no annotation to the
