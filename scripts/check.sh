@@ -76,6 +76,9 @@ cargo run --quiet --locked -p inkcommons-eval -- build-lm data/texts.toml "$synt
 cargo run --quiet --locked -p inkcommons-synth -- math --out "$synth_dir/math" --limit 20
 test -s "$synth_dir/math/manifest.json"
 cargo run --quiet --locked -p inkcommons-eval -- math-symbols "$synth_dir/math" "$synth_dir/math-symbols"
+# No formula of a real prompt list in the synthetic maths pool, and the
+# language models built without any held-out text.
+cargo run --quiet --locked -p inkcommons-eval -- held-out-check --math "$synth_dir/math" --lm "$synth_dir/lm"
 test -s "$synth_dir/math-symbols/train.f32"
 cargo run --quiet --locked -p inkcommons-eval -- math-pairs "$synth_dir/math" "$synth_dir/math-pairs"
 test -s "$synth_dir/math-pairs/train.pairs.f32"
