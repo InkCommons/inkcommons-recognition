@@ -49,13 +49,13 @@ The kit reuses four M2.11 scripts unchanged:
 
 | # | Where | Command |
 | --- | --- | --- |
-| 1 | local | `scripts/m212/stage.sh STAGE MAIN_CHECKOUT M28_CHECKOUT M29_CHECKOUT START POPULATION` |
+| 1 | local | `scripts/m212/stage.sh STAGE MAIN_CHECKOUT M28_CHECKOUT M29_CHECKOUT M211_RUNS VIEWS POPULATION` |
 | 2 | operator | copy `STAGE/` to `WORK/` on the host |
 | 3 | host | from `WORK/repo`, `scripts/m212/launch.sh STEP` for `limits`, `build`, `pools`, `dry` and `train`, in order |
-| 4 | host | `scripts/m212/launch.sh score DECODING`, with the `[decoder]` decoding (`plain` unless M2.11 chose another) |
+| 4 | host | `scripts/m212/launch.sh score lm06` (the decoding M2.11 chose, amendment 1 of the rule) |
 | 5 | local | copy `WORK/out/` to `LOCAL_OUT/`, then run `scripts/m211/verify.sh LOCAL_OUT` and read `LOCAL_OUT/scores/choice.json` |
 | 6 | local | measure the browser budget of the candidate (`scripts/m211/budget.sh`, as in the M2.11 kit) |
-| 7 | local, on the maintainer's signal only | `scripts/m212/run.sh LOCAL_OUT test CANDIDATE_DIR DECODING M211_DIR M211_DECODING M29_DIR`, then `julia --project=ml ml/scripts/m2_12_select.jl test LOCAL_OUT/scores test.json --budget BUDGET/budget.json` (add `--reference m2.9` if M2.11 fell back) |
+| 7 | local, on the maintainer's signal only | `scripts/m212/run.sh LOCAL_OUT test CANDIDATE_DIR M211_DIR M29_DIR`, then `julia --project=ml ml/scripts/m2_12_select.jl test LOCAL_OUT/scores test.json --budget BUDGET/budget.json` |
 | 8 | host | `cd && bash WORK/repo/scripts/m212/cleanup.sh WORK DIGEST`, with `DIGEST` from the last `verify.sh` |
 
 ### Running a step on the host
@@ -87,37 +87,45 @@ kill -TERM -- -$(awk '$1 == "pgid" { print $2 }' WORK/pids)
   Every sample passes the `[coherence]` checks, read back with the M2.9
   delayed checkpoint of seed 27. The manifests and index hashes go to
   `out/pools`; the ink never leaves the host.
-- **`dry`** runs seed 27, arms C and PR-SA. For each, it times updates on
+- **`dry`** runs seed 27, arms C-SA and PR-SA. For each, it times updates on
   the 32 longest samples with 1 and with 2 BLAS threads, one process at a
   time. Peak RSS and timings go to `out/dry-rss.tsv`. `out/blas.txt` is 2
   only if both arms update at least 1.25× faster with 2 threads.
-- **`train`** trains the 24 units: 8 arms × seeds 7, 17 and 27, each from
-  the start checkpoint of its seed. The driver checks the start hash, the
+- **`train`** trains the 15 units: 5 arms × seeds 7, 17 and 27, each from
+  the start checkpoint of its arm and seed (M2.9 delayed; for I-SA, the
+  M2.11 SA checkpoint). The driver checks the start hash against the rule, the
   pools (seed, style source, population file, letter forms, coherence
   thresholds, read-back model, at most 1 % fallbacks), their pairing by id
   and text, and the NLUK and held-out exclusions. It fails closed on any
   mismatch.
-- **`score DECODING`** reads base (the start checkpoints) and the 24
+- **`score lm06`** reads base (the M2.9 delayed checkpoints) and the 15
   checkpoints, then writes the choice to `out/scores/choice.json`, with the
   coherence rejection rate per arm. It reads:
-  - valid-rep with `DECODING`;
+  - valid-cross (the selection view, `plucoll-m212` valid) with lm06;
+  - valid-rep with lm06, reported only;
   - the school pool's valid split, shipped decoder;
   - the synthetic guards (`scripts/m29-score.sh valid`, which also reports
     PluColl valid session 1).
 - **`test`** is the single test reading:
-  - It refuses to run without PluColl test ink, so it cannot run on the
-    training host. It also refuses a second reading.
+  - It refuses to run without PluColl test ink (NLUK v1 and test-late), so
+    it cannot run on the training host. It also refuses a second reading
+    and a test-late view other than the rule's.
   - It generates the school pool again locally and checks it against the
     host's index hashes.
-  - It reads the candidate, the M2.11 candidate (with its own decoding) and
-    M2.9.
+  - It reads test-late (the verdict) and the NLUK v1 test (continuity) with
+    the candidate (lm06), M2.9 (shipped decoder) and the M2.11 candidate
+    (lm06), and the synthetic test views.
 
 ## Data copied
 
 The data is public or synthetic only. `stage.sh` copies the M2.11 inputs
 (see `scripts/m211/README.md`, "Data copied"), and adds:
 
-- the start checkpoints of `[start]`, to `models/m212-start/{7,17,27}`;
+- the start checkpoints of amendment 1: M2.9 delayed to
+  `models/m212-start/{7,17,27}` and the M2.11 SA checkpoints to
+  `models/m212-start-sa/{7,17,27}`;
+- the valid split of the M2.12 views (valid-cross), to
+  `data/generated/plucoll-m212`;
 - the population file, to `data/generated/m212/population.json`. It holds
   pooled values over groups of at least five PluColl training writers and
   no per-writer value; `stage.sh` refuses any other file.
