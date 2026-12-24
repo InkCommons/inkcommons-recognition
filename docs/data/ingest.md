@@ -844,6 +844,17 @@ For an allowed writer, the page offers four actions:
     letters.
   One of the writer's training samples is shown alongside. The preview stays
   in memory and is never stored or exported.
+- **Any text length.** The engine lays out at most 128 characters at a
+  time, so the text is split at its newlines and wrapped at word
+  boundaries to the width of the preview box (60 characters by default). A
+  word longer than 128 characters is cut. Each line is laid out with its own
+  seed (the seed plus the line index) and the lines are stacked at the
+  profile's line spacing, or four x-heights when the profile has none. The
+  refusal rules run on the whole text first. A synthetic text of 5,000
+  characters (85 lines) takes about 0.7 s in a debug build.
+- **Fixed scale.** The preview and the real sample are drawn at the same
+  x-height in pixels. The preview grows downwards with the text and is never
+  shrunk to fit its box.
 
 Test generation refuses some texts: signature wording, a short
 capitalised name-like text, and any word of the writer's names, for every writer. The names are read

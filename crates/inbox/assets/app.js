@@ -575,6 +575,37 @@ function staticInk(json, height = 120) {
   return svg;
 }
 
+// Previews and real samples at one fixed scale: an x-height of this many
+// pixels, so generated and real ink read at the same size. The figure grows
+// downwards with the text, it never shrinks it to fit.
+const PREVIEW_XH_PX = 22;
+// Mean advance of the engine per character, in x-heights (synthetic prose).
+const ENGINE_ADVANCE_XH = 1.45;
+
+function scaledInk(json) {
+  const [x, y, w, h] = json.viewBox || [0, 0, 1, 1];
+  const xh = num(json.x_height) || Math.max(h, 1e-6) / 3;
+  const k = PREVIEW_XH_PX / xh;
+  const svg = svgEl('svg', {
+    viewBox: `${x} ${y} ${w} ${h}`, width: Math.max(1, Math.round(w * k)), height: Math.max(1, Math.round(h * k)), role: 'img',
+  });
+  const width = num(json.width) || Math.max(w, h) / 250;
+  for (const s of json.strokes || []) {
+    if (!s.length) continue;
+    svg.append(svgEl('polyline', {
+      points: s.map(p => `${p[0]},${p[1]}`).join(' '), fill: 'none', stroke: 'currentColor',
+      'stroke-width': width, 'stroke-linecap': 'round', 'stroke-linejoin': 'round',
+    }));
+  }
+  return svg;
+}
+
+// Characters per line that fit the preview box at the fixed scale.
+function previewLineWidth() {
+  const box = $('style-preview').clientWidth || 600;
+  return Math.max(10, Math.floor((box - 24) / (PREVIEW_XH_PX * ENGINE_ADVANCE_XH)));
+}
+
 async function styleGenerate(event) {
   event.preventDefault();
   if (!styleWriter) return;
@@ -587,13 +618,14 @@ async function styleGenerate(event) {
       headers: headers({ 'X-CSRF-Token': csrf, 'Content-Type': 'application/json' }),
       body: JSON.stringify({
         writer: styleWriter, text: $('style-text').value, seed: parseInt($('style-seed').value, 10) || 1,
+        width: previewLineWidth(),
       }),
     });
     const fig = el('figure');
     const fitted = Object.entries(r.preview.fitted || {}).map(([k, v]) => `${k} ${v}`).join(', ');
     const fallback = r.preview.fallback || [];
     const legend = fallback.length ? ` · ${t('fallbackLetters')} (${fallback.length}): ${fallback.join(' ')}` : '';
-    fig.append(staticInk(r.preview.ink), el('figcaption', `${t('previewCaption')}${legend} · ${fitted}`));
+    fig.append(scaledInk(r.preview.ink), el('figcaption', `${t('previewCaption')}${legend} · ${fitted}`));
     out.append(fig);
     if (r.real) {
       const ink = await api(
@@ -601,7 +633,7 @@ async function styleGenerate(event) {
         { headers: headers() },
       );
       const real = el('figure');
-      real.append(staticInk(ink), el('figcaption', t('realCaption')));
+      real.append(scaledInk(ink), el('figcaption', t('realCaption')));
       out.append(real);
     }
   } catch (e) {

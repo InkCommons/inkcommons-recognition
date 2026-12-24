@@ -936,6 +936,15 @@ fn style_generate(app: &App, req: &mut Request) -> Reply {
     let id = body["writer"].as_str().unwrap_or_default();
     let text = body["text"].as_str().unwrap_or_default().trim();
     let seed = body["seed"].as_u64().unwrap_or(1);
+    // Characters per line that fit the page's preview box.
+    let width = body["width"]
+        .as_u64()
+        .map_or(crate::style_generate::LINE_WIDTH, |w| {
+            (w as usize).clamp(
+                crate::style_generate::MIN_LINE_WIDTH,
+                crate::style_generate::ENGINE_MAX,
+            )
+        });
     let root = style_root(app);
     let w = match crate::graphometry::allowed(&app.ctx, root, id) {
         Ok(w) => w,
@@ -951,7 +960,8 @@ fn style_generate(app: &App, req: &mut Request) -> Reply {
         return error(422, &why);
     }
     let fitted = crate::style_generate::fit(&profile);
-    let preview = match crate::style_generate::generate(&fitted, text, seed) {
+    let spacing = inkcommons_graphometry::engine::central(&profile["layout"]["line"]["spacing"]);
+    let preview = match crate::style_generate::generate_with(&fitted, text, seed, width, spacing) {
         Ok(p) => p,
         Err(m) => return error(422, &m),
     };
