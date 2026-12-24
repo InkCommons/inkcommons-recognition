@@ -228,6 +228,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "inkcommons-graphometry"
+version = "0.1.0"
+dependencies = [
+ "inkcommons-inkml",
+ "inkcommons-recognizer",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "inkcommons-inbox"
 version = "0.1.0"
 dependencies = [
@@ -318,6 +328,7 @@ name = "inkcommons-wasm"
 version = "0.1.0"
 dependencies = [
  "inkcommons-gesture",
+ "inkcommons-graphometry",
  "inkcommons-inkml",
  "inkcommons-math",
  "inkcommons-recognizer",

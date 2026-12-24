@@ -27,11 +27,17 @@ cargo build --locked --target wasm32-unknown-unknown \
 
 cargo build --locked --target wasm32-unknown-unknown -p inkcommons-wasm --example offline
 cargo build --locked --target wasm32-unknown-unknown -p inkcommons-trace --example trace
+cargo build --locked --target wasm32-unknown-unknown -p inkcommons-wasm --example graphometry
+cargo build --locked --target wasm32-unknown-unknown -p inkcommons-wasm --example graphometry
 
 step "WebAssembly package and native parity in Node"
 ./scripts/build-wasm.sh target/wasm
 cargo run --quiet --locked -p inkcommons-wasm --example smoke | node crates/wasm/js/smoke.mjs target/wasm
 cargo run --quiet --locked -p inkcommons-wasm --example math_smoke | node crates/wasm/js/math-smoke.mjs target/wasm
+# Graphometry measurements: same JSON from the native example and the Wasm module.
+cargo build --quiet --locked -p inkcommons-graphometry --example measure
+node crates/graphometry/js/wasm-parity.mjs \
+  target/wasm32-unknown-unknown/debug/examples/graphometry.wasm target/debug/examples/measure
 
 step "Dataset and model registers"
 cargo run --quiet --locked -p inkcommons-eval -- check-datasets data/datasets.toml
