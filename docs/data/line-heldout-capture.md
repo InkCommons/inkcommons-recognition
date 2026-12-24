@@ -136,3 +136,31 @@ test list (never analysed from the page without the one-time flag) and
 does not feed them to any public dataset. They stay private
 (`~/inkcommons-private`); for M2.10 they never leave the maintainer's
 machine.
+
+## Held-out texts in training pools
+
+No held-out prompt text may be drawn as synthetic training ink. The one
+list is `inkcommons_eval::heldout` (crates/eval/src/heldout.rs): every
+test and dev prompt of this list, of the multi-line list and of the maths
+lists 1 to 5 (canonical and written LaTeX), compared after NFC and with
+runs of whitespace collapsed. The same list seals captures in `inkinbox`
+([registry.md](registry.md)).
+
+- `inksynth` removes these texts from the train split of every text
+  register when it draws prompts, after loading and checking the lists.
+  The registered files, their SHA-256, their line counts and the valid
+  and test splits stay byte-identical. The corpus manifest records the
+  number removed as `held_out_removed`.
+- `inkrec held-out-texts` prints the list, one text per line, for Julia.
+  `ml/scripts/campaign.jl` (`just train`) requires a corpus with
+  `held_out_removed` and leaves out any training sample whose truth is on
+  the list, as well as the synthetic validation texts.
+- The synthetic formula grammars 2 and 3 already leave held-out formulas
+  out ([math-capture.md](math-capture.md)).
+- A test (`no_held_out_prompt_text_is_drawn_for_training` in
+  crates/synth) fails if any held-out text is left in a training pool as
+  drawn, for the embedded register and every `data/texts*.toml`.
+
+Before 2026-12-24, five single-word prompts of this list (two test, three
+dev) were in the train split of the French word pool and could be drawn
+as synthetic training ink. Corpora generated before then keep them.

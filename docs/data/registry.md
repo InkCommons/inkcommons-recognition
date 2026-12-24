@@ -88,6 +88,8 @@ The page and the server check every decision against the capture:
   evaluation. The refusal names the sample and the prompt.
   `registry list --route train` also leaves such samples out, and says
   how many, if an older or hand-edited decision names them.
+  The same list keeps these texts out of synthetic training pools
+  ([line-heldout-capture.md](line-heldout-capture.md#held-out-texts-in-training-pools)).
 - **Volunteer words never train.** A words capture not listed in
   `own_captures` belongs to `inkcommons-volunteer-words-v1`, whose entry in
   `data/datasets.toml` prohibits training (maintainer decision, 2026-12-24:
