@@ -24,7 +24,7 @@ scripts:
   - By default, each step runs in a transient user cgroup scope with `MemoryMax=6G` and `MemorySwapMax=0`. If the host's owner assigns a user slice, set `M211_SLICE` to its name: the scope is then created inside it, and the slice's own cap also applies. `run.sh` reads `memory.max` and `memory.swap.max` of its own cgroup and refuses to start unless they are 6 GiB and 0.
   - If the host has no user scope with the memory controller, `M211_CAP=ulimit` is the fallback. Every process then gets `ulimit -v` 6 GiB, and the watcher sends SIGTERM to the step's process group as soon as its resident memory exceeds 6 GiB or any of it is swapped out.
 - **Watcher.** It pauses the step (SIGSTOP) while MemAvailable is below 6 GiB and resumes it above 8 GiB. It logs memory every 10 s to `WORK/logs/memory.log` and records each pause, resume and stop in `WORK/logs/watch.log`. It signals only the step's own process group.
-- **Concurrency.** Each process is single-threaded: one Julia thread and one BLAS thread. At most 3 training processes run at 64 units and 2 at 128 units (3 if the dry run measured at most 1.8 GB peak RSS). Scoring runs 3 `inkrec` workers.
+- **Concurrency.** Each process is single-threaded: one Julia thread and one BLAS thread. The number of concurrent training processes is min(3, 5.5 GB / the peak RSS the dry run measured for those arms). Scoring runs 3 `inkrec` workers.
 - **Data.** Only public and synthetic data is staged. There is no private ink, and the PluColl test ink is never staged (see "Data copied").
 - **Toolchains.** The host needs:
   - Julia 1.13.3, the version of the tested `ml/Manifest.toml`;

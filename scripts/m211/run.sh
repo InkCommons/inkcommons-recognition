@@ -13,13 +13,13 @@
 #                         W128 on the 32 longest samples (peak RSS, sample
 #                         ids, shares), one process at a time
 #   phase1                arms C, S, A, SA x seeds 7, 17, 27 from the M2.9
-#                         delayed checkpoints, 3 processes at a time
+#                         delayed checkpoints, min(3, 5.5 GB / dry-run peak
+#                         RSS) processes at a time (also in phase 2)
 #   score1                dev (PluColl sessions valid) and synthetic guards
 #                         of base and the 12 checkpoints, then the phase 1
 #                         choice, OUT/scores/phase1/choice.json
 #   phase2                W64 and W128 from the phase 1 winner of each seed:
-#                         3 W64 at a time, then 2 W128 (3 if the dry run
-#                         measured at most 1.8 GB peak RSS)
+#                         the W64 units, then the W128 units
 #   score2                dev and guards of base, W64 and W128 (the phase 2
 #                         choice also needs the browser budget: README.md)
 #   decoding LABEL SEED   the four [decoding] arms of OUT/runs/SEED/LABEL on
@@ -170,6 +170,19 @@ select_rule() { # MODE SCORES OUT.json [OPTIONS]
   julia -t1,0 --project=ml ml/scripts/m2_11_select.jl "$@" | tee -a "$out/progress.log"
 }
 
+# Concurrent training processes for the arms named: min(3, 5.5 GB / the
+# largest peak RSS the dry run measured for them), at least 1.
+concurrency() {
+  local peak
+  [ -s "$out/dry-rss.tsv" ] || { echo "run the dry step first" >&2; return 1; }
+  peak=$(awk -v want=" $* " 'index(want, " " $1 " ") && $2 > m { m = $2 } END { print m + 0 }' "$out/dry-rss.tsv")
+  (( peak > 0 )) || { echo "no dry-run RSS for $*" >&2; return 1; }
+  local n=$(( 5500000000 / peak ))
+  (( n > 3 )) && n=3
+  (( n < 1 )) && n=1
+  echo "$n"
+}
+
 json_field() { julia --startup-file=no --project=ml -e 'import JSON; print(JSON.parsefile(ARGS[1])[ARGS[2]])' "$1" "$2"; }
 
 case "$step" in
@@ -205,7 +218,7 @@ case "$step" in
     check_inputs
     for seed in "${seeds[@]}"; do
       for arm in C S A SA; do echo "train $seed $arm models/m29/$seed/delayed $arm"; done
-    done | run_jobs 3 30
+    done | run_jobs "$(concurrency C S A SA)" 30
     ;;
   score1)
     check_limits
@@ -221,10 +234,8 @@ case "$step" in
     note "phase 2 from $w1"
     for seed in "${seeds[@]}"; do
       echo "train $seed $w1 $out/runs/$seed/$w1 W64 --epoch-offset 6"
-    done | run_jobs 3 30
-    rss=$(awk '$1 == "W128" { print $2 }' "$out/dry-rss.tsv")
-    wide=2
-    (( rss > 0 && rss <= 1800000000 )) && wide=3
+    done | run_jobs "$(concurrency "$w1")" 30
+    wide=$(concurrency W128)
     for seed in "${seeds[@]}"; do
       echo "train $seed $w1 $out/runs/$seed/$w1 W128 --epoch-offset 6 --widen 128"
     done | run_jobs "$wide" 30
