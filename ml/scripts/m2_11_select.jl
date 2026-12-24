@@ -233,7 +233,10 @@ function m2_11_select(args)
     manifest = (; script = "ml/scripts/m2_11_select.jl", script_sha256 = bytes2hex(open(sha256, @__FILE__)),
                 rule = "eval/thresholds/m2.11-plucoll.toml", mode, draws = M211_DRAWS, seed = M211_SEED,
                 julia = string(VERSION), inputs)
-    write(out, JSON.json((; result..., manifest)))
+    # Exact rationals decide; the file holds them as floats (points).
+plain(x) = x isa Rational ? Float64(x) : x isa NamedTuple ? map(plain, x) : x isa Tuple ? map(plain, x) :
+           x isa AbstractVector ? map(plain, x) : x isa AbstractDict ? Dict(k => plain(v) for (k, v) in x) : x
+write(out, JSON.json(plain((; result..., manifest))))
     println("M2.11 $mode: ", hasproperty(result, :grade) ? result.grade : result.winner)
     return result
 end

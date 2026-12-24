@@ -83,9 +83,10 @@ check_inputs() {
   fi
 }
 
+# The last log line is written first, so every listed file is final.
 seal() {
+  note "$step done: $(cd "$out" && find . -type f ! -name outputs.sha256 | wc -l) files in outputs.sha256"
   (cd "$out" && find . -type f ! -name outputs.sha256 -print0 | sort -z | xargs -0 sha256sum) > "$out/outputs.sha256"
-  note "$step done: $(wc -l < "$out/outputs.sha256") files in outputs.sha256"
 }
 
 wait_memory() { while (( $(awk '/MemAvailable/ { print $2 }' /proc/meminfo) < 8 * 1024 * 1024 )); do sleep 15; done; }
