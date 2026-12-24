@@ -694,7 +694,7 @@ fn limits(rng: &mut Rng) -> Vec<String> {
 
 /// Trigonometric identities and exact values.
 fn trigonometry(rng: &mut Rng) -> Vec<String> {
-    let t = pick(rng, &["x", "\\theta", "\\alpha", "\\phi", "t"]);
+    let t = pick(rng, &["x", "\\theta", "\\alpha", "\\beta", "\\phi", "t"]);
     let identities = [
         format!("\\cos ^ {{ 2 }} {t} + \\sin ^ {{ 2 }} {t} = 1"),
         format!("\\tan {t} = \\frac {{ \\sin {t} }} {{ \\cos {t} }}"),
@@ -704,7 +704,11 @@ fn trigonometry(rng: &mut Rng) -> Vec<String> {
         "\\cos ( a - b ) = \\cos a \\cos b + \\sin a \\sin b".to_string(),
         format!("\\cos ( \\pi - {t} ) = - \\cos {t}"),
         format!("\\sin ( - {t} ) = - \\sin {t}"),
+        format!("\\tan ( - {t} ) = - \\tan {t}"),
+        format!("\\tan ( \\pi + {t} ) = \\tan {t}"),
         "\\alpha + \\beta + \\gamma = \\pi".to_string(),
+        // Not a formula of any real prompt list, unlike the line above.
+        "\\alpha + \\beta = \\pi - \\gamma".to_string(),
     ];
     let comma = rng.bool();
     let values = [
@@ -872,6 +876,10 @@ fn physics(rng: &mut Rng) -> Vec<String> {
         "T = \\frac { 1 } { f }",
         "T = 2 \\pi \\sqrt { \\frac { L } { g } }",
         "\\rho = \\frac { m } { V }",
+        // Lines with \rho and \sigma that are in no real prompt list.
+        "m = \\rho V",
+        "p = \\rho g h",
+        "P = \\sigma S T ^ { 4 }",
         "\\lambda = \\frac { c } { f }",
         "\\tau = R C",
         "\\phi = B S \\cos \\theta",
@@ -916,8 +924,17 @@ fn statistics(rng: &mut Rng) -> Vec<String> {
     let list: Vec<String> = values.iter().map(|v| v.to_string()).collect();
     vec![
         "\\mu = \\frac { 1 } { n } \\sum _ { i = 1 } ^ { n } x _ { i }".into(),
-        "\\sigma ^ { 2 } = \\frac { 1 } { n } \\sum _ { i = 1 } ^ { n } ( x _ { i } - \\mu ) ^ { 2 }"
-            .into(),
+        pick(
+            rng,
+            &[
+                "\\sigma ^ { 2 } = \\frac { 1 } { n } \\sum _ { i = 1 } ^ { n } ( x _ { i } - \\mu ) ^ { 2 }",
+                // Not formulas of any real prompt list.
+                "V = \\sigma ^ { 2 }",
+                "z = \\frac { x - \\mu } { \\sigma }",
+                "\\sigma = \\sqrt { \\frac { 1 } { n } \\sum _ { i = 1 } ^ { n } ( x _ { i } - \\mu ) ^ { 2 } }",
+            ],
+        )
+        .into(),
         format!(
             "\\mu = \\frac {{ {} }} {{ {n} }} = {}",
             list.join(" + "),
@@ -1289,16 +1306,14 @@ mod tests {
             }
         }
         assert_eq!(templates.len(), GRAMMAR_1_TEMPLATES);
-        // Grammar 1 writes every symbol of vocabulary v1 but three: its only
-        // lines with \beta, \rho and \sigma are formulas of real prompt
-        // lists (lists 1 and 2), which the held-out filter leaves out. Grammar
-        // 2 writes them in other lines.
+        // Grammar 1 writes every symbol of vocabulary v1, also \beta, \rho
+        // and \sigma, whose first lines were formulas of real prompt lists.
         let missing: Vec<_> = inkcommons_math::Version::V1
             .symbols()
             .map(Symbol::latex)
             .filter(|l| !seen.contains(l))
             .collect();
-        assert_eq!(missing, [r"\beta", r"\rho", r"\sigma"], "never sampled");
+        assert!(missing.is_empty(), "never sampled: {missing:?}");
     }
 
     /// The held-out list 4 (M8.11e) must stay unseen: no line the templates
@@ -1497,8 +1512,7 @@ mod tests {
             .collect();
         assert!(missing.is_empty(), "never drawn: {missing:?}");
         // The symbols grammar 1 rarely writes (fd750952's census: under 0.2 %
-        // of lines each) are now in at least 0.75 % of lines (1 % before the
-        // held-out filter also left out lists 5 and the Evaluate list).
+        // of lines each) are now in at least 1 % of lines.
         for t in [
             r"\int",
             r"\sin",
@@ -1516,7 +1530,7 @@ mod tests {
             r"\phi",
         ] {
             let n = tokens.get(t).copied().unwrap_or(0);
-            assert!(n * 400 >= lines * 3, "{t}: {n} of {lines} lines");
+            assert!(n * 100 >= lines, "{t}: {n} of {lines} lines");
         }
     }
 
@@ -1534,12 +1548,9 @@ mod tests {
                     tokens.extend(text.split_whitespace().map(str::to_string));
                 }
             }
-            // Grammar 1 lost these three with its prompt-list lines; the
-            // later grammars still write them.
-            if grammar != Grammar::One {
-                for t in [r"\beta", r"\rho", r"\sigma"] {
-                    assert!(tokens.contains(t), "{grammar:?} never writes {t}");
-                }
+            // Every grammar writes them, in lines of no real prompt list.
+            for t in [r"\beta", r"\rho", r"\sigma"] {
+                assert!(tokens.contains(t), "{grammar:?} never writes {t}");
             }
         }
     }
