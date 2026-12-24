@@ -154,9 +154,10 @@ test writers, sessions 1 and 2 are hashed, not emitted. The prompt split,
 writer split, licence and changes are those of NLUK v1. Every word is
 hashed, also those of other spellings, and a later word whose trajectory
 was already seen is dropped. All files are labelled `en`: the label names
-the evaluation view, not the writer's language. The manifest.s `protocol.session_blocks` lists, per split and in
-emission order, each emitted session with its number, first sample id and
-word count, so readings can be grouped by session.
+the evaluation view, not the writer's language. The manifest's
+`protocol.session_blocks` lists, per split and in emission order, each
+emitted session with its number, first sample id and word count, so
+readings can be grouped by session.
 
 Result on the frozen inventory: 2,240 validation words (32 sessions; 70
 repeated words dropped, one full repeat session) and 945 test words (9
