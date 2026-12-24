@@ -1,7 +1,9 @@
 //! Style previews on synthetic ink only (ADR 0043, rule 6).
 use inkcommons_cursive::{layout_school_with_options, CursiveOptions, FrenchHand, FrenchStyle};
 use inkcommons_graphometry::profile::{build, InputCounts, Options, Role, Sample, SampleMeta};
-use inkcommons_inbox::style_generate::{fit, generate, refusal};
+use inkcommons_inbox::style_generate::{
+    fit, generate, lines, refusal, DEFAULT_LINE_SPACING, ENGINE_MAX, LINE_WIDTH,
+};
 use inkcommons_recognizer::{Ink, Point, Stroke};
 
 #[test]
@@ -129,4 +131,152 @@ fn name_matching_ignores_case_accents_digits_and_particles() {
     for text in ["le chat de la voisine", "une lime", "zoologie"] {
         assert_eq!(refusal(text, &names), None, "{text}");
     }
+}
+
+/// Synthetic prose of at least `n` characters, no newline.
+fn prose(n: usize) -> String {
+    let words = [
+        "le", "chat", "boit", "du", "lait", "dans", "la", "cuisine", "une", "petite", "maison",
+        "au", "bord", "de", "mer", "il", "fait", "beau", "ce", "matin",
+    ];
+    let mut text = String::new();
+    let mut i = 0;
+    while text.chars().count() < n {
+        if !text.is_empty() {
+            text.push(' ');
+        }
+        text.push_str(words[(i * 7) % words.len()]);
+        i += 1;
+    }
+    text
+}
+
+fn neutral() -> inkcommons_inbox::style_generate::Fitted {
+    fit(&serde_json::json!({}))
+}
+
+/// Top and bottom of every stroke, in page units.
+fn stroke_rows(preview: &serde_json::Value) -> Vec<(f64, f64)> {
+    preview["ink"]["strokes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| {
+            let ys: Vec<f64> = s
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|p| p[1].as_f64().unwrap())
+                .collect();
+            (
+                ys.iter().copied().fold(f64::INFINITY, f64::min),
+                ys.iter().copied().fold(f64::NEG_INFINITY, f64::max),
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn long_text_without_newline_is_wrapped_and_written() {
+    let text = prose(500);
+    let lines = lines(&text, LINE_WIDTH);
+    assert!(lines.len() >= 8, "{} lines", lines.len());
+    assert!(lines.iter().all(|l| l.chars().count() <= LINE_WIDTH));
+    assert_eq!(lines.join(" "), text);
+    let f = neutral();
+    let preview = generate(&f, &text, 7).unwrap();
+    // Several page lines, stacked downwards four x-heights apart.
+    let rows = stroke_rows(&preview);
+    let (top, bottom) = (
+        rows.iter().map(|r| r.0).fold(f64::INFINITY, f64::min),
+        rows.iter().map(|r| r.1).fold(f64::NEG_INFINITY, f64::max),
+    );
+    let x_height = preview["ink"]["x_height"].as_f64().unwrap();
+    let span = (lines.len() - 1) as f64 * DEFAULT_LINE_SPACING * x_height;
+    assert!(
+        bottom - top > span && bottom - top < span + 8.0 * x_height,
+        "{} lines span {} (x-height {x_height})",
+        lines.len(),
+        bottom - top
+    );
+    // Deterministic per seed; the first line is the one-line layout with the same seed.
+    assert_eq!(preview, generate(&f, &text, 7).unwrap());
+    assert_ne!(preview, generate(&f, &text, 8).unwrap());
+    let first = &generate(&f, &lines[0], 7).unwrap()["ink"]["strokes"];
+    let first = first.as_array().unwrap();
+    assert_eq!(
+        &preview["ink"]["strokes"].as_array().unwrap()[..first.len()],
+        &first[..]
+    );
+    // Time runs forward from one line to the next.
+    let times: Vec<f64> = preview["ink"]["strokes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| s[0][2].as_f64().unwrap())
+        .collect();
+    assert!(times.windows(2).all(|w| w[0] <= w[1]));
+}
+
+#[test]
+fn paragraphs_keep_their_breaks() {
+    let text = format!("{}\n\n{}\r\nfin", prose(90), prose(40));
+    let lines = lines(&text, LINE_WIDTH);
+    let blank = lines
+        .iter()
+        .position(String::is_empty)
+        .expect("a blank line");
+    assert!(blank >= 2);
+    assert_eq!(lines.last().unwrap(), "fin");
+    assert!(lines.iter().all(|l| !l.contains('\r')));
+    let preview = generate(&neutral(), &text, 1).unwrap();
+    assert!(preview["ink"]["strokes"].as_array().unwrap().len() > 10);
+    // Only blank lines: nothing to write.
+    assert!(generate(&neutral(), "\n\n", 1).is_err());
+}
+
+#[test]
+fn a_word_longer_than_the_engine_limit_is_cut() {
+    let word: String = "anticonstitutionnellement"
+        .chars()
+        .cycle()
+        .take(200)
+        .collect();
+    let text = format!("un {word} deux");
+    let lines = lines(&text, LINE_WIDTH);
+    assert!(lines.iter().all(|l| l.chars().count() <= ENGINE_MAX));
+    assert_eq!(lines.concat().replace(' ', ""), text.replace(' ', ""));
+    assert!(generate(&neutral(), &text, 2).is_ok());
+}
+
+#[test]
+fn a_name_late_in_a_long_text_is_still_refused() {
+    let names = ["Camille Martin".to_string()];
+    let text = prose(300);
+    assert_eq!(refusal(&text, &names), None);
+    let late = format!("{text} et merci martin pour tout");
+    assert!(late.find("martin").unwrap() > 300);
+    assert!(refusal(&late, &names).unwrap().contains("name"));
+}
+
+#[test]
+fn a_very_long_text_is_written_in_bounded_time() {
+    let text = prose(5_000);
+    let f = neutral();
+    let start = std::time::Instant::now();
+    let preview = generate(&f, &text, 1).unwrap();
+    let elapsed = start.elapsed();
+    eprintln!(
+        "{} characters, {} lines, {} strokes in {elapsed:?}",
+        text.chars().count(),
+        lines(&text, LINE_WIDTH).len(),
+        preview["ink"]["strokes"].as_array().unwrap().len()
+    );
+    let one = generate(&f, &lines(&text, LINE_WIDTH)[0], 1).unwrap();
+    let advance = one["ink"]["viewBox"][2].as_f64().unwrap()
+        / one["ink"]["x_height"].as_f64().unwrap()
+        / lines(&text, LINE_WIDTH)[0].chars().count() as f64;
+    eprintln!("advance {advance:.2} x-heights per character");
+    // Generous: the measured time is a small fraction of this (debug build).
+    assert!(elapsed.as_secs() < 60, "{elapsed:?}");
 }

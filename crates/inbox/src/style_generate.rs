@@ -9,6 +9,7 @@
 //! Signatures, names and the credit name are refused.
 use inkcommons_graphometry::engine::ink_of;
 pub use inkcommons_graphometry::engine::{fit, Fitted};
+use inkcommons_recognizer::Ink;
 use serde_json::{json, Value};
 
 /// Lower case, accents removed, for comparing words.
@@ -90,13 +91,110 @@ pub fn refusal(text: &str, names: &[String]) -> Option<String> {
     None
 }
 
+/// Characters per laid-out line: about one line of a page.
+pub const LINE_WIDTH: usize = 60;
+/// Narrowest wrap the page may ask for.
+pub const MIN_LINE_WIDTH: usize = 10;
+/// The engine lays out at most this many characters per call.
+pub const ENGINE_MAX: usize = 128;
+/// Line pitch in x-heights when the profile has no line spacing: a ruled
+/// school page (four x-heights between lines).
+pub const DEFAULT_LINE_SPACING: f64 = 4.0;
+/// Pen-up time between two laid-out lines, in milliseconds.
+const LINE_PAUSE_MS: f64 = 600.0;
+
+/// The text as page lines: explicit newlines kept, each line wrapped at word
+/// boundaries to `width` characters, a word longer than the engine's limit
+/// cut. Blank lines stay as empty entries (paragraph breaks).
+pub fn lines(text: &str, width: usize) -> Vec<String> {
+    let width = width.clamp(1, ENGINE_MAX);
+    let mut out = Vec::new();
+    for paragraph in text.lines() {
+        let mut line = String::new();
+        let mut count = 0;
+        for word in paragraph.split_whitespace() {
+            let chars: Vec<char> = word.chars().collect();
+            for piece in chars.chunks(ENGINE_MAX) {
+                let n = piece.len();
+                if count > 0 && count + 1 + n > width {
+                    out.push(std::mem::take(&mut line));
+                    count = 0;
+                }
+                if count > 0 {
+                    line.push(' ');
+                    count += 1;
+                }
+                line.extend(piece);
+                count += n;
+            }
+        }
+        out.push(line);
+    }
+    // No trailing blank lines.
+    while out.last().is_some_and(String::is_empty) {
+        out.pop();
+    }
+    out
+}
+
 /// The engine's ink for `text`, as the page's ink JSON. Never stored.
+///
+/// Any length: the text is split into page lines ([`lines`]), each laid out
+/// with its own seed (`seed` + line index) and stacked at the profile's line
+/// spacing (else [`DEFAULT_LINE_SPACING`]).
 pub fn generate(f: &Fitted, text: &str, seed: u64) -> Result<Value, String> {
-    let points = f
-        .write(text, seed)
-        .map_err(|e| format!("the engine cannot write this text: {e:?}"))?;
+    generate_with(f, text, seed, LINE_WIDTH, None)
+}
+
+/// [`generate`] wrapped to `width` characters per line (the page's box),
+/// with the profile's line spacing in x-heights, if measured.
+pub fn generate_with(
+    f: &Fitted,
+    text: &str,
+    seed: u64,
+    width: usize,
+    line_spacing: Option<f64>,
+) -> Result<Value, String> {
+    let spacing = line_spacing
+        .filter(|s| s.is_finite() && (1.5..=12.0).contains(s))
+        .unwrap_or(DEFAULT_LINE_SPACING);
     // Engine units are about one x-height: scale so the page's rounding keeps the shapes.
-    let (ink, _) = ink_of(&points, 40.0);
+    const SCALE: f64 = 40.0;
+    let mut parts = Vec::new();
+    for (i, line) in lines(text, width).iter().enumerate() {
+        if line.is_empty() {
+            continue;
+        }
+        let points = f
+            .write(line, seed.wrapping_add(i as u64))
+            .map_err(|e| format!("the engine cannot write this text: {e:?}"))?;
+        parts.push((i, ink_of(&points, SCALE).0));
+    }
+    // Line pitch from the x-height of the ink itself, measured like the page does.
+    let x_height = parts
+        .iter()
+        .find_map(|(_, part)| crate::store::x_height(part))
+        .map_or(SCALE * f.style.global.size * 0.6, f64::from);
+    let pitch = spacing * x_height;
+    let mut ink = Ink::default();
+    let mut clock = 0.0f32;
+    for (i, mut part) in parts {
+        let start = clock;
+        for stroke in &mut part.strokes {
+            for p in &mut stroke.points {
+                p.y += (i as f64 * pitch) as f32;
+                if let Some(t) = p.t.as_mut() {
+                    *t += start;
+                    clock = clock.max(*t);
+                }
+            }
+        }
+        clock += LINE_PAUSE_MS as f32;
+        ink.strokes.extend(part.strokes);
+    }
+    if ink.strokes.is_empty() {
+        return Err("the engine cannot write this text: Empty".into());
+    }
     let fitted: serde_json::Map<String, Value> = f
         .fitted
         .iter()

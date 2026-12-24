@@ -203,6 +203,8 @@ table.line-readings tbody th.alt { color: var(--line-alt); }
 /* Style profiles: mean letter shapes drawn in currentColor. */
 .style-gallery { display: flex; flex-wrap: wrap; gap: .75rem; margin-top: .5rem; }
 .style-gallery figure { margin: 0; padding: .3rem .5rem; text-align: center; border: 1px solid var(--border); border-radius: 4px; }
+#style-preview figure { flex: 1 1 100%; max-width: 100%; overflow-x: auto; text-align: left; }
+#style-preview svg { display: block; max-width: none; }
 .style-gallery figcaption { font-size: .8rem; color: var(--muted); }
 /* Style statistics (stats.js): unavailable rows greyed, charts in currentColor. */
 table.stats tr.unavailable td { color: var(--muted); font-style: italic; }
