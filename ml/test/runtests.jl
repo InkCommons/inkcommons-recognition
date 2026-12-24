@@ -696,3 +696,4 @@ include("m8_12_test.jl")
 
 include("campaign.jl")
 include("m2_11.jl")
+include("m2_12.jl")
