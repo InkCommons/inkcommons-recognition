@@ -18,14 +18,17 @@ path = "src/main.rs"
 # Native maintainer tool, Unix only (file modes, /dev/urandom). Never part of
 # the WebAssembly build. No HTTP client and no outbound network.
 [dependencies]
+inkcommons-cursive.workspace = true
 inkcommons-eval = { path = "../eval" }
+inkcommons-graphometry = { path = "../graphometry" }
 inkcommons-inkml = { path = "../inkml" }
 inkcommons-math = { path = "../math" }
 inkcommons-recognizer = { path = "../recognizer" }
 roxmltree = "0.21"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-sha2 = "0.10"
+hex.workspace = true
+sha2 = "0.11"
 tiny_http = { version = "0.12", default-features = false }
 toml = "1.2"
 unicode-normalization = "0.1"

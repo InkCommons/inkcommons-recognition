@@ -12,7 +12,7 @@ pub const NLUK_SHA256: &str = "dd3c4cf00b9ae2b690b246238faf87e34eeb34a8906f3bdfd
 /// Drop whole prompts containing any Appendix A spelling. Keep the synthetic
 /// test pool intact. Run after resolving and verifying the registered lists.
 pub fn exclude_nluk_tokens(lists: &mut Texts, list: &str) -> Result<(), String> {
-    if format!("{:x}", Sha256::digest(list.as_bytes())) != NLUK_SHA256 {
+    if hex::encode(Sha256::digest(list.as_bytes())) != NLUK_SHA256 {
         return Err("expected complete NLUK Appendix A".into());
     }
     let excluded = list.lines().collect();
@@ -134,7 +134,7 @@ impl List {
             content.extend(prompt.nfc());
             content.push('\n');
         }
-        let sha256 = format!("{:x}", Sha256::digest(content.as_bytes()));
+        let sha256 = hex::encode(Sha256::digest(content.as_bytes()));
         (
             Self {
                 path,
@@ -160,7 +160,7 @@ impl List {
             return Err(format!("{path}: expected a relative list path"));
         }
         let content = read(path).map_err(|e| format!("{path}: {e}"))?;
-        if format!("{:x}", Sha256::digest(content.as_bytes())) != self.sha256 {
+        if hex::encode(Sha256::digest(content.as_bytes())) != self.sha256 {
             return Err(format!("{path}: SHA-256 mismatch"));
         }
         if !content.ends_with('\n')
@@ -416,7 +416,7 @@ mod tests {
             "été\nvent\n",
             "été\nvent\nmer\nciel\n",
         ] {
-            list.sha256 = format!("{:x}", Sha256::digest(invalid.as_bytes()));
+            list.sha256 = hex::encode(Sha256::digest(invalid.as_bytes()));
             assert!(list.load(&|_| Ok(invalid.into())).is_err());
         }
         list.path = "../outside.txt".into();

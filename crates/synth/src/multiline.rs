@@ -165,7 +165,7 @@ pub fn main(mut args: impl Iterator<Item = String>) -> Result<()> {
         "version": 1,
         "kind": "multiline",
         "prompts": {"list": LIST_ID, "version": list.version,
-                    "sha256": format!("{:x}", Sha256::digest(LIST))},
+                    "sha256": hex::encode(Sha256::digest(LIST))},
         "language": language.ok_or(USAGE)?,
         "device": "tablet",
         "units": {"X": "CSS px", "Y": "CSS px", "T": "ms from first point of sample",

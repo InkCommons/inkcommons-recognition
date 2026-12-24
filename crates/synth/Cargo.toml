@@ -22,7 +22,8 @@ inkcommons-recognizer = { path = "../recognizer", features = ["serde"] }
 png = "0.18.1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-sha2 = "0.10"
+hex.workspace = true
+sha2 = "0.11"
 toml = "1.2"
 
 [dev-dependencies]

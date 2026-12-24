@@ -27,11 +27,22 @@ cargo build --locked --target wasm32-unknown-unknown \
 
 cargo build --locked --target wasm32-unknown-unknown -p inkcommons-wasm --example offline
 cargo build --locked --target wasm32-unknown-unknown -p inkcommons-trace --example trace
+cargo build --locked --target wasm32-unknown-unknown -p inkcommons-wasm --example graphometry
+cargo build --locked --target wasm32-unknown-unknown -p inkcommons-wasm --example graphometry
 
 step "WebAssembly package and native parity in Node"
 ./scripts/build-wasm.sh target/wasm
+# Graphometry is backend only (ADR 0043): nothing of it may reach the site package.
+if ls target/wasm | grep -i graphometry; then
+  echo "graphometry files in the site Wasm package (ADR 0043, backend only)" >&2
+  exit 1
+fi
 cargo run --quiet --locked -p inkcommons-wasm --example smoke | node crates/wasm/js/smoke.mjs target/wasm
 cargo run --quiet --locked -p inkcommons-wasm --example math_smoke | node crates/wasm/js/math-smoke.mjs target/wasm
+# Graphometry measurements: same JSON from the native example and the Wasm module.
+cargo build --quiet --locked -p inkcommons-graphometry --example measure
+node crates/graphometry/js/wasm-parity.mjs \
+  target/wasm32-unknown-unknown/debug/examples/graphometry.wasm target/debug/examples/measure
 
 step "Dataset and model registers"
 cargo run --quiet --locked -p inkcommons-eval -- check-datasets data/datasets.toml
@@ -65,6 +76,9 @@ cargo run --quiet --locked -p inkcommons-eval -- build-lm data/texts.toml "$synt
 cargo run --quiet --locked -p inkcommons-synth -- math --out "$synth_dir/math" --limit 20
 test -s "$synth_dir/math/manifest.json"
 cargo run --quiet --locked -p inkcommons-eval -- math-symbols "$synth_dir/math" "$synth_dir/math-symbols"
+# No formula of a real prompt list in the synthetic maths pool, and the
+# language models built without any held-out text.
+cargo run --quiet --locked -p inkcommons-eval -- held-out-check --math "$synth_dir/math" --lm "$synth_dir/lm"
 test -s "$synth_dir/math-symbols/train.f32"
 cargo run --quiet --locked -p inkcommons-eval -- math-pairs "$synth_dir/math" "$synth_dir/math-pairs"
 test -s "$synth_dir/math-pairs/train.pairs.f32"

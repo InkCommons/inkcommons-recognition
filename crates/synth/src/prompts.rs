@@ -71,7 +71,7 @@ pub fn build(mut args: impl Iterator<Item = String>) -> Result<()> {
 fn read_book(raw: &Path, book: &Book) -> Result<String> {
     let path = raw.join(book.url.rsplit('/').next().unwrap());
     let bytes = fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?;
-    if format!("{:x}", Sha256::digest(&bytes)) != book.sha256 {
+    if hex::encode(Sha256::digest(&bytes)) != book.sha256 {
         return Err(format!("{}: SHA-256 mismatch", path.display()).into());
     }
     let text = match book.encoding.as_str() {
@@ -288,7 +288,7 @@ mod tests {
                 b"Header header header.\nThe key is here.\nKey key!\nFooter footer footer."
             };
             b.body = [2, 3];
-            b.sha256 = format!("{:x}", Sha256::digest(bytes));
+            b.sha256 = hex::encode(Sha256::digest(bytes));
             fs::write(dir.join(b.url.rsplit('/').next().unwrap()), bytes).unwrap();
         }
         let recipe = dir.join("recipe.toml");

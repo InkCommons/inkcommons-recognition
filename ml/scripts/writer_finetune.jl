@@ -6,7 +6,7 @@
 include("train.jl")
 
 const FINETUNE_USAGE = """
-writer_finetune.jl --base DIR --out NEW_DIR [--writer DIR [--train IDS.txt]]
+writer_finetune.jl --base DIR --out NEW_DIR [--writer DIR [--train IDS.txt] --writer-ink own]
     [--synth CORPUS --synth-fr 0 --synth-en 0] [--real PLUCOLL --real-count 0]
     [--extra CORPUS --extra-fr 0 --extra-en 0] [--numeric CORPUS --numeric-fr 0 --numeric-en 0]
     [--copies 8] [--strength 1] [--epochs 8] [--rate 0.0005] [--freeze 0]
@@ -14,6 +14,9 @@ writer_finetune.jl --base DIR --out NEW_DIR [--writer DIR [--train IDS.txt]]
 --base holds model.safetensors and model.alphabet.txt. --writer holds refs.tsv
 (id TAB text) and one <id>.inkml per row with downward Y, as written by the
 capture page. --train lists the writer ids to use, one per line (default all).
+--writer-ink own states that --writer holds the maintainer's own ink. Volunteer
+words (inkcommons-volunteer-words-v1, the default) are refused: the dataset
+register prohibits their use for training.
 Without --writer the run continues training on replay only.
 --keep-epochs 1 also saves epoch-<N>/model.safetensors after every epoch.
 --synth and --extra are inksynth corpora (for example targeted words with
@@ -37,6 +40,7 @@ function finetune_options(args)
             numeric = take("--numeric", nothing),
             numeric_fr = int("--numeric-fr", 0), numeric_en = int("--numeric-en", 0),
             keep_epochs = int("--keep-epochs", 0),
+            writer_ink = take("--writer-ink", "volunteer"),
             real = take("--real", nothing),
             real_count = int("--real-count", 0), copies = int("--copies", 8),
             strength = real32("--strength", 1), epochs = int("--epochs", 8),
@@ -47,6 +51,10 @@ function finetune_options(args)
             opts.real_count, opts.copies, opts.freeze) >= 0 && opts.keep_epochs in (0, 1) &&
         min(opts.epochs, opts.batch_size) > 0 && 0 < opts.rate < 1 &&
         0 <= opts.strength <= 2 || error(FINETUNE_USAGE)
+    opts.writer_ink in ("own", "volunteer") || error("--writer-ink must be own or volunteer")
+    # Volunteer words (inkcommons-volunteer-words-v1) never train: the dataset
+    # register refuses them. Only the maintainer's own ink may be fine-tuned on.
+    !isnothing(opts.writer) && opts.writer_ink == "volunteer" && require_training(WORDS_DATASET)
     isnothing(opts.synth) && opts.synth_fr + opts.synth_en > 0 && error("--synth-fr/en need --synth")
     isnothing(opts.writer) && !isnothing(opts.train) && error("--train needs --writer")
     isnothing(opts.real) && opts.real_count > 0 && error("--real-count needs --real")

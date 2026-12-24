@@ -105,7 +105,7 @@ fn main() -> Result<()> {
     let model = CtcRecognizer::from_bytes(&weights, &alphabet)?;
     let lm = LanguageModel::from_bytes(&language)?;
     let ink = inkcommons_inkml::read(&fs::read_to_string(&args[4])?)?.ink;
-    let hash = |bytes: &[u8]| format!("{:x}", Sha256::digest(bytes));
+    let hash = |bytes: &[u8]| hex::encode(Sha256::digest(bytes));
     let strokes = ink
         .strokes
         .iter()

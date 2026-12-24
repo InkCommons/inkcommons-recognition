@@ -389,8 +389,8 @@ let ranked = recognizer.recognize_dense(&ink, &options)?;
 ```
 
 Both alignment calls return `decode::ForcedAlignment` with one entry per
-Unicode scalar in each array. No normalisation, lexicon or confidence
-score is involved. Empty text, missing classes, too few frames or no
+Unicode scalar in each array. No normalisation or lexicon is involved.
+Empty text, missing classes, too few frames or no
 finite path return errors. The model also rejects empty ink.
 
 - `frames[i]` is the zero-based, half-open non-blank emission run on the
@@ -398,6 +398,11 @@ finite path return errors. The model also rejects empty ink.
   stay, advance one state or skip a blank between distinct labels.
   Consecutive equal labels require a blank. Ties prefer staying, then
   advancing one state. A tie at the end favours the final blank.
+- `confidence` reports how well the model supports the text, so callers
+  can drop weak alignments: `frame_margin` is the mean per-frame log
+  probability of the forced path minus that of each frame's best class (at
+  most 0), and `characters[i]` the mean probability of the scalar's class
+  over its run. It is `None` only for paths traced by beam search.
 - `spans[i]` estimates the character's full ink. Work separately on each
   stroke represented in the map. Extend the outer emissions to the stroke
   ends and divide intervening frames equally, giving an odd extra frame

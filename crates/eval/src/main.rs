@@ -68,7 +68,7 @@ use std::process::ExitCode;
 type CliResult<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
 fn sha256(bytes: &[u8]) -> String {
-    format!("{:x}", Sha256::digest(bytes))
+    hex::encode(Sha256::digest(bytes))
 }
 
 fn main() -> ExitCode {
@@ -86,6 +86,21 @@ fn main() -> ExitCode {
             let split = rest.iter().position(|a| *a == "--held-out").unwrap_or(rest.len());
             let held = rest.get(split + 1..).unwrap_or(&[]);
             formula_cli::corpus(out, &rest[..split], held, repeats)
+        }
+        // Held-out prompt texts (NFC, whitespace collapsed), one per line, for
+        // training scripts that must leave them out (docs/data/line-heldout-capture.md).
+        ["held-out-texts"] => {
+            for text in inkcommons_eval::heldout::texts().keys() {
+                println!("{text}");
+            }
+            Ok(())
+        }
+        // Fail if a synthetic maths corpus holds a formula of a real prompt
+        // list, or a language-model directory was built without the
+        // held-out filter.
+        ["held-out-check", ref rest @ ..] if !rest.is_empty() => {
+            inkcommons_eval::heldout::check(rest)
+                .map(|n| println!("held-out check: {n} lines, none held out"))
         }
         ["check-texts", path] => check_texts(path, false),
         ["check-texts", path, "--training-chars"] => check_texts(path, true),
@@ -283,6 +298,8 @@ fn main() -> ExitCode {
              inkrec formula-corpus <out.txt> [--repeats] <candidates.txt>... --held-out <list.toml>...\n\
              inkrec latex-prior <out.tsv> <order> <min-count> <corpus.txt>...\n\
              inkrec check-texts <file> [--training-chars]\n\
+             inkrec held-out-texts\n\
+             inkrec held-out-check [--math <corpus>]... [--lm <dir>]...\n\
              inkrec build-lm <texts.toml> <out> [--exclude-nluk FILE | --exclude-nluk-tokens FILE [--merge NAME]]\n\
              inkrec image-features <corpus> <out>\n\
              inkrec math-symbols <corpus> <out>\n\

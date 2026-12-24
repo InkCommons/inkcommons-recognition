@@ -53,7 +53,7 @@ fn corpus(name: &str) -> PathBuf {
     let index = format!("{row}\n");
     fs::write(dir.join("valid/index.jsonl"), &index).unwrap();
     fs::write(dir.join("test/index.jsonl"), "").unwrap();
-    let sha = |s: &str| format!("{:x}", Sha256::digest(s.as_bytes()));
+    let sha = |s: &str| hex::encode(Sha256::digest(s.as_bytes()));
     let manifest = json!({"version": 1, "kind": "multiline",
                           "index_sha256": {"valid": sha(&index), "test": sha("")}});
     fs::write(dir.join("manifest.json"), manifest.to_string()).unwrap();
