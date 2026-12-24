@@ -9,6 +9,12 @@ SPDX-License-Identifier: MIT
 
 ### Added
 
+- `engine`: a style profile turned into Cursive engine settings. Letter
+  templates (allographs, mean shapes, modes) and joins per pair come from the
+  profile. Global parameters (slant, baseline angle, proportions, width, word
+  spacing, variation, baseline jitter, speed, pauses, pressure level) are
+  fitted to its measures. The inkinbox preview uses it. Cursive is pinned at
+  the revision with style profiles.
 - Text-to-ink alignment (`align`): CTC forced alignment with confidence
   thresholds, a strict stroke-gap fallback and rejection otherwise;
   `inkinbox graphometry profile` aligns training samples before building the

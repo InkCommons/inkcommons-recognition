@@ -12,4 +12,4 @@ rust-version = "1.85"
 
 [workspace.dependencies]
 hex = { version = "0.4", default-features = false, features = ["alloc"] }
-inkcommons-cursive = { git = "https://github.com/InkCommons/inkcommons-cursive", rev = "70245e9b2f72606c13245925eecc9f82ece55368", default-features = false }
+inkcommons-cursive = { git = "https://github.com/InkCommons/inkcommons-cursive", rev = "182caaa192e107ed1bd992db5584eceec5d087f2", default-features = false }

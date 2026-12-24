@@ -826,10 +826,18 @@ For an allowed writer, the page offers four actions:
   joins and the marks.
 - **Download** saves the stored profile from the page itself, on the
   maintainer's machine. There is no public link.
-- **Test generation** writes a text with the pinned Cursive engine. The
-  engine's global parameters (slant, width, word spacing, speed,
-  variation, ascender and descender proportions, loops, lifts before round
-  letters) are fitted so that its own ink matches the profile's measures.
+- **Test generation** writes a text with the pinned Cursive engine, through
+  `inkcommons_graphometry::engine`. The engine uses three parts of the
+  profile:
+  - the letter templates, which are allographs with status ok, with their
+    frequencies, mean shapes and modes;
+  - the joins per letter pair, which give the connection rate and the exit
+    and entry heights;
+  - the global parameters, fitted so that the engine's own ink matches the
+    profile's measures. They are the slant, baseline angle, width, word
+    spacing, speed, pauses, variation, baseline jitter, ascender and
+    descender proportions, pressure level, loops and lifts before round
+    letters.
   One of the writer's training samples is shown alongside. The preview stays
   in memory and is never stored or exported.
 

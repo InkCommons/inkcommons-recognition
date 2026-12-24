@@ -171,6 +171,7 @@ the measures that need no character. `--no-align` skips the alignment. See
 `align_eval` example reproduces it on synthetic ink.
 
 The inkinbox page **Style profiles** computes, shows and downloads a
-writer's profile, and previews a text in that style with the engine's
-global parameters fitted to the profile (in memory only; signatures and
-names refused). See `docs/data/ingest.md`.
+writer's profile, and previews a text in that style (in memory only; signatures and names
+refused). `engine::fit` turns a profile into Cursive settings: letter
+templates and joins per pair from the profile, and global parameters fitted
+to its measures. See `docs/data/ingest.md`.
