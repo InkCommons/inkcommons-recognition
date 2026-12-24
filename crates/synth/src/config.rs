@@ -22,6 +22,9 @@ pub struct Config {
     pub robustness: Option<crate::robust::Robustness>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub delayed: Option<crate::delayed::Delayed>,
+    /// Varied writers (M2.12): a fresh styled writer per word, line or page.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub style: Option<crate::style::StyleConfig>,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -120,6 +123,12 @@ impl Config {
         }
         if let Some(d) = &self.delayed {
             d.validate()?;
+        }
+        if let Some(s) = &self.style {
+            s.validate()?;
+            if self.robustness.is_some() || self.delayed.is_some() {
+                return Err("style: not combined with robustness or delayed".into());
+            }
         }
         Ok(())
     }

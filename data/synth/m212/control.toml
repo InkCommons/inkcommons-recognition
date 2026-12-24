@@ -1,0 +1,35 @@
+# M2.12 control pool (eval/thresholds/m2.12-styles.toml): the current
+# engine writers of the m24c tablet corpus (data/synth/tablet.toml), with
+# lines as well as words. The styled pools (population.toml, random.toml)
+# are this file plus a [style] section: same seed, same prompts, same
+# augmentation, so sample i has the same text and unit in every pool and
+# only its writer differs.
+samples = 18000
+shard_size = 250
+seed = 212
+writers_per_hand = 32
+word_probability = 0.8
+split_seed = 1729
+
+[writer]
+slant = [-0.38, 0.38]
+size = [0.8, 1.25]
+speed = [1.0, 1.8]
+pressure = [0.7, 1.1]
+jitter = [0.9, 2.0]
+
+[augmentation]
+rotation_deg = [-4.0, 4.0]
+shear = [-0.1, 0.1]
+scale = [0.92, 1.08]
+point_jitter = [0.0, 0.01]
+rate_hz = [100.0, 100.0]
+time_warp = [-0.25, 0.25]
+drop_probability = [0.0, 0.0]
+
+[tablet]
+width = [0.85, 1.55]
+lift_before_rounds = 0.8
+immediate_marks = 0.6
+elastic = [0.02, 0.10]
+hover_ms = [90.0, 225.0]

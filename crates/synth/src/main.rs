@@ -9,10 +9,13 @@ mod math;
 mod multiline;
 mod numeric;
 mod order;
+mod population;
 mod prompts;
 mod realism;
 mod robust;
 mod special;
+mod style;
+mod style_report;
 
 use config::Config;
 use fastrand::Rng;
@@ -32,7 +35,7 @@ type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 const DEFAULT: &str = include_str!("../../../data/synth/default.toml");
 pub(crate) const TEXTS: &str = include_str!("../../../data/texts.toml");
 const RECIPE: &str = include_str!("../../../data/synth/recipe.toml");
-const USAGE: &str = "inksynth --out data/generated/<name> [--config FILE] [--texts FILE | --tiny] [--seed N] [--limit N] [--exclude-nluk-tokens FILE]
+const USAGE: &str = "inksynth --out data/generated/<name> [--config FILE] [--texts FILE | --tiny] [--seed N] [--limit N] [--exclude-nluk-tokens FILE] [--population FILE]
 inksynth images --out data/generated/<name> [same corpus options] [--lines 1..16] [--ruling seyes|lined|squared|small-squares|plain] [--capture clean|scan|photo]
 inksynth build-texts --raw DIR --recipe FILE --out FILE [--config FILE]
 inksynth build-special --texts FILE --exclude-nluk-tokens FILE --out FILE [--seed N]
@@ -40,13 +43,17 @@ inksynth math --out data/generated/<name> [--config FILE] [--seed N] [--limit N]
 inksynth math-capture --out NEW_DIR --prompts m01,m02 [options]
 inksynth multiline-capture --out NEW_DIR --prompts p01,p09 [options]
 inksynth numeric-texts --out DATA_DIR [--seed N | --extended]
-inksynth long-number-texts --out DATA_DIR [--seed N]";
+inksynth long-number-texts --out DATA_DIR [--seed N]
+inksynth population-profile --corpus DIR [--corpus DIR ...] --model DIR --out FILE [--created YYYY-MM]
+inksynth style-sheet --config FILE [--config FILE ...] [--population FILE] --out FILE.svg [--writers N]
+inksynth style-diversity --config FILE [--config FILE ...] [--population FILE] [--model DIR] --out FILE.json [--writers N]";
 
 #[derive(Default)]
 struct Options {
     seed: Option<u64>,
     limit: Option<usize>,
     nluk: Option<PathBuf>,
+    population: Option<PathBuf>,
     images: Option<images::Options>,
 }
 
@@ -73,6 +80,15 @@ fn main() -> Result<()> {
     if args.peek().map(String::as_str) == Some("long-number-texts") {
         return numeric::long_main(args.skip(1));
     }
+    if args.peek().map(String::as_str) == Some("population-profile") {
+        return population::main(args.skip(1));
+    }
+    if args.peek().map(String::as_str) == Some("style-sheet") {
+        return style_report::sheet_main(args.skip(1));
+    }
+    if args.peek().map(String::as_str) == Some("style-diversity") {
+        return style_report::diversity_main(args.skip(1));
+    }
     let mut out = None;
     let mut opts = Options::default();
     if args.next_if(|s| s == "images").is_some() {
@@ -90,6 +106,7 @@ fn main() -> Result<()> {
             "--seed" => opts.seed = Some(value()?.parse()?),
             "--limit" => opts.limit = Some(value()?.parse()?),
             "--exclude-nluk-tokens" => opts.nluk = Some(PathBuf::from(value()?)),
+            "--population" => opts.population = Some(PathBuf::from(value()?)),
             "--help" | "-h" => {
                 println!("{USAGE}");
                 return Ok(());
@@ -192,6 +209,16 @@ fn generate(
         texts::exclude_nluk_tokens(&mut lists, &fs::read_to_string(path)?)?;
     }
     let held_out_removed = training_pools(&mut lists)?;
+    let population = match &opts.population {
+        Some(path) => Some(population::Population::read(&fs::read(path)?)?),
+        None => None,
+    };
+    if cfg.style.as_ref().is_some_and(|s| s.needs_population()) && population.is_none() {
+        return Err("this style source needs --population FILE".into());
+    }
+    if cfg.style.is_none() && population.is_some() {
+        return Err("--population needs a [style] section".into());
+    }
     // A capital first letter may only use capitals the register already has.
     let capitals: BTreeSet<char> = lists
         .source
@@ -227,6 +254,8 @@ fn generate(
             source,
             tiny,
             capitals: &capitals,
+            style: cfg.style.as_ref(),
+            population: population.as_ref(),
         };
         let group = format!("{}/{}", source.splits()[split].0, source.language);
         let bucket = match buckets.entry(group.clone()) {
@@ -298,6 +327,13 @@ fn generate(
             "url": s.url, "licence": s.licence, "licence_url": s.licence_url, "checked": s.checked})).collect::<Vec<_>>(),
     });
     manifest["held_out_removed"] = json!(held_out_removed);
+    if let Some(style) = &cfg.style {
+        manifest["style"] = json!({
+            "sampler": "crates/synth/src/style.rs", "source": style.source,
+            "population_sha256": population.as_ref().map(|p| &p.sha256),
+            "writer": "a fresh writer per word or line (per page for images), drawn from the sample seed",
+        });
+    }
     if let Some(path) = nluk {
         manifest["exclude_nluk_tokens"] = json!({"path": path, "sha256": texts::NLUK_SHA256});
     }
@@ -346,6 +382,8 @@ struct Register<'a> {
     source: &'a Source,
     tiny: bool,
     capitals: &'a BTreeSet<char>,
+    style: Option<&'a style::StyleConfig>,
+    population: Option<&'a population::Population>,
 }
 
 fn sample(
@@ -360,6 +398,8 @@ fn sample(
         source,
         tiny,
         capitals,
+        style: style_cfg,
+        population,
     } = *register;
     let (_, pool) = source.splits()[split];
     let (unit, prompts) = if rng.f64() < cfg.word_probability {
@@ -379,14 +419,31 @@ fn sample(
             .u64(..)
             .wrapping_add(rng.u64(0..cfg.writers_per_hand as u64))
     });
-    let writer_id = format!("{}-{writer_seed}", hand.name());
-    let writer = cfg.writer(writer_seed);
     let seed = rng.u64(..);
-    let (style, width) = cfg
-        .tablet
-        .as_ref()
-        .map(|t| augment::style(t, writer_seed))
-        .unwrap_or((FrenchStyle::default(), 1.0));
+    // A styled writer is fresh per sample (its seed derived from the layout
+    // seed) or shared by a page. Drawing it takes nothing from `rng`, so a
+    // styled corpus has the prompts of the unstyled corpus of the same seed.
+    let styled = style_cfg.map(|s| {
+        let style_seed = same_writer.unwrap_or(seed.rotate_left(29) ^ 0x7374_796c_6564);
+        style::draw(s, population, style_seed)
+    });
+    let (writer_seed, writer_id) = match &styled {
+        Some(w) => (
+            w.seed,
+            format!(
+                "{}-{}",
+                w.record["sampler"].as_str().unwrap_or("styled"),
+                w.seed
+            ),
+        ),
+        None => (writer_seed, format!("{}-{writer_seed}", hand.name())),
+    };
+    let writer = cfg.writer(writer_seed);
+    let (style, width) = match (&styled, &cfg.tablet) {
+        (Some(w), _) => (w.french, 1.0),
+        (None, Some(t)) => augment::style(t, writer_seed),
+        (None, None) => (FrenchStyle::default(), 1.0),
+    };
     // Layout does not draw from `rng`, so drawing this seed first keeps
     // every corpus identical to earlier generator versions.
     let aug_seed = rng.u64(..);
@@ -397,7 +454,9 @@ fn sample(
     let layout = |text: &str, print: bool| {
         let spelling = numeric::pen_text(&source.id, text, seed);
         let text = spelling.as_ref();
-        if print {
+        if let Some(w) = &styled {
+            w.layout(text, seed)
+        } else if print {
             layout_school_with_options(text, seed, &pen, &style, &robust::print_features())
         } else if let Some(features) = &shapes {
             layout_school_with_options(text, seed, &pen, &style, features)
@@ -468,6 +527,9 @@ fn sample(
         }
         if let Some(d) = &delayed {
             source["delayed"] = d.record();
+        }
+        if let Some(w) = &styled {
+            source["style"] = w.record.clone();
         }
         p.source = Some(source.to_string());
     })?;

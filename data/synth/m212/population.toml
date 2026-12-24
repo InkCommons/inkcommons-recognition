@@ -1,0 +1,81 @@
+# M2.12 population pool (arm P, eval/thresholds/m2.12-styles.toml): the
+# control pool (control.toml) with a fresh writer per word or line drawn
+# from the PluColl training writers' population file (inksynth
+# population-profile, docs/data/style-sampler.md): engine parameters from
+# the between-writer distribution, letter forms and pair connection rates
+# pooled over a group of at least five writers. Same seed and prompts as
+# the control. The prior below is not used by a population writer; it is
+# kept identical to random.toml so that the mixture arm reads both.
+samples = 18000
+shard_size = 250
+seed = 212
+writers_per_hand = 32
+word_probability = 0.8
+split_seed = 1729
+
+[writer]
+slant = [-0.38, 0.38]
+size = [0.8, 1.25]
+speed = [1.0, 1.8]
+pressure = [0.7, 1.1]
+jitter = [0.9, 2.0]
+
+[augmentation]
+rotation_deg = [-4.0, 4.0]
+shear = [-0.1, 0.1]
+scale = [0.92, 1.08]
+point_jitter = [0.0, 0.01]
+rate_hz = [100.0, 100.0]
+time_warp = [-0.25, 0.25]
+drop_probability = [0.0, 0.0]
+
+[tablet]
+width = [0.85, 1.55]
+lift_before_rounds = 0.8
+immediate_marks = 0.6
+elastic = [0.02, 0.10]
+hover_ms = [90.0, 225.0]
+
+[style]
+source = "population"
+
+[style.prior]
+# School hand the writer starts from: uniform over Ecole, Anglaise 1900,
+# Traditionnelle, Eduscol 2013 A and B (crates/synth/src/style.rs).
+slant_deg = [-20.0, 26.5]        # back slant to strong forward slant (engine limit 26.57°)
+width = [0.7, 1.6]               # log-uniform letter width factor
+ascender = [0.7, 1.4]            # stretch of ascenders and capitals
+descender = [0.7, 1.4]
+letter_spacing = [-0.08, 0.35]   # body heights after each letter
+word_spacing = [0.25, 1.2]
+baseline_angle_deg = [-2.5, 2.5]
+speed = [0.6, 2.0]               # log-uniform pen speed factor
+pause = [0.4, 2.5]               # log-uniform pen-up time factor
+bend_slowdown = [0.3, 1.5]
+variation = [0.15, 1.1]          # engine variation
+jitter = [0.5, 2.0]              # log-uniform, each of height, width, baseline, lean, bow, rhythm
+word_spacing_jitter = [0.0, 0.3]
+shape_jitter = [0.5, 1.5]        # letter templates along their modes
+upper_loops = 0.6                # 0.1 for print-like writers
+lower_loops = 0.6                # 0.1 for print-like writers
+eyelets = 0.3
+lift_before_rounds = 0.4
+marks_after_word = 0.5
+defer_marks = 0.5
+print_capitals = 0.4
+left_handed = 0.1
+# Share of letters in forms of the PluColl allograph bank (population
+# file); 0 without one.
+bank_share = [0.0, 0.6]
+
+[style.prior.connect]
+# Mean connection rate of the writer: print-like (script r, s, z, no loops,
+# letters apart), mixed, or cursive. Each letter pair then gets its own
+# rate, normal around the mean with sd pair_sd, clipped to [0, 1].
+print = 0.2
+mixed = 0.3
+cursive = 0.5
+print_rate = [0.0, 0.25]
+mixed_rate = [0.3, 0.75]
+cursive_rate = [0.8, 1.0]
+pair_sd = 0.15
