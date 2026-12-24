@@ -1,6 +1,6 @@
 # Étude sur l’écriture manuscrite · Information et consentement
 
-Version 1.1 du 2026-12-20
+Version 1.2 du 2026-12-24
 
 **Responsable du traitement** — Sébastien Celles, mainteneur d’InkCommons,
 à titre personnel. Contact : `s.celles+inkcommons@gmail.com`.
@@ -82,6 +82,12 @@ vos tracés ([analyse](contribution-protocol.md#trained-weights)).
 Les tracés utilisés pour l’entraînement ne servent plus à évaluer ces
 modèles.
 
+Avec votre accord pour l’entraînement, votre écriture peut aussi servir à
+mesurer votre style (taille, inclinaison, formes des lettres, liaisons)
+afin de générer, en privé, de l’écriture synthétique d’entraînement dans
+un style proche ; ces mesures et ces textes générés ne sont jamais
+publiés, et les signatures et les noms ne sont jamais générés.
+
 ## Où vont vos données et combien de temps
 
 - L’e-mail passe par les serveurs de votre fournisseur et par ceux du
@@ -148,6 +154,8 @@ adulte là où je vis et fournir ma propre écriture.
 
 [Protocole et sources](contribution-protocol.md#primary-sources)
 
-Modifications — 1.1 (2026-12-20) : trois questions facultatives sur la
+Modifications — 1.2 (2026-12-24) : mesure de votre style pour générer,
+en privé, de l’écriture synthétique d’entraînement, avec votre accord pour
+l’entraînement. 1.1 (2026-12-20) : trois questions facultatives sur la
 façon dont vous avez appris à écrire (langue, pays, main). 1.0
 (2026-12-20) : première version.

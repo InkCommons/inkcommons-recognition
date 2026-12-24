@@ -3,8 +3,9 @@
 **Status: collection is open by e-mail** since the maintainer decision of
 2026-12-19 (see [collection by e-mail](#collection-by-e-mail)). The site
 has no server: writers export a ZIP on the capture or evaluation page and
-send it themselves. The participant notice is final, version 1.1 of
-2026-12-20 (1.0 plus the optional writer profile of ADR 0042), in
+send it themselves. The participant notice is final, version 1.2 of
+2026-12-24 (1.0, plus the optional writer profile of ADR 0042 in 1.1 and
+the style measurement for training of ADR 0043 in 1.2), in
 [English](consent-en.md) and [French](consent-fr.md); the
 two versions are equivalent. The parts of this protocol about a receipt,
 an online withdrawal page and an intake server remain a draft for any
@@ -41,7 +42,7 @@ Adults only, in practice:
   even adults, since refusal may not feel free. Generic public links are
   fine.
 - **The register keeps the notice version.** File each ZIP with
-  `--notice 1.1` (or the version in force): the consent register records
+  `--notice 1.2` (or the version in force): the consent register records
   the notice version only when it is given. The declaration itself is the
   act of sending under that notice; the register never stores a date of
   birth or an identity document.
