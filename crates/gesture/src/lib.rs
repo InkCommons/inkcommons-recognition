@@ -123,6 +123,47 @@ pub fn compare_text_with(
     Ok(report)
 }
 
+/// [compare_text] on one group of a page, such as a text line or a word
+/// group of [inkcommons_recognizer::page::analyze_page]. `strokes` are page
+/// ordinals in capture order (strictly increasing), as the page analysis
+/// returns them. The group is compared as one line. Source ranges, stroke
+/// matches and findings in the report refer to page ordinals. Model ranges
+/// keep the model's own ordinals.
+pub fn compare_text_in(
+    page: &Ink,
+    strokes: &[u32],
+    text: &str,
+    recognizer: &CtcRecognizer,
+    hand: FrenchHand,
+    seed: u64,
+    settings: &Settings,
+) -> Result<Report, String> {
+    if strokes.windows(2).any(|w| w[0] >= w[1]) {
+        return Err("page ordinals must be strictly increasing".into());
+    }
+    let group = Ink {
+        strokes: strokes
+            .iter()
+            .map(|&s| page.strokes.get(s as usize).cloned())
+            .collect::<Option<_>>()
+            .ok_or("page ordinal out of range")?,
+    };
+    let mut report = compare_text(&group, text, recognizer, hand, seed, settings)?;
+    let page_of = |local: u32| strokes[local as usize];
+    for row in &mut report.characters {
+        for r in &mut row.source {
+            r.stroke = page_of(r.stroke);
+        }
+        for m in &mut row.matches {
+            m.source_stroke = page_of(m.source_stroke);
+        }
+        for f in &mut row.findings {
+            f.stroke = f.stroke.map(page_of);
+        }
+    }
+    Ok(report)
+}
+
 /// Every letter with model ink withheld, without links or measurements.
 fn rejected(ink: &Ink, reference: &Layout<'_>) -> Result<Report, &'static str> {
     let none = Alignment {

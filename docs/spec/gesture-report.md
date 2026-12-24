@@ -46,6 +46,12 @@ let reference = compare(&ink, text, truth_spans, hand, 7, &preset)?;
 let estimated = compare_text(&ink, text, &recognizer, hand, 7, &preset)?;
 ```
 
+On a page, pass a text line or word group of `page::analyze_page` (M5.2)
+with its text to `compare_text_in(&page, &group, text, ..)`. The group is
+compared as one line. Source ranges, matches and finding strokes then
+refer to page ordinals, ready for highlighting on the page. Word groups
+let a host give feedback on a word the learner selected.
+
 Prefer existing truth spans when available. `compare` and
 `compare_candidate` trust the supplied alignment after the structural
 checks below. A v1 recognition snapshot cannot say how the links were
