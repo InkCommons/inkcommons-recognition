@@ -85,7 +85,7 @@ impl Line {
 }
 
 fn hash(bytes: &[u8]) -> String {
-    format!("{:x}", Sha256::digest(bytes))
+    hex::encode(Sha256::digest(bytes))
 }
 
 fn score(text: &str, hyp: &str) -> Value {

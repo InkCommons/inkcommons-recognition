@@ -68,7 +68,7 @@ use std::process::ExitCode;
 type CliResult<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
 fn sha256(bytes: &[u8]) -> String {
-    format!("{:x}", Sha256::digest(bytes))
+    hex::encode(Sha256::digest(bytes))
 }
 
 fn main() -> ExitCode {

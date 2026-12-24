@@ -9,7 +9,7 @@ pub fn random_model(alphabet: &str) -> CtcRecognizer {
     let mut header = json!({"__metadata__": {
         "architecture":"bilstm-ctc-v1", "layers":"1", "hidden":"4", "classes":classes.to_string(), "inputs":"3",
         "features_version":"1", "step":"0.15", "baseline":"0", "slant":"0",
-        "alphabet_sha256":format!("{:x}", Sha256::digest(alphabet)),
+        "alphabet_sha256":hex::encode(Sha256::digest(alphabet)),
         "id":"test/random", "version":"1", "languages":"fr,en", "training_commit":"untrained"
     }});
     let mut seed = 7u32;
@@ -41,7 +41,7 @@ pub fn trained_model() -> CtcRecognizer {
     let dir = PathBuf::from(env::var_os("INKCOMMONS_TRAINED_DIR").unwrap());
     let weights = fs::read(dir.join("model.safetensors")).unwrap();
     assert_eq!(
-        format!("{:x}", Sha256::digest(&weights)),
+        hex::encode(Sha256::digest(&weights)),
         "de33929c32362ad3f152961169c1202289bb1a3348927861ff7e32a57234eef4"
     );
     let alphabet = fs::read(dir.join("model.alphabet.txt")).unwrap();

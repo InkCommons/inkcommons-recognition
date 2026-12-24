@@ -126,7 +126,7 @@ fn engine_commit() -> Result<String> {
 }
 
 fn sha256(input: &str) -> String {
-    format!("{:x}", Sha256::digest(input.as_bytes()))
+    hex::encode(Sha256::digest(input.as_bytes()))
 }
 
 // Every derivative of a base hand stays in the same split, across languages

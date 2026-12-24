@@ -679,7 +679,7 @@ pub fn keyed_hash(key: &str, message: &str) -> String {
     let mut h = Sha256::new();
     h.update(&outer);
     h.update(inner_hash);
-    format!("{:x}", h.finalize())
+    hex::encode(h.finalize())
 }
 
 // ---------------------------------------------------------------------------
@@ -1194,7 +1194,7 @@ fn search(path: &Path, n: &Needles) -> bool {
             carry = hay[hay.len() - keep..].to_vec();
         }
     }
-    found || n.files.contains(&format!("{:x}", hasher.finalize()))
+    found || n.files.contains(&hex::encode(hasher.finalize()))
 }
 
 /// Walk a tree without following symbolic links; report files that hold a

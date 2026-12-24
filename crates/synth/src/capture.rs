@@ -228,7 +228,7 @@ pub fn main(mut args: impl Iterator<Item = String>) -> Result<()> {
         "version": 1,
         "kind": "math",
         "prompts": {"list": list_id, "version": list.version,
-                    "sha256": format!("{:x}", Sha256::digest(math_prompts::source_in(list_id, version).expect("known list")))},
+                    "sha256": hex::encode(Sha256::digest(math_prompts::source_in(list_id, version).expect("known list")))},
         "language": "und",
         "device": "tablet",
         "units": {"X": "CSS px", "Y": "CSS px", "T": "ms from first point of sample",

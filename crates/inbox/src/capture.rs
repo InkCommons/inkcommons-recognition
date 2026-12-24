@@ -928,7 +928,7 @@ fn math(files: &BTreeMap<String, Vec<u8>>, m: &Map<String, Value>) -> Check<Capt
     )?;
     let source = math_prompts::source_in(list_id, version).expect("checked");
     let per_prompt = list_id == math_prompts::LIST_ID && version >= 4;
-    let digest = format!("{:x}", Sha256::digest(source));
+    let digest = hex::encode(Sha256::digest(source));
     ensure(
         prompts["sha256"] == digest.as_str(),
         "prompt list sha256 differs from this repository's list",
@@ -1118,7 +1118,7 @@ fn multiline(files: &BTreeMap<String, Vec<u8>>, m: &Map<String, Value>) -> Check
             && prompts["version"] == list.version,
         "prompt list name or version",
     )?;
-    let digest = format!("{:x}", Sha256::digest(multiline_prompts::LIST));
+    let digest = hex::encode(Sha256::digest(multiline_prompts::LIST));
     ensure(
         prompts["sha256"] == digest.as_str(),
         "prompt list sha256 differs from this repository's list",
@@ -1328,7 +1328,7 @@ fn line(files: &BTreeMap<String, Vec<u8>>, m: &Map<String, Value>) -> Check<Capt
             && prompts["version"] == list.version,
         "prompt list name or version",
     )?;
-    let digest = format!("{:x}", Sha256::digest(line_prompts::LIST));
+    let digest = hex::encode(Sha256::digest(line_prompts::LIST));
     ensure(
         prompts["sha256"] == digest.as_str(),
         "prompt list sha256 differs from this repository's list",
