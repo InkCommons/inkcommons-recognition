@@ -1,0 +1,40 @@
+group	letter	total	same	other_case	other	missing
+all	x	4737	4733	0	4	0
+baseline	x	4065	4065	0	0	0
+exponent	x	54	54	0	0	0
+subscript	x	267	267	0	0	0
+fraction	x	339	335	0	4	0
+root	x	12	12	0	0	0
+next-to-digit	x	1077	1077	0	0	0
+next-to-letter	x	228	228	0	0	0
+next-to-other	x	3432	3428	0	4	0
+all	X	99	82	17	0	0
+baseline	X	87	70	17	0	0
+root	X	12	12	0	0	0
+next-to-letter	X	36	26	10	0	0
+next-to-other	X	63	56	7	0	0
+all	c	327	310	17	0	0
+all	C	1584	1475	32	77	0
+all	k	909	909	0	0	0
+all	K	39	36	0	3	0
+all	o	33	33	0	0	0
+all	O	45	34	0	11	0
+all	p	69	69	0	0	0
+all	P	204	204	0	0	0
+all	s	66	0	0	66	0
+all	S	90	90	0	0	0
+all	u	348	348	0	0	0
+all	U	513	512	0	1	0
+all	v	234	234	0	0	0
+all	V	240	229	0	11	0
+all	w	42	42	0	0	0
+all	W	36	36	0	0	0
+all	y	315	315	0	0	0
+all	Y	54	54	0	0	0
+all	z	114	114	0	0	0
+all	Z	54	54	0	0	0
+all	lowercase	7194	7107	17	70	0
+all	uppercase	2958	2806	49	103	0
+formulas		12060	9802			
+formulas_case_only		50				
+formulas_x_only		9				
