@@ -30,6 +30,9 @@ usage:
       3 years after the writer's last one (erase them with request), reduced proofs 5 years after erasure (purged with --confirm)
   inkinbox registry correct ID --input METHOD --note TEXT [--by NAME] [--config FILE]   a correction declared by the
       writer after the upload; the received ZIP stays byte-identical
+  inkinbox graphometry profile (--own | CAPTURE...) --out PROFILE.json [--report PROFILE.html] [--lang fr|en]
+      [--force] [--config FILE]   style profile of one writer from training-routed samples only (ADR 0043);
+      personal data: written with mode 600, refused inside a Git working tree without --force
   inkinbox request [ADDRESS] [--date YYYY-MM-DD] [--subject TEXT] [--entry ID]
       list|export OUT|restrict|erase|rename NAME|rename --anonymous
       [--confirm] [--reason withdrawal|expiry|rejected] [--by NAME] [--config FILE]
@@ -66,6 +69,11 @@ struct Args {
     anonymous: bool,
     input: Option<String>,
     today: Option<String>,
+    own: bool,
+    force: bool,
+    out: Option<PathBuf>,
+    report: Option<PathBuf>,
+    lang: Option<String>,
     files: Vec<PathBuf>,
 }
 
@@ -97,6 +105,11 @@ fn parse() -> Result<Args, String> {
         anonymous: false,
         input: None,
         today: None,
+        own: false,
+        force: false,
+        out: None,
+        report: None,
+        lang: None,
         files: Vec::new(),
     };
     while let Some(a) = it.next() {
@@ -123,6 +136,11 @@ fn parse() -> Result<Args, String> {
             "--anonymous" => args.anonymous = true,
             "--input" => args.input = Some(value("--input")?),
             "--today" => args.today = Some(value("--today")?),
+            "--own" => args.own = true,
+            "--force" => args.force = true,
+            "--out" => args.out = Some(value("--out")?.into()),
+            "--report" => args.report = Some(value("--report")?.into()),
+            "--lang" => args.lang = Some(value("--lang")?),
             "--confirm-test" => args.confirm_test = true,
             "--read-test-once" => args.read_test_once = true,
             "-h" | "--help" => return Err(USAGE.into()),
@@ -252,6 +270,92 @@ fn main_inner() -> Result<ExitCode, String> {
                 path.display()
             );
             server::run(&listener, &app);
+            Ok(ExitCode::SUCCESS)
+        }
+        "graphometry" => {
+            use inkcommons_graphometry::{profile::Options, report};
+            use inkcommons_inbox::graphometry as g;
+            let Some((sub, ids)) = args.files.split_first() else {
+                return Err(USAGE.into());
+            };
+            let out = args.out.as_ref().ok_or("give --out PROFILE.json")?;
+            if sub.as_os_str() != "profile" || args.own == !ids.is_empty() {
+                return Err(format!("give --own or capture ids, not both\n{USAGE}"));
+            }
+            let lang = match args.lang.as_deref() {
+                None => report::Lang::En,
+                Some(l) => report::Lang::parse(l).ok_or("--lang is fr or en")?,
+            };
+            // Refuse before reading anything.
+            for p in std::iter::once(out).chain(args.report.as_ref()) {
+                if let (Some(tree), false) = (g::git_tree(p), args.force) {
+                    return Err(format!(
+                        "{} is inside the Git working tree {}: pass --force to write there",
+                        p.display(),
+                        tree.display()
+                    ));
+                }
+            }
+            let config = Config::load(&path)?;
+            let root = config.private_root()?;
+            let ctx = context(&config)?;
+            let sel = if args.own {
+                g::Selection::Own
+            } else {
+                g::Selection::Captures(
+                    ids.iter()
+                        .map(|i| i.to_string_lossy().into_owned())
+                        .collect(),
+                )
+            };
+            let collected = g::collect(&ctx, &root, &sel)?;
+            if collected.samples.is_empty() {
+                return Err(format!(
+                    "no training-routed sample in {} capture(s); left out: {:?}",
+                    collected.captures, collected.excluded
+                ));
+            }
+            let (date, _) = inkcommons_inbox::util::now();
+            let opts = Options {
+                created: date.chars().take(7).collect(),
+                ..Options::default()
+            };
+            let profile = g::build(&collected, &opts);
+            let json = serde_json::to_string_pretty(&profile).map_err(|e| e.to_string())?;
+            g::write_private(out, json.as_bytes(), args.force)?;
+            if let Some(r) = &args.report {
+                g::write_private(r, report::render(&profile, lang).as_bytes(), args.force)?;
+            }
+            // Counts and availability only: no measured value on the terminal.
+            let available: Vec<&String> = profile["measures"]
+                .as_object()
+                .map(|m| {
+                    m.iter()
+                        .filter(|(_, v)| v["status"] != "unavailable")
+                        .map(|(k, _)| k)
+                        .collect()
+                })
+                .unwrap_or_default();
+            eprintln!(
+                "{} sample(s) from {} capture(s); left out: {:?}; measures available: {}",
+                collected.samples.len(),
+                collected.captures,
+                collected.excluded,
+                if available.is_empty() {
+                    "none".into()
+                } else {
+                    available
+                        .iter()
+                        .map(|s| s.as_str())
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                }
+            );
+            println!("{}", out.display());
+            if let Some(r) = &args.report {
+                println!("{}", r.display());
+            }
+            eprintln!("{}", g::REMINDER);
             Ok(ExitCode::SUCCESS)
         }
         "read-lines" => {

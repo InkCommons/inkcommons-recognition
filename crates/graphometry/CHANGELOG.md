@@ -9,6 +9,9 @@ SPDX-License-Identifier: MIT
 
 ### Added
 
+- Style profiles: `profile::build` (format `inkcommons-style-profile` v1, ADR
+  0043) and an offline HTML report in French or English; `inkinbox graphometry
+  profile` reads one writer's training-routed captures and writes mode 600 files.
 - Experimental source-coordinate polyline measurements and versioned JSON
   report with original trace references and explicit unavailable channels.
 - Native one-file InkML example, JSON Schema and research/protocol draft.

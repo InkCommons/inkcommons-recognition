@@ -785,6 +785,13 @@ to the private registry `$INKCOMMONS_PRIVATE/registry.toml`, with time,
 author and history; its format and the command that reads it are in
 [registry.md](registry.md).
 
+A style profile of one writer (ADR 0043) reads training routes only:
+`inkinbox graphometry profile --own --out PROFILE.json [--report PROFILE.html]
+[--lang fr|en]`, or capture ids instead of `--own`. The files are personal
+data, written with mode 600; a path inside a Git working tree is refused
+without `--force`. The terminal shows counts and the names of the available
+measures only.
+
 ## Security limits
 
 - One request at a time, on one thread. A slow client holds the service

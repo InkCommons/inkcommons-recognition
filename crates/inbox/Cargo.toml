@@ -19,6 +19,7 @@ path = "src/main.rs"
 # the WebAssembly build. No HTTP client and no outbound network.
 [dependencies]
 inkcommons-eval = { path = "../eval" }
+inkcommons-graphometry = { path = "../graphometry" }
 inkcommons-inkml = { path = "../inkml" }
 inkcommons-math = { path = "../math" }
 inkcommons-recognizer = { path = "../recognizer" }

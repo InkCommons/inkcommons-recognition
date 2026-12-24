@@ -11,6 +11,7 @@ pub mod config;
 pub mod consent;
 pub mod dates;
 pub mod formula;
+pub mod graphometry;
 pub mod ingest;
 pub mod models;
 pub mod raw;

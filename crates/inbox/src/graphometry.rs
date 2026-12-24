@@ -1,0 +1,199 @@
+//! Style profile of one writer from training-routed captures (ADR 0043).
+//!
+//! Only samples whose current route is `train` feed a profile: never dev,
+//! test or private evaluation samples, never captures whose writer withdrew
+//! training or that the dataset register bars, never samples whose text is a
+//! held-out prompt. The profile is personal data: it is written with mode 600,
+//! outside any Git working tree, and never served to the public site.
+use crate::ingest::Context;
+use crate::registry::{self, Route};
+use crate::store::{self, Loaded};
+use inkcommons_graphometry::profile::{self, InputCounts, Options, Role, Sample, SampleMeta};
+use inkcommons_recognizer::Ink;
+use serde_json::Value;
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::Path;
+
+/// Whose captures to read.
+pub enum Selection {
+    /// The maintainer's own captures (`own_captures`).
+    Own,
+    /// These capture ids, one writer's (the caller asserts it).
+    Captures(Vec<String>),
+}
+
+/// One usable sample, owned.
+pub struct Owned {
+    pub ink: Ink,
+    pub text: String,
+    pub meta: SampleMeta,
+}
+
+/// Samples kept and samples left out, by reason.
+#[derive(Default)]
+pub struct Collected {
+    pub samples: Vec<Owned>,
+    pub captures: usize,
+    pub excluded: BTreeMap<String, usize>,
+}
+
+fn count_key(value: &str) -> Option<String> {
+    let ok = !value.is_empty()
+        && value.len() <= 32
+        && value
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b));
+    ok.then(|| value.to_string())
+}
+
+fn add(map: &mut BTreeMap<String, usize>, key: &str, n: usize) {
+    if n > 0 {
+        *map.entry(key.to_string()).or_default() += n;
+    }
+}
+
+/// Training samples of one capture, and the others counted by reason.
+fn from_capture(
+    l: &Loaded,
+    r: &registry::Registry,
+    restricted: &BTreeSet<String>,
+    out: &mut Collected,
+) {
+    let routes = registry::routes(r, l);
+    let barred = restricted.contains(&l.sha256) || registry::register_refusal(l).is_some();
+    let input = registry::corrected(r, &l.id, &l.sha256, "input")
+        .map(|c| c.value.clone())
+        .unwrap_or_else(|| l.capture.input.clone());
+    for s in &l.capture.samples {
+        let reason = match routes.get(&s.id) {
+            None => Some("unrouted"),
+            Some(c) => match c.route {
+                Route::Train if barred => Some("restricted"),
+                Route::Train => match registry::sealed(s) {
+                    Some(place) if place.contains("test") => Some("test"),
+                    Some(_) => Some("dev"),
+                    None => None,
+                },
+                Route::Eval => Some(match c.split.as_deref() {
+                    Some("test") => "test",
+                    Some("dev") => "dev",
+                    _ => "eval",
+                }),
+                Route::Exclude | Route::Clear => Some("unrouted"),
+            },
+        };
+        if let Some(reason) = reason {
+            add(&mut out.excluded, reason, 1);
+            continue;
+        }
+        let Ok(ink) = l.ink(&s.id) else {
+            add(&mut out.excluded, "unreadable", 1);
+            continue;
+        };
+        let entry = l.entry(&s.id);
+        let lang = entry
+            .and_then(|e| e["lang"].as_str())
+            .unwrap_or(&l.capture.language);
+        let ruling = entry.and_then(|e| e["guides"]["ruling"].as_str());
+        out.samples.push(Owned {
+            ink,
+            text: s.text.clone(),
+            meta: SampleMeta {
+                language: count_key(lang),
+                script: Some("Latn".into()),
+                input_method: count_key(&input),
+                device: count_key(&l.capture.device),
+                ruling: ruling.and_then(count_key),
+                notice: None,
+            },
+        });
+    }
+}
+
+/// Read the selected captures and keep their training samples.
+pub fn collect(ctx: &Context, private_root: &Path, sel: &Selection) -> Result<Collected, String> {
+    let r = registry::load(private_root)?;
+    let restricted = crate::consent::restricted_shas(private_root)?;
+    let ids: Vec<String> = match sel {
+        Selection::Captures(ids) => ids.clone(),
+        // Own captures that have a route; unrouted ones cannot train anyway.
+        Selection::Own => registry::effective(&r)
+            .into_keys()
+            .map(|(capture, _)| capture)
+            .collect::<BTreeSet<_>>()
+            .into_iter()
+            .collect(),
+    };
+    let mut out = Collected::default();
+    for id in ids {
+        let l = match store::open(ctx, &id) {
+            Ok(l) => l,
+            Err(e) if matches!(sel, Selection::Captures(_)) => return Err(format!("{id}: {e}")),
+            Err(_) => continue,
+        };
+        if matches!(sel, Selection::Own) && !l.own {
+            continue;
+        }
+        out.captures += 1;
+        from_capture(&l, &r, &restricted, &mut out);
+    }
+    Ok(out)
+}
+
+/// Build the profile of the collected samples. Captures carry no per-character
+/// truth spans, so letter, join and mark measures are marked unavailable.
+pub fn build(c: &Collected, opts: &Options) -> Value {
+    let samples: Vec<Sample> = c
+        .samples
+        .iter()
+        .map(|s| Sample {
+            ink: &s.ink,
+            text: Some(&s.text),
+            letters: None,
+            role: Role::Training,
+            meta: s.meta.clone(),
+        })
+        .collect();
+    let counts = InputCounts {
+        files: c.captures,
+        excluded: c.excluded.clone(),
+    };
+    profile::build(&samples, &counts, opts)
+}
+
+/// The Git working tree that contains `path` (or its parent), if any.
+pub fn git_tree(path: &Path) -> Option<std::path::PathBuf> {
+    let abs = if path.is_absolute() {
+        path.to_path_buf()
+    } else {
+        std::env::current_dir().ok()?.join(path)
+    };
+    abs.ancestors()
+        .skip(1)
+        .find(|a| a.join(".git").exists())
+        .map(Path::to_path_buf)
+}
+
+/// Write a private output: mode 600, replacing an earlier file.
+pub fn write_private(path: &Path, bytes: &[u8], force: bool) -> Result<(), String> {
+    if let Some(tree) = git_tree(path) {
+        if !force {
+            return Err(format!(
+                "{} is inside the Git working tree {}: a style profile is personal data; \
+                 write it to private storage, or pass --force",
+                path.display(),
+                tree.display()
+            ));
+        }
+    }
+    if let Some(dir) = path.parent().filter(|d| !d.as_os_str().is_empty()) {
+        if !dir.exists() {
+            crate::util::private_dir(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+        }
+    }
+    crate::util::replace(path, bytes).map_err(|e| format!("{}: {e}", path.display()))
+}
+
+/// Printed after every write.
+pub const REMINDER: &str = "This style profile is personal data (ADR 0043): \
+do not commit it, publish it, upload it or copy it to another machine.";

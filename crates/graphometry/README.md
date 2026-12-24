@@ -133,3 +133,29 @@ The Wasm adapter above is a feasibility test only. Graphometry is backend
 only (ADR 0043): the public site computes, exports and generates nothing
 with it. `scripts/build-wasm.sh` does not package it, and `check.sh` fails
 if a graphometry file appears in the site package.
+
+## Style profiles
+
+`profile::build` turns the samples of one writer into an
+`inkcommons-style-profile` v1 object (`schema/style-profile.v1.json`, ADR 0043
+section 3): summary measures with quantiles from 20 observations and a
+bootstrap interval of the mean, and, when each point carries a character
+index, letter shapes per allograph (32 points by arc length, mean and
+principal modes, a 2-means split kept only above a silhouette of 0.25),
+marks, joins per pair with a class fallback, and pauses. Elements with too
+few observations carry their status and fallback only. The profile holds no
+ink, no text, no per-sample value and no identifier. `report::render` writes
+an offline HTML page (French or English) of the same object.
+
+The command that reads private captures is in `inkinbox`:
+
+```sh
+inkinbox graphometry profile --own --out PROFILE.json --report PROFILE.html --lang fr
+```
+
+It reads only samples routed to training (never dev, test or private
+evaluation samples, never restricted captures, never held-out prompt
+texts), writes mode 600 files, refuses a path inside a Git working tree
+without `--force`, and prints counts only. Filed captures have no
+per-character truth spans yet, so their letter, join and mark sections are
+unavailable until a forced alignment exists.
