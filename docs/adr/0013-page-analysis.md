@@ -1,6 +1,6 @@
 # 0013 · Source stroke groups for a single column
 
-- Status: proposed
+- Status: accepted (2026-12-24, maintainer decision)
 - Date: 2026-12-17
 - Task: [M5.2 · #50](https://github.com/InkCommons/inkcommons-recognition/issues/50)
 - Amended by: [ADR 0034](0034-whole-formula-regions.md), whole-formula maths regions

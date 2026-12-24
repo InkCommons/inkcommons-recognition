@@ -1,6 +1,6 @@
 # 0019 · Writer sample collections and reproducible head rebuilds
 
-- Status: proposed
+- Status: accepted (2026-12-24, maintainer decision)
 - Date: 2026-12-17
 - Task: [M5.1f · #92](https://github.com/InkCommons/inkcommons-recognition/issues/92)
 

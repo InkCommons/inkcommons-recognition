@@ -1,6 +1,6 @@
 # 0018 · Writer adapter format v1 and local persistence
 
-- Status: proposed
+- Status: accepted (2026-12-24, maintainer decision)
 - Date: 2026-12-17
 - Task: [M5.1d · #88](https://github.com/InkCommons/inkcommons-recognition/issues/88)
 

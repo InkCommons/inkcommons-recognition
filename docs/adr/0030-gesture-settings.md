@@ -1,6 +1,6 @@
 # 0030 · Writer and mark settings for the school gesture
 
-- Status: proposed
+- Status: accepted (2026-12-24, maintainer decision)
 - Date: 2026-12-18
 - Task: [M5.3f · #150](https://github.com/InkCommons/inkcommons-recognition/issues/150)
 

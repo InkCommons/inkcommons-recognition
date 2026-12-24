@@ -1,6 +1,6 @@
 # 0014 · Compare aligned ink with a school hand
 
-- Status: proposed
+- Status: accepted (2026-12-24, maintainer decision)
 - Date: 2026-12-17
 - Task: [M5.3 · #53](https://github.com/InkCommons/inkcommons-recognition/issues/53)
 

@@ -1,6 +1,6 @@
 # 0031 · A character LM for output types without words
 
-- Status: proposed
+- Status: accepted (2026-12-24, maintainer decision)
 - Date: 2026-12-18
 - Task: M2.7f
 - Amends: [ADR 0026](0026-output-types.md) §2 (adds an option, keeps the default)

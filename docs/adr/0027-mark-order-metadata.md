@@ -1,6 +1,6 @@
 # 0027 · Mark order in model metadata
 
-- Status: proposed
+- Status: accepted (2026-12-24, maintainer decision)
 - Date: 2026-12-18
 - Task: M2.7r (release of the M2.7b checkpoint)
 

@@ -1,6 +1,6 @@
 # 0029 · Recognition debug output
 
-- Status: proposed
+- Status: accepted (2026-12-24, maintainer decision)
 - Date: 2026-12-18
 - Task: M4.5 (debug view for the demo site and the Obsidian plugin)
 

@@ -1,6 +1,6 @@
 # 0009 · BiLSTM-CTC model exchange v1
 
-- Status: proposed
+- Status: accepted (2026-12-24, maintainer decision)
 - Date: 2026-12-17
 - Tasks: [M3.1 and M3.2 · #26](https://github.com/InkCommons/inkcommons-recognition/issues/26)
 

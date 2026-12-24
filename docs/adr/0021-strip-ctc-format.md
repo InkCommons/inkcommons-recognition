@@ -1,6 +1,6 @@
 # 0021 · Convolutional image line model exchange v1
 
-- Status: proposed (amended for strip-ctc-v2, M7.7b)
+- Status: accepted (2026-12-24, maintainer decision) (amended for strip-ctc-v2, M7.7b)
 - Date: 2026-12-17
 - Task: [M7.4 · #61](https://github.com/InkCommons/inkcommons-recognition/issues/61)
 

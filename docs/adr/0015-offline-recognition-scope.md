@@ -1,6 +1,6 @@
 # 0015 · Offline recognition as a separate, later track
 
-- Status: proposed
+- Status: accepted (2026-12-24, maintainer decision)
 - Date: 2026-12-17
 
 ## Context

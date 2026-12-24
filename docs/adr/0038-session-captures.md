@@ -1,6 +1,6 @@
 # 0038 · Session captures: several runs, one consent, one ZIP
 
-- Status: proposed
+- Status: accepted (2026-12-24, maintainer decision)
 - Date: 2026-12-19
 - Task: Evaluate session basket (maintainer's request: chain several
   evaluations and export one file)
