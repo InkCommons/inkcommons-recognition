@@ -46,7 +46,7 @@ No claim about natural handwriting fidelity or HTR improvement follows from
 synthetic-only tests.
 
 The measurement catalogue, style profiles, engine mapping, validation and
-privacy rules are in ADR 0043 (proposed, [#293](https://github.com/InkCommons/inkcommons-recognition/pull/293)),
+privacy rules are in [ADR 0043](../../adr/0043-graphometry.md),
 which replaces the draft catalogue, specification, protocol and decision of
 the first slice. See also the [methods](methods.md) and
 [interoperability notes](interoperability.md). This is an initial,
