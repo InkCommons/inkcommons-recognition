@@ -985,6 +985,118 @@ fn style_profile(app: &App, url: &str) -> Reply {
     }
 }
 
+// ---------------------------------------------------------------------------
+// Style populations (ADR 0043, 3.11): a set of allowed writers pooled in
+// memory from their stored profiles. Nothing is written on the server; the
+// export is a download for the maintainer, from 5 writers only.
+
+/// Most writers in one population request.
+const MAX_POPULATION: usize = 500;
+
+/// The stored profiles of the requested writers, each through the style gate.
+fn population_profiles(app: &App, ids: &Value) -> Result<(Vec<String>, Vec<Value>), Reply> {
+    let ids: Vec<String> = match ids.as_array() {
+        Some(a) if a.iter().all(Value::is_string) => {
+            let mut seen = std::collections::BTreeSet::new();
+            a.iter()
+                .filter_map(Value::as_str)
+                .filter(|id| seen.insert(id.to_string()))
+                .map(str::to_string)
+                .collect()
+        }
+        _ => return Err(error(400, "writers must be a list of writer ids")),
+    };
+    if ids.len() < 2 || ids.len() > MAX_POPULATION {
+        return Err(error(
+            422,
+            &format!("a population needs 2 to {MAX_POPULATION} writers"),
+        ));
+    }
+    let root = style_root(app);
+    let writers = crate::graphometry::writers(&app.ctx, root).map_err(|e| error(500, &e))?;
+    let mut profiles = Vec::new();
+    for id in &ids {
+        let Some(w) = writers.iter().find(|w| &w.id == id) else {
+            return Err(error(403, &format!("writer {id}: unknown writer")));
+        };
+        if let Some(r) = &w.refusal {
+            return Err(error(403, &format!("writer {id}: no style profile: {r}")));
+        }
+        match stored_profile(app, id)? {
+            Some(p) => profiles.push(p),
+            None => return Err(error(422, &format!("writer {id}: no profile computed yet"))),
+        }
+    }
+    Ok((ids, profiles))
+}
+
+fn pooled(app: &App, body: &Value) -> Result<(Vec<String>, crate::population::Pooled), Reply> {
+    let (ids, profiles) = population_profiles(app, &body["writers"])?;
+    let (date, _) = util::now();
+    let month: String = date.chars().take(7).collect();
+    let refs: Vec<&Value> = profiles.iter().collect();
+    let pooled = crate::population::pool(&refs, &month).map_err(|m| error(422, &m))?;
+    Ok((ids, pooled))
+}
+
+/// The population of a set of writers, to view, with one writer compared
+/// against it when `compare` names an allowed writer with a profile.
+fn style_population(app: &App, req: &mut Request) -> Reply {
+    let body = match json_body(req) {
+        Ok(b) => b,
+        Err((s, m)) => return error(s, m),
+    };
+    let (ids, pooled) = match pooled(app, &body) {
+        Ok(p) => p,
+        Err(r) => return r,
+    };
+    let comparison = match body["compare"].as_str().filter(|c| !c.is_empty()) {
+        None => Value::Null,
+        Some(id) => {
+            let root = style_root(app);
+            if let Err(m) = crate::graphometry::allowed(&app.ctx, root, id) {
+                return error(403, &m);
+            }
+            match stored_profile(app, id) {
+                Ok(Some(p)) => json!({
+                    "writer": id, "in_set": ids.iter().any(|i| i == id),
+                    "values": crate::population::compare(&pooled, &p),
+                }),
+                Ok(None) => return error(422, &format!("writer {id}: no profile computed yet")),
+                Err(r) => return r,
+            }
+        }
+    };
+    let n = ids.len();
+    json_reply(
+        200,
+        &json!({
+            "writers": ids, "min_writers": crate::population::MIN_WRITERS,
+            "exportable": n >= crate::population::MIN_WRITERS,
+            "profile": pooled.profile, "contributors": pooled.writers, "comparison": comparison,
+        }),
+    )
+}
+
+/// The population as a file, only from 5 writers. The server keeps nothing.
+fn style_population_export(app: &App, req: &mut Request) -> Reply {
+    let body = match json_body(req) {
+        Ok(b) => b,
+        Err((s, m)) => return error(s, m),
+    };
+    let (_, pooled) = match pooled(app, &body) {
+        Ok(p) => p,
+        Err(r) => return r,
+    };
+    match crate::population::export(&pooled) {
+        Ok(v) => json_reply(200, &v).with_header(h(
+            "Content-Disposition",
+            "attachment; filename=\"style-population.json\"",
+        )),
+        Err(m) => error(403, &m),
+    }
+}
+
 /// Answer one request.
 pub fn handle(app: &App, req: &mut Request) -> Reply {
     let seen = seen(app, req);
@@ -1082,6 +1194,16 @@ pub fn handle(app: &App, req: &mut Request) -> Reply {
                 Ok(_) => match same_origin(app, req, &seen) {
                     Ok(()) if path == "/api/style/generate" => style_generate(app, req),
                     Ok(()) => style_compute(app, &url),
+                    Err(m) => error(403, m),
+                },
+                Err((s, m)) => error(s, m),
+            }
+        }
+        (Method::Post, "/api/style/population" | "/api/style/population/export") => {
+            match authenticate(app, req, &seen) {
+                Ok(_) => match same_origin(app, req, &seen) {
+                    Ok(()) if path == "/api/style/population" => style_population(app, req),
+                    Ok(()) => style_population_export(app, req),
                     Err(m) => error(403, m),
                 },
                 Err((s, m)) => error(s, m),

@@ -867,6 +867,41 @@ For an allowed writer, the page offers four actions:
   x-height in pixels. The preview grows downwards with the text and is never
   shrunk to fit its box.
 
+### Set of writers
+
+The list has a **Set** column: tick at least two allowed writers whose
+profile is computed, then open **Statistics of the selected writers**
+(`#/population`). The server applies the style gate to every writer of the
+set, as for one writer (notice 1.2 or later with training allowed, or the
+maintainer's own captures), reads their stored profiles and pools them in
+memory into a population profile (ADR 0043, section 3.11):
+
+- each summary has `within`, the pooled within-writer spread (the
+  n-weighted mean and the pooled sd), and `between`, the distribution of
+  the per-writer means (mean and sd, quantiles from 20 writers), with a
+  95 % interval of the pooled mean by bootstrap over writers;
+- each letter is pooled from every writer's most frequent well-measured
+  allograph, for the writers whose allograph has the most common number of
+  strokes: the shape has the pooled within-writer modes and a
+  between-writer model of the per-writer mean shapes (dashed envelope;
+  modes from 10 writers);
+- an element is `ok` only when at least 5 writers measured it well enough.
+
+The page shows the same sections as for one writer, with the between-writer
+spread next to the within-writer spread and the number of writers behind
+each element. **Compare one writer with the set** adds, per measure, the
+writer's value, its z-score against the between-writer distribution and
+its percentile among the writers of the set. The writer may be outside the
+set.
+
+Nothing is written on the server, and no per-writer value leaves it. A set
+below 5 writers is a preview only. From 5 writers, **Download the
+population (private)** asks the server for the export
+(`POST api/style/population/export`, refused below 5 writers), in which
+every element measured by fewer than 5 writers keeps only its status; the
+browser saves it on the maintainer's machine. It is still not published by
+the page.
+
 Test generation refuses some texts: signature wording, a short
 capitalised name-like text, and any word of the writer's names, for every writer. The names are read
 at request time, never stored in the profile and never echoed: for a

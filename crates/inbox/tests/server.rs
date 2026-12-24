@@ -2171,3 +2171,142 @@ fn style_profiles_are_private_and_refused_without_a_covering_notice() {
     assert_eq!(none.status, 422, "{}", none.body);
     assert!(none.body.contains("no training-routed sample"));
 }
+
+/// A tiny synthetic individual profile, stored as the page stores one.
+fn stored_style_profile(root: &std::path::Path, id: &str, slant: f64) {
+    let p = json!({
+        "format": "inkcommons-style-profile", "version": 1,
+        "catalogue": "inkcommons-graphometry-measures/1", "created": "2026-12",
+        "tool": { "name": "inkcommons-graphometry", "version": "0.0.0" },
+        "scope": "individual",
+        "input": { "files": 1, "samples": 2, "strokes": 4, "text_aligned": false,
+                   "roles": { "training": 2 }, "length_units": ["x_height"],
+                   "channels": { "time": true, "pressure": "absent", "tilt": false } },
+        "frame": { "length": "x_height", "origin": "letter baseline-left", "y": "up", "deslanted": true },
+        "measures": { "word.slant": { "level": "word", "kind": "continuous", "unit": "ratio", "n": 8,
+            "n_of": "words", "status": "ok", "coverage": 1.0, "within": { "mean": slant, "sd": 0.05 } } },
+        "letters": {}, "marks": {}, "joins": {}, "layout": {}, "kinematics": {}, "pressure": {},
+        "tilt": {}, "math": {},
+        "privacy": { "classification": "personal", "publishable": false },
+    });
+    let dir = root.join("graphometry");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join(format!("{id}.json")), p.to_string()).unwrap();
+}
+
+fn population_post(r: &Running, path: &str, body: &Value, csrf: bool) -> Reply {
+    let origin = format!("http://{}", r.addr);
+    let mut h = vec![
+        ("Content-Type", "application/json"),
+        ("Origin", origin.as_str()),
+    ];
+    if csrf {
+        h.push(("X-CSRF-Token", r.csrf.as_str()));
+    }
+    request(r, "POST", path, &proxied(&h), body.to_string().as_bytes())
+}
+
+#[test]
+fn style_populations_pool_allowed_writers_in_memory_and_export_from_five() {
+    let texts = [
+        ["chaton", "lune"],
+        ["soleil", "nuage"],
+        ["pomme", "poire"],
+        ["arbre", "fleur"],
+        ["route", "porte"],
+        ["livre", "table"],
+    ];
+    let zips: Vec<Vec<u8>> = texts.iter().map(|t| words_zip_texts(*t)).collect();
+    let (r, _) = start_filed_ids("srv-population", &zips, |app, ids| {
+        app.ctx.own_captures = vec![ids[0].clone()];
+        // Four contributors under notice 1.2, one under notice 1.0.
+        for (i, id) in ids.iter().enumerate().skip(1) {
+            let l = inkcommons_inbox::store::open(&app.ctx, id).unwrap();
+            let notice = if i == 5 { "1.0" } else { "1.2" };
+            let address = format!("writer{i}@example.org");
+            let sender = inkcommons_inbox::consent::Sender::new(
+                Some(&address),
+                Some("2026-01-02"),
+                None,
+                Some(notice),
+            )
+            .unwrap();
+            inkcommons_inbox::consent::record(&app.ctx, &l.sha256, &sender, "test").unwrap();
+        }
+    });
+    let writers = get(&r, "/api/style/writers").json();
+    let list = writers["writers"].as_array().unwrap();
+    let allowed: Vec<String> = list
+        .iter()
+        .filter(|w| w["refusal"].is_null())
+        .map(|w| w["id"].as_str().unwrap().to_string())
+        .collect();
+    let refused: Vec<String> = list
+        .iter()
+        .filter(|w| !w["refusal"].is_null())
+        .map(|w| w["id"].as_str().unwrap().to_string())
+        .collect();
+    assert_eq!(allowed.len(), 5, "{writers}");
+    assert_eq!(refused.len(), 1, "{writers}");
+    for (i, id) in allowed.iter().chain(&refused).enumerate() {
+        stored_style_profile(&r.root, id, 0.1 * i as f64);
+    }
+    let files = || {
+        std::fs::read_dir(r.root.join("graphometry"))
+            .unwrap()
+            .count()
+    };
+    assert_eq!(files(), 6);
+
+    // Two writers: a preview, not exportable.
+    let two = json!({ "writers": [allowed[0], allowed[1]], "compare": allowed[1] });
+    let path = "/api/style/population";
+    assert_eq!(population_post(&r, path, &two, false).status, 403);
+    let reply = population_post(&r, path, &two, true);
+    assert_eq!(reply.status, 200, "{}", reply.body);
+    let v = reply.json();
+    assert_eq!(v["exportable"], false);
+    assert_eq!(v["profile"]["scope"], "population");
+    assert_eq!(v["contributors"]["measures/word.slant"], 2);
+    let z = &v["comparison"]["values"]["measures/word.slant"];
+    assert!(z["z"].as_f64().unwrap() > 0.0, "{v}");
+    assert_eq!(v["comparison"]["in_set"], true);
+    // No address or name in the reply.
+    assert!(!reply.body.contains("example.org"));
+    let export = "/api/style/population/export";
+    let refused_export = population_post(&r, export, &two, true);
+    assert_eq!(refused_export.status, 403);
+    assert!(refused_export.body.contains("5 writers"));
+
+    // The gate holds for every writer of the set.
+    let with_refused = json!({ "writers": [allowed[0], refused[0]] });
+    let reply = population_post(&r, path, &with_refused, true);
+    assert_eq!(reply.status, 403);
+    assert!(reply.body.contains("notice"), "{}", reply.body);
+    let unknown = json!({ "writers": [allowed[0], "nobody"] });
+    assert_eq!(population_post(&r, path, &unknown, true).status, 403);
+    let same = json!({ "writers": [allowed[0], allowed[0]] });
+    assert_eq!(population_post(&r, path, &same, true).status, 422);
+    let compare_refused = json!({ "writers": [allowed[0], allowed[1]], "compare": refused[0] });
+    assert_eq!(
+        population_post(&r, path, &compare_refused, true).status,
+        403
+    );
+
+    // Five writers: exportable, as a download; nothing written on the server.
+    let five = json!({ "writers": allowed });
+    let reply = population_post(&r, path, &five, true);
+    assert_eq!(reply.status, 200, "{}", reply.body);
+    assert_eq!(reply.json()["exportable"], true);
+    let file = population_post(&r, export, &five, true);
+    assert_eq!(file.status, 200, "{}", file.body);
+    assert!(file
+        .headers
+        .to_lowercase()
+        .contains("content-disposition: attachment"));
+    let p = file.json();
+    assert_eq!(p["population"]["writers"], 5);
+    assert_eq!(p["privacy"]["publishable"], true);
+    assert_eq!(p["measures"]["word.slant"]["status"], "ok");
+    assert_eq!(files(), 6);
+}
