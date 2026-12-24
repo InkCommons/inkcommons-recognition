@@ -135,6 +135,35 @@ includes the register hash, so it changes when `data/datasets.toml`
 changes). Index SHA-256 values: `train/en` `54643f60…`, `valid/en`
 `55c0dc36…`.
 
+#### M2.12 views
+
+M2.11 read the sessions view's `valid/en` for selection and the NLUK v1
+test once. `--plucoll-nluk-m212`, with the same input and dataset, writes
+a **separate corpus** (for example `data/generated/plucoll-m212`) with two
+views that no experiment has scored:
+
+- `valid/en`: the 7 validation writers, their 70 **training** spellings,
+  sessions 1 to 5. Earlier views only used their validation spellings.
+  This is the selection view of M2.12.
+- `test/en`: the 3 test writers, their 105 test spellings, sessions 3 to
+  5. NLUK v1 used session 1 (`en`) and session 2 (`nl`). This is the
+  fresh test view of M2.12.
+
+The training writers are skipped before their files are parsed. For the
+test writers, sessions 1 and 2 are hashed, not emitted. The prompt split,
+writer split, licence and changes are those of NLUK v1. Every word is
+hashed, also those of other spellings, and a later word whose trajectory
+was already seen is dropped. All files are labelled `en`: the label names
+the evaluation view, not the writer's language. The manifest's
+`protocol.session_blocks` lists, per split and in emission order, each
+emitted session with its number, first sample id and word count, so
+readings can be grouped by session.
+
+Result on the frozen inventory: 2,240 validation words (32 sessions; 70
+repeated words dropped, one full repeat session) and 945 test words (9
+sessions). Index SHA-256 values: `valid/en` `ae6996ef…`, `test/en`
+`811a6aeb…`. The conversion is byte-for-byte reproducible.
+
 ## IAM-OnDB
 
 The [data layout](https://fki.tic.heia-fr.ch/DBs/iamOnDB/data.html),
