@@ -322,9 +322,6 @@ notice = "1.2"                                   # optional; notice version reco
 # evaluation and training allowed privately, never published. Top-level key,
 # so before the first [table].
 own_captures = []
-# Style profiles (ADR 0043): notice versions whose purpose covers them. Empty:
-# contributors are refused and only the maintainer's own ink has a profile.
-style_notices = []
 # Names a style preview of the maintainer's own ink refuses to write. Private.
 own_names = []
 
@@ -806,15 +803,16 @@ The **Style profiles** view (`#/styles`) lists the writers: the
 maintainer's own ink, then each contributor, by consent register entry id
 and grouped by sender address. It shows no address and no name.
 
-A contributor is refused, with the reason shown, in these cases:
+A contributor's capture may be measured for style only if its consent
+register entry has notice 1.2 or later (the first notice that names style
+measurement) and training allowed, and the writer has neither withdrawn
+training nor been erased (ADR 0043, rule 7). This holds even when training
+was allowed under notice 1.0 or 1.1. The maintainer's own captures
+(`own_captures`) are exempt.
 
-- the writer withdrew training;
-- the writer did not allow training;
-- the writer's entries were erased;
-- the notice version they accepted is not in `style_notices`.
-
-`style_notices` is empty until the notice covers style profiles (ADR 0043,
-rule 7).
+A writer with no capture that passes is refused, and the page shows the
+reason. The same gate applies to `inkinbox graphometry profile` with capture
+ids: refused captures are counted by reason and never read.
 
 For an allowed writer, the page offers four actions:
 

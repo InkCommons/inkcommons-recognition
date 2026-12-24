@@ -2070,7 +2070,10 @@ fn style_profiles_are_private_and_refused_without_a_covering_notice() {
     assert_eq!(list[0]["id"], "own");
     assert!(list[0]["refusal"].is_null());
     let contributor = list[1]["id"].as_str().unwrap().to_string();
-    assert!(list[1]["refusal"].as_str().unwrap().contains("notice"));
+    assert!(list[1]["refusal"]
+        .as_str()
+        .unwrap()
+        .contains("notice before 1.2"));
     // No address or name in the list.
     assert!(!writers.to_string().contains("example.org"));
 
@@ -2147,16 +2150,15 @@ fn style_profiles_are_private_and_refused_without_a_covering_notice() {
     assert_eq!(refused.status, 403);
     drop(r);
 
-    // Once the notice covers style profiles, the volunteer words are still
+    // Under notice 1.2 the writer passes the gate, but volunteer words are still
     // barred from training: nothing to profile.
     let (r, _) = start_filed_ids("srv-style-notice", &zips[1..], |app, ids| {
-        app.style_notices = vec!["1.0".into()];
         let other = inkcommons_inbox::store::open(&app.ctx, &ids[0]).unwrap();
         let sender = inkcommons_inbox::consent::Sender::new(
             Some("writer@example.org"),
             Some("2026-01-02"),
             None,
-            Some("1.0"),
+            Some("1.2"),
         )
         .unwrap();
         inkcommons_inbox::consent::record(&app.ctx, &other.sha256, &sender, "test").unwrap();

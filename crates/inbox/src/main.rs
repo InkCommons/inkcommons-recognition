@@ -253,7 +253,6 @@ fn main_inner() -> Result<ExitCode, String> {
             let mut app = server::App::new(config.serve.clone(), ctx, token)?;
             app.analysis = config.analysis.settings()?;
             app.notice = config.notice.clone().unwrap_or_default();
-            app.style_notices = config.style_notices.clone();
             app.own_names = config.own_names.clone();
             // The page starts analyses as a separate process at the lowest priority.
             let exe = std::env::current_exe().map_err(|e| e.to_string())?;
@@ -320,8 +319,8 @@ fn main_inner() -> Result<ExitCode, String> {
             let mut collected = g::collect(&ctx, &root, &sel)?;
             if collected.samples.is_empty() {
                 return Err(format!(
-                    "no training-routed sample in {} capture(s); left out: {:?}",
-                    collected.captures, collected.excluded
+                    "no training-routed sample in {} capture(s); left out: {:?}; captures refused: {:?}",
+                    collected.captures, collected.excluded, collected.refused
                 ));
             }
             if !args.no_align {
@@ -350,10 +349,11 @@ fn main_inner() -> Result<ExitCode, String> {
                 })
                 .unwrap_or_default();
             eprintln!(
-                "{} sample(s) from {} capture(s); left out: {:?}; alignment: {:?}; measures available: {}",
+                "{} sample(s) from {} capture(s); left out: {:?}; captures refused: {:?}; alignment: {:?}; measures available: {}",
                 collected.samples.len(),
                 collected.captures,
                 collected.excluded,
+                collected.refused,
                 collected.alignment,
                 if available.is_empty() {
                     "none".into()

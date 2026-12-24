@@ -14,7 +14,8 @@ SPDX-License-Identifier: MIT
   `inkinbox graphometry profile` aligns training samples before building the
   profile. Synthetic accuracy report and `align_eval` example.
 - inkinbox **Style profiles** page: one writer at a time (own ink; contributors
-  only under a notice listed in `style_notices`), profile computed from training
+  only for captures recorded under notice 1.2 or later with training allowed,
+  in the page and in `inkinbox graphometry profile`), profile computed from training
   routes, summary, letter shapes, joins and marks, download from the page, and an
   in-memory test preview with the engine's global parameters fitted to the
   profile; signatures and names refused.
