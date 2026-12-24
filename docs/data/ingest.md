@@ -322,7 +322,7 @@ notice = "1.3"                                   # optional; notice version reco
 # evaluation and training allowed privately, never published. Top-level key,
 # so before the first [table].
 own_captures = []
-# Names a style preview of the maintainer's own ink refuses to write. Private.
+# No longer used: previews of the maintainer's own ink have no text restriction.
 own_names = []
 
 [serve]
@@ -902,13 +902,21 @@ every element measured by fewer than 5 writers keeps only its status; the
 browser saves it on the maintainer's machine. It is still not published by
 the page.
 
-Test generation refuses some texts: signature wording, a short
-capitalised name-like text, and any word of the writer's names, for every writer. The names are read
-at request time, never stored in the profile and never echoed: for a
-contributor, the credit name and the address local part from the consent
-register; for the maintainer, `own_names`. Matching ignores case, accents,
-digits and punctuation, takes name parts of two letters or more, and skips
-particles such as "de" or "van" on their own. Texts have no length limit.
+Test generation has no text restriction: any text, names and signature
+wording included, for the maintainer's own ink and for every contributor
+measured under a notice after 1.2. Notice 1.2 promised that signatures and
+names are never generated, so a contributor with captures recorded under
+exactly that version keeps a narrow refusal: explicit signature wording
+("signature", "signé", "lu et approuvé", "bon pour accord", "paraphe",
+"signed", "yours sincerely") and any word of their own names, which covers
+a text made only of their name. Other people's names are allowed. The
+names are read at request time, never stored in the profile and never
+echoed: the credit name and the address local part from the consent
+register. Matching ignores case, accents, digits and punctuation, takes
+name parts of two letters or more, and skips particles such as "de" or
+"van" on their own. The error says which rule applied. The page notes the
+exception only for such a writer. The `own_names` setting is no longer
+used. Texts have no length limit.
 
 ## Security limits
 

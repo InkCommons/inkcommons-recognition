@@ -138,6 +138,22 @@ pub fn notice_covers(version: &str) -> bool {
     }
 }
 
+/// The notice whose text promised that the writer's signatures and names are
+/// never generated in their style. Captures recorded under exactly this
+/// version keep that promise (narrow refusal); later notices do not make it.
+pub const NAMES_PROMISE_NOTICE: (u32, u32) = (1, 2);
+
+/// Whether a notice version is exactly [NAMES_PROMISE_NOTICE] (`1.2`, `1.2.0`).
+pub fn notice_promises_names(version: &str) -> bool {
+    let parts: Vec<Option<u32>> = version.trim().split('.').map(|p| p.parse().ok()).collect();
+    match parts.as_slice() {
+        [Some(a), Some(b), rest @ ..] => {
+            (*a, *b) == NAMES_PROMISE_NOTICE && rest.iter().all(|r| *r == Some(0))
+        }
+        _ => false,
+    }
+}
+
 const NOTICE_REASON: &str =
     "recorded under a notice before 1.2, which does not cover style measurement";
 
@@ -308,6 +324,11 @@ pub struct Writer {
     /// Names a style preview must never write (credit name, address local
     /// part). Private: never sent to the page.
     pub names: Vec<String>,
+    /// Some of the writer's measured captures were recorded under notice 1.2,
+    /// which promised that their names and signatures are never generated:
+    /// test generation refuses them (narrow refusal). False for the
+    /// maintainer's own ink and for writers under later notices only.
+    pub protected: bool,
 }
 
 /// The writers: the maintainer's own ink, then each contributor (consent
@@ -323,6 +344,7 @@ pub fn writers(ctx: &Context, private_root: &Path) -> Result<Vec<Writer>, String
             captures: Vec::new(),
             refusal: None,
             names: Vec::new(),
+            protected: false,
         });
     }
     let register = crate::consent::load(private_root)?;
@@ -342,10 +364,14 @@ pub fn writers(ctx: &Context, private_root: &Path) -> Result<Vec<Writer>, String
         let entries = &groups[&key];
         let mut captures = Vec::new();
         let mut reasons: Vec<&str> = Vec::new();
+        let mut protected = false;
         for e in entries {
             for f in &e.captures {
                 match entry_refusal(e, f) {
-                    None => captures.extend(f.capture_id().map(str::to_string)),
+                    None => {
+                        captures.extend(f.capture_id().map(str::to_string));
+                        protected |= e.notice.as_deref().is_some_and(notice_promises_names);
+                    }
                     Some(r) => reasons.push(r),
                 }
             }
@@ -381,6 +407,7 @@ pub fn writers(ctx: &Context, private_root: &Path) -> Result<Vec<Writer>, String
                     e.choices.name.clone().into_iter().chain(local)
                 })
                 .collect(),
+            protected,
         });
     }
     Ok(out)

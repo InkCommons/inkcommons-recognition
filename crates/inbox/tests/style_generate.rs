@@ -7,21 +7,28 @@ use inkcommons_inbox::style_generate::{
 use inkcommons_recognizer::{Ink, Point, Stroke};
 
 #[test]
-fn signatures_and_names_are_refused_ordinary_text_is_not() {
+fn signature_wording_and_own_names_are_refused_other_names_are_not() {
     let names = ["Camille Martin".to_string(), "c.martin".to_string()];
-    for text in [
-        "Jean Dupont",
-        "signature",
-        "Lu et approuvé",
-        "bonjour camille",
-        "merci, Martin",
-        "",
+    for (text, rule) in [
+        ("signature", "signature"),
+        ("Lu et approuvé", "signature"),
+        ("bon pour accord", "signature"),
+        ("signé le 3 mai", "signature"),
+        ("bonjour camille", "own name"),
+        ("merci, Martin", "own name"),
+        ("Camille Martin", "own name"),
+        ("C. Martin.", "own name"),
     ] {
-        assert!(refusal(text, &names).is_some(), "{text}");
+        let why = refusal(text, &names).unwrap_or_default();
+        assert!(why.contains(rule), "{text}: {why}");
     }
+    assert!(refusal("", &names).is_some());
     for text in [
         "le chat enseigne la lecture",
         "Bonjour à tous",
+        "Salut Antoine",
+        "Cher Paul, merci",
+        "Jean Dupont",
         "Le chat",
         "une martingale",
         "x",

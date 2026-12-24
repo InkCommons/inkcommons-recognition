@@ -507,7 +507,13 @@ read on the real dev set. Fidelity (b) is a guard, not a decision.
    preview or as private training data, never exported or published, and
    (d) with signatures refused: the text is refused when it matches a
    name, the contributor's credit name or a signature-like line. There is
-   no limit on the length of the text.
+   no limit on the length of the text. *Amended on 2026-12-24:* the maintainer
+   removed the text restriction of (d). The maintainer's own ink and
+   writers measured under a notice after 1.2 have none. Captures recorded
+   under notice 1.2 keep the promise that notice made ("signatures and
+   names are never generated"): for those writers only, explicit
+   signature wording and any word of their own names are refused. The
+   generic refusal of short capitalised name-like texts is gone.
 7. The participant notice needs a new purpose sentence before third-party
    contributors' profiles are used. The current notice (version 1.1) says
    trained models "produce no ink"; a style profile is used to produce

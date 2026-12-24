@@ -2098,7 +2098,7 @@ fn style_profiles_are_private_and_refused_without_a_covering_notice() {
     let listed = get(&r, "/api/style/writers").json();
     assert_eq!(listed["writers"][0]["profile"]["samples"], 2);
 
-    // Test generation: in memory, names and signatures refused.
+    // Test generation: in memory, no text restriction for the maintainer's own ink.
     let generate = |text: &str| {
         let origin = format!("http://{}", r.addr);
         let body = json!({"writer": "own", "text": text, "seed": 2}).to_string();
@@ -2114,16 +2114,11 @@ fn style_profiles_are_private_and_refused_without_a_covering_notice() {
             body.as_bytes(),
         )
     };
-    for refused in ["Jean Dupont", "merci QUÏLL", "signature"] {
-        let reply = generate(refused);
-        assert_eq!(reply.status, 422, "{refused}");
-        // Neither the name nor the text is echoed.
-        let body = reply.body.to_lowercase();
-        assert!(
-            !body.contains("quill") && !body.contains("dupont"),
-            "{body}"
-        );
+    for allowed in ["Jean Dupont", "merci Quill", "signature", "Salut Antoine"] {
+        let reply = generate(allowed);
+        assert_eq!(reply.status, 200, "{allowed}: {}", reply.body);
     }
+    assert!(!listed["writers"][0]["protected"].as_bool().unwrap());
     let preview = generate("le chat dort");
     assert_eq!(preview.status, 200, "{}", preview.body);
     let p = preview.json();
@@ -2170,6 +2165,71 @@ fn style_profiles_are_private_and_refused_without_a_covering_notice() {
     let none = style_post(&r, w["id"].as_str().unwrap(), true);
     assert_eq!(none.status, 422, "{}", none.body);
     assert!(none.body.contains("no training-routed sample"));
+}
+
+/// Test generation for a contributor: notice 1.2 promised that their names and
+/// signatures are never generated, later notices make no such promise.
+#[test]
+fn only_writers_under_notice_1_2_keep_the_name_and_signature_refusal() {
+    for (notice, protected) in [("1.2", true), ("1.3", false)] {
+        let zips = [words_zip_texts(["soleil", "nuage"])];
+        let (r, _) = start_filed_ids(&format!("srv-names-{notice}"), &zips, |app, ids| {
+            let other = inkcommons_inbox::store::open(&app.ctx, &ids[0]).unwrap();
+            let sender = inkcommons_inbox::consent::Sender::new(
+                Some("camille.martin@example.org"),
+                Some("2026-01-02"),
+                None,
+                Some(notice),
+            )
+            .unwrap();
+            inkcommons_inbox::consent::record(&app.ctx, &other.sha256, &sender, "test").unwrap();
+        });
+        let writers = get(&r, "/api/style/writers").json();
+        let w = &writers["writers"][0];
+        assert_eq!(w["protected"], protected, "{writers}");
+        let id = w["id"].as_str().unwrap().to_string();
+        stored_style_profile(&r.root, &id, 0.2);
+        let generate = |text: &str| {
+            let origin = format!("http://{}", r.addr);
+            let body = json!({"writer": id, "text": text, "seed": 2}).to_string();
+            request(
+                &r,
+                "POST",
+                "/api/style/generate",
+                &proxied(&[
+                    ("Content-Type", "application/json"),
+                    ("Origin", &origin),
+                    ("X-CSRF-Token", &r.csrf),
+                ]),
+                body.as_bytes(),
+            )
+        };
+        // Other people's names are always allowed.
+        for allowed in ["Salut Antoine", "Cher Paul, merci", "Jean Dupont"] {
+            let reply = generate(allowed);
+            assert_eq!(reply.status, 200, "{notice} {allowed}: {}", reply.body);
+        }
+        let late = format!("{} et merci MARTIN", "le chat dort ".repeat(30));
+        for (text, rule) in [
+            ("bonjour Camille", "own name"),
+            ("Camille Martin", "own name"),
+            (late.as_str(), "own name"),
+            ("lu et approuvé", "signature"),
+        ] {
+            let reply = generate(text);
+            if protected {
+                assert_eq!(reply.status, 422, "{notice} {text}");
+                assert!(reply.body.contains(rule), "{}", reply.body);
+                let body = reply.body.to_lowercase();
+                assert!(
+                    !body.contains("camille") && !body.contains("martin"),
+                    "{body}"
+                );
+            } else {
+                assert_eq!(reply.status, 200, "{notice} {text}: {}", reply.body);
+            }
+        }
+    }
 }
 
 /// A tiny synthetic individual profile, stored as the page stores one.

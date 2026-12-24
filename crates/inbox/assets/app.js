@@ -98,7 +98,7 @@ const strings = {
     styleSummary: 'Input', samplesUsed: 'samples used', leftOut: 'left out', alignmentOutcome: 'alignment',
     savedPrivately: 'saved privately on the server',
     testGeneration: 'Test generation', generate: 'Generate', textLabel: 'Text', seedLabel: 'Seed',
-    previewNote: 'Preview only: held in memory, never saved or exported. Signatures and names are refused.',
+    previewNote: 'Preview only: held in memory, never saved or exported. No text restriction.', previewNoteProtected: 'Preview only: held in memory, never saved or exported. This writer\'s names and signatures are refused (notice 1.2).',
     previewCaption: 'Preview (engine in the writer\'s style)', fallbackLetters: 'School model, no letter template', realCaption: 'A training sample of this writer',
   },
   fr: {
@@ -196,7 +196,7 @@ const strings = {
     styleSummary: 'Entrées', samplesUsed: 'échantillons utilisés', leftOut: 'écartés', alignmentOutcome: 'alignement',
     savedPrivately: 'enregistré en privé sur le serveur',
     testGeneration: 'Génération de test', generate: 'Générer', textLabel: 'Texte', seedLabel: 'Graine',
-    previewNote: 'Aperçu seulement : gardé en mémoire, jamais enregistré ni exporté. Signatures et noms refusés.',
+    previewNote: 'Aperçu seulement : gardé en mémoire, jamais enregistré ni exporté. Aucune restriction de texte.', previewNoteProtected: 'Aperçu seulement : gardé en mémoire, jamais enregistré ni exporté. Noms et signatures de ce scripteur refusés (notice 1.2).',
     previewCaption: 'Aperçu (moteur dans le style du scripteur)', fallbackLetters: 'Modèle scolaire, sans gabarit de lettre', realCaption: 'Un échantillon d’entraînement de ce scripteur',
   },
 };
@@ -378,6 +378,9 @@ function pager(target, page, pages, href) {
 
 let styleWriter = null;
 let styleProfile = null;
+// Writers measured under notice 1.2: their names and signatures are refused.
+const styleProtected = new Set();
+let styleWritersSeen = false;
 
 function writerName(w) {
   return w.own ? t('ownInk') : `${t('contributor')} ${w.id}`;
@@ -388,7 +391,10 @@ async function styleList() {
   const data = await api('api/style/writers', { headers: headers() });
   const body = $('style-list').tBodies[0];
   body.replaceChildren();
+  styleProtected.clear();
+  styleWritersSeen = true;
   for (const w of data.writers) {
+    if (w.protected) styleProtected.add(w.id);
     const row = body.insertRow();
     const name = cell(row, '');
     if (w.refusal) {
@@ -417,6 +423,16 @@ async function stylePage(id) {
   $('style-generate').hidden = true;
   $('style-preview').replaceChildren();
   $('style-compute').textContent = t('compute');
+  if (!styleWritersSeen) {
+    const data = await api('api/style/writers', { headers: headers() }).catch(() => ({ writers: [] }));
+    for (const w of data.writers) if (w.protected) styleProtected.add(w.id);
+    styleWritersSeen = true;
+  }
+  const note = document.querySelector('#style-generate [data-i18n^="previewNote"]');
+  if (note) {
+    note.dataset.i18n = styleProtected.has(id) ? 'previewNoteProtected' : 'previewNote';
+    note.textContent = t(note.dataset.i18n);
+  }
   try {
     styleProfile = await api(`api/style/profile?writer=${encodeURIComponent(id)}`, { headers: headers() });
     drawStats($('style-body'), styleProfile);

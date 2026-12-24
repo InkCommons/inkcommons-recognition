@@ -6,7 +6,8 @@
 //! own ink measures like the profile.
 //!
 //! The result is a preview held in memory: never written, never exported.
-//! Signatures, names and the credit name are refused.
+//! No text restriction, except the narrow refusal of [`refusal`] for writers
+//! measured under notice 1.2.
 use inkcommons_graphometry::engine::ink_of;
 pub use inkcommons_graphometry::engine::{fit, Fitted};
 use inkcommons_recognizer::Ink;
@@ -35,9 +36,15 @@ const PARTICLES: [&str; 18] = [
     "al", "bin", "ben", "st",
 ];
 
-/// Why a text may not be generated in a writer's style, if it may not:
-/// signature wording, a capitalised name-like text, or any word of the
-/// writer's names (credit name, address local part, configured names).
+/// Why a text may not be generated in the style of a writer measured under
+/// notice 1.2, if it may not. That notice promised that their signatures and
+/// names are never generated, so this narrow refusal covers only explicit
+/// signature wording and any word of the writer's own names (credit name,
+/// address local part); a text made only of their name is one of those.
+/// Other people's names and ordinary capitalised words are allowed. Other
+/// writers, and the maintainer's own ink, have no text restriction.
+///
+/// The reason says which rule applied and never echoes the name or the text.
 pub fn refusal(text: &str, names: &[String]) -> Option<String> {
     let text_words = words(text);
     if text_words.is_empty() {
@@ -47,6 +54,7 @@ pub fn refusal(text: &str, names: &[String]) -> Option<String> {
     for phrase in [
         "signature",
         "signe",
+        "signee",
         "lu et approuve",
         "bon pour accord",
         "signed",
@@ -54,7 +62,9 @@ pub fn refusal(text: &str, names: &[String]) -> Option<String> {
         "paraphe",
     ] {
         if joined.contains(&format!(" {phrase} ")) {
-            return Some("signatures are never generated in a writer's style".into());
+            return Some(
+                "signature wording is refused for this writer (notice 1.2 promise)".into(),
+            );
         }
     }
     let letters_only = |s: &str| -> Vec<String> {
@@ -73,20 +83,11 @@ pub fn refusal(text: &str, names: &[String]) -> Option<String> {
             .filter(|p| p.chars().count() >= 2 && !PARTICLES.contains(&p.as_str()));
         for part in parts {
             if text_letters.contains(&part) {
-                return Some("the writer's name is never generated in their style".into());
+                return Some(
+                    "the writer's own name is refused for this writer (notice 1.2 promise)".into(),
+                );
             }
         }
-    }
-    // Two to four capitalised words and nothing else looks like a name.
-    let raw: Vec<&str> = text.split_whitespace().collect();
-    if (2..=4).contains(&raw.len())
-        && raw.iter().all(|w| {
-            let mut c = w.chars();
-            c.next().is_some_and(char::is_uppercase)
-                && c.all(|c| c.is_alphabetic() || c == '-' || c == '.')
-        })
-    {
-        return Some("a text that looks like a name or a signature is refused".into());
     }
     None
 }
