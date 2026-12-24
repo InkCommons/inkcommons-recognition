@@ -321,6 +321,7 @@ dependencies = [
  "inkcommons-cursive",
  "inkcommons-eval",
  "inkcommons-gesture",
+ "inkcommons-graphometry",
  "inkcommons-inkml",
  "inkcommons-math",
  "inkcommons-recognizer",

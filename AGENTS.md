@@ -81,6 +81,8 @@ cargo run -p inkcommons-eval -- multiline-recognize corpus out --model model.saf
 cargo run -p inkcommons-corpora -- convert --format multiline-capture --input DIR --dataset inkcommons-volunteer-multiline --out NEW_DIR   # multi-line capture ZIPs to a corpus
 cargo run -p inkcommons-eval -- math-regions pairs/ context/ corpus test --truth-lines   # page maths regions against truth formulas
 cargo run -p inkcommons-fixtures   # regenerate eval/fixtures/
+cargo run -p inkcommons-synth --bin inksynth -- population-profile --corpus C1 --corpus C2 --model DIR --out FILE   # PluColl training population for the style sampler (docs/data/style-sampler.md)
+cargo run -p inkcommons-synth --bin inksynth -- style-diversity --config A.toml --config B.toml --out FILE.json   # diversity of sampled writers (docs/data/style-sampler.md)
 cargo run -p inkcommons-inbox -- ingest a.zip      # check, classify and file capture ZIPs (docs/data/ingest.md)
 cargo build -p inkcommons-recognizer -p inkcommons-inkml --target wasm32-unknown-unknown
 ```
