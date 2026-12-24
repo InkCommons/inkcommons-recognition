@@ -91,3 +91,28 @@ fn fitted_global_parameters_reproduce_a_synthetic_writer() {
     assert!(preview["ink"]["strokes"].as_array().unwrap().len() > 1);
     assert!((preview["fitted"]["slant"].as_f64().unwrap() - 0.35).abs() < 0.05);
 }
+
+#[test]
+fn name_matching_ignores_case_accents_digits_and_particles() {
+    let names = ["Zoé de La Fontaine".to_string(), "li.wu42".to_string()];
+    for text in [
+        "merci ZOE",
+        "la fontaine est froide",
+        "bonjour li",
+        "WU et moi",
+    ] {
+        let why = refusal(text, &names).unwrap_or_default();
+        assert!(why.contains("name"), "{text}: {why}");
+        // The reason never echoes the name or the text.
+        for n in ["zo", "Zo", "fontaine", "Fontaine", "li", "wu"] {
+            assert!(
+                !why.to_lowercase().split(' ').any(|w| w == n.to_lowercase()),
+                "{why}"
+            );
+        }
+    }
+    // Particles alone, and words that merely contain a name, are allowed.
+    for text in ["le chat de la voisine", "une lime", "zoologie"] {
+        assert_eq!(refusal(text, &names), None, "{text}");
+    }
+}

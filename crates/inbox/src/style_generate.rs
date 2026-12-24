@@ -256,6 +256,12 @@ fn words(text: &str) -> Vec<String> {
         .collect()
 }
 
+/// Name particles that are also ordinary words: never matched on their own.
+const PARTICLES: [&str; 18] = [
+    "de", "du", "des", "la", "le", "les", "van", "von", "der", "den", "di", "da", "del", "el",
+    "al", "bin", "ben", "st",
+];
+
 /// Why a text may not be generated in a writer's style, if it may not:
 /// signature wording, a capitalised name-like text, or any word of the
 /// writer's names (credit name, address local part, configured names).
@@ -278,9 +284,22 @@ pub fn refusal(text: &str, names: &[String]) -> Option<String> {
             return Some("signatures are never generated in a writer's style".into());
         }
     }
+    let letters_only = |s: &str| -> Vec<String> {
+        fold(s)
+            .split(|c: char| !c.is_alphabetic())
+            .filter(|w| !w.is_empty())
+            .map(str::to_string)
+            .collect()
+    };
+    let text_letters = letters_only(text);
     for name in names {
-        for part in words(name).into_iter().filter(|p| p.chars().count() >= 3) {
-            if text_words.contains(&part) {
+        // Name tokens of two letters or more, digits and punctuation split off
+        // (an address local part such as `j.dupont42`), particles left out.
+        let parts = letters_only(name)
+            .into_iter()
+            .filter(|p| p.chars().count() >= 2 && !PARTICLES.contains(&p.as_str()));
+        for part in parts {
+            if text_letters.contains(&part) {
                 return Some("the writer's name is never generated in their style".into());
             }
         }
