@@ -65,7 +65,48 @@ pub struct StyleConfig {
     /// Mixture only: probability that a writer comes from the population.
     #[serde(default)]
     pub population_share: f64,
+    /// Which letter forms of the population profile a writer may use.
+    #[serde(default)]
+    pub letter_forms: LetterForms,
     pub prior: Prior,
+}
+
+/// Letter forms taken from the population profile (the allograph bank of the
+/// random prior and a population group's forms). Their rendering on the
+/// pinned engine is not coherent yet (letters overlap around own-structure
+/// glyphs, entry and exit ligatures are kept in the letter spans), so the
+/// default keeps none: writers then use the forms of their school hand.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum LetterForms {
+    /// No profile letter form.
+    #[default]
+    None,
+    /// Only forms drawn over the school glyph's structure.
+    SchoolStructure,
+    /// Every form, own-structure ones included.
+    All,
+}
+
+impl LetterForms {
+    /// The forms of `letters` this setting keeps; letters left without a
+    /// form are dropped.
+    pub fn keep(self, letters: BTreeMap<char, Vec<Allograph>>) -> BTreeMap<char, Vec<Allograph>> {
+        letters
+            .into_iter()
+            .filter_map(|(ch, forms)| {
+                let forms: Vec<_> = forms
+                    .into_iter()
+                    .filter(|a| match self {
+                        LetterForms::None => false,
+                        LetterForms::SchoolStructure => !a.own_structure,
+                        LetterForms::All => true,
+                    })
+                    .collect();
+                (!forms.is_empty()).then_some((ch, forms))
+            })
+            .collect()
+    }
 }
 
 /// Connection level of a random writer: print-like, mixed or cursive, with
@@ -220,6 +261,27 @@ pub struct StyledWriter {
 }
 
 impl StyledWriter {
+    /// Engine ink of `text` by this writer with the neutral profile: the
+    /// reference of the coherence checks (crate::coherence).
+    pub fn layout_neutral(&self, text: &str, seed: u64) -> Result<Vec<PenPoint>, LayoutError> {
+        layout_school_styled(
+            text,
+            seed,
+            &self.pen,
+            &self.french,
+            &self.features,
+            &self.writer,
+            MarkSchedule::default(),
+            &StyleProfile::NEUTRAL,
+        )
+        .map(|g| g.points)
+    }
+
+    /// The profile's ascender and descender stretch.
+    pub fn stretch(&self) -> (f64, f64) {
+        (self.profile.global.ascender, self.profile.global.descender)
+    }
+
     /// Engine ink of `text` in this writer's style. A character the writer's
     /// forms cannot draw falls back to the hand's forms, then to the
     /// neutral style; the first error is returned if both fail.
@@ -326,12 +388,25 @@ pub fn draw(cfg: &StyleConfig, population: Option<&Population>, seed: u64) -> St
         Source::Random => false,
         Source::Mixture => rng.f64() < cfg.population_share,
     };
-    let writer = match (from_population, population) {
+    let mut writer = match (from_population, population) {
         (true, Some(p)) => draw_population(p, &mut rng, seed),
         _ => draw_random(&cfg.prior, population, &mut rng, seed),
     };
+    // Filtered after drawing, so the setting changes no other draw.
+    let letters = std::mem::take(&mut writer.profile.letters);
+    writer.profile.letters = cfg.letter_forms.keep(letters);
+    writer.record["letter_forms"] = json!(cfg.letter_forms);
+    writer.record["profile_letters"] = json!(writer.profile.letters.len());
     debug_assert!(writer.profile.valid());
     writer
+}
+
+/// A school hand of `seed` with the neutral style: the fallback of a sample
+/// whose styled writers all failed the coherence checks.
+pub fn school(seed: u64) -> StyledWriter {
+    let mut w = draw_school(&mut Rng::with_seed(seed ^ 0x6d32_3132_7363_686f), seed);
+    w.record["fallback"] = json!(true);
+    w
 }
 
 /// A school hand with its own pen and the neutral style.

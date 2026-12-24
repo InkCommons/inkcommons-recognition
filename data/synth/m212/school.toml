@@ -77,3 +77,18 @@ print_rate = [0.0, 0.25]
 mixed_rate = [0.3, 0.75]
 cursive_rate = [0.8, 1.0]
 pair_sd = 0.15
+
+# Coherence checks of every sample (crates/synth/src/coherence.rs,
+# docs/data/style-sampler.md), the same in every M2.12 pool. A failing
+# sample is drawn again with a new layout seed (and a new styled writer),
+# at most 8 times; then a styled sample falls back to a school hand with
+# the neutral profile. Thresholds set on 1,500 synthetic samples of each
+# pool so that the current engine (control) loses about 1 % or less to
+# each check; needs --read-model (the M2.9 preview, greedy reading).
+[coherence]
+max_overlap = 0.5
+max_body_cv = 0.40
+ascender = [0.6, 1.6]
+descender = [0.6, 1.6]
+max_read_cer = 0.5
+max_attempts = 8

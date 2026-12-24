@@ -45,19 +45,35 @@ fn rows(dir: &Path) -> BTreeMap<u64, (String, String, Value)> {
     out
 }
 
+/// A copy of an M2.12 configuration without its `[coherence]` section (the
+/// read-back model is not in the repository), written under `base`.
+fn unchecked(base: &Path, name: &str) -> String {
+    let text = fs::read_to_string(format!("../../data/synth/m212/{name}.toml")).unwrap();
+    let (head, _) = text
+        .split_once("\n[coherence]")
+        .expect("a [coherence] section");
+    let path = base.join(format!("{name}.toml"));
+    fs::write(&path, head).unwrap();
+    path.to_str().unwrap().to_owned()
+}
+
 #[test]
 fn a_random_styled_pool_pairs_with_the_control_and_is_reproducible() {
     let base = Path::new("../../data/generated").join(format!("style-{}", std::process::id()));
     fs::create_dir_all(&base).unwrap();
-    let control = "../../data/synth/m212/control.toml";
-    let random = "../../data/synth/m212/random.toml";
+    // Coherence checks need the read-back model.
+    let checked = run(&base.join("x"), "../../data/synth/m212/random.toml", &[]);
+    assert!(!checked.status.success());
+    assert!(String::from_utf8_lossy(&checked.stderr).contains("--read-model"));
+    let control = &unchecked(&base, "control");
+    let random = &unchecked(&base, "random");
     let (c, r, r2) = (base.join("c"), base.join("r"), base.join("r2"));
     for (out, config) in [(&c, control), (&r, random), (&r2, random)] {
         let o = run(out, config, &[]);
         assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
     }
     // A population source needs a population file.
-    let population = "../../data/synth/m212/population.toml";
+    let population = &unchecked(&base, "population");
     assert!(!run(&base.join("p"), population, &[]).status.success());
     let (rc, rr) = (rows(&c), rows(&r));
     let manifest = |d: &Path| -> Value {

@@ -1,6 +1,7 @@
 //! Generate local, labelled synthetic InkML and images.
 mod augment;
 mod capture;
+mod coherence;
 mod config;
 mod delayed;
 mod formula;
@@ -35,7 +36,7 @@ type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 const DEFAULT: &str = include_str!("../../../data/synth/default.toml");
 pub(crate) const TEXTS: &str = include_str!("../../../data/texts.toml");
 const RECIPE: &str = include_str!("../../../data/synth/recipe.toml");
-const USAGE: &str = "inksynth --out data/generated/<name> [--config FILE] [--texts FILE | --tiny] [--seed N] [--limit N] [--exclude-nluk-tokens FILE] [--population FILE]
+const USAGE: &str = "inksynth --out data/generated/<name> [--config FILE] [--texts FILE | --tiny] [--seed N] [--limit N] [--exclude-nluk-tokens FILE] [--population FILE] [--read-model DIR]
 inksynth images --out data/generated/<name> [same corpus options] [--lines 1..16] [--ruling seyes|lined|squared|small-squares|plain] [--capture clean|scan|photo]
 inksynth build-texts --raw DIR --recipe FILE --out FILE [--config FILE]
 inksynth build-special --texts FILE --exclude-nluk-tokens FILE --out FILE [--seed N]
@@ -54,6 +55,7 @@ struct Options {
     limit: Option<usize>,
     nluk: Option<PathBuf>,
     population: Option<PathBuf>,
+    read_model: Option<PathBuf>,
     images: Option<images::Options>,
 }
 
@@ -107,6 +109,7 @@ fn main() -> Result<()> {
             "--limit" => opts.limit = Some(value()?.parse()?),
             "--exclude-nluk-tokens" => opts.nluk = Some(PathBuf::from(value()?)),
             "--population" => opts.population = Some(PathBuf::from(value()?)),
+            "--read-model" => opts.read_model = Some(PathBuf::from(value()?)),
             "--help" | "-h" => {
                 println!("{USAGE}");
                 return Ok(());
@@ -219,6 +222,33 @@ fn generate(
     if cfg.style.is_none() && population.is_some() {
         return Err("--population needs a [style] section".into());
     }
+    // The model that reads every sample back for the coherence checks.
+    let reader = match (&cfg.coherence, &opts.read_model) {
+        (Some(_), Some(dir)) => {
+            let weights = fs::read(dir.join("model.safetensors"))?;
+            let model = inkcommons_recognizer::CtcRecognizer::from_bytes(
+                &weights,
+                &fs::read(dir.join("model.alphabet.txt"))?,
+            )?;
+            Some((model, hex::encode(Sha256::digest(&weights))))
+        }
+        (Some(_), None) => return Err("a [coherence] section needs --read-model DIR".into()),
+        (None, Some(_)) => return Err("--read-model needs a [coherence] section".into()),
+        (None, None) => None,
+    };
+    let options = inkcommons_recognizer::Options::default();
+    let read = |ink: &inkcommons_recognizer::Ink| {
+        reader
+            .as_ref()
+            .and_then(|(m, _)| m.recognize_greedy(ink, &options).ok())
+            .and_then(|r| r.candidates.first().map(|c| c.text.clone()))
+            .unwrap_or_default()
+    };
+    let checker = cfg.coherence.as_ref().map(|thresholds| Checker {
+        thresholds,
+        read: &read,
+    });
+    let mut tally = coherence::Tally::default();
     // A capital first letter may only use capitals the register already has.
     let capitals: BTreeSet<char> = lists
         .source
@@ -256,6 +286,7 @@ fn generate(
             capitals: &capitals,
             style: cfg.style.as_ref(),
             population: population.as_ref(),
+            check: checker.as_ref(),
         };
         let group = format!("{}/{}", source.splits()[split].0, source.language);
         let bucket = match buckets.entry(group.clone()) {
@@ -309,6 +340,9 @@ fn generate(
         if let Some(variants) = &first.variants {
             row["variants"] = json!(variants);
         }
+        if let Some(outcome) = &first.outcome {
+            tally.add(outcome);
+        }
         writeln!(bucket.index, "{row}")?;
         bucket.count += 1;
     }
@@ -333,6 +367,9 @@ fn generate(
             "population_sha256": population.as_ref().map(|p| &p.sha256),
             "writer": "a fresh writer per word or line (per page for images), drawn from the sample seed",
         });
+    }
+    if let (Some(t), Some((_, sha))) = (&cfg.coherence, &reader) {
+        manifest["coherence"] = tally.record(t, sha);
     }
     if let Some(path) = nluk {
         manifest["exclude_nluk_tokens"] = json!({"path": path, "sha256": texts::NLUK_SHA256});
@@ -375,6 +412,8 @@ struct Sample {
     writer_seed: u64,
     unit: &'static str,
     variants: Option<Vec<&'static str>>,
+    /// Coherence checks, when the configuration has a [coherence] section.
+    outcome: Option<coherence::Outcome>,
 }
 
 /// Prompt source of a sample, and the capitals its register already has.
@@ -384,6 +423,32 @@ struct Register<'a> {
     capitals: &'a BTreeSet<char>,
     style: Option<&'a style::StyleConfig>,
     population: Option<&'a population::Population>,
+    check: Option<&'a Checker<'a>>,
+}
+
+/// Coherence checks of a corpus: thresholds and the model that reads back.
+struct Checker<'a> {
+    thresholds: &'a coherence::Thresholds,
+    read: &'a dyn Fn(&inkcommons_recognizer::Ink) -> String,
+}
+
+/// Seed of attempt `k` of a sample, from its first seed (k = 0 keeps it).
+fn attempt_seed(seed: u64, k: usize) -> u64 {
+    if k == 0 {
+        seed
+    } else {
+        let mut rng = Rng::with_seed(seed ^ (k as u64).wrapping_mul(0x9e37_79b9_7f4a_7c15));
+        rng.u64(..)
+    }
+}
+
+/// The draws of a sample from the corpus stream, made once whatever the
+/// number of attempts, so a corpus has the prompts of earlier versions.
+struct Drawn<'a> {
+    unit: &'static str,
+    text: &'a str,
+    writer_seed: u64,
+    aug_seed: u64,
 }
 
 fn sample(
@@ -394,20 +459,13 @@ fn sample(
     rng: &mut Rng,
     same_writer: Option<u64>,
 ) -> Result<Sample> {
-    let Register {
-        source,
-        tiny,
-        capitals,
-        style: style_cfg,
-        population,
-    } = *register;
-    let (_, pool) = source.splits()[split];
+    let (_, pool) = register.source.splits()[split];
     let (unit, prompts) = if rng.f64() < cfg.word_probability {
         ("word", &pool.words)
     } else {
         ("line", &pool.lines)
     };
-    let text = if tiny {
+    let text = if register.tiny {
         &prompts[0]
     } else {
         rng.choice(prompts).unwrap()
@@ -423,10 +481,102 @@ fn sample(
     // A styled writer is fresh per sample (its seed derived from the layout
     // seed) or shared by a page. Drawing it takes nothing from `rng`, so a
     // styled corpus has the prompts of the unstyled corpus of the same seed.
-    let styled = style_cfg.map(|s| {
-        let style_seed = same_writer.unwrap_or(seed.rotate_left(29) ^ 0x7374_796c_6564);
-        style::draw(s, population, style_seed)
-    });
+    let style_seed = same_writer.unwrap_or(seed.rotate_left(29) ^ 0x7374_796c_6564);
+    // Layout does not draw from `rng`, so drawing this seed now keeps every
+    // corpus identical to earlier generator versions.
+    let aug_seed = rng.u64(..);
+    let drawn = Drawn {
+        unit,
+        text,
+        writer_seed,
+        aug_seed,
+    };
+    let Some(check) = register.check else {
+        let styled = register
+            .style
+            .map(|s| style::draw(s, register.population, style_seed));
+        return Ok(attempt(cfg, hand, register, &drawn, seed, styled)?.0);
+    };
+    // Draw again (new layout seed, new styled writer) until the sample is
+    // coherent; after the last attempt a styled sample falls back to a
+    // school hand with the neutral profile, an unstyled one to its first
+    // attempt. The first attempt is the sample of an unchecked corpus.
+    let t = check.thresholds;
+    let mut outcome = coherence::Outcome::default();
+    for k in 0..=t.max_attempts {
+        let last = k == t.max_attempts;
+        let seed_k = attempt_seed(
+            seed,
+            if last && register.style.is_none() {
+                0
+            } else {
+                k
+            },
+        );
+        let styled = register.style.map(|s| {
+            if last {
+                style::school(attempt_seed(style_seed, k))
+            } else {
+                style::draw(s, register.population, attempt_seed(style_seed, k))
+            }
+        });
+        let (mut s, laid, ink, text) =
+            attempt(cfg, hand, register, &drawn, seed_k, styled.clone())?;
+        let neutral = styled.as_ref().map(|w| {
+            (
+                w.layout_neutral(&text, seed_k).unwrap_or_default(),
+                w.stretch(),
+            )
+        });
+        let mut m = coherence::measure(
+            &text,
+            &laid,
+            neutral.as_ref().map(|(p, s)| (p.as_slice(), *s)),
+        );
+        m.read_cer = Some(coherence::cer(&text, &(check.read)(&ink)));
+        let failed = m.failed(t);
+        if failed.is_empty() || last {
+            outcome.fallback = last;
+            outcome.measures = m;
+            let record = outcome.record();
+            s.xml = profile::update(&s.xml, |p| {
+                let mut source: serde_json::Value =
+                    serde_json::from_str(p.source.as_deref().unwrap_or("{}")).unwrap_or_default();
+                source["coherence"] = record;
+                p.source = Some(source.to_string());
+            })?;
+            s.outcome = Some(outcome);
+            return Ok(s);
+        }
+        outcome.rejected.push(failed);
+    }
+    unreachable!("the last attempt always returns")
+}
+
+/// One attempt at a sample: its InkML, the laid-out points (letter indices
+/// exact, before augmentation), the final ink and the text written.
+fn attempt(
+    cfg: &Config,
+    hand: FrenchHand,
+    register: &Register,
+    drawn: &Drawn,
+    seed: u64,
+    styled: Option<style::StyledWriter>,
+) -> Result<(
+    Sample,
+    Vec<inkcommons_cursive::PenPoint>,
+    inkcommons_recognizer::Ink,
+    String,
+)> {
+    let Register {
+        source, capitals, ..
+    } = *register;
+    let Drawn {
+        unit,
+        text,
+        writer_seed,
+        aug_seed,
+    } = *drawn;
     let (writer_seed, writer_id) = match &styled {
         Some(w) => (
             w.seed,
@@ -444,9 +594,6 @@ fn sample(
         (None, Some(t)) => augment::style(t, writer_seed),
         (None, None) => (FrenchStyle::default(), 1.0),
     };
-    // Layout does not draw from `rng`, so drawing this seed first keeps
-    // every corpus identical to earlier generator versions.
-    let aug_seed = rng.u64(..);
     let mut plan = cfg.robustness.as_ref().map(|r| r.plan(aug_seed));
     let mut delayed = cfg.delayed.as_ref().map(|d| d.plan(aug_seed));
     let shapes = delayed.as_ref().and_then(|d| d.features);
@@ -484,6 +631,7 @@ fn sample(
         Some(p) => p,
         None => layout(text, print).map_err(|e| format!("{text:?}: {e:?}"))?,
     };
+    let laid = points.clone();
     if let (Some(plan), Some(d)) = (delayed.as_mut(), &cfg.delayed) {
         if print {
             plan.features = None; // print-like letters take precedence
@@ -506,6 +654,7 @@ fn sample(
     if let Some(plan) = plan.as_mut() {
         points = plan.capture(points);
     }
+    let (ink, _) = inkcommons_graphometry::engine::ink_of(&points, 1.0);
     let xml = export_inkml(text, &points, hand.name(), seed, &source.language)
         .map_err(|e| format!("{text:?}: {e:?}"))?;
     // The profile API validates the engine's spans and changes provenance
@@ -533,7 +682,7 @@ fn sample(
         }
         p.source = Some(source.to_string());
     })?;
-    Ok(Sample {
+    let sample = Sample {
         xml,
         writer: writer_id,
         writer_seed,
@@ -547,7 +696,9 @@ fn sample(
                     .collect(),
             ),
         },
-    })
+        outcome: None,
+    };
+    Ok((sample, laid, ink, text.to_owned()))
 }
 
 #[cfg(test)]
@@ -628,5 +779,103 @@ mod tests {
             assert_eq!(s.valid.words, valid);
             assert_eq!(s.test.words, test);
         }
+    }
+
+    /// The M2.12 random-prior configuration and its thresholds.
+    fn checked_config() -> (Config, coherence::Thresholds) {
+        let cfg: Config =
+            toml::from_str(include_str!("../../../data/synth/m212/random.toml")).unwrap();
+        cfg.validate().unwrap();
+        let t = cfg.coherence.clone().unwrap();
+        (cfg, t)
+    }
+
+    #[test]
+    fn incoherent_samples_are_drawn_again_then_fall_back_to_a_school_hand() {
+        let (cfg, t) = checked_config();
+        let lists = texts::check_with(TEXTS, embedded_list).unwrap();
+        let capitals = BTreeSet::new();
+        // Reads nothing: a read-back CER of 1, every attempt fails.
+        let blind = |_: &inkcommons_recognizer::Ink| String::new();
+        let checker = Checker {
+            thresholds: &t,
+            read: &blind,
+        };
+        let register = Register {
+            source: &lists.source[0],
+            tiny: false,
+            capitals: &capitals,
+            style: cfg.style.as_ref(),
+            population: None,
+            check: Some(&checker),
+        };
+        let hand = FrenchHand::Traditionnelle;
+        let (mut a, mut b) = (Rng::with_seed(3), Rng::with_seed(3));
+        let s = sample(&cfg, hand, 0, &register, &mut a, None).unwrap();
+        let o = s.outcome.as_ref().unwrap();
+        assert_eq!(o.rejected.len(), t.max_attempts);
+        assert!(o.rejected.iter().all(|f| f.contains(&"read_cer")));
+        assert!(o.fallback);
+        let (_, p) = profile::read(&s.xml).unwrap();
+        let meta: serde_json::Value = serde_json::from_str(&p.source.unwrap()).unwrap();
+        assert_eq!(meta["style"]["sampler"], "school");
+        assert_eq!(meta["coherence"]["attempts"], t.max_attempts + 1);
+        // Same prompt and the same draws from the corpus stream as without
+        // checks, so every pool keeps its pairing with the control.
+        let plain = Register {
+            check: None,
+            ..register
+        };
+        let u = sample(&cfg, hand, 0, &plain, &mut b, None).unwrap();
+        assert_eq!(
+            profile::read(&u.xml).unwrap().1.truth,
+            profile::read(&s.xml).unwrap().1.truth
+        );
+        assert_eq!(a.u64(..), b.u64(..));
+    }
+
+    #[test]
+    fn a_coherent_sample_is_the_unchecked_one() {
+        let (cfg, mut t) = checked_config();
+        t.max_read_cer = 1.0;
+        let lists = texts::check_with(TEXTS, embedded_list).unwrap();
+        let capitals = BTreeSet::new();
+        let blind = |_: &inkcommons_recognizer::Ink| String::new();
+        let checker = Checker {
+            thresholds: &t,
+            read: &blind,
+        };
+        let register = Register {
+            source: &lists.source[0],
+            tiny: false,
+            capitals: &capitals,
+            style: cfg.style.as_ref(),
+            population: None,
+            check: Some(&checker),
+        };
+        let plain = Register {
+            check: None,
+            ..register
+        };
+        let mut tally = coherence::Tally::default();
+        for seed in 0..20 {
+            let hand = FrenchHand::Traditionnelle;
+            let s = sample(&cfg, hand, 0, &register, &mut Rng::with_seed(seed), None).unwrap();
+            let u = sample(&cfg, hand, 0, &plain, &mut Rng::with_seed(seed), None).unwrap();
+            let o = s.outcome.as_ref().unwrap();
+            tally.add(o);
+            if o.rejected.is_empty() {
+                assert_eq!(s.writer, u.writer, "seed {seed}");
+                let (_, p) = profile::read(&s.xml).unwrap();
+                let meta: serde_json::Value = serde_json::from_str(&p.source.unwrap()).unwrap();
+                assert_eq!(meta["coherence"]["attempts"], 1);
+            }
+        }
+        let record = tally.record(&t, "model");
+        assert_eq!(record["samples"], 20);
+        assert!(
+            record["rejection_rate"].as_f64().unwrap() <= 0.2,
+            "{record}"
+        );
     }
 }

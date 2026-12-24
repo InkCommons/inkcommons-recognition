@@ -40,6 +40,11 @@ hover_ms = [90.0, 225.0]
 
 [style]
 source = "random"
+# Profile letter forms stay off until their rendering is coherent (the
+# pinned engine keeps entry and exit ligatures in own-structure letters):
+# writers use the forms of their school hand. "school-structure" or "all"
+# only by a dated amendment of eval/thresholds/m2.12-styles.toml.
+letter_forms = "none"
 
 [style.prior]
 # School hand the writer starts from: uniform over Ecole, Anglaise 1900,
@@ -67,7 +72,8 @@ defer_marks = 0.5
 print_capitals = 0.4
 left_handed = 0.1
 # Share of letters in forms of the PluColl allograph bank (population
-# file); 0 without one.
+# file); 0 without one. Drawn, but no form is used while
+# [style] letter_forms = "none".
 bank_share = [0.0, 0.6]
 
 [style.prior.connect]
@@ -81,3 +87,18 @@ print_rate = [0.0, 0.25]
 mixed_rate = [0.3, 0.75]
 cursive_rate = [0.8, 1.0]
 pair_sd = 0.15
+
+# Coherence checks of every sample (crates/synth/src/coherence.rs,
+# docs/data/style-sampler.md), the same in every M2.12 pool. A failing
+# sample is drawn again with a new layout seed (and a new styled writer),
+# at most 8 times; then a styled sample falls back to a school hand with
+# the neutral profile. Thresholds set on 1,500 synthetic samples of each
+# pool so that the current engine (control) loses about 1 % or less to
+# each check; needs --read-model (the M2.9 preview, greedy reading).
+[coherence]
+max_overlap = 0.5
+max_body_cv = 0.40
+ascender = [0.6, 1.6]
+descender = [0.6, 1.6]
+max_read_cer = 0.5
+max_attempts = 8
