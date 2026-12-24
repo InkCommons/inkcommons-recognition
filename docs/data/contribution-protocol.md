@@ -20,6 +20,10 @@ for writers who tick its separate, optional box (see [credit and
 uses](#credit-and-uses)). Exclude commercial processing of personal data,
 tuning on the test set, writer identification, profiling, decisions about
 people and public release of volunteer ink, whatever the writer ticked.
+Profiling here means inferring anything about the person (identity,
+health, personality, age or any other trait) from their handwriting; the
+style measurement for private synthetic training data described below is
+not profiling.
 Generating handwriting in a contributor's style is allowed only privately,
 as synthetic training data, for a contributor who ticked training under
 notice 1.2 or later (ADR 0043). The style measurements and the generated
