@@ -1,6 +1,6 @@
 # Volunteer handwriting study · Information and consent
 
-Version 1.2 of 2026-12-24
+Version 1.3 of 2026-12-24
 
 **Controller** — Sébastien Celles, InkCommons maintainer, as a private
 individual. Contact: `s.celles+inkcommons@gmail.com`.
@@ -74,8 +74,7 @@ Samples used for training are no longer used to test those models.
 If you allow training, your handwriting may also be used to measure your
 style (size, slant, letter shapes, joins) so that synthetic training
 handwriting in a similar style can be generated privately; these
-measurements and generated texts are never published, and signatures and
-names are never generated.
+measurements and generated texts are never published.
 
 ## Where your data goes and for how long
 
@@ -138,7 +137,9 @@ I live and submitting my own handwriting.
 
 [Protocol and sources](contribution-protocol.md#primary-sources)
 
-Changes — 1.2 (2026-12-24): measuring your style to generate synthetic
-training handwriting privately, if you allow training. 1.1 (2026-12-20):
-three optional questions about how you learned to write (language,
+Changes — 1.3 (2026-12-24): the promise that signatures and names are
+never generated is removed from the style measurement sentence. 1.2
+(2026-12-24): measuring your style to generate synthetic training
+handwriting privately, if you allow training. 1.1 (2026-12-20): three
+optional questions about how you learned to write (language,
 country, hand). 1.0 (2026-12-20): first version.

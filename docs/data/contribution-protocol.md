@@ -3,9 +3,11 @@
 **Status: collection is open by e-mail** since the maintainer decision of
 2026-12-19 (see [collection by e-mail](#collection-by-e-mail)). The site
 has no server: writers export a ZIP on the capture or evaluation page and
-send it themselves. The participant notice is final, version 1.2 of
-2026-12-24 (1.0, plus the optional writer profile of ADR 0042 in 1.1 and
-the style measurement for training of ADR 0043 in 1.2), in
+send it themselves. The participant notice is final, version 1.3 of
+2026-12-24 (1.0, plus the optional writer profile of ADR 0042 in 1.1, the
+style measurement for training of ADR 0043 in 1.2, and in 1.3 the style
+measurement sentence without its promise that signatures and names are
+never generated), in
 [English](consent-en.md) and [French](consent-fr.md); the
 two versions are equivalent. The parts of this protocol about a receipt,
 an online withdrawal page and an intake server remain a draft for any
@@ -27,9 +29,11 @@ not profiling.
 Generating handwriting in a contributor's style is allowed only privately,
 as synthetic training data, for a contributor who ticked training under
 notice 1.2 or later (ADR 0043). The style measurements and the generated
-ink are never published, and signatures and names are never generated.
-Style measurement is covered by the training choice from notice 1.2;
-captures recorded under an earlier notice are never style-measured. Any
+ink are never published. Style measurement is covered by the training
+choice from notice 1.2; captures recorded under an earlier notice are
+never style-measured. Notice 1.2 also promised that signatures and names
+are never generated: captures recorded under notice 1.2 keep that
+promise, and their names and signatures are never generated. Any
 other new purpose needs a new review, notice and separate consent before
 use. Keep ordinary recognition
 local and independent of participation.
@@ -52,7 +56,7 @@ Adults only, in practice:
   even adults, since refusal may not feel free. Generic public links are
   fine.
 - **The register keeps the notice version.** File each ZIP with
-  `--notice 1.2` (or the version in force): the consent register records
+  `--notice 1.3` (or the version in force): the consent register records
   the notice version only when it is given. The declaration itself is the
   act of sending under that notice; the register never stores a date of
   birth or an identity document.

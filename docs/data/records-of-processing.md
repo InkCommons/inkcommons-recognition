@@ -1,7 +1,7 @@
 # Record of processing activities (GDPR Art. 30)
 
-Version 1.2 of 2026-12-24,
-matching [notice version 1.2](consent-en.md). The Art. 30(5) exemption for
+Version 1.3 of 2026-12-24,
+matching [notice version 1.3](consent-en.md). The Art. 30(5) exemption for
 small organisations does not apply, because the collection is not
 occasional. This public record holds nothing that the notice and the
 [protocol](contribution-protocol.md) do not already publish; hostnames,
@@ -17,7 +17,7 @@ representative, no joint controller.
 
 | Item | Entry |
 | --- | --- |
-| Purposes | Measure the accuracy of handwriting recognition (evaluation); train recognition models for writers who opt in; for the same writers, measure their handwriting style to generate private synthetic training ink (ADR 0043), never published, never signatures or names; manage consent, choices, credits and rights requests. |
+| Purposes | Measure the accuracy of handwriting recognition (evaluation); train recognition models for writers who opt in; for the same writers, measure their handwriting style to generate private synthetic training ink (ADR 0043), never published (for writers who consented under notice 1.2, never their names or signatures); manage consent, choices, credits and rights requests. |
 | Lawful basis | Consent, Art. 6(1)(a), for evaluation and training. Legal obligation, Art. 6(1)(c), for proof of consent and handling of requests (Arts. 7(1), 12–22). |
 | Data subjects | Adult volunteers, 18 or over, writing in their own hand. No children. |
 | Categories of data | Pen strokes (positions, order, timing, pressure where available), start and end times, prompt and transcription, page language, device category, input method and pointer type, paper shown, model readings, choices (uses, licence, credit) and an optional credit name; an optional writer profile (language and country in which the writer learned to write, writing hand: ADR 0042), reported only in groups of at least 5 writers; from the e-mail, the sender address, date and subject. No special categories sought; handwriting is not processed to identify anyone. |
