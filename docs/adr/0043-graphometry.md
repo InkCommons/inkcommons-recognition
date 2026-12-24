@@ -1,9 +1,9 @@
 # 0043 · Graphometry: measure a handwriting style and regenerate it
 
-- Status: proposed (the maintainer accepts it). Section 6, the privacy and
-  data rules, and the use of the maintainer's own ink were decided by the
-  maintainer on 2026-12-24. The file format of section 3 waits for the
-  maintainer's approval
+- Status: accepted (2026-12-24, maintainer decision). The maintainer
+  decided on 2026-12-24: the privacy and data rules of section 6, the use
+  of their own ink, the file format of section 3, and the conditions for
+  generating in one writer's style (rule 6)
 - Date: 2026-12-24
 - Task: M5.5 graphometry (ROADMAP), first slice in
   [#283](https://github.com/InkCommons/inkcommons-recognition/pull/283)
@@ -137,8 +137,9 @@ its version and invalidates profiles built with the old one.
 
 ### 3. Style profile file format (`inkcommons-style-profile`, version 1)
 
-*This format waits for the maintainer's approval. Neither the schema nor
-any tool that writes it is merged before that approval.*
+*Format approved by the maintainer on 2026-12-24, including the changes
+from the first draft (name, month-only date, estimates, coverage, roles,
+minimum counts).*
 
 One JSON object, stored as `PROFILE.json` or `PROFILE.json.gz`, with schema
 [`schema/style-profile.v1.json`](../../schema/style-profile.v1.json). The
@@ -498,15 +499,15 @@ read on the real dev set. Fidelity (b) is a guard, not a decision.
    specific person's handwriting: there is no "clone a signature" path,
    and inputs that look like signatures (a capture labelled as a
    signature, a single isolated name, ink without a matching prompt) are
-   refused before measurement. *Open point for the maintainer:* the deep
-   format and the writer page's test generation (section 9) do produce
-   ink in one writer's style. This ADR allows it only (a) inside the
+   refused before measurement. *Decided on 2026-12-24:* generating ink
+   in one writer's style (the writer page's test generation, section 9,
+   and private training data) is allowed only (a) inside the
    private backend, (b) for the writer's own training-routed captures,
    with a register entry that allows training, (c) as an in-memory
    preview or as private training data, never exported or published, and
-   (d) with the text of the preview checked: at most 200 characters, and
-   refused when it matches a name or the contributor's credit name, or
-   looks like a signature line.
+   (d) with signatures refused: the text is refused when it matches a
+   name, the contributor's credit name or a signature-like line. There is
+   no limit on the length of the text.
 7. The participant notice needs a new purpose sentence before third-party
    contributors' profiles are used. The current notice (version 1.1) says
    trained models "produce no ink"; a style profile is used to produce
