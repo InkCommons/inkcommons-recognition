@@ -1,7 +1,8 @@
 //! Frozen NLUK-210 word protocol for Zenodo 7894283. The two language
 //! views use different repetitions of the same bilingual prompt list. The
 //! M2.11 sessions view adds the other complete sessions of the train and
-//! valid writers as a separate corpus.
+//! valid writers as a separate corpus, and the M2.12 views the validation
+//! writers' training spellings and the test writers' later sessions.
 use super::{File, Set};
 use crate::{hash, output::partition, Corpus, Inputs, Point, Result};
 use serde_json::{json, Value};
@@ -230,6 +231,97 @@ pub fn convert_sessions(
     Ok(())
 }
 
+/// Keep the segments of `set` written with the prompts of `spellings` whose
+/// trajectory was never seen. Every word of the session (all 210 prompts)
+/// is hashed into `ink` first, so a later word repeating any earlier
+/// recording, of any prompt, is dropped. Returns the number dropped among
+/// the kept prompts.
+fn fresh_prompts(set: &mut Set, ink: &mut BTreeSet<String>, spellings: &str) -> Result<usize> {
+    let mut fresh = BTreeSet::new();
+    for s in &set.segments {
+        let (_, strokes) = set.select(&s.range)?;
+        if ink.insert(trajectory(&strokes)) {
+            fresh.insert(s.position);
+        }
+    }
+    select_prompts(set, spellings);
+    let before = set.segments.len();
+    set.segments.retain(|s| fresh.contains(&s.position));
+    Ok(before - set.segments.len())
+}
+
+/// Sessions of a writer split emitted by [`convert_m212`], and the prompts
+/// they keep: the validation writers' training spellings in every session
+/// (never emitted by NLUK v1 or the sessions view), the test writers' own
+/// spellings from session 3 on (sessions 1 and 2 are the v1 `en` and `nl`
+/// test views, already read).
+fn m212_view(split: &str, session: usize) -> Option<&'static str> {
+    match split {
+        "valid" => Some("train"),
+        "test" if session >= 2 => Some("test"),
+        _ => None,
+    }
+}
+
+/// M2.12 views of NLUK v1 (eval/thresholds/m2.12-styles.toml, amendment 1):
+/// `valid/en`, the 7 validation writers writing the 70 training spellings
+/// in sessions 1 to 5, a selection view never read; `test/en`, the 3 test
+/// writers' own 105 spellings in sessions 3 to 5, a test view never read.
+/// Training writers are skipped without being parsed. Words repeating an
+/// earlier recording are dropped (see [`fresh_prompts`]); a later session
+/// whose word blocks do not match the list is skipped whole.
+pub fn convert_m212(inputs: &mut Inputs, corpus: &mut Corpus, source: &mut Value) -> Result<()> {
+    let (writers, incomplete) = complete_sessions(inputs)?;
+    let mut ink = BTreeSet::new();
+    let mut counts = BTreeMap::new();
+    let (mut sessions, mut skipped, mut repeated) =
+        (BTreeMap::new(), BTreeMap::new(), BTreeMap::new());
+    for (writer, paths) in writers {
+        let split = partition(&corpus.writer_key(&writer));
+        if split == "train" {
+            continue;
+        }
+        for (session, path) in paths.iter().enumerate() {
+            let mut file = File {
+                nluk: true,
+                ..Default::default()
+            };
+            file.parse(path, inputs, corpus, false)?;
+            let set = &mut file.set;
+            if let Err(e) = validate(set, &writer, NLUK) {
+                if session == 0 {
+                    return Err(e);
+                }
+                *skipped.entry(split).or_insert(0usize) += 1;
+                continue;
+            }
+            let Some(spellings) = m212_view(split, session) else {
+                // Hashed only, so no emitted word repeats it.
+                for s in &set.segments {
+                    let (_, strokes) = set.select(&s.range)?;
+                    ink.insert(trajectory(&strokes));
+                }
+                continue;
+            };
+            *repeated.entry(split).or_insert(0usize) += fresh_prompts(set, &mut ink, spellings)?;
+            if set.segments.is_empty() {
+                continue;
+            }
+            for c in &mut set.components {
+                c.header.language = Some("en".into());
+            }
+            set.emit(corpus)?;
+            *sessions.entry(split).or_insert(0usize) += 1;
+            *counts.entry(split).or_insert(0usize) += set.segments.len();
+        }
+    }
+    source["protocol"] = json!({"id":"nluk-v1-m212","list_sha256":NLUK,"incomplete":incomplete,
+      "prompt_split":"as nluk-v1: SHA-256(1729:word), first 70 train, next 35 valid, last 105 test",
+      "views":"valid: validation writers, training spellings, sessions 1-5; test: test writers, test spellings, sessions 3-5; en; training writers not read",
+      "sessions":sessions,"words":counts,"skipped_sessions":skipped,"repeated_words_dropped":repeated});
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -319,5 +411,48 @@ mod tests {
             all.extend(labels);
         }
         assert_eq!(all.len(), 210);
+    }
+
+    #[test]
+    fn m212_views_keep_unread_sessions_and_prompts_only() {
+        // Validation writers: training spellings, every session.
+        assert_eq!(m212_view("valid", 0), Some("train"));
+        assert_eq!(m212_view("valid", 4), Some("train"));
+        // Test writers: sessions 1 and 2 are the v1 en and nl views.
+        assert_eq!(m212_view("test", 0), None);
+        assert_eq!(m212_view("test", 1), None);
+        assert_eq!(m212_view("test", 2), Some("test"));
+        assert_eq!(m212_view("train", 3), None);
+    }
+
+    #[test]
+    fn fresh_prompts_drop_repeats_of_any_earlier_word() {
+        let header = Header {
+            writer: "synthetic".into(),
+            hz: Some(100.),
+            channels: vec!["X".into(), "Y".into()],
+            ..Default::default()
+        };
+        // 210 words, word i drawn at (i, offset).
+        let session = |offset: usize| {
+            let mut set = Set::default();
+            for i in 0..210 {
+                set.segment(&format!(r#"WORD {i}-{i} OK "fake{i}""#))
+                    .unwrap();
+                set.pen(&header, true, &format!("{i} {offset}")).unwrap();
+            }
+            set
+        };
+        let mut ink = BTreeSet::new();
+        let mut first = session(0);
+        assert_eq!(fresh_prompts(&mut first, &mut ink, "train").unwrap(), 0);
+        assert_eq!(first.segments.len(), 70);
+        // A full repeat of the session keeps nothing, even for other prompts.
+        let mut again = session(0);
+        assert_eq!(fresh_prompts(&mut again, &mut ink, "test").unwrap(), 105);
+        assert!(again.segments.is_empty());
+        let mut new = session(1);
+        assert_eq!(fresh_prompts(&mut new, &mut ink, "test").unwrap(), 0);
+        assert_eq!(new.segments.len(), 105);
     }
 }
