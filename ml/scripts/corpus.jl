@@ -53,9 +53,11 @@ function require_training(id; register = REGISTER)
     return nothing
 end
 
-# Every registered source of a converted corpus (inkcorpus "sources"). inksynth
-# corpora list none; bundled converter fixtures are synthetic.
+# Every registered source of a corpus converted by inkcorpus (its "sources").
+# inksynth corpora list their prompt sources, not datasets; bundled converter
+# fixtures are synthetic.
 function require_training_sources(manifest; register = REGISTER)
+    get(manifest, "converter", nothing) == "inkcorpus" || return nothing
     for source in get(manifest, "sources", [])
         get(source, "synthetic", false) === true && startswith(source["id"], "fixture-") && continue
         require_training(source["id"]; register)

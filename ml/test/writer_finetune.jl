@@ -34,13 +34,17 @@ end
     @test !isnothing(training_refusal("no-such-dataset"))
     @test occursin("2026-12-24", training_refusal(WORDS_DATASET))
     @test_throws ErrorException require_training(WORDS_DATASET)
-    words = Dict("version" => 1, "sources" => [Dict("id" => WORDS_DATASET)])
+    words = Dict("version" => 1, "converter" => "inkcorpus", "sources" => [Dict("id" => WORDS_DATASET)])
     @test_throws ErrorException require_training_sources(words)
     @test_throws ErrorException indexes(mktempdir(), words)
-    @test isnothing(require_training_sources(Dict("sources" => [Dict("id" => "plucoll")])))
-    @test isnothing(require_training_sources(Dict("version" => 1)))
+    corpus(ids...) = Dict("converter" => "inkcorpus", "sources" => [Dict("id" => id) for id in ids])
+    @test isnothing(require_training_sources(corpus("plucoll")))
+    @test_throws ErrorException require_training_sources(corpus("plucoll", "inkcommons-volunteer-math"))
+    # inksynth manifests list prompt sources, not datasets.
+    synth = Dict("version" => 1, "sources" => [Dict("id" => "inkcommons-fr")])
+    @test isnothing(require_training_sources(synth))
     fixture = Dict("id" => "fixture-unipen", "synthetic" => true)
-    @test isnothing(require_training_sources(Dict("sources" => [fixture])))
+    @test isnothing(require_training_sources(Dict("converter" => "inkcorpus", "sources" => [fixture])))
 end
 
 @testset "Writer ink augmentation" begin
