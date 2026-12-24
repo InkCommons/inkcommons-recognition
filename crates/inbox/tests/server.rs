@@ -446,6 +446,15 @@ fn start_filed(
     zips: &[Vec<u8>],
     tweak: impl FnOnce(&mut App),
 ) -> (Running, Vec<String>) {
+    start_filed_ids(name, zips, |app, _| tweak(app))
+}
+
+/// As [`start_filed`], the tweak also seeing the filed capture ids.
+fn start_filed_ids(
+    name: &str,
+    zips: &[Vec<u8>],
+    tweak: impl FnOnce(&mut App, &[String]),
+) -> (Running, Vec<String>) {
     let ctx = context(name);
     let mut ids = Vec::new();
     for zip in zips {
@@ -458,7 +467,7 @@ fn start_filed(
     }
     let root = ctx.private_root.clone();
     let mut app = App::new(Serve::default(), ctx, TOKEN.into()).unwrap();
-    tweak(&mut app);
+    tweak(&mut app, &ids);
     let csrf = app.csrf.clone();
     let server = server::bind("127.0.0.1:0".parse().unwrap()).unwrap();
     let addr = server.server_addr().to_ip().unwrap();
@@ -738,11 +747,29 @@ fn routing_respects_contributor_uses_and_splits() {
     let effective = inkcommons_inbox::registry::effective(&reg);
     assert_eq!(effective.values().next().unwrap().len(), 2);
 
-    // Training allowed: train, then the test split blocks training until cleared.
+    // Training allowed by a volunteer: the dataset register still bars
+    // inkcommons-volunteer-words-v1 from training.
     let (r, ids) = start_filed(
-        "srv-route-train",
+        "srv-route-volunteer",
         &[words_zip(true, true, true, false)],
         |_| {},
+    );
+    let id = &ids[0];
+    let detail = get(&r, &format!("/api/capture?id={id}")).json();
+    assert_eq!(detail["allowed"]["train"], false);
+    let reason = detail["allowed"]["train_reason"].as_str().unwrap();
+    assert!(reason.contains("inkcommons-volunteer-words-v1"), "{reason}");
+    let train = route_post(&r, &serde_json::json!({"id": id, "route": "train"}));
+    assert_eq!(train.status, 403, "{}", train.body);
+    assert!(train.body.contains("prohibited"), "{}", train.body);
+    assert!(!r.root.join("registry.toml").exists());
+
+    // The maintainer's own ink, training allowed: train, then the test split
+    // blocks training until cleared.
+    let (r, ids) = start_filed_ids(
+        "srv-route-train",
+        &[words_zip(true, true, true, false)],
+        |app, ids| app.ctx.own_captures = ids.to_vec(),
     );
     let id = &ids[0];
     let ok = route_post(&r, &serde_json::json!({"id": id, "route": "train"}));

@@ -54,7 +54,7 @@ The page and the server check every decision against the capture:
 | Route | Allowed when |
 | --- | --- |
 | `eval` | the contributor ticked *evaluation* (`contributor.uses.evaluation`); the split is given explicitly |
-| `train` | the contributor ticked *training*; not for maths captures on a test or dev prompt list, nor for multi-line or held-out line captures, nor for samples whose text is that of a held-out test or dev prompt; not for samples currently in the `test` or `dev` split (clear them first) |
+| `train` | the contributor ticked *training*; not for volunteer words captures (dataset register, below); not for maths captures on a test or dev prompt list, nor for multi-line or held-out line captures, nor for samples whose text is that of a held-out test or dev prompt; not for samples currently in the `test` or `dev` split (clear them first) |
 | `exclude`, `clear` | always |
 
 - **Splits.** `eval-private` is the everyday private evaluation set. `test`
@@ -88,9 +88,20 @@ The page and the server check every decision against the capture:
   evaluation. The refusal names the sample and the prompt.
   `registry list --route train` also leaves such samples out, and says
   how many, if an older or hand-edited decision names them.
+- **Volunteer words never train.** A words capture not listed in
+  `own_captures` belongs to `inkcommons-volunteer-words-v1`, whose entry in
+  `data/datasets.toml` prohibits training (maintainer decision, 2026-12-24:
+  commercial processing of this collection's personal data is prohibited,
+  and InkCommons models must allow commercial use). Routing it to `train` is
+  refused whatever the contributor ticked, and `registry list --route train`
+  leaves out, and counts, older train routes of such captures. Evaluation
+  stays allowed. The check reads the register compiled into `inkinbox`
+  (`manifest::training_refusal`, [data policy](../data-policy.md)).
 - **The maintainer's own ink.** Captures listed in `own_captures` in the
   configuration ([ingest.md](ingest.md#configuration)) count as allowing
   evaluation and training, privately. They are never published.
+  Only they may join a training pool among words captures: list the
+  maintainer's captures there before routing them to `train`.
 
 ## Recording from the command line
 

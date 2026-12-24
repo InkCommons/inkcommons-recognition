@@ -409,11 +409,13 @@ fn allowed(l: &Loaded) -> Value {
         .map(|s| s.id.as_str())
         .collect();
     let train_reason = if !c.training {
-        Some("the contributor did not allow training")
+        Some("the contributor did not allow training".to_string())
+    } else if let Some(why) = registry::register_refusal(l) {
+        Some(why)
     } else if registry::reserved(c).is_some() {
-        Some("reserved test or dev prompt list")
+        Some("reserved test or dev prompt list".to_string())
     } else if !c.samples.is_empty() && sealed.len() == c.samples.len() {
-        Some("texts of held-out test or dev prompts: evaluation only")
+        Some("texts of held-out test or dev prompts: evaluation only".to_string())
     } else {
         None
     };
@@ -806,7 +808,13 @@ fn route(app: &App, req: &mut Request, user: &str) -> Reply {
     };
     match registry::decide(&app.ctx.private_root, &l, &request, user) {
         Ok(d) => json_reply(200, &json!({"decision": d})),
-        Err(e) if e.contains("did not allow") || e.contains("reserved") => error(403, &e),
+        Err(e)
+            if e.contains("did not allow")
+                || e.contains("reserved")
+                || e.starts_with("not for training") =>
+        {
+            error(403, &e)
+        }
         Err(e) => error(400, &e),
     }
 }

@@ -19,12 +19,18 @@ fn private_root(name: &str) -> PathBuf {
 }
 
 fn config(root: &Path) -> PathBuf {
+    config_own(root, &[])
+}
+
+/// A config listing `own` in `own_captures`: the maintainer's own ink.
+fn config_own(root: &Path, own: &[&str]) -> PathBuf {
     let path = root.join("ingest.toml");
     std::fs::write(
         &path,
         format!(
-            "private_root = \"{}\"\nrebuild_math = false\n",
-            root.join("private").display()
+            "private_root = \"{}\"\nrebuild_math = false\nown_captures = {:?}\n",
+            root.join("private").display(),
+            own
         ),
     )
     .unwrap();
@@ -302,12 +308,13 @@ fn read_lines_refuses_test_prompts_without_the_flag() {
 #[test]
 fn held_out_texts_in_any_capture_never_go_to_training() {
     let root = private_root("sealed");
-    let cfg = config(&root);
     // A words capture (custom list, Evaluate or path page alike) whose first
     // sample is the text of a held-out line test prompt (h09), the second an
     // ordinary word; and one with a dev prompt's text (h01).
     let test_text = file(&root, &words_zip_texts(["a d g", "chat"]));
     let dev_text = file(&root, &words_zip_texts(["chat", "b d"]));
+    // The maintainer's own ink: volunteer words never train (dataset register).
+    let cfg = config_own(&root, &[&test_text, &dev_text]);
     let route = |id: &str, extra: &[&str]| {
         let mut args = vec!["registry", "route", id];
         args.extend_from_slice(extra);
@@ -355,5 +362,62 @@ fn held_out_texts_in_any_capture_never_go_to_training() {
         ],
     );
     assert!(ok, "{err}");
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn volunteer_words_never_go_to_training() {
+    let root = private_root("words-v1");
+    let cfg = config(&root);
+    // Training ticked by the contributor: the dataset register still bars
+    // inkcommons-volunteer-words-v1 from training (maintainer decision).
+    let words = file(&root, &words_zip_texts(["chat", "lune"]));
+    let (ok, _, err) = inkinbox(&cfg, &["registry", "route", &words, "--route", "train"]);
+    assert!(!ok, "{err}");
+    assert!(
+        err.contains("inkcommons-volunteer-words-v1") && err.contains("prohibited"),
+        "{err}"
+    );
+    assert!(
+        !root.join("private/registry.toml").exists() || {
+            let r = std::fs::read_to_string(root.join("private/registry.toml")).unwrap();
+            !r.contains("train")
+        }
+    );
+    // Evaluation stays possible.
+    let (ok, _, err) = inkinbox(
+        &cfg,
+        &[
+            "registry",
+            "route",
+            &words,
+            "--route",
+            "eval",
+            "--split",
+            "eval-private",
+        ],
+    );
+    assert!(ok, "{err}");
+
+    // A train route recorded before this guard (or edited by hand) is never
+    // listed.
+    let registry = root.join("private/registry.toml");
+    let text = std::fs::read_to_string(&registry).unwrap();
+    let tampered = text
+        .replace("route = \"eval\"", "route = \"train\"")
+        .replace("split = \"eval-private\"\n", "");
+    assert_ne!(text, tampered);
+    std::fs::write(&registry, tampered).unwrap();
+    let (ok, out, err) = inkinbox(&cfg, &["registry", "list", "--route", "train"]);
+    assert!(ok, "{err}");
+    assert_eq!(out.lines().count(), 0, "{out}");
+    assert!(err.contains("2 training route(s) left out"), "{err}");
+    assert!(err.contains("inkcommons-volunteer-words-v1"), "{err}");
+
+    // Listed in own_captures, the same capture is the maintainer's own ink.
+    let cfg = config_own(&root, &[&words]);
+    let (ok, out, err) = inkinbox(&cfg, &["registry", "list", "--route", "train"]);
+    assert!(ok, "{err}");
+    assert_eq!(out.lines().count(), 2, "{out}");
     let _ = std::fs::remove_dir_all(&root);
 }
