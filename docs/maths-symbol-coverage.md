@@ -155,7 +155,7 @@ What exists, layer by layer:
 
 ### Proposed representation (vocabulary v2)
 
-Drafted as [ADR 0039](adr/0039-math-vocabulary-v2.md), status proposed.
+Drafted as [ADR 0039](adr/0039-math-vocabulary-v2.md), accepted (2026-12-20, maintainer decision).
 
 1. **One over-arrow label for ink**, `\overrightarrow`, linked by `Below` to
    the first symbol of the row it decorates. This is the same pattern as a
