@@ -106,9 +106,21 @@
     <p class="muted" data-i18n="styleHelp">Private. A profile is computed from samples routed to training only, aligned to their text. It is never published.</p>
     <p id="styles-error" class="error" role="alert"></p>
     <table id="style-list">
-      <thead><tr><th data-i18n="writerCol">Writer</th><th data-i18n="captures">Captures</th><th data-i18n="profileCol">Profile</th></tr></thead>
+      <thead><tr><th data-i18n="writerCol">Writer</th><th data-i18n="captures">Captures</th><th data-i18n="selectCol">Set</th><th data-i18n="profileCol">Profile</th></tr></thead>
       <tbody></tbody>
     </table>
+    <p><button type="button" id="population-open" data-i18n="populationOpen">Statistics of the selected writers</button></p>
+  </section>
+  <section id="population" hidden>
+    <p><a href="#/styles" data-i18n="backStyles">← Style profiles</a></p>
+    <h2 data-i18n="population">Set of writers</h2>
+    <p class="muted" data-i18n="populationHelp">Pooled in memory from the stored profiles of the selected writers: within-writer spread and between-writer spread. Nothing is saved on the server. Export only from 5 writers.</p>
+    <p><strong data-i18n="populationWriters">Writers</strong>: <span id="population-writers"></span></p>
+    <p><label><span data-i18n="populationCompare">Compare one writer with the set</span> <select id="population-compare"></select></label></p>
+    <p id="population-error" class="error" role="alert"></p>
+    <p><button type="button" id="population-export" data-i18n="populationExport" hidden>Download the population (private)</button>
+      <span id="population-state" class="muted"></span></p>
+    <div id="population-body"></div>
   </section>
   <section id="style" hidden>
     <p><a href="#/styles" data-i18n="backStyles">← Style profiles</a></p>

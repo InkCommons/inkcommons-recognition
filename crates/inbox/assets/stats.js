@@ -35,6 +35,11 @@ Object.assign(strings.en, {
   'm-line.baseline_angle': 'Baseline angle', 'm-stroke.connection_rate': 'Connection rate',
   'm-stroke.lift_before_round': 'Lift before round letters', 'm-stroke.strokes_per_word': 'Strokes per word',
   'm-kinematics.speed': 'Pen-down speed', 'm-kinematics.pause': 'Pen-up pauses', 'm-pressure.level': 'Pressure level',
+  population: 'Set of writers', populationOpen: 'Statistics of the selected writers', selectCol: 'Set',
+  populationHelp: 'Pooled in memory from the stored profiles of the selected writers: within-writer spread and between-writer spread. Nothing is saved on the server. Export only from 5 writers.',
+  populationWriters: 'Writers', populationCompare: 'Compare one writer with the set', populationNone: '(none)',
+  populationExport: 'Download the population (private)', populationTooFew: 'Preview only: export needs at least {n} writers.',
+  populationPickTwo: 'Select at least two writers with a computed profile.', inSet: 'in the set', notInSet: 'not in the set',
 });
 Object.assign(strings.fr, {
   secFrame: 'Repère et entrées', secMeasures: 'Mesures de synthèse', secLetters: 'Lettres et allographes',
@@ -67,6 +72,11 @@ Object.assign(strings.fr, {
   'm-line.baseline_angle': 'Angle de la ligne de base', 'm-stroke.connection_rate': 'Taux de liaison',
   'm-stroke.lift_before_round': 'Levé avant les rondes', 'm-stroke.strokes_per_word': 'Tracés par mot',
   'm-kinematics.speed': 'Vitesse stylo posé', 'm-kinematics.pause': 'Pauses stylo levé', 'm-pressure.level': 'Niveau de pression',
+  population: 'Ensemble de scripteurs', populationOpen: 'Statistiques des scripteurs choisis', selectCol: 'Ensemble',
+  populationHelp: 'Regroupé en mémoire à partir des profils enregistrés des scripteurs choisis : dispersion intra-scripteur et dispersion entre scripteurs. Rien n’est enregistré sur le serveur. Export seulement à partir de 5 scripteurs.',
+  populationWriters: 'Scripteurs', populationCompare: 'Comparer un scripteur à l’ensemble', populationNone: '(aucun)',
+  populationExport: 'Télécharger la population (privé)', populationTooFew: 'Aperçu seulement : l’export demande au moins {n} scripteurs.',
+  populationPickTwo: 'Choisissez au moins deux scripteurs dont le profil est calculé.', inSet: 'dans l’ensemble', notInSet: 'hors de l’ensemble',
 });
 
 // ---------------------------------------------------------------------------
@@ -548,3 +558,105 @@ function drawStats(target, p, ctx = {}) {
   groupSection(target, 'secPressure', ['pressure', 'tilt'], p, ctx);
   groupSection(target, 'secMath', ['math'], p, ctx);
 }
+
+// ---------------------------------------------------------------------------
+// Set of writers (ADR 0043, 3.11): pooled on the server, in memory, from the
+// stored profiles of allowed writers. The export is a download from 5
+// writers, asked for explicitly; nothing is kept on the server.
+
+let population = null; // { writers, compare, data }
+
+function populationHash(writers, compare) {
+  const q = new URLSearchParams({ writers: writers.join(',') });
+  if (compare) q.set('compare', compare);
+  return `#/population?${q}`;
+}
+
+// The checkbox column of the writer list and its button.
+function populationPicker(row, w) {
+  const td = row.insertCell();
+  if (w.refusal || !w.profile) return;
+  const box = el('input');
+  box.type = 'checkbox';
+  box.value = w.id;
+  box.className = 'population-pick';
+  box.setAttribute('aria-label', `${t('selectCol')} ${w.own ? t('ownInk') : w.id}`);
+  td.append(box);
+}
+
+function openPopulation() {
+  const ids = [...document.querySelectorAll('.population-pick:checked')].map(b => b.value);
+  if (ids.length < 2) {
+    $('styles-error').textContent = t('populationPickTwo');
+    return;
+  }
+  location.hash = populationHash(ids);
+}
+
+function populationPost(path, body) {
+  return api(path, {
+    method: 'POST',
+    headers: headers({ 'X-CSRF-Token': csrf, 'Content-Type': 'application/json' }),
+    body: JSON.stringify(body),
+  });
+}
+
+async function populationPage(params) {
+  const writers = (params.get('writers') || '').split(',').filter(Boolean);
+  const compare = params.get('compare') || '';
+  population = null;
+  $('population-error').textContent = '';
+  $('population-state').textContent = '';
+  $('population-body').replaceChildren();
+  $('population-export').hidden = true;
+  $('population-writers').textContent = writers.map(id => (id === 'own' ? t('ownInk') : id)).join(', ') || '–';
+  const select = $('population-compare');
+  select.replaceChildren(el('option', t('populationNone')));
+  select.firstChild.value = '';
+  try {
+    const list = await api('api/style/writers', { headers: headers() });
+    for (const w of list.writers.filter(w => !w.refusal && w.profile)) {
+      const o = el('option', `${w.own ? t('ownInk') : w.id} · ${writers.includes(w.id) ? t('inSet') : t('notInSet')}`);
+      o.value = w.id;
+      select.append(o);
+    }
+    select.value = compare;
+    const data = await populationPost('api/style/population', { writers, compare: compare || null });
+    population = { writers, compare, data };
+    $('population-export').hidden = !data.exportable;
+    if (!data.exportable) $('population-state').textContent = t('populationTooFew').replace('{n}', data.min_writers);
+    drawStats($('population-body'), data.profile, {
+      population: true, writers: data.contributors, compare: data.comparison?.values || null,
+    });
+  } catch (e) {
+    $('population-error').textContent = e.message;
+  }
+}
+
+// A local file, asked for explicitly, from the server's export (5 writers or more).
+async function populationExport() {
+  if (!population?.data?.exportable) return;
+  $('population-error').textContent = '';
+  try {
+    const file = await populationPost('api/style/population/export', { writers: population.writers });
+    const blob = new Blob([JSON.stringify(file, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = el('a');
+    a.href = url;
+    a.download = `style-population-${population.writers.length}-writers.json`;
+    document.body.append(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  } catch (e) {
+    $('population-error').textContent = e.message;
+  }
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  $('population-open').addEventListener('click', openPopulation);
+  $('population-export').addEventListener('click', populationExport);
+  $('population-compare').addEventListener('change', event => {
+    if (population) location.hash = populationHash(population.writers, event.target.value);
+  });
+});

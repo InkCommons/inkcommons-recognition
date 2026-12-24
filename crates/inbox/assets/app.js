@@ -296,7 +296,7 @@ function uses(u) {
 
 function show(view) {
   if (view !== 'detail') resetSender();
-  for (const id of ['upload', 'list', 'detail', 'styles', 'style']) $(id).hidden = id !== view;
+  for (const id of ['upload', 'list', 'detail', 'styles', 'style', 'population']) $(id).hidden = id !== view;
 }
 
 async function session() {
@@ -348,6 +348,9 @@ async function route() {
   } else if (path === '/styles') {
     show('styles');
     await styleList().catch(e => { $('styles-error').textContent = e.message; });
+  } else if (path === '/population') {
+    show('population');
+    await populationPage(new URLSearchParams(location.hash.split('?')[1] || ''));
   } else if (path.startsWith('/style/')) {
     show('style');
     await stylePage(decodeURIComponent(path.slice('/style/'.length)));
@@ -396,6 +399,7 @@ async function styleList() {
       name.append(a);
     }
     cell(row, w.own ? '' : w.captures);
+    populationPicker(row, w);
     if (w.refusal) cell(row, `${t('refused')}: ${w.refusal}`, 'muted');
     else if (w.profile) cell(row, `${w.profile.created} · ${w.profile.samples} ${t('samplesUsed')} · ${t('alignmentOutcome')} ${w.profile.alignment}`);
     else cell(row, t('notComputed'), 'muted');

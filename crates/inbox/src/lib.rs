@@ -14,6 +14,7 @@ pub mod formula;
 pub mod graphometry;
 pub mod ingest;
 pub mod models;
+pub mod population;
 pub mod raw;
 pub mod registry;
 pub mod server;
