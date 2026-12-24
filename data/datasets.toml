@@ -48,7 +48,7 @@ name = "IAM On-Line Handwriting Database"
 url = "https://fki.tic.heia-fr.ch/databases/iam-on-line-handwriting-database"
 mode = "both"
 languages = ["en"]
-status = "reviewing"
+status = "rejected"
 licence = "research-only"
 licence_url = "https://fki.tic.heia-fr.ch/databases/download-the-iam-on-line-handwriting-database"
 checked = "2026-12-17"
@@ -57,6 +57,9 @@ writers = "221"
 samples = "13,049 labelled lines containing 86,272 word instances"
 uses = { training = "conditional", evaluation = "conditional", commercial = "prohibited" }
 notes = """
+Not used (maintainer policy of 2026-12-17, recorded 2026-12-24): InkCommons models must
+allow commercial use, so no training, tuning, model selection or evaluation reported in a
+model card (docs/data-policy.md rule 4).
 Non-commercial research only. Cite IAM-OnDB in publications. Whiteboard trajectories
 in XML and derived TIFF lines. Protect writer IDs and demographics. DeepWriting reuses IAM.
 """
@@ -67,7 +70,7 @@ name = "BRUSH (Brown University Stylus Handwriting)"
 url = "https://dsd.cs.brown.edu/"
 mode = "online"
 languages = ["en"]
-status = "reviewing"
+status = "rejected"
 licence = "custom"
 licence_url = "https://github.com/brownvc/decoupled-style-descriptors#terms-of-use"
 checked = "2026-12-17"
@@ -76,6 +79,9 @@ writers = "170"
 samples = "27,649 labelled sequences in the cleaned release"
 uses = { training = "conditional", evaluation = "conditional", commercial = "prohibited" }
 notes = """
+Not used (maintainer policy of 2026-12-17, recorded 2026-12-24): InkCommons models must
+allow commercial use, so no training, tuning, model selection or evaluation reported in a
+model card (docs/data-policy.md rule 4).
 Non-commercial use only. Any model trained even partly on BRUSH, shared weights and
 derived data must stay non-commercial. Code can have its own licence. Cite the paper
 and repository. Contact James Tompkin about commercial rights.
@@ -87,7 +93,7 @@ name = "DeepWriting"
 url = "https://ait.ethz.ch/deepwriting"
 mode = "online"
 languages = ["en"]
-status = "reviewing"
+status = "rejected"
 licence = "custom"
 licence_url = "https://files.ait.ethz.ch/projects/deepwriting/license.pdf"
 checked = "2026-12-17"
@@ -96,6 +102,9 @@ writers = "294 including IAM-OnDB contributors"
 samples = "85,181 words, 406,956 characters in the combined corpus"
 uses = { training = "conditional", evaluation = "conditional", commercial = "prohibited" }
 notes = """
+Not used (maintainer policy of 2026-12-17, recorded 2026-12-24): InkCommons models must
+allow commercial use, so no training, tuning, model selection or evaluation reported in a
+model card (docs/data-policy.md rule 4).
 ETH adds a copying and redistribution ban to CC BY-NC-SA 4.0, with one archival copy
 permitted. Limit to non-commercial research under IAM terms, cite both and clarify
 working copies and weight release with ETH. Avoid IAM overlap across splits.
@@ -178,7 +187,7 @@ name = "RIMES, complete (2024 release)"
 url = "https://zenodo.org/records/10812725"
 mode = "offline"
 languages = ["fr"]
-status = "reviewing"
+status = "rejected"
 licence = "CC-BY-NC-4.0"
 licence_url = "https://creativecommons.org/licenses/by-nc/4.0/legalcode.en"
 checked = "2026-12-17"
@@ -187,6 +196,9 @@ writers = "Over 1,300 participants in the original collection"
 samples = "5,605 communications, 12,610 full-page images in this release"
 uses = { training = "conditional", evaluation = "conditional", commercial = "prohibited" }
 notes = """
+Not used (maintainer policy of 2026-12-17, recorded 2026-12-24): InkCommons models must
+allow commercial use, so no training, tuning, model selection or evaluation reported in a
+model card (docs/data-policy.md rule 4).
 Attribute the source and indicate changes. Non-commercial language modelling or offline
 comparison only. Fictitious correspondence includes signatures and writer labels.
 Participant count from RIMES evaluation campaign for handwritten mail processing, section 2
@@ -199,7 +211,7 @@ name = "CASIA-OLHWDB 1.0–1.2 and 2.0–2.2"
 url = "https://nlpr.ia.ac.cn/databases/handwriting/Online_database.html"
 mode = "online"
 languages = ["zh"]
-status = "reviewing"
+status = "rejected"
 licence = "research-only"
 licence_url = "https://nlpr.ia.ac.cn/databases/handwriting/Application_form.html"
 checked = "2026-12-17"
@@ -208,6 +220,9 @@ writers = "1,020 across the collection"
 samples = "3,912,017 isolated characters and 52,220 text lines"
 uses = { training = "conditional", evaluation = "conditional", commercial = "prohibited" }
 notes = """
+Not used (maintainer policy of 2026-12-17, recorded 2026-12-24): InkCommons models must
+allow commercial use, so no training, tuning, model selection or evaluation reported in a
+model card (docs/data-policy.md rule 4).
 Academic research within the applicant's group only. Acknowledge CASIA. Confirm group
 eligibility. Commercial use requires a separate paid licence from CASIA. The paired
 offline corpus is called HWDB. Collection overview and writer count
@@ -220,7 +235,7 @@ name = "Online-KHATT"
 url = "https://onlinekhatt.ideas2serve.net/"
 mode = "online"
 languages = ["ar"]
-status = "reviewing"
+status = "rejected"
 licence = "research-only"
 licence_url = "https://onlinekhatt.ideas2serve.net/"
 checked = "2026-12-17"
@@ -229,6 +244,9 @@ writers = "623"
 samples = "10,040 Arabic text lines"
 uses = { training = "conditional", evaluation = "conditional", commercial = "prohibited" }
 notes = """
+Not used (maintainer policy of 2026-12-17, recorded 2026-12-24): InkCommons models must
+allow commercial use, so no training, tuning, model selection or evaluation reported in a
+model card (docs/data-policy.md rule 4).
 Non-commercial research only. No redistribution. Cite Mahmoud et al. (2018).
 The site supplies the full agreement with the data. Request it separately before
 approval. Offline KHATT has its own distribution.
