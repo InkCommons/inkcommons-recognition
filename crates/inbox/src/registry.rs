@@ -277,6 +277,26 @@ pub fn reserved(c: &crate::capture::Capture) -> Option<&'static str> {
     }
 }
 
+/// The dataset register this build checks training inputs against.
+const REGISTER: &str = include_str!("../../../data/datasets.toml");
+/// Register entry of words captures from the capture page.
+pub const WORDS_DATASET: &str = "inkcommons-volunteer-words-v1";
+
+/// Register entry whose training permission governs the capture, if any.
+/// Only volunteer words captures map to an entry here: the maintainer's own
+/// ink (`own_captures`) is outside the volunteer collections, and maths,
+/// multi-line and held-out line captures are barred from training by their
+/// reserved prompt lists ([`reserved`]).
+pub fn dataset(l: &Loaded) -> Option<&'static str> {
+    (l.capture.kind == Kind::Words && !l.own).then_some(WORDS_DATASET)
+}
+
+/// Why the dataset register bars the capture from training, if it does
+/// (`inkcommons_eval::manifest::training_refusal`).
+pub fn register_refusal(l: &Loaded) -> Option<String> {
+    dataset(l).and_then(|id| inkcommons_eval::manifest::training_refusal(REGISTER, id))
+}
+
 /// Whitespace collapsed, for comparing texts.
 fn norm(text: &str) -> String {
     text.split_whitespace().collect::<Vec<_>>().join(" ")
@@ -461,6 +481,9 @@ pub fn check(r: &Registry, l: &Loaded, req: &Request) -> Result<Vec<String>, Str
             if !c.training {
                 return Err("the contributor did not allow training".into());
             }
+            if let Some(why) = register_refusal(l) {
+                return Err(format!("not for training: {why}"));
+            }
             // Only the reserved test and dev lists are barred; math-eval-v1
             // trains like any other capture whose contributor allowed it.
             if reserved(c).is_some() {
@@ -580,6 +603,13 @@ mod tests {
             samples: samples.iter().map(|s| s.to_string()).collect(),
             note: String::new(),
         }
+    }
+
+    #[test]
+    fn the_register_bars_volunteer_words_from_training() {
+        let why = inkcommons_eval::manifest::training_refusal(REGISTER, WORDS_DATASET)
+            .expect("inkcommons-volunteer-words-v1 is never a training input");
+        assert!(why.contains("prohibited"), "{why}");
     }
 
     #[test]

@@ -456,9 +456,13 @@ creates no entry or approval.
    `checked` date, restricted `access`, `writers` and `samples` (“pending
    collection” initially). Document the combined scope in `uses` and
    `notes`. For this proposal use `evaluation = "conditional"`,
-   `training = "conditional"` (only ink from writers who opted in, pending
-   legal review) and `commercial = "prohibited"` for this project’s
-   processing of personal data. Explain the separate CC BY grant,
+   `training = "prohibited"` and `commercial = "prohibited"` for this
+   project’s processing of personal data. The words collection
+   `inkcommons-volunteer-words-v1` is never used for training (maintainer
+   decision, 2026-12-24, recorded in its `training_decision`): InkCommons
+   models must allow commercial use, and the training opt-in does not lift
+   this. Training pools refuse it ([data policy](../data-policy.md)).
+   Explain the separate CC BY grant,
    consent version, prompt terms, retention and prohibition on publication
    of samples. Never include receipts or individual records.
 3. Only a maintainer supplies `reviewer` and sets `status = "approved"`.

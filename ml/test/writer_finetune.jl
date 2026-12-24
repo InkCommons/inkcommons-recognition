@@ -3,11 +3,16 @@ using Test
 include("../scripts/writer_finetune.jl")
 
 @testset "Writer fine-tune options" begin
-    args = ["--base", "b", "--writer", "w", "--out", "o"]
+    args = ["--base", "b", "--writer", "w", "--out", "o", "--writer-ink", "own"]
     opts = finetune_options(args)
     @test (opts.copies, opts.epochs, opts.freeze, opts.synth_fr, opts.extra_fr) == (8, 8, 0, 0, 0)
     @test finetune_options([args; "--rate"; "0.001"; "--freeze"; "2"]).freeze == 2
     @test_throws ErrorException finetune_options(args[1:4])
+    # Volunteer words never train: the dataset register refuses them.
+    @test_throws ErrorException finetune_options(args[1:6])
+    @test occursin("inkcommons-volunteer-words-v1", something(training_refusal(WORDS_DATASET), ""))
+    @test_throws ErrorException finetune_options([args[1:6]; "--writer-ink"; "volunteer"])
+    @test_throws ErrorException finetune_options([args[1:6]; "--writer-ink"; "other"])
     @test isnothing(finetune_options(["--base", "b", "--out", "o"]).writer)
     @test_throws ErrorException finetune_options(["--base", "b", "--out", "o", "--train", "t"])
     @test_throws ErrorException finetune_options([args; "--epochs"; "0"])
@@ -21,6 +26,25 @@ include("../scripts/writer_finetune.jl")
     @test_throws ErrorException finetune_options([args; "--keep-epochs"; "2"])
     @test_throws ErrorException finetune_options([args; "--numeric-en"; "5"])
     @test_throws ErrorException finetune_options([args; "--synth"; "c"; "--numeric"; "c"])
+end
+
+@testset "The dataset register gates training corpora" begin
+    @test isnothing(training_refusal("plucoll"))
+    @test isnothing(training_refusal("inkcommons-synthetic"))
+    @test !isnothing(training_refusal("no-such-dataset"))
+    @test occursin("2026-12-24", training_refusal(WORDS_DATASET))
+    @test_throws ErrorException require_training(WORDS_DATASET)
+    words = Dict("version" => 1, "converter" => "inkcorpus", "sources" => [Dict("id" => WORDS_DATASET)])
+    @test_throws ErrorException require_training_sources(words)
+    @test_throws ErrorException indexes(mktempdir(), words)
+    corpus(ids...) = Dict("converter" => "inkcorpus", "sources" => [Dict("id" => id) for id in ids])
+    @test isnothing(require_training_sources(corpus("plucoll")))
+    @test_throws ErrorException require_training_sources(corpus("plucoll", "inkcommons-volunteer-math"))
+    # inksynth manifests list prompt sources, not datasets.
+    synth = Dict("version" => 1, "sources" => [Dict("id" => "inkcommons-fr")])
+    @test isnothing(require_training_sources(synth))
+    fixture = Dict("id" => "fixture-unipen", "synthetic" => true)
+    @test isnothing(require_training_sources(Dict("converter" => "inkcorpus", "sources" => [fixture])))
 end
 
 @testset "Writer ink augmentation" begin
@@ -79,7 +103,7 @@ end
             before = read(joinpath(base, "model.safetensors"))
             write(joinpath(dir, "train.txt"), "w1\nw3\n")
             out = joinpath(dir, "out")
-            opts = finetune_options(["--base", base, "--writer", writer, "--out", out,
+            opts = finetune_options(["--base", base, "--writer", writer, "--writer-ink", "own", "--out", out,
                                      "--train", joinpath(dir, "train.txt"), "--epochs", "2",
                                      "--copies", "1", "--rate", "0.01", "--batch-size", "2"])
             tuned = redirect_stdout(devnull) do
@@ -95,7 +119,7 @@ end
             @test length(run["history"]) == 2 && run["settings"]["writer_words"] == 2
             @test all(h -> h["writer_samples"] == 4, run["history"])
             @test_throws Exception finetune(opts) # never overwrite an output
-            frozen = finetune_options(["--base", base, "--writer", writer, "--out", joinpath(dir, "f"),
+            frozen = finetune_options(["--base", base, "--writer", writer, "--writer-ink", "own", "--out", joinpath(dir, "f"),
                                        "--epochs", "1", "--copies", "0", "--freeze", "1"])
             head_only = redirect_stdout(devnull) do
                 finetune(frozen)
@@ -103,7 +127,7 @@ end
             @test Flux.trainables(head_only.encoder) == Flux.trainables(model.encoder)
             @test head_only.head.weight != model.head.weight
             write(joinpath(writer, "refs.tsv"), "w1\tŒ\n")
-            bad = finetune_options(["--base", base, "--writer", writer, "--out", joinpath(dir, "x")])
+            bad = finetune_options(["--base", base, "--writer", writer, "--writer-ink", "own", "--out", joinpath(dir, "x")])
             @test_throws ErrorException finetune(bad)
             replay_only = finetune_options(["--base", base, "--out", joinpath(dir, "y")])
             @test_throws ErrorException finetune(replay_only) # no writer and no replay

@@ -455,10 +455,12 @@ fn main_inner() -> Result<ExitCode, String> {
             let r = registry::load(&root)?;
             let ctx = context(&config)?;
             // Train routes of samples whose text is a held-out test or dev
-            // prompt (recorded before this guard) are never listed.
-            let mut sealed_ids: std::collections::BTreeMap<String, Vec<String>> =
+            // prompt, or of captures the dataset register bars from training
+            // (both recorded before these guards), are never listed.
+            // None: the whole capture is barred.
+            let mut sealed_ids: std::collections::BTreeMap<String, Option<Vec<String>>> =
                 std::collections::BTreeMap::new();
-            let mut left_out = 0;
+            let (mut left_out, mut barred) = (0, 0);
             // Training routes of captures whose writer withdrew training are left out.
             for ((capture, sha), samples) in registry::effective_for_training(&root, &r)? {
                 for (sample, current) in samples {
@@ -470,18 +472,26 @@ fn main_inner() -> Result<ExitCode, String> {
                             let l = inkcommons_inbox::store::open(&ctx, &capture).map_err(|e| {
                                 format!("{capture}: routed to training but unreadable: {e}")
                             })?;
-                            let ids = l
-                                .capture
-                                .samples
-                                .iter()
-                                .filter(|s| registry::sealed(s).is_some())
-                                .map(|s| s.id.clone())
-                                .collect();
+                            let ids = registry::register_refusal(&l).is_none().then(|| {
+                                l.capture
+                                    .samples
+                                    .iter()
+                                    .filter(|s| registry::sealed(s).is_some())
+                                    .map(|s| s.id.clone())
+                                    .collect()
+                            });
                             sealed_ids.insert(capture.clone(), ids);
                         }
-                        if sealed_ids[&capture].contains(&sample) {
-                            left_out += 1;
-                            continue;
+                        match &sealed_ids[&capture] {
+                            None => {
+                                barred += 1;
+                                continue;
+                            }
+                            Some(ids) if ids.contains(&sample) => {
+                                left_out += 1;
+                                continue;
+                            }
+                            Some(_) => {}
                         }
                     }
                     println!(
@@ -497,6 +507,12 @@ fn main_inner() -> Result<ExitCode, String> {
             if left_out > 0 {
                 eprintln!(
                     "{left_out} training route(s) left out: texts of held-out test or dev prompts"
+                );
+            }
+            if barred > 0 {
+                eprintln!(
+                    "{barred} training route(s) left out: the dataset register bars {} from training",
+                    registry::WORDS_DATASET
                 );
             }
             Ok(ExitCode::SUCCESS)
