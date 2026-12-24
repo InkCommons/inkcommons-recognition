@@ -180,6 +180,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "inkcommons-capi"
+version = "0.1.0"
+dependencies = [
+ "hex",
+ "inkcommons-inkml",
+ "inkcommons-math",
+ "inkcommons-recognizer",
+ "serde",
+ "serde_json",
+ "sha2",
+]
+
+[[package]]
 name = "inkcommons-corpora"
 version = "0.1.0"
 dependencies = [

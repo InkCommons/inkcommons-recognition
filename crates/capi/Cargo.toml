@@ -1,0 +1,26 @@
+[package]
+name = "inkcommons-capi"
+description = "C interface to InkCommons line, word and maths recognition for native hosts"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish = false
+
+# Native only: this crate reads model files. It is never built for
+# WebAssembly and adds no dependency or feature to crates/recognizer.
+[lib]
+name = "inkcommons"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+inkcommons-inkml = { path = "../inkml" }
+inkcommons-recognizer = { path = "../recognizer", features = ["serde"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["float_roundtrip"] }
+
+[dev-dependencies]
+hex.workspace = true
+inkcommons-math = { path = "../math" }
+sha2 = "0.11"
