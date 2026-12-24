@@ -8,6 +8,7 @@
 //! only interpreted when the caller explicitly verifies its unit and clock;
 //! pressure remains unavailable until channel metadata is preserved.
 
+pub mod align;
 pub mod profile;
 pub mod report;
 pub mod style;

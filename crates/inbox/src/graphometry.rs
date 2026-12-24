@@ -8,8 +8,9 @@
 use crate::ingest::Context;
 use crate::registry::{self, Route};
 use crate::store::{self, Loaded};
+use inkcommons_graphometry::align::{self, Thresholds};
 use inkcommons_graphometry::profile::{self, InputCounts, Options, Role, Sample, SampleMeta};
-use inkcommons_recognizer::Ink;
+use inkcommons_recognizer::{CtcRecognizer, Ink};
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -26,6 +27,8 @@ pub enum Selection {
 pub struct Owned {
     pub ink: Ink,
     pub text: String,
+    /// Character index per point, after [align_all], when accepted.
+    pub letters: Option<Vec<Vec<u32>>>,
     pub meta: SampleMeta,
 }
 
@@ -35,6 +38,8 @@ pub struct Collected {
     pub samples: Vec<Owned>,
     pub captures: usize,
     pub excluded: BTreeMap<String, usize>,
+    /// Alignment outcomes: `ctc`, `stroke-gaps`, `failed`, `low_confidence`.
+    pub alignment: BTreeMap<String, usize>,
 }
 
 fn count_key(value: &str) -> Option<String> {
@@ -98,6 +103,7 @@ fn from_capture(
         out.samples.push(Owned {
             ink,
             text: s.text.clone(),
+            letters: None,
             meta: SampleMeta {
                 language: count_key(lang),
                 script: Some("Latn".into()),
@@ -140,8 +146,24 @@ pub fn collect(ctx: &Context, private_root: &Path, sel: &Selection) -> Result<Co
     Ok(out)
 }
 
-/// Build the profile of the collected samples. Captures carry no per-character
-/// truth spans, so letter, join and mark measures are marked unavailable.
+/// Align the text of every collected (training) sample to its ink. Samples
+/// whose alignment is rejected keep `letters: None`: they still count for
+/// the measures that need no character, never for letters, joins or marks.
+pub fn align_all(c: &mut Collected, model: &CtcRecognizer, thresholds: Thresholds) {
+    for s in &mut c.samples {
+        let outcome = match align::align(model, &s.ink, &s.text, thresholds) {
+            Ok(a) => {
+                s.letters = Some(a.letters);
+                a.method.as_str()
+            }
+            Err(r) => r.as_str(),
+        };
+        add(&mut c.alignment, outcome, 1);
+    }
+}
+
+/// Build the profile of the collected samples. Captures carry no truth spans:
+/// without [align_all], letter, join and mark measures are unavailable.
 pub fn build(c: &Collected, opts: &Options) -> Value {
     let samples: Vec<Sample> = c
         .samples
@@ -149,7 +171,7 @@ pub fn build(c: &Collected, opts: &Options) -> Value {
         .map(|s| Sample {
             ink: &s.ink,
             text: Some(&s.text),
-            letters: None,
+            letters: s.letters.as_deref(),
             role: Role::Training,
             meta: s.meta.clone(),
         })
@@ -157,6 +179,7 @@ pub fn build(c: &Collected, opts: &Options) -> Value {
     let counts = InputCounts {
         files: c.captures,
         excluded: c.excluded.clone(),
+        forced_alignment: c.samples.iter().any(|s| s.letters.is_some()),
     };
     profile::build(&samples, &counts, opts)
 }

@@ -9,6 +9,10 @@ SPDX-License-Identifier: MIT
 
 ### Added
 
+- Text-to-ink alignment (`align`): CTC forced alignment with confidence
+  thresholds, a strict stroke-gap fallback and rejection otherwise;
+  `inkinbox graphometry profile` aligns training samples before building the
+  profile. Synthetic accuracy report and `align_eval` example.
 - Style profiles: `profile::build` (format `inkcommons-style-profile` v1, ADR
   0043) and an offline HTML report in French or English; `inkinbox graphometry
   profile` reads one writer's training-routed captures and writes mode 600 files.
@@ -44,3 +48,9 @@ This is not a stable interchange contract or a validated population model.
   individual measured ratios in a profile and wrote a measured value into
   synthetic InkML, against ADR 0043. The synthetic round trip of ADR 0043
   replaces it.
+
+### Fixed
+
+- `schema/style-profile.v1.json`: a `low_n` or `unavailable` shape was
+  rejected because the shape condition sat beside `unevaluatedProperties`;
+  it now sits in `allOf`. The accepted documents are otherwise unchanged.

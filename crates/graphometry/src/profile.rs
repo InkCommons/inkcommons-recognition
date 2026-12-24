@@ -90,6 +90,9 @@ pub struct InputCounts {
     pub files: usize,
     /// Samples left out, by reason (`dev`, `test`, `eval`, `unrouted`, `restricted`, `unreadable`).
     pub excluded: BTreeMap<String, usize>,
+    /// Character indices come from a forced text-to-ink alignment rather
+    /// than from truth spans (synthetic ink, annotated captures).
+    pub forced_alignment: bool,
 }
 
 type P = (f64, f64);
@@ -1219,7 +1222,11 @@ pub fn build(samples: &[Sample<'_>], counts: &InputCounts, opts: &Options) -> Va
             "strokes": samples.iter().map(|s| s.ink.strokes.len()).sum::<usize>(),
             "characters": samples.iter().filter_map(|s| s.text).map(|t| t.chars().filter(|c| !c.is_whitespace()).count()).sum::<usize>(),
             "text_aligned": aligned > 0,
-            "alignment": if aligned > 0 { "truth-spans" } else { "none" },
+            "alignment": match (aligned > 0, counts.forced_alignment) {
+                (false, _) => "none",
+                (true, true) => "forced",
+                (true, false) => "truth-spans",
+            },
             "languages": count(&|m| m.language.clone()),
             "scripts": count(&|m| m.script.clone()),
             "roles": roles,
