@@ -113,3 +113,18 @@ ADR 0043 (proposed, [#293](https://github.com/InkCommons/inkcommons-recognition/
   no "write like this person" path.
 - A report's `document_id` is chosen by the caller: use an opaque
   identifier, never a name, e-mail address or private path.
+
+## Style measurements and the synthetic round trip
+
+`style::measure_line` measures one line whose points carry a character
+index: x-height, slant, ascender and descender ratios, letter width, word
+gap, height variability, baseline scatter, connection rate, lifts before
+round letters, strokes per word, looped ascenders, and, with a time channel,
+speed and pauses. These are the version 1 definitions of the ADR 0043
+catalogue. Lengths are in x-heights. Synthetic ink provides exact indices;
+real ink needs a forced alignment, after ADR 0043 is accepted.
+
+The `roundtrip` example draws synthetic writers, writes them with the
+pinned Cursive engine and measures them. `ml/scripts/graphometry_roundtrip.jl`
+then checks which engine parameters can be recovered. See
+[the report](../../eval/reports/graphometry-roundtrip.md).

@@ -1,0 +1,359 @@
+// SPDX-FileCopyrightText: 2026 InkCommons contributors
+// SPDX-License-Identifier: MIT
+
+//! Style measurements of one aligned line of text (ADR 0043, section 2).
+//!
+//! Each point carries the index of the character it belongs to, in the
+//! line's text, counted in Unicode scalars including spaces. Synthetic ink
+//! has exact indices (truth spans); real ink needs a forced alignment, whose
+//! errors become measurement noise. The y axis points down.
+//!
+//! Every value is a plain number or `None` when the line lacks what the
+//! measurement needs (no body letter, no time channel, a single word).
+//! Lengths are divided by the line's measured x-height, so the values do not
+//! depend on the coordinate unit. Definitions are version 1.
+use inkcommons_recognizer::Ink;
+
+/// Definition version of every measurement in [`LineStyle`].
+pub const STYLE_VERSION: u32 = 1;
+
+/// Letters without ascender, descender or mark, used for the x-height.
+const BODY: &str = "acemnorsuvwxz";
+/// Ascender letters without marks: their extent gives the ascender ratio.
+const ASCENDERS: &str = "bhkl";
+/// Descender letters without marks: their extent gives the descender ratio.
+const DESCENDERS: &str = "gpqy";
+/// Round letters, before which some hands lift the pen.
+const ROUNDS: &str = "acdgoqx";
+
+/// One line of ink with a character index for every point.
+pub struct AlignedLine<'a> {
+    pub ink: &'a Ink,
+    /// One entry per stroke, one index per point of that stroke.
+    pub letters: &'a [Vec<u32>],
+    pub text: &'a str,
+}
+
+/// Measurements of one line. See ADR 0043 for the catalogue.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct LineStyle {
+    /// Median vertical extent of body letters, in source units.
+    pub x_height: Option<f64>,
+    /// Shear of downstrokes (positive leans right), from the length-weighted
+    /// median of dx/dy over descending segments within 45° of vertical.
+    pub slant: Option<f64>,
+    /// Median extent of b h k l over the x-height.
+    pub ascender_ratio: Option<f64>,
+    /// Median extent of g p q y over the x-height, minus one.
+    pub descender_ratio: Option<f64>,
+    /// De-slanted ink width of a word per letter, over the x-height (median over words).
+    pub letter_width: Option<f64>,
+    /// Gap between de-slanted boxes of consecutive words, over the x-height (median).
+    pub word_gap: Option<f64>,
+    /// Robust coefficient of variation of body-letter heights (MAD over median).
+    pub height_cv: Option<f64>,
+    /// Standard deviation of body-letter bottoms around a fitted baseline, over the x-height.
+    pub baseline_sd: Option<f64>,
+    /// Share of word-internal letter boundaries crossed without a pen lift.
+    pub connection_rate: Option<f64>,
+    /// Share of word-internal round letters that start a new stroke.
+    pub lift_before_round: Option<f64>,
+    /// Pen-down strokes longer than half an x-height, per word.
+    pub strokes_per_word: Option<f64>,
+    /// Share of b h k l whose part above 1.4 x-heights is wider than 0.15 x-height (a loop, not a stem).
+    pub looped_ascenders: Option<f64>,
+    /// Pen-down path length over pen-down time, in x-heights per second.
+    pub speed: Option<f64>,
+    /// Median pen-up time between strokes, in milliseconds.
+    pub pause_ms: Option<f64>,
+}
+
+impl LineStyle {
+    /// Names and values in a fixed order, for tables.
+    pub fn fields(&self) -> [(&'static str, Option<f64>); 14] {
+        [
+            ("x_height", self.x_height),
+            ("slant", self.slant),
+            ("ascender_ratio", self.ascender_ratio),
+            ("descender_ratio", self.descender_ratio),
+            ("letter_width", self.letter_width),
+            ("word_gap", self.word_gap),
+            ("height_cv", self.height_cv),
+            ("baseline_sd", self.baseline_sd),
+            ("connection_rate", self.connection_rate),
+            ("lift_before_round", self.lift_before_round),
+            ("strokes_per_word", self.strokes_per_word),
+            ("looped_ascenders", self.looped_ascenders),
+            ("speed", self.speed),
+            ("pause_ms", self.pause_ms),
+        ]
+    }
+}
+
+/// Why a line cannot be measured at all.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum StyleError {
+    /// `letters` does not have one index per point.
+    AlignmentShape,
+    /// A character index is outside the text.
+    IndexOutOfText,
+    NonFinite,
+}
+
+fn median(values: &mut [f64]) -> Option<f64> {
+    if values.is_empty() {
+        return None;
+    }
+    values.sort_by(f64::total_cmp);
+    let n = values.len();
+    Some(if n % 2 == 1 {
+        values[n / 2]
+    } else {
+        (values[n / 2 - 1] + values[n / 2]) / 2.0
+    })
+}
+
+fn weighted_median(values: &mut [(f64, f64)]) -> Option<f64> {
+    let total: f64 = values.iter().map(|v| v.1).sum();
+    if values.is_empty() || total <= 0.0 {
+        return None;
+    }
+    values.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let mut acc = 0.0;
+    for &(value, weight) in values.iter() {
+        acc += weight;
+        if acc >= total / 2.0 {
+            return Some(value);
+        }
+    }
+    values.last().map(|v| v.0)
+}
+
+fn ratio(count: usize, total: usize) -> Option<f64> {
+    (total > 0).then(|| count as f64 / total as f64)
+}
+
+type P = (f64, f64);
+
+/// Measure one aligned line. Nothing in the input is modified.
+pub fn measure_line(line: &AlignedLine<'_>) -> Result<LineStyle, StyleError> {
+    let chars: Vec<char> = line.text.chars().collect();
+    if line.letters.len() != line.ink.strokes.len()
+        || line
+            .ink
+            .strokes
+            .iter()
+            .zip(line.letters)
+            .any(|(s, l)| s.points.len() != l.len())
+    {
+        return Err(StyleError::AlignmentShape);
+    }
+    if line
+        .letters
+        .iter()
+        .flatten()
+        .any(|&i| i as usize >= chars.len())
+    {
+        return Err(StyleError::IndexOutOfText);
+    }
+    let strokes: Vec<Vec<(P, Option<f64>, u32)>> = line
+        .ink
+        .strokes
+        .iter()
+        .zip(line.letters)
+        .map(|(s, l)| {
+            s.points
+                .iter()
+                .zip(l)
+                .map(|(p, &i)| ((f64::from(p.x), f64::from(p.y)), p.t.map(f64::from), i))
+                .collect()
+        })
+        .collect();
+    if strokes
+        .iter()
+        .flatten()
+        .any(|(p, t, _)| !p.0.is_finite() || !p.1.is_finite() || t.is_some_and(|t| !t.is_finite()))
+    {
+        return Err(StyleError::NonFinite);
+    }
+    let mut out = LineStyle::default();
+
+    // Vertical extent and bottom of every character, over all its points.
+    let n = chars.len();
+    let mut top = vec![f64::INFINITY; n];
+    let mut bottom = vec![f64::NEG_INFINITY; n];
+    let mut centre_x = vec![0.0; n];
+    let mut count = vec![0usize; n];
+    for &((x, y), _, i) in strokes.iter().flatten() {
+        let i = i as usize;
+        top[i] = top[i].min(y);
+        bottom[i] = bottom[i].max(y);
+        centre_x[i] += x;
+        count[i] += 1;
+    }
+    let extent = |set: &str| -> Vec<f64> {
+        (0..n)
+            .filter(|&i| count[i] > 0 && set.contains(chars[i]))
+            .map(|i| bottom[i] - top[i])
+            .collect()
+    };
+    let mut body = extent(BODY);
+    let Some(xh) = median(&mut body.clone()).filter(|h| *h > 0.0) else {
+        return Ok(out);
+    };
+    out.x_height = Some(xh);
+    let mut deviations: Vec<f64> = body.iter().map(|h| (h - xh).abs()).collect();
+    out.height_cv = median(&mut deviations).map(|mad| mad / xh);
+    out.ascender_ratio = median(&mut extent(ASCENDERS)).map(|h| h / xh);
+    out.descender_ratio = median(&mut extent(DESCENDERS)).map(|h| h / xh - 1.0);
+    body.clear();
+
+    // Baseline: least squares line through the bottoms of body letters.
+    let bases: Vec<P> = (0..n)
+        .filter(|&i| count[i] > 0 && BODY.contains(chars[i]))
+        .map(|i| (centre_x[i] / count[i] as f64, bottom[i]))
+        .collect();
+    if bases.len() >= 3 {
+        let m = bases.len() as f64;
+        let (mx, my) = (
+            bases.iter().map(|p| p.0).sum::<f64>() / m,
+            bases.iter().map(|p| p.1).sum::<f64>() / m,
+        );
+        let sxx: f64 = bases.iter().map(|p| (p.0 - mx).powi(2)).sum();
+        let sxy: f64 = bases.iter().map(|p| (p.0 - mx) * (p.1 - my)).sum();
+        let slope = if sxx > 0.0 { sxy / sxx } else { 0.0 };
+        let ss: f64 = bases
+            .iter()
+            .map(|p| (p.1 - my - slope * (p.0 - mx)).powi(2))
+            .sum();
+        out.baseline_sd = Some((ss / (m - 2.0)).sqrt() / xh);
+    }
+
+    // Slant from descending, near-vertical segments.
+    let mut shears = Vec::new();
+    for stroke in &strokes {
+        for pair in stroke.windows(2) {
+            let (dx, dy) = (pair[1].0 .0 - pair[0].0 .0, pair[1].0 .1 - pair[0].0 .1);
+            if dy > 0.0 && dx.abs() < dy {
+                shears.push((-dx / dy, dx.hypot(dy)));
+            }
+        }
+    }
+    out.slant = weighted_median(&mut shears);
+    let shear = out.slant.unwrap_or(0.0);
+
+    // Words as runs of non-space characters.
+    let mut words: Vec<std::ops::Range<usize>> = Vec::new();
+    let mut start = None;
+    for (i, c) in chars.iter().enumerate() {
+        match (c.is_whitespace(), start) {
+            (false, None) => start = Some(i),
+            (true, Some(s)) => {
+                words.push(s..i);
+                start = None;
+            }
+            _ => {}
+        }
+    }
+    if let Some(s) = start {
+        words.push(s..n);
+    }
+    let word_of = |i: u32| words.iter().position(|w| w.contains(&(i as usize)));
+
+    // De-slanted horizontal extent of each word.
+    let mut boxes = vec![(f64::INFINITY, f64::NEG_INFINITY); words.len()];
+    for &((x, y), _, i) in strokes.iter().flatten() {
+        if let Some(w) = word_of(i) {
+            let x = x + shear * y;
+            boxes[w].0 = boxes[w].0.min(x);
+            boxes[w].1 = boxes[w].1.max(x);
+        }
+    }
+    let mut widths: Vec<f64> = words
+        .iter()
+        .zip(&boxes)
+        .filter(|(_, b)| b.1 > b.0)
+        .map(|(w, b)| (b.1 - b.0) / w.len() as f64 / xh)
+        .collect();
+    out.letter_width = median(&mut widths);
+    let mut gaps: Vec<f64> = boxes
+        .windows(2)
+        .filter(|b| b[0].1 > b[0].0 && b[1].1 > b[1].0)
+        .map(|b| (b[1].0 - b[0].1) / xh)
+        .collect();
+    out.word_gap = median(&mut gaps);
+
+    // Joins: a boundary k → k+1 is connected when one stroke goes from k to k+1.
+    let mut joined = vec![false; n];
+    let mut starts_stroke = vec![false; n];
+    for stroke in &strokes {
+        if let Some(first) = stroke.first() {
+            starts_stroke[first.2 as usize] = true;
+        }
+        for pair in stroke.windows(2) {
+            if pair[1].2 == pair[0].2 + 1 {
+                joined[pair[1].2 as usize] = true;
+            }
+        }
+    }
+    let (mut boundaries, mut connected, mut rounds, mut lifted) = (0, 0, 0, 0);
+    for w in &words {
+        for k in w.start + 1..w.end {
+            boundaries += 1;
+            connected += usize::from(joined[k]);
+            if ROUNDS.contains(chars[k]) {
+                rounds += 1;
+                lifted += usize::from(!joined[k] && starts_stroke[k]);
+            }
+        }
+    }
+    out.connection_rate = ratio(connected, boundaries);
+    out.lift_before_round = ratio(lifted, rounds);
+
+    let length = |s: &[(P, Option<f64>, u32)]| -> f64 {
+        s.windows(2)
+            .map(|p| (p[1].0 .0 - p[0].0 .0).hypot(p[1].0 .1 - p[0].0 .1))
+            .sum()
+    };
+    let long = strokes
+        .iter()
+        .filter(|s| length(s) > 0.5 * xh && s.first().is_some_and(|p| word_of(p.2).is_some()))
+        .count();
+    out.strokes_per_word = (!words.is_empty()).then(|| long as f64 / words.len() as f64);
+
+    // Looped ascenders.
+    let (mut ascenders, mut looped) = (0, 0);
+    for i in (0..n).filter(|&i| count[i] > 0 && ASCENDERS.contains(chars[i])) {
+        ascenders += 1;
+        // Above 1.4 x-heights over the letter's bottom, a loop is open
+        // horizontally; a retraced stem is not. Coordinates are de-slanted.
+        let (mut lo, mut hi) = (f64::INFINITY, f64::NEG_INFINITY);
+        for &((x, y), _, j) in strokes.iter().flatten() {
+            if j as usize == i && bottom[i] - y > 1.4 * xh {
+                lo = lo.min(x + shear * y);
+                hi = hi.max(x + shear * y);
+            }
+        }
+        looped += usize::from(hi - lo > 0.15 * xh);
+    }
+    out.looped_ascenders = ratio(looped, ascenders);
+
+    // Kinematics, only when every point has a time.
+    if strokes.iter().flatten().all(|p| p.1.is_some()) {
+        let (mut path, mut time) = (0.0, 0.0);
+        let mut pauses = Vec::new();
+        let mut previous_end: Option<f64> = None;
+        for s in strokes.iter().filter(|s| !s.is_empty()) {
+            let (t0, t1) = (s[0].1.unwrap(), s[s.len() - 1].1.unwrap());
+            path += length(s);
+            time += t1 - t0;
+            if let Some(end) = previous_end {
+                pauses.push(t0 - end);
+            }
+            previous_end = Some(t1);
+        }
+        out.speed = (time > 0.0).then(|| path / xh / (time / 1000.0));
+        out.pause_ms = median(&mut pauses);
+    }
+    Ok(out)
+}

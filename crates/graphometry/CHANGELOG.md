@@ -26,6 +26,11 @@ SPDX-License-Identifier: MIT
 
 This is not a stable interchange contract or a validated population model.
 
+### Added (style)
+
+- `style` module: line style measurements, definitions version 1, and a
+  synthetic-only `roundtrip` example (ADR 0043, section 5a).
+
 ### Removed (before any release)
 
 - The same-text empirical aspect-ratio control of the first draft: it kept
