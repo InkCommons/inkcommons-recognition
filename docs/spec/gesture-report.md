@@ -1,4 +1,4 @@
-# Gesture report v3
+# Gesture report v4
 
 [ADR 0014](../adr/0014-gesture-comparison.md) proposes this standalone
 local comparison for one horizontal line. Keep the report with the input
@@ -69,7 +69,7 @@ about the quality of the handwriting.
 
 ```json
 {
-  "version": 3, "text": "b", "hand": "ecole", "seed": "7",
+  "version": 4, "text": "b", "hand": "ecole", "seed": "7",
   "settings": {
     "marks": {"accents": "word", "dots": "word", "tBars": "word"},
     "writer": {"handedness": "right", "position": "below", "crossbar": "auto",
@@ -85,9 +85,11 @@ about the quality of the handwriting.
 }
 ```
 
-- `version` is integer 3. Version 2 extended the status vocabulary with
+- `version` is integer 4. Version 2 extended the status vocabulary with
   four reasons for abstaining on estimated links. Version 3 adds
   `settings` and accepts a reversed t bar under the automatic crossbar.
+  Version 4 adds `rejectedAlignment` for text-only comparison
+  ([ADR 0044](../adr/0044-gesture-line-alignment.md)).
   The recognition result and InkML profile stay at v1. `text` is
   unchanged. `hand` is the preset name and `seed` is a decimal u64 string.
 - `settings` holds the model's writer and mark settings with every field
@@ -129,6 +131,7 @@ about the quality of the handwriting.
 | `unconfirmedMark` | Stroke ownership or mark count lacks support from page analysis |
 | `uncertainBoundary` | A join is missing, overlaps, crosses an emission or disagrees by more than one frame |
 | `boundarySensitive` | The assessment changes under a plausible alternative split |
+| `rejectedAlignment` | The alignment of the whole line failed its confidence test; no links are kept |
 | `compared` | At least stroke count was compared |
 
 ## Text-only comparison
@@ -136,8 +139,24 @@ about the quality of the handwriting.
 `compare_text` applies [forced alignment](../architecture.md#forced-alignment)
 once to a single line and returns an error for an impossible transcript.
 The host provides the text. A forced path alone cannot confirm a reading.
-The four new statuses apply only to this mode. Withheld rows retain
-their original links, with null measurements, empty matches and no findings.
+The five statuses from `weakEmission` on apply only to this mode.
+Withheld rows retain their original links, except under
+`rejectedAlignment`, with null measurements, empty matches and no
+findings.
+
+0. For a multi-scalar transcript, first align the whole line with the
+   shared `text_align::align` of the recogniser crate
+   ([ADR 0043](../adr/0043-graphometry.md)). Its default thresholds are a
+   mean frame margin of at least −0.15 and at least 0.05 for every
+   non-space character. If a low-confidence alignment has no stroke-gap
+   replacement, every scalar with model ink gets `rejectedAlignment` and
+   the comparison stops. The stroke-gap fallback applies when each
+   non-space scalar is one horizontally separate stroke, in writing
+   order. Each stroke is then its scalar's source and the comparison runs
+   like `compare`, without the steps below. An accepted CTC alignment
+   continues with steps 1 to 4, with a join tolerance of two frames in
+   step 3 (`CONFIDENT_JOIN_FRAMES`). `compare_text_with(.., None)` skips
+   this step and keeps one frame, as in report version 3.
 
 1. For a multi-scalar transcript, require at least one frame in each
    scalar's Viterbi run with encoder probability above 0.5 for that
@@ -158,7 +177,7 @@ their original links, with null measurements, empty matches and no findings.
    length in the written stroke, choosing the nearest gap between
    original points. Require adjacent ranges, non-empty sides and a cut
    between the two emission runs, within one resampled frame of the
-   estimated cut. Count frames strictly before each point offset in the
+   estimated cut (two after an accepted line alignment, step 0). Count frames strictly before each point offset in the
    index map. Withhold both neighbours on failure.
 4. Exclude these initial abstentions from line fitting. Compare again
    with all accepted projected cuts, refitting scale and shear. Withhold

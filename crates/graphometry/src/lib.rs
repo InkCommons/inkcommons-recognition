@@ -8,7 +8,8 @@
 //! only interpreted when the caller explicitly verifies its unit and clock;
 //! pressure remains unavailable until channel metadata is preserved.
 
-pub mod align;
+/// Moved to the recognizer so that the gesture comparison can share it.
+pub use inkcommons_recognizer::text_align as align;
 pub mod profile;
 pub mod report;
 pub mod style;

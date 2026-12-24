@@ -5,6 +5,12 @@ use std::{env, fs, path::PathBuf};
 
 // One small BiLSTM, xorshift32 seed 7.
 pub fn random_model(alphabet: &str) -> CtcRecognizer {
+    biased_model(alphabet, 0.)
+}
+
+// The same model with `bias` added to the last (blank) class: a large bias
+// makes every forced alignment low-confidence.
+pub fn biased_model(alphabet: &str, bias: f32) -> CtcRecognizer {
     let classes = alphabet.lines().count();
     let mut header = json!({"__metadata__": {
         "architecture":"bilstm-ctc-v1", "layers":"1", "hidden":"4", "classes":classes.to_string(), "inputs":"3",
@@ -31,6 +37,9 @@ pub fn random_model(alphabet: &str) -> CtcRecognizer {
     }
     tensor("head.weight", &[classes, 8]);
     tensor("head.bias", &[classes]);
+    let end = data.len();
+    let last = f32::from_le_bytes(data[end - 4..].try_into().unwrap()) + bias;
+    data[end - 4..].copy_from_slice(&last.to_le_bytes());
     let mut bytes = serde_json::to_vec(&header).unwrap();
     bytes.resize(bytes.len().next_multiple_of(8), b' ');
     let weights = [(bytes.len() as u64).to_le_bytes().to_vec(), bytes, data].concat();

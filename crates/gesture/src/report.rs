@@ -1,7 +1,7 @@
 use inkcommons_recognizer::InkRange;
 
 /// Version of the standalone format in docs/spec/gesture-report.md.
-pub const REPORT_VERSION: u32 = 3;
+pub const REPORT_VERSION: u32 = 4;
 
 #[derive(Clone, Debug, PartialEq)]
 #[cfg_attr(
@@ -69,6 +69,8 @@ pub enum Status {
     UncertainBoundary,
     /// Findings change when a plausible alternative split is used.
     BoundarySensitive,
+    /// The line alignment as a whole has too little model confidence.
+    RejectedAlignment,
 }
 
 #[derive(Clone, Debug, PartialEq)]
