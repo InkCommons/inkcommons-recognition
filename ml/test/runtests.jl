@@ -692,5 +692,6 @@ end
 end
 include("noise.jl")
 include("m8_12_select.jl")
+include("m8_12_test.jl")
 
 include("campaign.jl")

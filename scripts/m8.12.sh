@@ -14,12 +14,15 @@
 #   scripts/m8.12.sh syntax              # decoding arm: R again with --syntax 0, winner and release seed
 #   scripts/m8.12.sh order-fix           # decoding arm: R with order-fix v3, on top of the kept syntax setting
 #   scripts/m8.12.sh select              # $WORK/selection.json (aggregates only)
+#   M812_TEST=amendment-3 scripts/m8.12.sh test-list 4|5 CAPTURE_DIR  # amendment 3: test half only
+#   M812_TEST=amendment-3 scripts/m8.12.sh test   # amendment 3: base and c1 on T, once; $WORK/test.json
 #
 # `select` may run after any step; `syntax` reads its winner and seed.
-# The test splits (list 4 u21 to u60, list 5 test) are never extracted here:
-# `dev-list` copies only the ink and manifest rows of dev prompts (the
-# prompt file's `split = "dev"`) and refuses a corpus with a test split.
-# The final test is a separate, single reading on the maintainer's signal.
+# The test splits (list 4 u21 to u60, list 5 test) are never extracted by
+# the selection steps: `dev-list` copies only the ink and manifest rows of
+# dev prompts (the prompt file's `split = "dev"`) and refuses a corpus with
+# a test split. The final test is a separate, single reading on the
+# maintainer's signal: amendment 3 (`test-list`, `test`, M812_TEST set).
 #
 # BIN holds inkrec and inkcorpus, built at the rule's commit. Readings are
 # single-threaded; JOBS (default 1) run at once, at nice 19. On a shared
@@ -131,17 +134,26 @@ link)
     for k in pairs context; do ln -sfn "$(realpath "$M811D/$s/$k")" "$WORK/models/base/$s/$k"; done
   done
   ;;
-dev-list)
-  # Copy the manifest rows, refs and ink of the dev prompts only, then
-  # convert; the converter puts dev prompts in `valid`, test prompts in `test`.
-  n=${2:?usage: scripts/m8.12.sh dev-list 4|5 CAPTURE_DIR}
-  dir=${3:?usage: scripts/m8.12.sh dev-list 4|5 CAPTURE_DIR}
+dev-list|test-list)
+  # Copy the manifest rows, refs and ink of one half only (dev prompts, or
+  # with test-list the test prompts), then convert; the converter puts dev
+  # prompts in `valid`, test prompts in `test`. test-list is amendment 3's
+  # single test reading: it runs only with M812_TEST=amendment-3 and once.
+  half=${1%-list}
+  n=${2:?usage: scripts/m8.12.sh dev-list|test-list 4|5 CAPTURE_DIR}
+  dir=${3:?usage: scripts/m8.12.sh dev-list|test-list 4|5 CAPTURE_DIR}
   case $n in 4|5) ;; *) echo "list 4 or 5 only" >&2; exit 1 ;; esac
-  L=$WORK/list$n-dev
-  [ -e "$L/corpus/valid/index.jsonl" ] && { echo "list $n dev corpus already built"; exit 0; }
+  if [ "$half" = test ]; then
+    [ "${M812_TEST:-}" = amendment-3 ] || { echo "the test half is extracted only for amendment 3's reading (M812_TEST=amendment-3)" >&2; exit 1; }
+    split=test other=valid
+  else
+    split=valid other=test
+  fi
+  L=$WORK/list$n-$half
+  [ -e "$L/corpus/$split/index.jsonl" ] && { echo "list $n $half corpus already built"; exit 0; }
   dev_ids=$(python3 -I -c 'import sys, tomllib
 p = tomllib.load(open(sys.argv[1], "rb"))["prompt"]
-print("|".join(x["id"] for x in p if x["split"] == "dev"))' "data/prompts/math-v$n.toml")
+print("|".join(x["id"] for x in p if x["split"] == sys.argv[2]))' "data/prompts/math-v$n.toml" "$half")
   want=$(tr '|' '\n' <<< "$dev_ids" | wc -l)
   mapfile -t zips < <(find "$dir" -maxdepth 1 -name '*.zip')
   [ ${#zips[@]} = 1 ] || { echo "expected one capture ZIP in $dir" >&2; exit 1; }
@@ -149,15 +161,15 @@ print("|".join(x["id"] for x in p if x["split"] == "dev"))' "data/prompts/math-v
   mkdir -p "$WORK"; chmod 700 "$WORK"
   rm -rf "$L"; mkdir -p "$L/input/capture"; chmod 700 "$L"
   got=$(unzip -p "${zips[0]}" manifest.json | jq "[.samples[] | $dev] | length")
-  [ "$got" -ge 1 ] && [ "$got" -le "$want" ] || { echo "list $n: $got dev samples, expected 1 to $want" >&2; exit 1; }
+  [ "$got" -ge 1 ] && [ "$got" -le "$want" ] || { echo "list $n: $got $half samples, expected 1 to $want" >&2; exit 1; }
   unzip -p "${zips[0]}" manifest.json | jq ".samples |= map($dev)" > "$L/input/capture/manifest.json"
   mapfile -t files < <(jq -r '.samples[].file' "$L/input/capture/manifest.json")
   unzip -q "${zips[0]}" "${files[@]}" -d "$L/input/capture"
   ids=$(jq -r '[.samples[].id] | join("|")' "$L/input/capture/manifest.json")
   unzip -p "${zips[0]}" refs.tsv | awk -F'\t' -v re="^($ids)\$" '$1 ~ re' > "$L/input/capture/refs.tsv"
-  [ "$(wc -l < "$L/input/capture/refs.tsv")" = "$got" ] || { echo "refs.tsv rows differ from the dev samples" >&2; exit 1; }
+  [ "$(wc -l < "$L/input/capture/refs.tsv")" = "$got" ] || { echo "refs.tsv rows differ from the $half samples" >&2; exit 1; }
   # The converter wants consecutive ids (formula-0001, …) whose file is
-  # <id>.inkml; dropping the test prompts leaves gaps, so renumber in
+  # <id>.inkml; dropping the other half leaves gaps, so renumber in
   # capture order and keep the map. The corpus is keyed by prompt, not id.
   python3 -I - "$L/input/capture" <<'EOF'
 import json, os, sys
@@ -181,9 +193,9 @@ open(f"{os.path.dirname(os.path.dirname(d))}/id-map.tsv", "w").write("".join(r +
 EOF
   "$BIN/inkcorpus" convert --format math-capture \
     --dataset inkcommons-volunteer-math --input "$L/input" --out "$L/corpus" > /dev/null
-  [ ! -e "$L/corpus/test" ] || { rm -rf "$L"; echo "a test formula reached the corpus: removed" >&2; exit 1; }
-  printf '{"list": %s, "zip_sha256": "%s", "dev_samples": %s, "dev_prompts": %s}\n' "$n" \
-    "$(sha "${zips[0]}")" "$(wc -l < "$L/corpus/valid/index.jsonl")" "$want" > "$L/capture.json"
+  [ ! -e "$L/corpus/$other" ] || { rm -rf "$L"; echo "a formula of the other half reached the corpus: removed" >&2; exit 1; }
+  printf '{"list": %s, "zip_sha256": "%s", "%s_samples": %s, "%s_prompts": %s}\n' "$n" \
+    "$(sha "${zips[0]}")" "$half" "$(wc -l < "$L/corpus/$split/index.jsonl")" "$half" "$want" > "$L/capture.json"
   cat "$L/capture.json"
   ;;
 groups)
@@ -318,6 +330,52 @@ order-fix)
   wait
   merge_r "$a/$s/orderfix" "$WORK/eval/$a/$s/r-orderfix"
   ;;
+test)
+  # Amendment 3: the single test reading, base and c1 side by side (3 seeds,
+  # the M8.11c prior, default decoding), on the list 4 test half and the
+  # list 5 test split; then the aggregates of [amendment3]. Read once: the
+  # step stops if any test reading already exists.
+  [ "${M812_TEST:-}" = amendment-3 ] || { echo "the test is read only for amendment 3 (M812_TEST=amendment-3)" >&2; exit 1; }
+  for l in 4 5; do [ -e "$WORK/list$l-test/corpus/test/index.jsonl" ] || { echo "run test-list $l first" >&2; exit 1; }; done
+  [ -e "$WORK/test.json" ] && { echo "the test was read: $WORK/test.json"; exit 0; }
+  [ -n "$(find "$WORK/eval" -path '*/test-parts/*' -name per-file.tsv 2>/dev/null)" ] &&
+    { echo "test readings exist without test.json: not read again; run test-report" >&2; exit 1; }
+  w=$(rule weight)
+  for a in base c1; do for s in "${SEEDS[@]}"; do
+    p=$(prior_of "$a")
+    for l in 4 5; do
+      # shellcheck disable=SC2046
+      { wait_jobs; read_one "$a/$s/test-parts/l$l" $(models "$a" "$s") "$WORK/list$l-test/corpus" test --list "$l" --prior "$p" "$w" & }
+    done
+  done; done
+  wait
+  for a in base c1; do for s in "${SEEDS[@]}"; do merge_r "$a/$s/test-parts" "$WORK/eval/$a/$s/t"; done; done
+  "$0" test-report
+  ;;
+test-report)
+  # T groups (ids only): list 4 test is v1 ("list4"); list 5 test samples
+  # carry their prompt's category and vocabulary tags.
+  python3 -I - "$WORK/list4-test/corpus/test/index.jsonl" "$WORK/list5-test/corpus/test/index.jsonl" \
+    data/prompts/math-v5.toml > "$WORK/t-groups.tsv" <<'EOF'
+import json, sys, tomllib
+l4, l5, v5 = sys.argv[1:]
+tags = {p["id"]: p for p in tomllib.load(open(v5, "rb"))["prompt"]}
+print("sample\tgroup\tvocabulary")
+for path, prefix in ((l4, "l4"), (l5, "l5")):
+    for line in open(path):
+        r = json.loads(line)
+        sample = f"{prefix}-{r['id']:08}-0"
+        if prefix == "l5":
+            t = tags[r["prompt"]]
+            assert t["split"] == "test", r["prompt"]
+            print(f"{sample}\t{t['category']}\t{t['vocabulary']}")
+        else:
+            assert r["prompt"].startswith("u") and int(r["prompt"][1:]) >= 21, r["prompt"]
+            print(f"{sample}\tlist4\tv1")
+EOF
+  cut -f2,3 "$WORK/t-groups.tsv" | tail -n +2 | sort | uniq -c
+  julia --project="${ML:-ml}" ml/scripts/m8_12_test.jl "$RULES" "$WORK" "$WORK/test.json"
+  ;;
 select)
   julia --project="${ML:-ml}" ml/scripts/m8_12_select.jl "$RULES" "$WORK" "$WORK/selection.json"
   # Inputs recorded with the aggregates (rule [base] and [prior]).
@@ -326,6 +384,6 @@ select)
   mv "$WORK/selection.json.tmp" "$WORK/selection.json"
   ;;
 *)
-  sed -n '2,32p' "$0"; exit 1
+  sed -n '2,34p' "$0"; exit 1
   ;;
 esac
