@@ -159,7 +159,8 @@ texts), writes mode 600 files, refuses a path inside a Git working tree
 without `--force`, and prints counts only.
 
 Filed captures carry their text but no per-character spans. `align::align`
-places the known text on the ink with the CTC line model's forced
+(defined in `inkcommons_recognizer::text_align`, shared with the gesture
+comparison, ADR 0044) places the known text on the ink with the CTC line model's forced
 alignment (default m2.10-preview, `--model TAG|DIR`). It keeps an alignment
 only when the model supports it: a frame margin of at least −0.15 and at
 least 0.05 for the weakest character. Otherwise it falls back to one stroke

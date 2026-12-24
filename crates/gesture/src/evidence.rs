@@ -42,6 +42,7 @@ pub fn check(
     ink: &Ink,
     recognizer: &CtcRecognizer,
     reference: &Layout<'_>,
+    join_frames: usize,
 ) -> Result<Evidence, String> {
     let text = reference.text;
     if ink.point_count() == 0 {
@@ -86,6 +87,7 @@ pub fn check(
         &mut control,
         reference,
         &mut decisions,
+        join_frames,
     );
     Ok(Evidence {
         source,
@@ -181,6 +183,7 @@ fn check_joins(
     alternate: &mut Alignment,
     model: &Layout<'_>,
     decisions: &mut [Status],
+    join_frames: usize,
 ) -> Vec<Margin> {
     let mut margins = vec![];
     // A reference join proposes a second cut by fraction of travelled
@@ -222,7 +225,7 @@ fn check_joins(
             if a.end != b.start
                 || point <= a.start
                 || point >= b.end
-                || at.abs_diff(frame(a.end)) > 1
+                || at.abs_diff(frame(a.end)) > join_frames
                 || at < frames[i].end
                 || at > frames[j].start
             {
@@ -341,6 +344,7 @@ mod tests {
             &mut control,
             &model,
             &mut decisions,
+            1,
         );
         Evidence {
             source,

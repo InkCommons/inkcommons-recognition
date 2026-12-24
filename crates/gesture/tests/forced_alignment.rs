@@ -61,9 +61,18 @@ fn evaluate(model: &CtcRecognizer, trained: bool) {
         let raw = compare(ink, text, &aligned.spans, hand, seed, &Settings::default()).unwrap();
         let count = measure("guarded", &report);
         assert_eq!(count, if trained { expected_compared } else { 0 });
+        let rejected = report
+            .characters
+            .iter()
+            .any(|c| c.status == Status::RejectedAlignment);
         for (c, original) in report.characters.iter().zip(&raw.characters) {
             println!("{} {:?} {:?}", c.index, c.character, c.status);
-            assert_eq!(c.source, original.source);
+            // A rejected line alignment keeps no links.
+            if rejected {
+                assert!(c.source.is_empty());
+            } else {
+                assert_eq!(c.source, original.source);
+            }
             assert!(c.findings.is_empty());
             if c.status != Status::Compared {
                 assert!(c.matches.is_empty());
@@ -122,7 +131,10 @@ fn evaluate(model: &CtcRecognizer, trained: bool) {
         } else {
             assert!(report.characters.iter().all(|c| matches!(
                 c.status,
-                Status::WeakEmission | Status::NoModelInk | Status::InsufficientInk
+                Status::WeakEmission
+                    | Status::NoModelInk
+                    | Status::InsufficientInk
+                    | Status::RejectedAlignment
             )));
             assert_eq!(report.scale, None);
         }

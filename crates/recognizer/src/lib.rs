@@ -33,6 +33,7 @@ mod result;
 pub mod stroke_graph;
 pub mod symbol;
 pub mod symbol_mlp;
+pub mod text_align;
 pub mod v2;
 mod weights;
 

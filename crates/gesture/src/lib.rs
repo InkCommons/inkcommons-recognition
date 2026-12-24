@@ -11,7 +11,9 @@ mod settings;
 use alignment::{layout, Alignment, Layout};
 use geometry::{match_strokes, Paths, X_HEIGHT};
 pub use inkcommons_cursive::FrenchHand;
-use inkcommons_recognizer::{Candidate, CtcRecognizer, Ink, Span};
+pub use inkcommons_recognizer::text_align::Thresholds;
+use inkcommons_recognizer::text_align::{self, Method, Rejection};
+use inkcommons_recognizer::{Candidate, CtcRecognizer, Ink, InkRange, Span, SpanKind};
 pub use report::*;
 pub use settings::*;
 use std::collections::BTreeSet;
@@ -31,7 +33,8 @@ pub fn compare_candidate(
 
 /// Estimate dense source spans when only a transcript is available.
 /// Pass the exact ink of one line. Keep supplied truth spans when available.
-/// Abstain on weak emissions, unconfirmed marks and unstable boundaries.
+/// Abstain on a low-confidence line alignment, weak emissions, unconfirmed
+/// marks and unstable boundaries. Uses the default [Thresholds].
 pub fn compare_text(
     ink: &Ink,
     text: &str,
@@ -40,8 +43,58 @@ pub fn compare_text(
     seed: u64,
     settings: &Settings,
 ) -> Result<Report, String> {
+    compare_text_with(
+        ink,
+        text,
+        recognizer,
+        hand,
+        seed,
+        settings,
+        Some(Thresholds::default()),
+    )
+}
+
+/// Largest distance, in resampled frames, between a projected reference join
+/// and the estimated cut once the line alignment passed its thresholds.
+/// Chosen on seed 1 of `examples/gesture_eval.rs`, see
+/// `eval/reports/m5.3-gesture-loop.md`.
+pub const CONFIDENT_JOIN_FRAMES: usize = 2;
+
+/// [compare_text] with explicit line acceptance thresholds.
+///
+/// With `Some(thresholds)`, a multi-scalar line first goes through
+/// [text_align::align] (ADR 0043). A rejected alignment withholds every
+/// letter ([Status::RejectedAlignment]). Horizontally separate one-stroke
+/// characters are compared on their own strokes. A confident CTC alignment
+/// goes through the letter checks with joins accepted within
+/// [CONFIDENT_JOIN_FRAMES]. With `None`, there is no line test and joins must
+/// agree within one frame (report version 2 behaviour). A single scalar always
+/// owns the whole line.
+pub fn compare_text_with(
+    ink: &Ink,
+    text: &str,
+    recognizer: &CtcRecognizer,
+    hand: FrenchHand,
+    seed: u64,
+    settings: &Settings,
+    thresholds: Option<Thresholds>,
+) -> Result<Report, String> {
     let reference = layout(text, hand, seed, settings)?;
-    let evidence = evidence::check(ink, recognizer, &reference)?;
+    let mut join_frames = 1;
+    if let Some(thresholds) = thresholds.filter(|_| text.chars().count() > 1) {
+        match text_align::align(recognizer, ink, text, thresholds) {
+            Err(Rejection::LowConfidence) => return Ok(rejected(ink, &reference)?),
+            Ok(aligned) if aligned.method == Method::StrokeGaps => {
+                let spans = spans_from_letters(&aligned.letters, text);
+                let source = Alignment::new(ink, text, &spans)?;
+                return Ok(compare_layout(ink, &source, &reference, &[])?);
+            }
+            Ok(_) => join_frames = CONFIDENT_JOIN_FRAMES,
+            // Keep the errors and checks below for an impossible alignment.
+            Err(Rejection::Failed) => {}
+        }
+    }
+    let evidence = evidence::check(ink, recognizer, &reference, join_frames)?;
     let assess = |links: &Alignment| compare_layout(ink, links, &reference, &evidence.decisions);
     let mut report = assess(&evidence.source)?;
     if evidence.control.ranges != evidence.source.ranges {
@@ -68,6 +121,48 @@ pub fn compare_text(
         }
     }
     Ok(report)
+}
+
+/// Every letter with model ink withheld, without links or measurements.
+fn rejected(ink: &Ink, reference: &Layout<'_>) -> Result<Report, &'static str> {
+    let none = Alignment {
+        ranges: vec![vec![]; reference.ranges.len()],
+        complete: BTreeSet::new(),
+    };
+    let mut report = compare_layout(ink, &none, reference, &[])?;
+    for row in &mut report.characters {
+        if row.status == Status::Unaligned {
+            row.status = Status::RejectedAlignment;
+        }
+    }
+    Ok(report)
+}
+
+/// v1 character spans from one character index per point.
+fn spans_from_letters(letters: &[Vec<u32>], text: &str) -> Vec<Span> {
+    let mut spans: Vec<Span> = (0..text.chars().count() as u32)
+        .map(|c| Span {
+            kind: SpanKind::Character,
+            chars: c..c + 1,
+            ink: vec![],
+        })
+        .collect();
+    for (stroke, points) in letters.iter().enumerate() {
+        let mut start = 0;
+        for run in points.chunk_by(|a, b| a == b) {
+            let end = start + run.len() as u32;
+            if let Some(span) = spans.get_mut(run[0] as usize) {
+                span.ink.push(InkRange {
+                    stroke: stroke as u32,
+                    start,
+                    end,
+                });
+            }
+            start = end;
+        }
+    }
+    spans.retain(|s| !s.ink.is_empty());
+    spans
 }
 
 /// Compare exact text and v1 character spans, including ground truth.

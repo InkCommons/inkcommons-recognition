@@ -2,11 +2,11 @@ mod support;
 
 use inkcommons_cursive::{export_inkml, layout_french_hand, FrenchStyle, PenPoint};
 use inkcommons_gesture::{
-    compare, compare_candidate, compare_text, Bar, FrenchHand, Kind, Report, Settings, Severity,
-    Status, REPORT_VERSION,
+    compare, compare_candidate, compare_text, compare_text_with, Bar, FrenchHand, Kind, Report,
+    Settings, Severity, Status, REPORT_VERSION,
 };
 use inkcommons_inkml::profile;
-use inkcommons_recognizer::{Candidate, Ink, Point, SpanKind, Stroke};
+use inkcommons_recognizer::{Candidate, Ink, InkRange, Point, SpanKind, Stroke};
 use FrenchHand::Ecole;
 
 const SEED: u64 = 7;
@@ -274,7 +274,7 @@ fn json_keeps_full_seed_ranges_and_findings() {
     });
     let report = compare_candidate(&ink, &c, Ecole, u64::MAX, &Settings::default()).unwrap();
     let v = serde_json::to_value(report).unwrap();
-    assert_eq!(v["version"], 3);
+    assert_eq!(v["version"], 4);
     // Every resolved setting is present. École marks follow the word.
     assert_eq!(v["settings"]["marks"]["tBars"], "word");
     assert_eq!(v["settings"]["writer"]["handedness"], "right");
@@ -447,4 +447,61 @@ fn trained_text_comparison_retains_stable_perturbations() {
     });
     assert!(trusted.contains(&(0, Kind::Shape)));
     assert!(estimated.iter().all(|finding| trusted.contains(finding)));
+}
+
+#[test]
+fn low_confidence_line_alignment_withholds_every_letter() {
+    let text = "lit";
+    let (ink, _) = sample(text, Ecole, |_| {});
+    let model = support::biased_model("i\nt\nl\n<blank>", 20.);
+    let r = compare_text(&ink, text, &model, Ecole, SEED, &Settings::default()).unwrap();
+    assert_eq!(r.scale, None);
+    for row in &r.characters {
+        assert_eq!(row.status, Status::RejectedAlignment);
+        assert!(row.source.is_empty() && row.findings.is_empty() && row.matches.is_empty());
+        assert!(!row.model.is_empty());
+    }
+    // Without the line test the letter checks still abstain, for other reasons.
+    let previous =
+        compare_text_with(&ink, text, &model, Ecole, SEED, &Settings::default(), None).unwrap();
+    assert!(previous
+        .characters
+        .iter()
+        .all(|c| c.status != Status::RejectedAlignment && c.findings.is_empty()));
+    #[cfg(feature = "serde")]
+    assert_eq!(
+        serde_json::to_value(&r.characters[0]).unwrap()["status"],
+        "rejectedAlignment"
+    );
+}
+
+#[test]
+fn separate_one_stroke_letters_are_compared_on_their_own_strokes() {
+    let (one, _) = sample("l", Ecole, |_| {});
+    let stroke = &one.strokes[0];
+    let right = stroke.points.iter().map(|p| p.x).fold(f32::MIN, f32::max);
+    let left = stroke.points.iter().map(|p| p.x).fold(f32::MAX, f32::min);
+    let shifted = Stroke {
+        points: stroke
+            .points
+            .iter()
+            .map(|p| Point::new(p.x + (right - left) + 0.5, p.y))
+            .collect(),
+    };
+    let ink = Ink {
+        strokes: vec![stroke.clone(), shifted],
+    };
+    let model = support::biased_model("l\n<blank>", 20.);
+    let r = compare_text(&ink, "ll", &model, Ecole, SEED, &Settings::default()).unwrap();
+    for (i, row) in r.characters.iter().enumerate() {
+        assert_eq!(
+            row.source,
+            [InkRange {
+                stroke: i as u32,
+                start: 0,
+                end: stroke.points.len() as u32
+            }]
+        );
+        assert_eq!(row.status, Status::Compared);
+    }
 }

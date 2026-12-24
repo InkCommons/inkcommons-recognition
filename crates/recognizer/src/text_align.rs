@@ -2,13 +2,15 @@
 // SPDX-License-Identifier: MIT
 
 //! Align known text to ink, one character index per point (ADR 0043).
+//! Shared by graphometry and the gesture comparison, so it lives here and
+//! builds for WebAssembly.
 //!
 //! The CTC line model's forced alignment comes first. When it fails or its
 //! confidence is below the thresholds, a strict stroke-gap segmentation is
 //! tried: it applies only when every character is one stroke, in writing
 //! order, with horizontally separate strokes. Otherwise the sample is
 //! rejected: an alignment is never guessed.
-use inkcommons_recognizer::{CtcRecognizer, Ink, Span};
+use crate::{CtcRecognizer, Ink, Span};
 
 /// Acceptance thresholds of a CTC alignment.
 #[derive(Clone, Copy, Debug, PartialEq)]
