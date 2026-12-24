@@ -87,8 +87,22 @@ fn fitted_global_parameters_reproduce_a_synthetic_writer() {
     assert!((f.pen.slant - 0.35).abs() < 0.05, "slant {}", f.pen.slant);
     assert!((f.pen.width - 1.2).abs() < 0.12, "width {}", f.pen.width);
     assert!(f.features.lift_before_rounds);
+    // The profile's own letters and joins drive the engine too.
+    assert!(!f.style.letters.is_empty(), "no letter template");
+    assert!(f.style.valid());
     let preview = generate(&f, "bonjour à tous", 3).unwrap();
     assert!(preview["ink"]["strokes"].as_array().unwrap().len() > 1);
+    // Letters without a template are listed, each once.
+    let fallback: Vec<&str> = preview["fallback"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|v| v.as_str().unwrap())
+        .collect();
+    assert!(fallback.windows(2).all(|w| w[0] < w[1]));
+    assert!(fallback
+        .iter()
+        .all(|c| !f.style.letters.contains_key(&c.chars().next().unwrap())));
     assert!((preview["fitted"]["slant"].as_f64().unwrap() - 0.35).abs() < 0.05);
 }
 
