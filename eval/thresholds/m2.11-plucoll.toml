@@ -353,3 +353,15 @@ dry_run = "one update on the 32 longest samples, every phase 1 arm and W128, see
 # Manifest was resolved with Julia 1.13.3). Work directory ~/inkcommons-m211.
 cpus = "8-15"
 slice = "inkcommons.slice"
+
+# ------------------------------------------------------------ amendment 2
+# 2026-12-24, after the dry run and before any training (compute only, no
+# effect on data, seeds or selection). The dry run on GEEKR9 measured a
+# peak RSS of 2.03 to 2.12 GB per 64-unit process (C, S, A, SA) and 2.73 GB
+# for W128, above the 1.7 GB of [compute]: three 64-unit processes would
+# reach the 6G cap. Concurrency is min(3, 5.5 GB / the dry-run peak RSS of
+# the arms run), so 2 at 64 units and 2 at 128 units.
+[amendment2]
+date = "2026-12-24"
+concurrency = "min(3, floor(5.5e9 / dry-run peak RSS bytes))"
+dry_run_peak_rss_bytes = { C = 2026721280, S = 2029547520, A = 2124488704, SA = 2056060928, W128 = 2732494848 }
