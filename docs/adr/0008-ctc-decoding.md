@@ -1,6 +1,6 @@
 # 0008 · CTC decoding and candidate confidence
 
-- Status: proposed
+- Status: accepted (2026-12-24, maintainer decision)
 - Date: 2026-12-17
 - Task: [M2.3 · #21](https://github.com/InkCommons/inkcommons-recognition/issues/21)
 

@@ -1,6 +1,6 @@
 # 0012 · Editable lines in the WebAssembly package
 
-- Status: proposed
+- Status: accepted (2026-12-24, maintainer decision)
 - Date: 2026-12-17
 - Task: [M3.3 and M3.4 follow-up · #41](https://github.com/InkCommons/inkcommons-recognition/issues/41)
 

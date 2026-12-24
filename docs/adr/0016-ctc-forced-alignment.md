@@ -1,6 +1,6 @@
 # 0016 · Dense character spans from a fixed CTC transcript
 
-- Status: proposed
+- Status: accepted (2026-12-24, maintainer decision)
 - Date: 2026-12-17
 - Task: [M5.3 follow-up · #55](https://github.com/InkCommons/inkcommons-recognition/issues/55)
 

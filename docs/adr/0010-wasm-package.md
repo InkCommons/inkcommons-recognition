@@ -1,6 +1,6 @@
 # 0010 · WebAssembly line recognition API
 
-- Status: proposed
+- Status: accepted (2026-12-24, maintainer decision)
 - Date: 2026-12-17
 - Task: [M3.3 · #36](https://github.com/InkCommons/inkcommons-recognition/issues/36)
 

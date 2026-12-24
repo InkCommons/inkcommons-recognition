@@ -1,6 +1,6 @@
 # Delayed marks v1
 
-Status: proposed with [ADR 0024](../adr/0024-delayed-mark-reordering.md) ·
+Status: accepted with [ADR 0024](../adr/0024-delayed-mark-reordering.md) ·
 Task: M2.6 · Code: [`crates/recognizer/src/marks.rs`](../../crates/recognizer/src/marks.rs) ·
 Evaluation: [M2.6 report](../../eval/reports/m2.6-delayed-marks.md)
 

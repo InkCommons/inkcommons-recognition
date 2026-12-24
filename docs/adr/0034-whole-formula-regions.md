@@ -1,6 +1,6 @@
 # 0034 · Whole-formula maths regions in page analysis
 
-- Status: proposed
+- Status: accepted (2026-12-24, maintainer decision)
 - Date: 2026-12-18
 - Task: M5.2 follow-up, [#145](https://github.com/InkCommons/inkcommons-recognition/issues/145)
 - Amends: [ADR 0013](0013-page-analysis.md), "stacked fractions as the only

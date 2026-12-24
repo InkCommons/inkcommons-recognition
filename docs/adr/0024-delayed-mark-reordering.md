@@ -1,6 +1,6 @@
 # 0024 · Delayed-mark reordering before recognition
 
-- Status: proposed
+- Status: accepted (2026-12-24, maintainer decision)
 - Date: 2026-12-18
 - Task: M2.6
 

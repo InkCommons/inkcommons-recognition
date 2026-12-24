@@ -1,6 +1,6 @@
 # 0020 · Recognition result v2 for ink and images
 
-- Status: proposed
+- Status: accepted (2026-12-24, maintainer decision)
 - Date: 2026-12-17
 - Task: [M7.2 · #59](https://github.com/InkCommons/inkcommons-recognition/issues/59)
 

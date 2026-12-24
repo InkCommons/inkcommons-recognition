@@ -1,6 +1,6 @@
 # 0032 · A maths LM for `inline-math` and `alphanumeric`
 
-- Status: proposed
+- Status: accepted (2026-12-24, maintainer decision)
 - Date: 2026-12-18
 - Task: M2.7g
 - Amends: [ADR 0026](0026-output-types.md) §2 and [ADR 0031](0031-symbol-lm-for-types-without-words.md) §1

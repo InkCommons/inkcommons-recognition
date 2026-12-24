@@ -1,6 +1,6 @@
 # 0033 · WebAssembly maths module
 
-- Status: proposed
+- Status: accepted (2026-12-24, maintainer decision)
 - Date: 2026-12-18
 - Task: [M8.10 · #143](https://github.com/InkCommons/inkcommons-recognition/issues/143)
 - Renumbered from 0027 on 2026-12-18 to resolve a duplicate number

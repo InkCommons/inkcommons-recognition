@@ -1,6 +1,6 @@
 # 0037 · Multi-line capture prompts and scoring
 
-- Status: proposed
+- Status: accepted (2026-12-24, maintainer decision)
 - Date: 2026-12-19
 - Task: Multi-line capture (maintainer's request: "capture multi-lignes")
 

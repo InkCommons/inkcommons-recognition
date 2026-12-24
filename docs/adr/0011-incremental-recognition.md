@@ -1,6 +1,6 @@
 # 0011 · Incremental recognition of one open line
 
-- Status: proposed
+- Status: accepted (2026-12-24, maintainer decision)
 - Date: 2026-12-17
 - Task: [M3.4 · #38](https://github.com/InkCommons/inkcommons-recognition/issues/38)
 

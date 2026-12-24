@@ -1,6 +1,6 @@
 # 0005 · Hand-written Rust inference for the BiLSTM baseline
 
-- Status: proposed
+- Status: accepted (2026-12-24, maintainer decision)
 - Date: 2026-12-17
 - Task: [M0.7 · #11](https://github.com/InkCommons/inkcommons-recognition/issues/11)
 

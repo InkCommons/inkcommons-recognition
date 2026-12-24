@@ -1,6 +1,6 @@
 # 0025 · Contributor credit and uses
 
-- Status: proposed
+- Status: accepted (2026-12-24, maintainer decision)
 - Date: 2026-12-18
 - Task: M1.5
 
