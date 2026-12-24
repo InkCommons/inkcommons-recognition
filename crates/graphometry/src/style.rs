@@ -134,7 +134,7 @@ fn weighted_median(values: &mut [(f64, f64)]) -> Option<f64> {
 }
 
 fn ratio(count: usize, total: usize) -> Option<f64> {
-    (total > 0).then(|| count as f64 / total as f64)
+    (total > 0).then_some(count as f64 / total as f64)
 }
 
 type P = (f64, f64);
@@ -332,7 +332,7 @@ pub fn measure_line(line: &AlignedLine<'_>) -> Result<LineStyle, StyleError> {
         .iter()
         .filter(|s| length(s) > 0.5 * xh && s.first().is_some_and(|p| word_of(p.2).is_some()))
         .count();
-    out.strokes_per_word = (!words.is_empty()).then(|| long as f64 / words.len() as f64);
+    out.strokes_per_word = (!words.is_empty()).then_some(long as f64 / words.len() as f64);
 
     // Looped ascenders.
     let (mut ascenders, mut looped) = (0, 0);
@@ -365,7 +365,7 @@ pub fn measure_line(line: &AlignedLine<'_>) -> Result<LineStyle, StyleError> {
             }
             previous_end = Some(t1);
         }
-        out.speed = (time > 0.0).then(|| path / xh / (time / 1000.0));
+        out.speed = (time > 0.0).then_some(path / xh / (time / 1000.0));
         out.pause_ms = median(&mut pauses);
     }
     Ok(out)

@@ -12,7 +12,7 @@ pub struct Counts {
 impl Counts {
     pub fn f1(&self) -> Option<f64> {
         let n = self.reference + self.predicted;
-        (n > 0).then(|| 2. * self.matched as f64 / n as f64)
+        (n > 0).then_some(2. * self.matched as f64 / n as f64)
     }
 }
 
