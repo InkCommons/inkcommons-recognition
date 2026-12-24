@@ -133,7 +133,7 @@ fn main() -> Result<()> {
         .into_iter()
         .find(|(name, _, _)| *name == mode)
         .ok_or("unknown mode")?;
-    let sha = |b: &[u8]| format!("{:x}", Sha256::digest(b));
+    let sha = |b: &[u8]| hex::encode(Sha256::digest(b));
     if args.get(4).is_some_and(|flag| flag == "--joined") {
         let sweep = joined::run(&model, &options, beam)?;
         println!(

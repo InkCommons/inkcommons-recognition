@@ -7,6 +7,9 @@
 #
 #   scripts/m210/writer.sh OUT
 #
+# The captures must be listed in own_captures (inkinbox configuration):
+# volunteer words (inkcommons-volunteer-words-v1) never train, and the list
+# leaves their train routes out.
 # Samples come from `inkinbox registry list --route train` (the current
 # routes, exclusions applied), word captures only (`*-words-*`), never a
 # held-out line capture (`*-line-*`). Each capture's ZIP must match the

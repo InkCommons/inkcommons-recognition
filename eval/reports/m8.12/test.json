@@ -1,0 +1,188 @@
+{
+  "accepted": true,
+  "amendment": 3,
+  "candidate": "c1",
+  "draws": 10000,
+  "gain_claimed": true,
+  "non_inferior": true,
+  "point_estimate_above": true,
+  "reference": "base",
+  "release_seed": "9",
+  "rule": "eval/thresholds/m8.12.toml",
+  "seed": 20261220,
+  "single_writer": true,
+  "t_v1": {
+    "exact": {
+      "reference": {
+        "formulas": 69,
+        "mean": 17.874396135265698,
+        "seed_sd": 1.6734790411293492,
+        "seeds": {
+          "7": 18.840579710144926,
+          "8": 18.840579710144926,
+          "9": 15.942028985507246
+        }
+      },
+      "candidate": {
+        "formulas": 69,
+        "mean": 31.40096618357488,
+        "seed_sd": 3.016907245603089,
+        "seeds": {
+          "7": 30.434782608695652,
+          "8": 34.78260869565217,
+          "9": 28.985507246376812
+        }
+      },
+      "difference": {
+        "diff": 13.526570048309178,
+        "lo": 6.76328502415459,
+        "hi": 20.77294685990338
+      },
+      "sign": {
+        "fixed": 9,
+        "broken": 0,
+        "p": 0.00390625
+      },
+      "twice_seed_sd": 6.033814491206178
+    },
+    "exact_groups": {
+      "big-operators": {
+        "formulas": 4,
+        "reference": 2,
+        "candidate": 2
+      },
+      "control": {
+        "formulas": 2,
+        "reference": 0,
+        "candidate": 0
+      },
+      "exponents": {
+        "formulas": 4,
+        "reference": 0,
+        "candidate": 2
+      },
+      "fractions-roots": {
+        "formulas": 4,
+        "reference": 1,
+        "candidate": 1
+      },
+      "functions": {
+        "formulas": 3,
+        "reference": 1,
+        "candidate": 1
+      },
+      "list4": {
+        "formulas": 40,
+        "reference": 4,
+        "candidate": 9
+      },
+      "lookalikes": {
+        "formulas": 6,
+        "reference": 2,
+        "candidate": 3
+      },
+      "physics": {
+        "formulas": 3,
+        "reference": 1,
+        "candidate": 2
+      },
+      "relations": {
+        "formulas": 3,
+        "reference": 1,
+        "candidate": 1
+      }
+    },
+    "within2": {
+      "reference": {
+        "formulas": 69,
+        "mean": 42.028985507246375,
+        "seed_sd": 0,
+        "seeds": {
+          "7": 42.028985507246375,
+          "8": 42.028985507246375,
+          "9": 42.028985507246375
+        }
+      },
+      "candidate": {
+        "formulas": 69,
+        "mean": 54.58937198067633,
+        "seed_sd": 1.6734790411293492,
+        "seeds": {
+          "7": 53.6231884057971,
+          "8": 56.52173913043478,
+          "9": 53.6231884057971
+        }
+      },
+      "difference": {
+        "diff": 12.560386473429952,
+        "lo": 5.797101449275362,
+        "hi": 19.806763285024157
+      },
+      "sign": {
+        "fixed": 11,
+        "broken": 2,
+        "p": 0.022460937500000062
+      },
+      "twice_seed_sd": 3.3469580822586984
+    },
+    "within2_groups": {
+      "big-operators": {
+        "formulas": 4,
+        "reference": 3,
+        "candidate": 3
+      },
+      "control": {
+        "formulas": 2,
+        "reference": 0,
+        "candidate": 0
+      },
+      "exponents": {
+        "formulas": 4,
+        "reference": 1,
+        "candidate": 2
+      },
+      "fractions-roots": {
+        "formulas": 4,
+        "reference": 2,
+        "candidate": 3
+      },
+      "functions": {
+        "formulas": 3,
+        "reference": 1,
+        "candidate": 2
+      },
+      "list4": {
+        "formulas": 40,
+        "reference": 13,
+        "candidate": 18
+      },
+      "lookalikes": {
+        "formulas": 6,
+        "reference": 3,
+        "candidate": 4
+      },
+      "physics": {
+        "formulas": 3,
+        "reference": 2,
+        "candidate": 2
+      },
+      "relations": {
+        "formulas": 3,
+        "reference": 3,
+        "candidate": 3
+      }
+    }
+  },
+  "t_v2": {
+    "base": {
+      "formulas": 9,
+      "within2_majority": 0,
+      "exact_majority": 0
+    },
+    "c1": {
+      "formulas": 9,
+      "within2_majority": 0,
+      "exact_majority": 0
+    }
+  }
+}

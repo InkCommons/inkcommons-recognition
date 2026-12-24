@@ -80,7 +80,7 @@ impl<'a> Weights<'a> {
             return Err("invalid model language");
         }
         let alphabet_hash = Sha256::digest(alphabet);
-        if field("alphabet_sha256")? != format!("{alphabet_hash:x}") {
+        if field("alphabet_sha256")? != hex::encode(alphabet_hash) {
             return Err("alphabet checksum mismatch");
         }
         let alphabet = Alphabet::from_bytes(alphabet)?;

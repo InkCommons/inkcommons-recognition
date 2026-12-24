@@ -1,11 +1,18 @@
 using InkCommonsML
-import JSON, SHA
+import JSON, SHA, TOML
 
 const ROOT = normpath(joinpath(@__DIR__, "..", ".."))
 const INKREC = joinpath(ROOT, "target", "release", Sys.iswindows() ? "inkrec.exe" : "inkrec")
 const LANGUAGES = ["fr", "en"]
 
 digest(path) = bytes2hex(open(SHA.sha256, path))
+
+# Held-out prompt texts, as listed by Rust (`inkrec held-out-texts`, the one
+# source: crates/eval/src/heldout.rs). Compare with held_out_key: NFC,
+# whitespace runs collapsed. inksynth already leaves them out of the training
+# pools it draws from; training scripts check again on the loaded truths.
+held_out_key(text) = join(split(Base.Unicode.normalize(text, :NFC)), " ")
+held_out_texts(inkrec = INKREC) = Set(readlines(`$inkrec held-out-texts`))
 
 # Reserve the survey repertoire independently of the held-out prompts.
 function repertoire(texts)
@@ -24,9 +31,52 @@ struct Entry
     hand::String
 end
 
+# The dataset register gates every training input. Mirror of
+# manifest::training_refusal in crates/eval/src/manifest.rs: the reason why
+# dataset `id` may not feed a training pool, or nothing.
+const REGISTER = joinpath(ROOT, "data", "datasets.toml")
+const WORDS_DATASET = "inkcommons-volunteer-words-v1"
+
+function training_refusal(id; register = REGISTER)
+    entries = filter(e -> get(e, "id", nothing) == id, TOML.parsefile(register)["dataset"])
+    length(entries) == 1 || return "$id is not in the dataset register"
+    entry = only(entries)
+    get(entry, "status", "") == "rejected" && return "$id is rejected in the dataset register"
+    uses = get(entry, "uses", nothing)
+    isnothing(uses) && return "$id: the dataset register records no uses"
+    training = get(uses, "training", "unknown")
+    if training == "prohibited"
+        d = get(entry, "training_decision", nothing)
+        why = isnothing(d) ? "" : " (decided $(d["decided"]): $(strip(d["reason"])))"
+        return "$id: training is prohibited by the dataset register$why"
+    end
+    training == "unknown" && return "$id: no verified training grant in the dataset register"
+    return nothing
+end
+
+function require_training(id; register = REGISTER)
+    why = training_refusal(id; register)
+    isnothing(why) || error(why)
+    return nothing
+end
+
+# Every registered source of a corpus converted by inkcorpus (its "sources").
+# inksynth corpora list their prompt sources, not datasets; bundled converter
+# fixtures are synthetic.
+function require_training_sources(manifest; register = REGISTER)
+    get(manifest, "converter", nothing) == "inkcorpus" || return nothing
+    for source in get(manifest, "sources", [])
+        get(source, "synthetic", false) === true && startswith(source["id"], "fixture-") && continue
+        require_training(source["id"]; register)
+    end
+    return nothing
+end
+
 # Inspect index metadata before reading labels. Development runs can omit test indexes.
+# Corpora loaded here feed training: their sources must pass the register.
 function indexes(corpus, manifest; nluk = false, include_test = true)
     manifest["version"] == 1 || error("expected an inksynth v1 manifest")
+    require_training_sources(manifest)
     groups = Dict{String,Vector{Entry}}()
     ids = Set{Int}()
     writers = Dict{String,String}()

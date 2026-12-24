@@ -31,10 +31,7 @@ fn flux_export() {
     let read = |file: &str| fs::read(dir.join(file)).unwrap();
     let fixture: Value = serde_json::from_slice(&read("parity.json")).unwrap();
     let bytes = read("model.safetensors");
-    assert_eq!(
-        fixture["model_sha256"],
-        format!("{:x}", Sha256::digest(&bytes))
-    );
+    assert_eq!(fixture["model_sha256"], hex::encode(Sha256::digest(&bytes)));
     let model = CtcRecognizer::from_bytes(&bytes, &read("model.alphabet.txt")).unwrap();
     assert_eq!(model.alphabet().blank(), 1);
     let offsets: Vec<usize> = from_value(fixture["offsets"].clone()).unwrap();
@@ -140,7 +137,7 @@ fn offline_export() {
     let alphabet = read("offline.alphabet.txt");
     assert_eq!(
         fixture["model_sha256"],
-        format!("{:x}", Sha256::digest(&weights))
+        hex::encode(Sha256::digest(&weights))
     );
     let reader = OfflineRecognizer::from_bytes(&weights, &alphabet).unwrap();
     let rows: Vec<Vec<f32>> = from_value(fixture["features"].clone()).unwrap();
@@ -181,7 +178,7 @@ fn offline_v2_export() {
     let alphabet = read("offline-v2.alphabet.txt");
     assert_eq!(
         fixture["model_sha256"],
-        format!("{:x}", Sha256::digest(&weights))
+        hex::encode(Sha256::digest(&weights))
     );
     let reader = OfflineRecognizer::from_bytes(&weights, &alphabet).unwrap();
     let rows: Vec<Vec<f32>> = from_value(fixture["features"].clone()).unwrap();
@@ -209,10 +206,7 @@ fn symbol_mlp_export() {
     let read = |file: &str| fs::read(dir.join(file)).unwrap();
     let fixture: Value = serde_json::from_slice(&read("symbol-mlp.json")).unwrap();
     let bytes = read("symbol-mlp.safetensors");
-    assert_eq!(
-        fixture["model_sha256"],
-        format!("{:x}", Sha256::digest(&bytes))
-    );
+    assert_eq!(fixture["model_sha256"], hex::encode(Sha256::digest(&bytes)));
     let model = SymbolMlp::from_bytes(&bytes, &read("symbol-mlp.alphabet.txt")).unwrap();
     assert_eq!(model.labels(), ["a", "b", "\\alpha", "-Right", "x"]);
     let inputs: Vec<Vec<f32>> = from_value(fixture["inputs"].clone()).unwrap();
