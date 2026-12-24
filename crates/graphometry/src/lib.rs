@@ -8,6 +8,8 @@
 //! only interpreted when the caller explicitly verifies its unit and clock;
 //! pressure remains unavailable until channel metadata is preserved.
 
+pub mod style;
+
 use inkcommons_recognizer::{Ink, Point, Stroke};
 use serde::Serialize;
 

@@ -231,6 +231,7 @@ dependencies = [
 name = "inkcommons-graphometry"
 version = "0.1.0"
 dependencies = [
+ "inkcommons-cursive",
  "inkcommons-inkml",
  "inkcommons-recognizer",
  "serde",
