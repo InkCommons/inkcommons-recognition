@@ -80,6 +80,19 @@ function parity_fixture(dir)
                 xy = collect(eachcol(xy)), offsets = offsets, features = collect(eachcol(line.features)),
                 logits = vec(logits(model, line.features)), log_probs = vec(model(line.features)),
                 writers = [writer_reference(model, xy, offsets, config, s) for s in (1729, 27)])
+    # M2.11: a small model widened by `widen_model` must read the same in Rust.
+    small = CtcModel(length(alphabet); layers = 2, hidden = 6, seed)
+    for p in Flux.trainables(small)
+        ndims(p) == 1 && (p .= 0.0625f0 .* (rand(rng, Float32, length(p)) .- 0.5f0))
+    end
+    wide = widen_model(small, 11; seed = 211)
+    save_model(joinpath(dir, "small.safetensors"), small, alphabet; metadata, config)
+    save_model(joinpath(dir, "widened.safetensors"), wide, alphabet; metadata, config)
+    manifest = merge(manifest, (widened = (
+        small_sha256 = bytes2hex(SHA.sha256(read(joinpath(dir, "small.safetensors")))),
+        model_sha256 = bytes2hex(SHA.sha256(read(joinpath(dir, "widened.safetensors")))),
+        hidden = 11, small_logits = vec(logits(small, line.features)),
+        logits = vec(logits(wide, line.features))),))
     write(joinpath(dir, "parity.json"), JSON.json(manifest))
     @test sum(filesize(joinpath(dir, f)) for f in ("parity.json", "model.safetensors",
                                                   "model.alphabet.txt")) < 1_000_000

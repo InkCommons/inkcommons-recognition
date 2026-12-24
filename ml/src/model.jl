@@ -67,3 +67,51 @@ function ctc_loss(model::CtcModel, features, labels::AbstractVector{<:Integer};
     end
     return Flux.Losses.ctc_loss(scores, labels)
 end
+
+"""
+    widen_model(model::CtcModel, hidden; seed = 211, scale = 0.1f0)
+
+Function-preserving widening of every BiLSTM layer from its width to `hidden`
+units per direction (M2.11). The old units keep their weights. New units get
+seeded uniform input, recurrent and bias weights in `[-scale, scale]`, and
+every weight from a new unit to an old unit, to the next layer and to the CTC
+head is zero, so the widened model computes the same log probabilities as
+`model` before any training. Training then moves the zero weights first.
+
+Flux stores the four LSTM gates as consecutive blocks of rows (input, forget,
+cell, output); a layer above the first reads `[forward; backward]`.
+"""
+function widen_model(model::CtcModel, hidden::Integer; seed = 211, scale = 0.1f0)
+    old = size(first(model.encoder.layers).forward.cell.Wh, 2)
+    hidden > old || throw(ArgumentError("widen_model: $hidden is not wider than $old"))
+    layers = length(model.encoder.layers)
+    classes = length(model.head.bias)
+    wide = CtcModel(classes; layers, hidden, seed)
+    rng = Xoshiro(seed)
+    noise(dims...) = scale .* (2 .* rand(rng, Float32, dims...) .- 1)
+    rows = [g * hidden .+ (1:old) for g in 0:3]          # old units, per gate
+    oldrows = [g * old .+ (1:old) for g in 0:3]
+    # Columns of a layer input made of [forward; backward] outputs.
+    incols(i) = i == 1 ? (1:3, 1:3) : ([1:old; hidden .+ (1:old)], 1:2old)
+    for (i, (small, big)) in enumerate(zip(model.encoder.layers, wide.encoder.layers))
+        new, src = incols(i)
+        for dir in (:forward, :backward)
+            a, b = getfield(small, dir).cell, getfield(big, dir).cell
+            b.Wi .= noise(size(b.Wi)...)
+            b.Wh .= noise(size(b.Wh)...)
+            b.bias .= noise(size(b.bias)...)
+            for (r, o) in zip(rows, oldrows)
+                # Old units see only old inputs and old hidden state.
+                b.Wi[r, :] .= 0
+                b.Wi[r, new] .= a.Wi[o, src]
+                b.Wh[r, :] .= 0
+                b.Wh[r, 1:old] .= a.Wh[o, :]
+                b.bias[r] .= a.bias[o]
+            end
+        end
+    end
+    wide.head.weight .= 0
+    wide.head.weight[:, [1:old; hidden .+ (1:old)]] .= model.head.weight
+    wide.head.bias .= model.head.bias
+    return wide
+end

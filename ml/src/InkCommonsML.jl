@@ -16,7 +16,7 @@ using Random: Xoshiro
 
 export FeatureConfig, FEATURES_VERSION, preprocess, read_inkml, mark_order, reorder_ink
 export ctc_greedy_decode
-export CtcModel, logits, ctc_loss, save_model
+export CtcModel, logits, ctc_loss, save_model, widen_model
 
 include("result.jl")
 include("result_v2.jl")
