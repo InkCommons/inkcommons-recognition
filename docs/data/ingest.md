@@ -830,9 +830,13 @@ For an allowed writer, the page offers four actions:
   `inkcommons_graphometry::engine`. The engine uses three parts of the
   profile:
   - the letter templates, which are allographs with status ok, with their
-    frequencies, mean shapes and modes;
-  - the joins per letter pair, which give the connection rate and the exit
-    and entry heights;
+    frequencies, mean shapes and modes. An allograph seen at least 5 times
+    is drawn in the writer's own strokes and stroke order, even when it is
+    built differently from the school letter (a print capital, an
+    exclamation mark with a detached dot). The preview lists the characters
+    written with the school model;
+  - the connection rate per letter pair, from the pair's own entry or else
+    from its letter classes. The pen lifts where the writer lifts;
   - the global parameters, fitted so that the engine's own ink matches the
     profile's measures. They are the slant, baseline angle, width, word
     spacing, speed, pauses, variation, baseline jitter, ascender and

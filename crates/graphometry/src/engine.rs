@@ -19,7 +19,14 @@ use inkcommons_cursive::{
 use inkcommons_recognizer::{Ink, Point, Stroke};
 use serde_json::Value;
 
+use crate::profile::class_of;
 use crate::style::{measure_line, AlignedLine, LineStyle};
+
+/// Instances an allograph needs to be drawn in its own structure.
+pub const MIN_OWN: u64 = 5;
+
+/// Characters a class-level join is expanded to.
+const ALPHABET: &str = "abcdefghijklmnopqrstuvwxyzàâäçéèêëîïôöùûüœæ";
 
 /// Lines the fit is measured on; fixed, so a fit is reproducible.
 const CALIBRATION: [&str; 2] = [
@@ -235,6 +242,7 @@ pub fn letters(profile: &Value) -> BTreeMap<char, Vec<Allograph>> {
             .filter(|a| a["status"] == "ok")
             .filter_map(|a| {
                 let frequency = a["frequency"].as_f64().filter(|f| *f > 0.0)?;
+                let n = a["n"].as_u64().unwrap_or(0);
                 let strokes = a["strokes"]
                     .as_array()?
                     .iter()
@@ -243,6 +251,9 @@ pub fn letters(profile: &Value) -> BTreeMap<char, Vec<Allograph>> {
                 Some(Allograph {
                     frequency: frequency.min(1.0),
                     strokes,
+                    // Well sampled: drawn in the writer's own strokes, even
+                    // when they differ from the school glyph.
+                    own_structure: n >= MIN_OWN,
                 })
             })
             .collect();
@@ -255,33 +266,51 @@ pub fn letters(profile: &Value) -> BTreeMap<char, Vec<Allograph>> {
     out
 }
 
-/// Join styles of letter pairs with status ok. Class-level entries
-/// (`round>round`) are not used.
+fn join_style(entry: &Value) -> Option<JoinStyle> {
+    if entry["status"] != "ok" {
+        return None;
+    }
+    let p_connect = central(&entry["p_connect"])?;
+    // Exit and entry heights are not used: the letter templates carry the
+    // writer's own connections, and moving them to the measured heights
+    // made the synthetic writers' letters farther from their truth.
+    let join = JoinStyle {
+        p_connect: p_connect.clamp(0.0, 1.0),
+        exit_height: None,
+        entry_height: None,
+        curve: shape_model(&entry["curve"]),
+    };
+    accepted(
+        BTreeMap::new(),
+        BTreeMap::from([(('a', 'b'), join.clone())]),
+    )
+    .then_some(join)
+}
+
+/// Join styles per letter pair: the pair's own entry with status ok, else
+/// the entry of its letter classes (`round>body`) with status ok, for the
+/// lowercase letters of French and English.
 pub fn joins(profile: &Value) -> BTreeMap<(char, char), JoinStyle> {
     let mut out = BTreeMap::new();
     let Some(entries) = profile["joins"].as_object() else {
         return out;
     };
+    for a in ALPHABET.chars() {
+        for b in ALPHABET.chars() {
+            let class = format!("{}>{}", class_of(a), class_of(b));
+            let own = entries.get(&format!("{a}{b}")).and_then(join_style);
+            if let Some(j) = own.or_else(|| entries.get(&class).and_then(join_style)) {
+                out.insert((a, b), j);
+            }
+        }
+    }
+    // Pairs outside that alphabet (capitals, digits) with their own entry.
     for (key, entry) in entries {
         let mut chars = key.chars();
-        let (Some(a), Some(b), None) = (chars.next(), chars.next(), chars.next()) else {
-            continue;
-        };
-        if entry["status"] != "ok" {
-            continue;
-        }
-        let Some(p_connect) = central(&entry["p_connect"]) else {
-            continue;
-        };
-        let height = |k: &str| central(&entry[k]).map(|h| h.clamp(-1.0, 3.0));
-        let join = JoinStyle {
-            p_connect: p_connect.clamp(0.0, 1.0),
-            exit_height: height("exit_height"),
-            entry_height: height("entry_height"),
-            curve: shape_model(&entry["curve"]),
-        };
-        if accepted(BTreeMap::new(), BTreeMap::from([((a, b), join.clone())])) {
-            out.insert((a, b), join);
+        if let (Some(a), Some(b), None) = (chars.next(), chars.next(), chars.next()) {
+            if let Some(j) = join_style(entry) {
+                out.entry((a, b)).or_insert(j);
+            }
         }
     }
     out
@@ -296,16 +325,52 @@ type Knob = (
     fn(&mut CursiveOptions, &mut StyleProfile, f64),
 );
 
-/// Fit the engine to a profile. Missing measures keep the hand's defaults.
+/// Which parts of a profile drive the engine.
+#[derive(Clone, Copy, Debug)]
+pub struct Parts {
+    /// Letter templates: allographs drawn with the writer's shapes, widths
+    /// and stroke structure.
+    pub letters: bool,
+    /// Joins per pair of letters.
+    pub joins: bool,
+}
+
+impl Parts {
+    pub const ALL: Self = Self {
+        letters: true,
+        joins: true,
+    };
+    /// Global parameters only, the first preview.
+    pub const GLOBAL: Self = Self {
+        letters: false,
+        joins: false,
+    };
+}
+
+/// Fit the engine to a profile with every part. Missing measures keep the
+/// hand's defaults.
 pub fn fit(profile: &Value) -> Fitted {
+    fit_with(profile, Parts::ALL)
+}
+
+/// Fit the engine to the chosen parts of a profile.
+pub fn fit_with(profile: &Value, parts: Parts) -> Fitted {
     let mut features = FrenchHand::Traditionnelle
         .school_features()
         .expect("school hand");
     let mut pen = features.pen();
     pen.variation = 0.3;
     let mut style = StyleProfile {
-        letters: letters(profile),
-        joins: joins(profile),
+        letters: if parts.letters {
+            letters(profile)
+        } else {
+            BTreeMap::new()
+        },
+        joins: if parts.joins {
+            joins(profile)
+        } else {
+            BTreeMap::new()
+        },
         ..StyleProfile::default()
     };
     let mut fitted = Vec::new();

@@ -101,7 +101,7 @@ const strings = {
     styleMarks: 'Marks', unavailableCol: 'unavailable', savedPrivately: 'saved privately on the server',
     testGeneration: 'Test generation', generate: 'Generate', textLabel: 'Text', seedLabel: 'Seed',
     previewNote: 'Preview only: held in memory, never saved or exported. Signatures and names are refused.',
-    previewCaption: 'Preview (engine, fitted global parameters)', realCaption: 'A training sample of this writer',
+    previewCaption: 'Preview (engine in the writer\'s style)', fallbackLetters: 'School model, no letter template', realCaption: 'A training sample of this writer',
   },
   fr: {
     other: 'English', title: 'Réception InkCommons', login: 'Connexion',
@@ -201,7 +201,7 @@ const strings = {
     styleMarks: 'Signes', unavailableCol: 'indisponible', savedPrivately: 'enregistré en privé sur le serveur',
     testGeneration: 'Génération de test', generate: 'Générer', textLabel: 'Texte', seedLabel: 'Graine',
     previewNote: 'Aperçu seulement : gardé en mémoire, jamais enregistré ni exporté. Signatures et noms refusés.',
-    previewCaption: 'Aperçu (moteur, paramètres globaux ajustés)', realCaption: 'Un échantillon d’entraînement de ce scripteur',
+    previewCaption: 'Aperçu (moteur dans le style du scripteur)', fallbackLetters: 'Modèle scolaire, sans gabarit de lettre', realCaption: 'Un échantillon d’entraînement de ce scripteur',
   },
 };
 
@@ -591,7 +591,9 @@ async function styleGenerate(event) {
     });
     const fig = el('figure');
     const fitted = Object.entries(r.preview.fitted || {}).map(([k, v]) => `${k} ${v}`).join(', ');
-    fig.append(staticInk(r.preview.ink), el('figcaption', `${t('previewCaption')} · ${fitted}`));
+    const fallback = r.preview.fallback || [];
+    const legend = fallback.length ? ` · ${t('fallbackLetters')} (${fallback.length}): ${fallback.join(' ')}` : '';
+    fig.append(staticInk(r.preview.ink), el('figcaption', `${t('previewCaption')}${legend} · ${fitted}`));
     out.append(fig);
     if (r.real) {
       const ink = await api(

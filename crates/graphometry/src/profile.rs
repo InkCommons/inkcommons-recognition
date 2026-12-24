@@ -428,7 +428,8 @@ fn runs(f: &Framed, c: usize) -> Vec<Vec<FPoint>> {
     out
 }
 
-fn class_of(c: char) -> &'static str {
+/// Letter class of a character, as in the profile's class-level joins.
+pub fn class_of(c: char) -> &'static str {
     let base = c.to_lowercase().next().unwrap_or(c);
     if c.is_uppercase() {
         "capital"

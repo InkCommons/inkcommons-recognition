@@ -102,5 +102,14 @@ pub fn generate(f: &Fitted, text: &str, seed: u64) -> Result<Value, String> {
         .iter()
         .map(|(k, v)| ((*k).to_string(), json!((v * 1000.0).round() / 1000.0)))
         .collect();
-    Ok(json!({ "ink": crate::store::ink_json(&ink), "fitted": fitted }))
+    // Characters written with the school model: the writer has no usable
+    // allograph for them (absent or too few instances).
+    let mut fallback: Vec<String> = text
+        .chars()
+        .filter(|c| !c.is_whitespace() && !f.style.letters.contains_key(c))
+        .map(String::from)
+        .collect();
+    fallback.sort();
+    fallback.dedup();
+    Ok(json!({ "ink": crate::store::ink_json(&ink), "fitted": fitted, "fallback": fallback }))
 }

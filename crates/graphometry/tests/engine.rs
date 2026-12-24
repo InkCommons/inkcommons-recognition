@@ -77,16 +77,17 @@ fn letter_templates_keep_only_usable_allographs() {
 #[test]
 fn joins_keep_letter_pairs_with_status_ok() {
     let j = joins(&profile());
-    assert_eq!(
-        j.keys().copied().collect::<Vec<_>>(),
-        vec![('i', 'l'), ('n', 'u')]
-    );
+    // The pair's own entry; heights are left to the letter templates.
     let nu = &j[&('n', 'u')];
     assert_eq!(nu.p_connect, 0.25);
-    assert_eq!(nu.exit_height, Some(0.9));
-    assert_eq!(nu.entry_height, None);
-    // Heights are clamped to the engine's range.
-    assert_eq!(j[&('i', 'l')].exit_height, Some(3.0));
+    assert_eq!((nu.exit_height, nu.entry_height), (None, None));
+    assert_eq!(j[&('i', 'l')].p_connect, 1.0);
+    // A low_n pair falls back to its classes, which have no entry for m>a.
+    assert!(!j.contains_key(&('m', 'a')));
+    // round>body pairs use the class entry.
+    assert_eq!(j[&('o', 'n')].p_connect, 0.5);
+    assert_eq!(j[&('a', 'é')].p_connect, 0.5);
+    assert!(j.keys().all(|(a, b)| a.is_lowercase() && b.is_lowercase()));
 }
 
 #[test]
@@ -95,7 +96,7 @@ fn the_fit_drives_the_engine_deterministically() {
     assert!((f.pen.slant - 12f64.to_radians().tan()).abs() < 1e-12);
     assert_eq!(f.style.global.baseline_angle, -1.5);
     assert_eq!(f.style.letters.len(), 1);
-    assert_eq!(f.style.joins.len(), 2);
+    assert!(f.style.joins.contains_key(&('n', 'u')));
     assert!(f.style.valid());
     let a = f.write("bonjour à vous", 4).unwrap();
     assert_eq!(a, f.write("bonjour à vous", 4).unwrap());
@@ -110,4 +111,50 @@ fn an_empty_profile_keeps_the_hand() {
     let f = fit(&json!({}));
     assert!(f.style.letters.is_empty() && f.style.joins.is_empty());
     assert_eq!(f.style.global, Default::default());
+}
+
+#[test]
+fn identical_lines_have_full_fidelity() {
+    use inkcommons_graphometry::engine::ink_of;
+    use inkcommons_graphometry::fidelity::compare;
+    use inkcommons_graphometry::style::AlignedLine;
+    let f = fit(&json!({}));
+    let text = "le chat boit du lait";
+    let a = f.write(text, 1).unwrap();
+    let b = f.write(text, 2).unwrap();
+    let (ia, la) = ink_of(&a, 30.0);
+    let (ib, lb) = ink_of(&b, 30.0);
+    let same = compare(
+        &AlignedLine {
+            ink: &ia,
+            letters: &la,
+            text,
+        },
+        &AlignedLine {
+            ink: &ia,
+            letters: &la,
+            text,
+        },
+    )
+    .unwrap();
+    assert_eq!(same.dtw, Some(0.0));
+    assert_eq!(same.letters, text.chars().filter(|c| *c != ' ').count());
+    assert!(same
+        .measures
+        .iter()
+        .all(|m| m.difference().is_none_or(|d| d == 0.0)));
+    let other = compare(
+        &AlignedLine {
+            ink: &ia,
+            letters: &la,
+            text,
+        },
+        &AlignedLine {
+            ink: &ib,
+            letters: &lb,
+            text,
+        },
+    )
+    .unwrap();
+    assert!(other.dtw.unwrap() > 0.0);
 }
