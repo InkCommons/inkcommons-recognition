@@ -176,7 +176,7 @@ writers() { # index.jsonl -> id<TAB>hand (public PluColl writer hashes)
 }
 
 json_get() { # FILE KEY... -> the value at that path
-  julia --startup-file=no --project=ml -e 'import JSON; v = JSON.parsefile(ARGS[1]); for k in ARGS[2:end]; v = v[k]; end; print(v)' "$@"
+  julia --startup-file=no --project=ml -e 'import JSON; let v = JSON.parsefile(ARGS[1]); for k in ARGS[2:end]; v = v[k]; end; print(v); end' "$@"
 }
 
 # Concurrent training processes: min(3, 9.0e9 / the largest dry-run peak RSS), at least 1.
@@ -224,6 +224,8 @@ case "$step" in
         printf '%s\t%s\t%s\t%s\n' "$arm" "$b" "$(json_get "$f" max_rss_bytes)" "$(json_get "$f" seconds)"
       done
     done > "$out/dry-rss.tsv"
+    awk -F'\t' 'NF != 4 || $3 !~ /^[0-9]+$/ || $4 !~ /^[0-9.e+-]+$/ { bad = 1 } END { exit bad }' "$out/dry-rss.tsv" ||
+      { echo "incomplete dry-run record: $out/dry-rss.tsv" >&2; exit 1; }
     # [training]: 2 BLAS threads if both arms update at least 1.25x faster with them.
     awk '{ s[$1, $2] = $4 } END { ok = 1; for (a in s) { split(a, k, SUBSEP); if (k[2] == 1 && s[k[1], 1] < 1.25 * s[k[1], 2]) ok = 0 } print ok ? 2 : 1 }' \
       "$out/dry-rss.tsv" > "$out/blas.txt"
