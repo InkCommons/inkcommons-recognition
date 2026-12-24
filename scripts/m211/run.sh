@@ -128,7 +128,8 @@ flags() { # decoding arm of [decoding]: plain, lm06, tta, tta_lm06
   case "$1" in plain|lm06|tta|tta_lm06) ;; *) echo "unknown decoding $1" >&2; return 1 ;; esac
   [[ $1 == *lm06 ]] && w=0.6
   [[ $1 == tta* ]] && tta="--tta default"
-  echo "--mark-order strokes --beam 4 --lm $lm 4 $w 1.5 1.0 $tta"
+  # inkrec batch reads --tta before --beam and --lm.
+  echo "--mark-order strokes $tta --beam 4 --lm $lm 4 $w 1.5 1.0"
 }
 
 # One reading: MODEL CORPUS SPLIT DIR DECODING; kept when finished.
