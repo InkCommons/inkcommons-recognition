@@ -1,0 +1,9 @@
+{
+  "rules": "eval/thresholds/m8.11f-m816.toml",
+  "p_text_sha256": "e55e6166cb0c35e78d9fa33f58a51ffc16cc77e845c8a0d337ed480106706bdf",
+  "trigram": {"formulas": 41, "exact": 0.2927, "within_1": 0.5122, "within_2": 0.5122, "structure": 0.5854, "symbol_classes_recall": 0.6408, "relation_classes_recall": 0.8237,
+    "S": 65.8900, "within_1_count": 21},
+  "p-text": {"formulas": 41, "exact": 0.3415, "within_1": 0.4634, "within_2": 0.4878, "structure": 0.5610, "symbol_classes_recall": 0.6589, "relation_classes_recall": 0.8353,
+    "S": 66.0667, "within_1_count": 19},
+  "adopted": false
+}
