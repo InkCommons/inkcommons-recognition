@@ -1,0 +1,292 @@
+# M2.11: a large gain on real words (PluColl NLUK v1), not another marginal one.
+#
+# Rules, committed before any M2.11 corpus is converted or generated, before
+# any model is trained and before any M2.11 dev reading. Protocol: ADR 0041
+# (one primary measure, control arm, one factor per arm, three seeds, equal
+# budget, paired resampling, single test reading). Diagnosis and lever
+# ranking: eval/reports/m2.11-plan.md. Nothing in this file was chosen on a
+# test split: the diagnosis read PluColl valid (session 1) and train only.
+#
+# This file wins over the kits and scripts written for it
+# (scripts/m211/, ml/scripts/m2_11_select.jl): they follow it, and a
+# difference is a bug in them. Amendments follow ADR 0041 section 3.4.
+#
+# Training happens on GEEKR9 only, after the maintainer arranges access
+# (section [compute]). Nothing trains on VASSIVIERE or WULFENIX for M2.11.
+
+[hypothesis]
+# The shipped recogniser fits real training words almost perfectly (M2.9:
+# 0.55 % CER on the 2,310 PluColl training words) but reads unseen writers
+# and spellings at 16.8 % CER (valid) and 13.4 % (test): the error is a
+# generalisation gap, not a lack of fit, and decoding recovers about 2
+# points of it at most. Three changes attack the gap directly, and a fourth
+# tests whether capacity helps once the data is more varied:
+#   S   five times more real ink of the same 33 training writers (their
+#       four unused PluColl sessions, same licence, same spellings);
+#   A   fresh geometric augmentation of every real training word each epoch;
+#   P   synthetic English words in the PluColl population's style
+#       (conditional, see [arms.P]);
+#   W   a wider encoder (128 units per direction instead of 64).
+# Together with the best decoding, they should lower PluColl test CER by at
+# least 3 points, which is what a release of the plugin requires.
+primary_measure = "strict CER on the PluColl NLUK v1 dev (see [dev]), shipped decoder unless [decoding] chooses otherwise"
+secondary_measures = ["words read exactly", "strict WER", "per-writer CER", "fixed minus broken words"]
+
+[baseline]
+# The public M2.9 preview: the best PluColl model so far (test CER 13.40 %,
+# WER 60.00 %). M2.8 (the plugin's model) and M2.10 (the site's model) are
+# read on the test once as well, for the report only.
+tag = "m2.9-preview"
+weights_sha256 = "a9fca0f86f48871a7b47e6655a3ba1accc2a3a75f8ec8b1015244eaf57613106"
+architecture = "bilstm-ctc-v1, 3 layers, 64 units per direction, 133 classes, features v1"
+# Every arm of phase 1 starts, per seed, from the M2.9 delayed checkpoint of
+# that seed (models/m29/<seed>/delayed, the M2.9 report): seed 27 is the
+# preview, seeds 7 and 17 its siblings.
+start_sha256_prefix = { 7 = "de0643d3a2098e76", 17 = "a5fa4e068bb22aa5", 27 = "a9fca0f86f48871a" }
+reported = ["m2.8-preview", "m2.10-preview"]
+
+[decoder]
+# The shipped decoder: prefix beam 4, M2.4c order-4 English character LM
+# (NLUK spellings excluded from its texts, as for every LM and lexicon
+# here), weight 0.35, word bonus 1.5, character bonus 1.0, mark order
+# `strokes`, output type `auto`.
+shipped = "--mark-order strokes --beam 4 --lm models/m24c/lm 4 0.35 1.5 1.0"
+
+[data]
+# Commercial use allowed for every source (data/datasets.toml, approved).
+synthetic = "inkcommons-synthetic (MIT): the M2.9 mix, its twins and the corpora named in [arms]"
+real = "plucoll (CC BY 4.0, Zenodo 7894283, approved 2026-12-17): NLUK v1 writers and spellings"
+# No private ink in any training arm: M2.10 showed that one writer's ink
+# cost PluColl 26 words broken for 8 fixed on valid (CER +2.40, 95 %
+# interval +1.03 to +3.81). The maintainer's captures may be read for
+# diagnosis only (report, never a gate), on the maintainer's machine.
+private_training_share = 0.0
+# Spellings: the 210 NLUK spellings stay out of every synthetic prompt, LM
+# and lexicon (inkrec build-lm --exclude-nluk-tokens, inksynth
+# --exclude-nluk-tokens), as in M2.4b to M2.10.
+
+[data.sessions]
+# New PluColl view, written by inkcorpus before START (prerequisite 1):
+# sessions 2 to 5 of every writer, in numbered order, complete lists only.
+#   train-rep/en: the 33 training writers, their 70 training spellings;
+#   valid-rep/en: the 7 validation writers, their 35 validation spellings.
+# The 3 test writers are not converted again: their second session stays
+# the Dutch view and sessions 3 to 5 stay unread. The NLUK v1 train,
+# valid and test indexes must stay byte-identical (SHA-256 of the
+# M2.4 report, checked by the converter test), and no trajectory may
+# repeat across all views (the existing duplicate check).
+# Expected sizes (from the file inventory; exact counts in the manifest):
+expected_train_rep = "about 9,200 words (33 writers x 4 sessions x 70, minus incomplete sessions)"
+expected_valid_rep = "about 980 words (7 writers x 4 sessions x 35, minus incomplete sessions)"
+
+[dev]
+# Selection data. ADR 0041 section 2.5 retires a dev set after 5
+# selections; PluColl valid session 1 has served as a gate since M2.4b.
+# It is reported, never used to choose. valid-rep has never been read.
+primary = "PluColl valid-rep (sessions 2-5 of the 7 validation writers), shipped decoder"
+reported = ["PluColl valid (session 1, 245 words)", "PluColl train (fit, never used to choose)"]
+# Synthetic guards: the M2.9 validation views (held-out hand), shipped
+# decoder, three seeds pooled, against M2.9 (b) (the M2.9 report table).
+guard_views = [
+  "mean of the six M2.9 views (digits, accents, shapes)",
+  "mean of the M2.8 broken, print and mouse sets",
+  "tablet native fr", "tablet native en",
+  "numeric",
+  "special words fr", "special words en",
+]
+guard_max_points = { six_views = 0.5, robust_mean = 0.5, tablet = 0.3, numeric = 0.3, special = 0.5 }
+
+[statistics]
+# ml/scripts/noise.jl conventions: paired resampling of the same dev words,
+# 10,000 draws, seed 211, 95 % percentile interval; writer resampling
+# reported. A difference smaller than the between-seed spread is not a
+# result (ADR 0041 section 3.3): on valid session 1 the three M2.9 seeds
+# differ by up to 1.56 CER points and 17 exact words.
+draws = 10000
+seed = 211
+interval = 0.95
+
+# ---------------------------------------------------------------- phase 1
+# Data and regularisation, 64 units, from M2.9 per seed. 2 x 2 factorial on
+# S and A, plus P if its tooling is merged before START. Every arm: 6
+# epochs, 6,693 samples per epoch drawn as M2.9 drew them, Adam 0.001,
+# batch 32, clip 5, last epoch kept, one Julia thread, one BLAS thread.
+# The PluColl share stays 2,310 samples per epoch in every arm (equal
+# budget); only where they come from and whether they are augmented changes.
+
+[phase1]
+seeds = [7, 17, 27]
+epochs = 6
+samples_per_epoch = 6693
+plucoll_per_epoch = 2310
+rate = 0.001
+batch_size = 32
+clip = 5.0
+
+[arms.C]
+note = "control: the M2.9 delayed mix again (2,310 PluColl session-1 words, unaugmented)"
+
+[arms.S]
+note = "PluColl draw: 2,310 per epoch from session 1 + train-rep (about 11,500 words), without replacement within an epoch, seeded per epoch"
+
+[arms.A]
+note = "PluColl augmentation: each of the 2,310 session-1 words through augment_ink (ml/scripts/writer_finetune.jl), strength 1, fresh every epoch"
+
+[arms.SA]
+note = "S and A together"
+
+[arms.P]
+# Conditional: runs only if, before START, (1) a population profile pooled
+# over the 33 PluColl training writers (ADR 0043 section 6.5: at least 5
+# writers, fitted parameters only, built from train ink only) and (2) an
+# inksynth option that draws engine writer parameters from such a profile
+# are merged. Otherwise the arm is dropped and this is stated; it is not
+# replaced by anything chosen later.
+note = "the English half of the robust-twin share (837 samples) replaced by synthetic English words drawn in the population profile's style, M2.9 delayed and robust augmentations kept, NLUK spellings excluded"
+conditional = true
+
+[selection1]
+# On valid-rep, shipped decoder, final epochs. For an arm X against C:
+#   gain(X) = mean over seeds of CER(C, seed) - CER(X, seed).
+# X qualifies if:
+#   1. gain(X) >= 1.0 point;
+#   2. every seed of X is better than C of the same seed;
+#   3. the paired 95 % interval of the three-seed pooled gain excludes 0;
+#   4. every synthetic guard of [dev] holds, pooled over the three seeds.
+min_gain_points = 1.0
+# Winner W1: the qualifying arm with the largest gain. SA wins over S or A
+# only if its gain exceeds theirs by at least 0.5 point; otherwise the
+# single factor with the larger gain wins (fewer changes first: A < S < P <
+# SA on ties within 0.5). If no arm qualifies, W1 = C.
+tie_points = 0.5
+
+# ---------------------------------------------------------------- phase 2
+# Capacity, from W1 per seed, on W1's data recipe, 6 more epochs each.
+
+[phase2]
+seeds = [7, 17, 27]
+epochs = 6
+
+[arms.W64]
+note = "control: W1 continued at 64 units"
+
+[arms.W128]
+# Function-preserving widening (prerequisite 2): each layer goes from 64 to
+# 128 units per direction. New units get small random input weights
+# (seeded) and zero weights towards every old unit, the next layer and the
+# CTC head, so the widened model reads exactly as W1 before training (a
+# test checks it to 1e-5 on the fixtures).
+note = "W1 widened to 128 units per direction, then trained as W64"
+hidden = 128
+parameters = 957829                    # 3.83 MB in float32; M2.9: 249,605
+
+[selection2]
+# W128 is chosen over W64 if gain(W128 vs W64) >= 1.0 point on valid-rep,
+# every seed better, interval excludes 0, guards hold, and the size and
+# latency budgets of [budget] hold. Otherwise W2 = W64.
+min_gain_points = 1.0
+
+# ---------------------------------------------------------------- phase 3
+# Decoding of the chosen arm (no training), on the seed with the lowest
+# valid-rep CER, read on valid-rep. Valid session 1 already showed TTA at
+# -2.06 points (interval -2.99 to -1.17) and LM weight 0.6 at -0.95 for
+# M2.9; neither is assumed here.
+
+[decoding]
+plain = { cost = 1.0, flags = "shipped" }
+lm06 = { cost = 1.0, flags = "shipped with LM weight 0.6" }
+tta = { cost = 5.0, flags = "shipped plus --tta default" }
+tta_lm06 = { cost = 5.0, flags = "both" }
+# Winner: the lowest valid-rep CER among the arms that meet [budget]; ties
+# within 0.3 point go to the cheaper (plain < lm06 < tta < tta_lm06). TTA is
+# eligible only if the browser module exposes it before the test reading
+# and its latency fits [budget.final_reading]. The word lexicon is not an
+# arm: no NLUK spelling is in any lexicon by design, so it cannot change
+# this benchmark (valid: 0 of 35 spellings in en.lex).
+tie_points = 0.3
+
+# ------------------------------------------------------------------ test
+
+[test]
+# Read exactly once, on the maintainer's signal, after the candidate
+# (phase 2 or phase 1 winner, its best seed, phase 3 decoding) is frozen:
+# PluColl NLUK v1 English test (3 writers, 105 spellings, 315 words) and
+# its Dutch repetition (same writers, reported). Read with the candidate
+# and with the M2.9, M2.8 and M2.10 previews (shipped decoder each), and
+# the candidate also with the plain shipped decoder.
+english = "data/generated/plucoll test/en"
+dutch = "data/generated/plucoll test/nl"
+
+[acceptance]
+# Against M2.9 (shipped decoder) on the English test. Gain = M2.9 minus
+# candidate, paired resampling of the 315 words (10,000 draws, seed 211).
+#
+# Release grade (the plugin may ship it, with the maintainer's go):
+#   1. CER gain >= 3.0 points (M2.9: 13.40 %, so CER <= 10.40 %) and the
+#      lower bound of its 95 % interval >= 1.0 point;
+#   2. WER gain >= 8.0 points (M2.9: 60.00 %, so WER <= 52.00 %) and the
+#      lower bound of its 95 % interval >= 2.0 points;
+#   3. no test writer's CER worse than with M2.9 by more than 0.5 point;
+#   4. Dutch repetition: CER gain >= 1.5 points (same writers, confirms 1);
+#   5. the synthetic test views of the M2.9 card: mean of the six M2.9
+#      views and of broken, print and mouse at most 0.3 point worse,
+#      numeric at most 0.3, special words at most 0.5 per language;
+#   6. [budget] holds for the chosen decoding.
+release_cer_gain_points = 3.0
+release_cer_gain_lower_bound = 1.0
+release_wer_gain_points = 8.0
+release_wer_gain_lower_bound = 2.0
+writer_max_regression_points = 0.5
+dutch_cer_gain_points = 1.5
+# Improvement only (a preview, no plugin release): conditions 3 to 6 hold
+# and the CER gain's interval excludes 0, but 1 or 2 fails.
+# Otherwise: no gain, M2.9 stays; the report says so (negative result).
+
+[budget]
+# Browser, one recogniser in a worker, M3.3 method (Chromium, the 60-input
+# workload, warm p50 / p95), measured on the candidate before the test
+# reading, with the same harness for M2.9 on the same machine.
+wasm_raw_max_bytes = 524288           # module unchanged by M2.11
+weights_max_bytes = 4194304           # W128 in float32 is 3.83 MB
+peak_linear_memory_max_mib = 24       # with the English LM loaded
+# Live reading (plain or lm06), p95 in ms:
+live_beam_p95_ms = { words1 = 125, words3 = 200, words8 = 400 }
+# Final reading (TTA), p95 in ms; TTA is never used while writing:
+final_reading_p95_ms = { words1 = 400, words3 = 700, words8 = 1500 }
+
+[compute]
+# GEEKR9 (AMD Ryzen 9 8945HS) under its limits: taskset -c 0-3, nice -n 19,
+# every process of the run in one cgroup with MemoryMax=6G and swap 0
+# (systemd-run --user --scope -p MemoryMax=6G -p MemorySwapMax=0), a
+# watcher that pauses the run below 6 GiB MemAvailable on the host.
+# Measured references: a 6-epoch 64-unit continuation took 11 min per
+# process with six at once on GEEKR9 (M2.8), about 4 min alone on an
+# i7-13700K (M2.9); peak RSS was about 1.7 GB per training worker (M2.6b).
+threads = 4
+ram_gib = 6
+concurrent_64 = 3                     # 3 x 1.7 GB, one core for watcher and copies
+concurrent_128 = 2                    # unless the dry run measures <= 1.8 GB RSS
+estimate = [
+  "dry run (zero epochs, every arm, seed 27; checks sample ids, shares, RSS): 10 min",
+  "phase 1: 15 processes (12 + 3 if P) at 64 units, about 12 min each, 3 at a time: 1 h",
+  "phase 1 scoring: 15 checkpoints on valid-rep, valid and guards, 3 workers: 30 min",
+  "phase 2: W64 3 x 12 min, W128 3 x about 45 min (4x the recurrent cost), 2 W128 at a time: 1 h 40",
+  "phase 2 scoring: 6 checkpoints: 15 min",
+  "phase 3 decoding (TTA 5x) on valid-rep: 10 min",
+  "test reading, 4 models: 10 min",
+]
+total_wall_clock = "about 4 h of GEEKR9, plus copies and checks"
+
+[prerequisites]
+# Merged before START, each with tests, none trains:
+p1 = "inkcorpus: PluColl train-rep and valid-rep views; v1 indexes byte-identical"
+p2 = "ml: function-preserving widening of a CtcModel, Julia test and Rust parity of the widened model"
+p3 = "ml/scripts/m2_11.jl (arms, dry run) and ml/scripts/m2_11_select.jl (this rule), scripts/m211/ kit (stage, run, watch, fetch, cleanup) refusing any private path"
+p4 = "optional, for arm P: pooled PluColl population profile and inksynth draw from it"
+p5 = "optional, for TTA: recognizeInkML option in the browser module, M3.3 latency harness on it"
+
+[stop]
+# Fail closed on any hash, alphabet, split, sample-id, share or count
+# mismatch. No checkpoint, epoch, seed or decoding is chosen on test data,
+# on training loss or on private ink. If GEEKR9 is not available, nothing
+# runs elsewhere without a dated amendment.
