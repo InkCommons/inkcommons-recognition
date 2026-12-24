@@ -15,7 +15,7 @@ fn model() -> CtcRecognizer {
     let mut header = json!({"__metadata__": {
         "architecture":"bilstm-ctc-v1", "layers":"1", "hidden":"2", "classes":"3", "inputs":"3",
         "features_version":"1", "step":"0.2", "baseline":"0", "slant":"0",
-        "alphabet_sha256":format!("{:x}", Sha256::digest(ALPHABET)),
+        "alphabet_sha256":hex::encode(Sha256::digest(ALPHABET)),
         "id":"test/random", "version":"1", "languages":"fr,en", "training_commit":"untrained"
     }});
     let mut seed = 11u32;

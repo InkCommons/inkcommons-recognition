@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Experimental InkCommons graphometry report",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "software_version", "preprocessing", "source", "strokes"],
+  "properties": {
+    "schema_version": {"const": "0.1.0"},
+    "software_version": {"type": "string", "minLength": 1},
+    "preprocessing": {"const": "none"},
+    "source": {
+      "type": "object", "additionalProperties": false,
+      "required": ["document_id", "coordinate_system", "origin", "time_unit"],
+      "properties": {
+        "document_id": {"type": "string", "minLength": 1},
+        "coordinate_system": {"const": "unverified_source_units"},
+        "origin": {"const": "unknown"},
+        "time_unit": {"enum": ["milliseconds", "seconds", null]}
+      }
+    },
+    "strokes": {"type": "array", "items": {"$ref": "#/$defs/stroke"}}
+  },
+  "$defs": {
+    "stroke": {
+      "type": "object", "additionalProperties": false,
+      "required": ["ordinal", "trace_id", "point_count", "measurements"],
+      "properties": {
+        "ordinal": {"type": "integer", "minimum": 0},
+        "trace_id": {"type": ["string", "null"]},
+        "point_count": {"type": "integer", "minimum": 0},
+        "measurements": {"type": "array", "items": {"$ref": "#/$defs/measurement"}}
+      }
+    },
+    "measurement": {
+      "type": "object", "additionalProperties": false,
+      "required": ["metric_id", "definition_version", "level", "value", "unit", "uncertainty", "status", "reason", "method"],
+      "properties": {
+        "metric_id": {"type": "string", "minLength": 1},
+        "definition_version": {"const": "0.1.0"},
+        "level": {"const": "stroke"},
+        "value": {"type": ["number", "null"]},
+        "unit": {"enum": ["source_unit", "source_unit/s", "s", "rad", "1", null]},
+        "uncertainty": {"type": "null"},
+        "status": {"enum": ["measured", "estimated", "unavailable"]},
+        "reason": {"type": ["string", "null"]},
+        "method": {"type": "string", "minLength": 1}
+      },
+      "oneOf": [
+        {"properties": {"status": {"enum": ["measured", "estimated"]}, "value": {"type": "number"}, "unit": {"enum": ["source_unit", "source_unit/s", "s", "rad", "1"]}, "reason": {"type": "null"}}},
+        {"properties": {"status": {"const": "unavailable"}, "value": {"type": "null"}, "unit": {"type": "null"}, "reason": {"type": "string", "minLength": 1}}}
+      ]
+    }
+  }
+}

@@ -63,7 +63,7 @@ fn measure(model: &CtcRecognizer, ink: &Ink, language: &str) {
 fn incremental_latency() {
     let dir = PathBuf::from(env::var_os("INKCOMMONS_TRAINED_DIR").unwrap());
     let weights = fs::read(dir.join("model.safetensors")).unwrap();
-    println!("weights sha256={:x}", Sha256::digest(&weights));
+    println!("weights sha256={}", hex::encode(Sha256::digest(&weights)));
     let alphabet = fs::read(dir.join("model.alphabet.txt")).unwrap();
     let model = CtcRecognizer::from_bytes(&weights, &alphabet).unwrap();
     for source in [

@@ -14,11 +14,14 @@ mod v2;
 
 use fastrand::Rng;
 use inkcommons_math::{latex, Node, Row, Version};
+#[cfg(test)]
 use std::collections::BTreeSet;
+#[cfg(test)]
 use std::sync::OnceLock;
 
-/// Name of grammar 1, recorded in manifests. Change it whenever sampling
-/// changes.
+/// Name of grammar 1, recorded in manifests. Change it whenever its
+/// templates change; the held-out formula filter is recorded apart
+/// (`held_out_formulas`, `heldout::FORMULA_FILTER`).
 pub const GRAMMAR: &str = "inksynth-math-1";
 
 /// Name of grammar 2 (M8.11e).
@@ -27,18 +30,18 @@ pub const GRAMMAR_2: &str = "inksynth-math-2";
 /// Name of grammar 3 (M8.12): grammar 2 and the templates of vocabulary v2.
 pub const GRAMMAR_3: &str = "inksynth-math-3";
 
-/// A page grammar: which templates are drawn, and whether held-out formulas
-/// are refused.
+/// A page grammar: which templates are drawn.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Grammar {
     /// `inksynth-math-1`: the first 20 templates, as before.
     One,
-    /// `inksynth-math-2`: every template; a line of a held-out prompt list
-    /// (maths lists 1 to 4) is left out of its page.
+    /// `inksynth-math-2`: every template.
     Two,
     /// `inksynth-math-3` (M8.12): every template, with those of vocabulary
-    /// v2; held-out lines are left out as in grammar 2.
+    /// v2.
     Three,
+    // Every grammar leaves out the formulas of the real prompt lists
+    // ([`sample`]); manifests record the filter as `held_out_formulas`.
 }
 
 impl Grammar {
@@ -158,6 +161,7 @@ pub fn template_names(grammar: Grammar) -> impl Iterator<Item = &'static str> {
 /// 4 of `inkcommons-math-prompts`): test and dev formulas that no synthetic
 /// line of grammar 2 may be. Frozen for M8.11e: list 5 is in
 /// [`diagnostic_held_out`].
+#[cfg(test)]
 pub fn held_out() -> &'static BTreeSet<String> {
     static HELD: OnceLock<BTreeSet<String>> = OnceLock::new();
     HELD.get_or_init(|| {
@@ -176,6 +180,7 @@ pub fn held_out() -> &'static BTreeSet<String> {
 /// Canonical forms of the diagnostic list (version 5 of
 /// `inkcommons-math-prompts`, dev and test prompts). Grammar 2 stays as
 /// registered for M8.11e; grammars after it must leave these out too.
+#[cfg(test)]
 pub fn diagnostic_held_out() -> &'static BTreeSet<String> {
     static HELD: OnceLock<BTreeSet<String>> = OnceLock::new();
     HELD.get_or_init(|| {
@@ -191,9 +196,13 @@ pub fn diagnostic_held_out() -> &'static BTreeSet<String> {
 
 /// Sample one page. Every line respects `limits`. Templates of `grammar` are
 /// drawn uniformly, or in proportion to `weights` (one per template, in the
-/// order of [`template_names`]) when given. Grammars 2 and 3 leave out the
-/// lines that are held-out formulas (grammar 3 also those of the diagnostic
-/// list 5), and draw again a page left empty.
+/// order of [`template_names`]) when given. Every grammar leaves out the
+/// lines whose canonical LaTeX is a formula of a real prompt list
+/// (`inkcommons_eval::heldout::math_formulas`: dev and test halves of every
+/// maths list, the Evaluate list, held-out line and multi-line texts; filter
+/// `heldout::FORMULA_FILTER`, recorded in manifests), and draws again a page
+/// left empty. Before this filter, grammar 1 left out none and grammars 2
+/// and 3 only lists 1 to 4 (and 5).
 pub fn sample(rng: &mut Rng, limits: Limits, weights: Option<&[f64]>, grammar: Grammar) -> Page {
     let templates = grammar.templates();
     loop {
@@ -207,17 +216,13 @@ pub fn sample(rng: &mut Rng, limits: Limits, weights: Option<&[f64]>, grammar: G
             .iter()
             .map(|line| latex::parse(line).unwrap_or_else(|e| panic!("{template}: {line}: {e}")))
             .collect();
-        if grammar != Grammar::One {
-            // Leave out the lines that are held-out formulas; the rest of the
-            // page stays.
+        {
+            // Leave out the lines that are formulas of a real prompt list;
+            // the rest of the page stays.
+            let held = inkcommons_eval::heldout::math_formulas();
             let keep: Vec<bool> = lines
                 .iter()
-                .map(|row| {
-                    let text = latex::canonical(row);
-                    // Grammar 3 also leaves out the diagnostic list 5.
-                    !held_out().contains(&text)
-                        && !(grammar == Grammar::Three && diagnostic_held_out().contains(&text))
-                })
+                .map(|row| !held.contains(&inkcommons_eval::heldout::key(&latex::canonical(row))))
                 .collect();
             let mut k = keep.iter();
             texts.retain(|_| *k.next().expect("one per line"));
@@ -1284,13 +1289,16 @@ mod tests {
             }
         }
         assert_eq!(templates.len(), GRAMMAR_1_TEMPLATES);
-        // Grammar 1 writes every symbol of vocabulary v1.
+        // Grammar 1 writes every symbol of vocabulary v1 but three: its only
+        // lines with \beta, \rho and \sigma are formulas of real prompt
+        // lists (lists 1 and 2), which the held-out filter leaves out. Grammar
+        // 2 writes them in other lines.
         let missing: Vec<_> = inkcommons_math::Version::V1
             .symbols()
             .map(Symbol::latex)
             .filter(|l| !seen.contains(l))
             .collect();
-        assert!(missing.is_empty(), "never sampled: {missing:?}");
+        assert_eq!(missing, [r"\beta", r"\rho", r"\sigma"], "never sampled");
     }
 
     /// The held-out list 4 (M8.11e) must stay unseen: no line the templates
@@ -1489,7 +1497,8 @@ mod tests {
             .collect();
         assert!(missing.is_empty(), "never drawn: {missing:?}");
         // The symbols grammar 1 rarely writes (fd750952's census: under 0.2 %
-        // of lines each) are now in at least 1 % of lines.
+        // of lines each) are now in at least 0.75 % of lines (1 % before the
+        // held-out filter also left out lists 5 and the Evaluate list).
         for t in [
             r"\int",
             r"\sin",
@@ -1507,7 +1516,31 @@ mod tests {
             r"\phi",
         ] {
             let n = tokens.get(t).copied().unwrap_or(0);
-            assert!(n * 100 >= lines, "{t}: {n} of {lines} lines");
+            assert!(n * 400 >= lines * 3, "{t}: {n} of {lines} lines");
+        }
+    }
+
+    #[test]
+    fn no_grammar_writes_a_formula_of_a_real_prompt_list() {
+        // The overlap M8.16 found: grammar 1 wrote 6 test formulas of list 5.
+        let held = inkcommons_eval::heldout::math_formulas();
+        for grammar in [Grammar::One, Grammar::Two, Grammar::Three] {
+            let mut rng = Rng::with_seed(8120);
+            let mut tokens = BTreeSet::new();
+            for _ in 0..4000 {
+                for row in sample(&mut rng, LIMITS, None, grammar).lines {
+                    let text = latex::canonical(&row);
+                    assert!(!held.contains(&text), "{grammar:?}: {text}");
+                    tokens.extend(text.split_whitespace().map(str::to_string));
+                }
+            }
+            // Grammar 1 lost these three with its prompt-list lines; the
+            // later grammars still write them.
+            if grammar != Grammar::One {
+                for t in [r"\beta", r"\rho", r"\sigma"] {
+                    assert!(tokens.contains(t), "{grammar:?} never writes {t}");
+                }
+            }
         }
     }
 }

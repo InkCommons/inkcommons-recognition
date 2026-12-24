@@ -1,0 +1,362 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/InkCommons/inkcommons-recognition/main/schema/style-profile.v1.json",
+  "title": "InkCommons style profile v1",
+  "description": "Graphometric profile of one writer (individual, private personal data) or of at least 5 writers (population), ADR 0043 section 3. No ink, no per-sample values, no text, prompts, names, paths, e-mail, capture ids or dates.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["format", "version", "catalogue", "created", "tool", "scope", "input", "frame", "measures", "privacy"],
+  "properties": {
+    "format": { "const": "inkcommons-style-profile" },
+    "version": { "const": 1 },
+    "catalogue": { "type": "string", "pattern": "^inkcommons-graphometry-measures/[0-9]+$" },
+    "created": { "type": "string", "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$", "description": "Month only." },
+    "tool": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "version"],
+      "properties": {
+        "name": { "type": "string", "minLength": 1 },
+        "version": { "type": "string", "minLength": 1 },
+        "commit": { "type": "string", "pattern": "^[0-9a-f]{7,40}$" },
+        "parameters": {
+          "type": "object",
+          "description": "Numbers, booleans and short identifiers; never a path or an address.",
+          "additionalProperties": { "type": ["number", "boolean", "string"], "maxLength": 64, "not": { "type": "string", "pattern": "[/\\\\@]" } }
+        }
+      }
+    },
+    "scope": { "enum": ["individual", "population"] },
+    "population": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["writers", "method"],
+      "properties": { "writers": { "type": "integer", "minimum": 5 }, "method": { "const": "pooled" } }
+    },
+    "input": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["files", "samples", "strokes", "text_aligned", "roles", "channels", "length_units"],
+      "properties": {
+        "files": { "$ref": "#/$defs/count" },
+        "samples": { "$ref": "#/$defs/count" },
+        "strokes": { "$ref": "#/$defs/count" },
+        "characters": { "$ref": "#/$defs/count" },
+        "text_aligned": { "type": "boolean" },
+        "alignment": { "enum": ["truth-spans", "forced", "none"] },
+        "languages": { "$ref": "#/$defs/counts" },
+        "scripts": { "$ref": "#/$defs/counts" },
+        "roles": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": { "training": { "$ref": "#/$defs/count" }, "unrouted": { "$ref": "#/$defs/count" } },
+          "description": "Samples used, per role. A generator refuses a profile with any non-training sample."
+        },
+        "excluded": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "dev": { "$ref": "#/$defs/count" }, "test": { "$ref": "#/$defs/count" },
+            "eval": { "$ref": "#/$defs/count" }, "unrouted": { "$ref": "#/$defs/count" },
+            "restricted": { "$ref": "#/$defs/count" }, "unreadable": { "$ref": "#/$defs/count" }
+          }
+        },
+        "channels": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["time", "pressure", "tilt"],
+          "properties": {
+            "time": { "type": "boolean" },
+            "pressure": { "enum": ["variable", "constant", "absent"] },
+            "tilt": { "type": "boolean" }
+          }
+        },
+        "input_methods": { "$ref": "#/$defs/counts" },
+        "devices": { "$ref": "#/$defs/counts" },
+        "rulings": { "$ref": "#/$defs/counts" },
+        "notice_versions": { "$ref": "#/$defs/counts" },
+        "length_units": { "type": "array", "items": { "enum": ["x_height", "mm"] }, "minItems": 1, "uniqueItems": true }
+      }
+    },
+    "frame": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["length", "origin", "y", "deslanted"],
+      "properties": {
+        "length": { "const": "x_height" },
+        "origin": { "const": "letter baseline-left" },
+        "y": { "const": "up" },
+        "deslanted": { "type": "boolean" }
+      }
+    },
+    "measures": {
+      "type": "object",
+      "propertyNames": { "pattern": "^(page|line|word|letter|stroke|kinematics|pressure|tilt|math)\\.[a-z0-9_.]+$" },
+      "additionalProperties": { "$ref": "#/$defs/measure" }
+    },
+    "letters": {
+      "type": "object",
+      "propertyNames": { "minLength": 1, "maxLength": 24 },
+      "additionalProperties": { "$ref": "#/$defs/character" }
+    },
+    "marks": {
+      "type": "object",
+      "propertyNames": { "pattern": "^[a-z0-9_]{1,32}$" },
+      "additionalProperties": { "$ref": "#/$defs/mark" }
+    },
+    "joins": {
+      "type": "object",
+      "propertyNames": { "minLength": 2, "maxLength": 48 },
+      "additionalProperties": { "$ref": "#/$defs/join" }
+    },
+    "layout": { "$ref": "#/$defs/group" },
+    "kinematics": { "$ref": "#/$defs/group" },
+    "pressure": { "$ref": "#/$defs/group" },
+    "tilt": { "$ref": "#/$defs/group" },
+    "math": { "$ref": "#/$defs/group" },
+    "privacy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["classification", "publishable"],
+      "properties": { "classification": { "enum": ["personal", "aggregate"] }, "publishable": { "type": "boolean" } }
+    }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "scope": { "const": "population" } } },
+      "then": { "required": ["population"] },
+      "else": {
+        "not": { "required": ["population"] },
+        "properties": { "privacy": { "properties": { "classification": { "const": "personal" }, "publishable": { "const": false } } } }
+      }
+    }
+  ],
+  "$defs": {
+    "count": { "type": "integer", "minimum": 0 },
+    "counts": {
+      "type": "object",
+      "propertyNames": { "pattern": "^[A-Za-z0-9._-]{1,32}$" },
+      "additionalProperties": { "type": "integer", "minimum": 0 }
+    },
+    "reason": { "type": "string", "pattern": "^[a-z0-9_]{1,48}$" },
+    "status": {
+      "description": "Common fields of every element: n, unit of n, status, reason and declared fallback.",
+      "type": "object",
+      "required": ["n", "status"],
+      "properties": {
+        "n": { "$ref": "#/$defs/count" },
+        "n_of": { "enum": ["samples", "lines", "words", "letters", "strokes", "boundaries", "pauses", "marks", "instances"] },
+        "status": { "enum": ["ok", "low_n", "unavailable"] },
+        "reason": { "$ref": "#/$defs/reason" },
+        "fallback": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["from", "reason"],
+          "properties": {
+            "from": { "type": "string", "pattern": "^(class|allograph|population|hand|bigram_class):[A-Za-z0-9_.>:-]{1,64}$" },
+            "reason": { "$ref": "#/$defs/reason" }
+          }
+        }
+      },
+      "if": { "properties": { "status": { "enum": ["low_n", "unavailable"] } } },
+      "then": { "required": ["reason"] }
+    },
+    "continuous": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["mean", "sd"],
+      "properties": {
+        "mean": { "type": "number" }, "sd": { "type": "number", "minimum": 0 },
+        "q05": { "type": "number" }, "q25": { "type": "number" }, "median": { "type": "number" },
+        "q75": { "type": "number" }, "q95": { "type": "number" }
+      },
+      "dependentRequired": {
+        "q05": ["q25", "median", "q75", "q95"], "q25": ["q05", "median", "q75", "q95"],
+        "median": ["q05", "q25", "q75", "q95"], "q75": ["q05", "q25", "median", "q95"],
+        "q95": ["q05", "q25", "median", "q75"]
+      }
+    },
+    "circular": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["mean_direction", "resultant_length"],
+      "properties": {
+        "mean_direction": { "type": "number", "minimum": -180, "maximum": 180 },
+        "resultant_length": { "type": "number", "minimum": 0, "maximum": 1 }
+      }
+    },
+    "categorical": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["frequencies"],
+      "properties": {
+        "frequencies": {
+          "type": "object", "minProperties": 1,
+          "propertyNames": { "pattern": "^[a-z0-9_>-]{1,32}$" },
+          "additionalProperties": { "type": "number", "minimum": 0, "maximum": 1 }
+        }
+      }
+    },
+    "estimate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["method"],
+      "properties": {
+        "mean_ci95": { "$ref": "#/$defs/interval" },
+        "frequencies_ci95": { "type": "object", "additionalProperties": { "$ref": "#/$defs/interval" } },
+        "method": { "enum": ["bootstrap over samples", "bootstrap over writers", "none"] }
+      }
+    },
+    "interval": { "type": "array", "items": { "type": "number" }, "minItems": 2, "maxItems": 2 },
+    "summaryCore": {
+      "description": "A distribution with its status. within: spread inside the writer (pooled in a population); between: distribution of per-writer values (population only).",
+      "allOf": [{ "$ref": "#/$defs/status" }],
+      "type": "object",
+      "properties": {
+        "kind": { "enum": ["continuous", "circular", "categorical", "count"] },
+        "unit": { "enum": ["x_height", "mm", "deg", "ms", "x_height/s", "mm/s", "ratio", "1", "pressure", "1/s"] },
+        "within": { "oneOf": [{ "$ref": "#/$defs/continuous" }, { "$ref": "#/$defs/circular" }, { "$ref": "#/$defs/categorical" }] },
+        "between": { "oneOf": [{ "$ref": "#/$defs/continuous" }, { "$ref": "#/$defs/circular" }, { "$ref": "#/$defs/categorical" }] },
+        "estimate": { "$ref": "#/$defs/estimate" }
+      },
+            "if": { "properties": { "status": { "const": "unavailable" } } },
+      "then": { "not": { "anyOf": [{ "required": ["within"] }, { "required": ["between"] }] } }
+    },
+    "summary": { "$ref": "#/$defs/summaryCore", "unevaluatedProperties": false },
+    "measure": {
+      "allOf": [
+        { "$ref": "#/$defs/summaryCore" },
+        { "required": ["level", "kind", "unit", "n_of", "coverage"] }
+      ],
+      "properties": {
+        "level": { "enum": ["page", "line", "word", "letter", "stroke", "kinematics", "pressure", "tilt", "math"] },
+        "coverage": { "type": "number", "minimum": 0, "maximum": 1 }
+      },
+      "unevaluatedProperties": false
+    },
+    "group": {
+      "description": "A named set of summaries, curves or shapes (layout, kinematics, pressure, tilt, math). Readers ignore unknown keys.",
+      "type": "object",
+      "propertyNames": { "pattern": "^[a-z0-9_.>-]{1,64}$" },
+      "additionalProperties": {
+        "anyOf": [
+          { "$ref": "#/$defs/summary" },
+          { "$ref": "#/$defs/curve" },
+          { "$ref": "#/$defs/shape" },
+          { "$ref": "#/$defs/group" }
+        ]
+      }
+    },
+    "point": { "type": "array", "items": { "type": "number" }, "minItems": 2, "maxItems": 2 },
+    "shape": {
+      "description": "Point distribution model of one stroke: mean resampled by arc length, principal modes. Needs n >= 5 (modes n >= 10), otherwise status and fallback only.",
+      "type": "object",
+      "allOf": [
+        { "$ref": "#/$defs/status" },
+        {
+          "if": { "properties": { "status": { "const": "ok" } } },
+          "then": { "required": ["points", "parameterisation", "mean"], "properties": { "n": { "minimum": 5 } } },
+          "else": { "not": { "anyOf": [{ "required": ["mean"] }, { "required": ["modes"] }] } }
+        }
+      ],
+      "properties": {
+        "points": { "type": "integer", "minimum": 4, "maximum": 128 },
+        "parameterisation": { "const": "arc_length" },
+        "mean": { "type": "array", "items": { "$ref": "#/$defs/point" } },
+        "modes": {
+          "type": "array", "maxItems": 8,
+          "items": {
+            "type": "object", "additionalProperties": false, "required": ["variance", "vector"],
+            "properties": {
+              "variance": { "type": "number", "minimum": 0 },
+              "vector": { "type": "array", "items": { "$ref": "#/$defs/point" } }
+            }
+          }
+        },
+        "residual_sd": { "type": "number", "minimum": 0 },
+        "between": { "$ref": "#/$defs/shape" }
+      },
+      "unevaluatedProperties": false
+    },
+    "curve": {
+      "description": "A channel profile along the normalised arc length (pressure, tilt).",
+      "type": "object",
+      "allOf": [{ "$ref": "#/$defs/status" }],
+      "properties": {
+        "points": { "type": "integer", "minimum": 4, "maximum": 64 },
+        "mean": { "type": "array", "items": { "type": "number" } },
+        "sd": { "type": "array", "items": { "type": "number", "minimum": 0 } }
+      },
+      "required": ["points"],
+      "unevaluatedProperties": false
+    },
+    "stroke": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["shape"],
+      "properties": {
+        "shape": { "$ref": "#/$defs/shape" },
+        "start": { "$ref": "#/$defs/summary" },
+        "end": { "$ref": "#/$defs/summary" },
+        "start_direction": { "$ref": "#/$defs/summary" },
+        "end_direction": { "$ref": "#/$defs/summary" },
+        "pressure": { "$ref": "#/$defs/curve" },
+        "tilt": { "$ref": "#/$defs/curve" }
+      }
+    },
+    "allograph": {
+      "type": "object",
+      "allOf": [{ "$ref": "#/$defs/status" }],
+      "properties": {
+        "frequency": { "type": "number", "minimum": 0, "maximum": 1 },
+        "assignment": { "enum": ["catalogue", "cluster"] },
+        "cluster_method": { "type": "string", "maxLength": 64 },
+        "stroke_count": { "$ref": "#/$defs/summary" },
+        "stroke_order": { "$ref": "#/$defs/summary" },
+        "strokes": { "type": "array", "maxItems": 8, "items": { "$ref": "#/$defs/stroke" } },
+        "geometry": { "$ref": "#/$defs/group" },
+        "loops": { "type": "array", "maxItems": 4, "items": { "$ref": "#/$defs/group" } },
+        "timing": { "$ref": "#/$defs/group" }
+      },
+      "required": ["frequency", "assignment"],
+      "unevaluatedProperties": false
+    },
+    "character": {
+      "type": "object",
+      "allOf": [{ "$ref": "#/$defs/status" }],
+      "properties": {
+        "class": { "type": "string", "pattern": "^[a-z0-9_]{1,32}$" },
+        "allographs": {
+          "type": "object",
+          "propertyNames": { "pattern": "^[a-z0-9_-]{1,32}$" },
+          "additionalProperties": { "$ref": "#/$defs/allograph" }
+        }
+      },
+      "unevaluatedProperties": false
+    },
+    "mark": {
+      "type": "object",
+      "allOf": [{ "$ref": "#/$defs/status" }],
+      "properties": {
+        "shape": { "$ref": "#/$defs/shape" },
+        "position": { "$ref": "#/$defs/group" },
+        "timing": { "$ref": "#/$defs/summary" },
+        "pause_before": { "$ref": "#/$defs/summary" },
+        "direction": { "$ref": "#/$defs/summary" }
+      },
+      "unevaluatedProperties": false
+    },
+    "join": {
+      "type": "object",
+      "allOf": [{ "$ref": "#/$defs/status" }],
+      "properties": {
+        "p_connect": { "$ref": "#/$defs/summary" },
+        "exit_height": { "$ref": "#/$defs/summary" },
+        "entry_height": { "$ref": "#/$defs/summary" },
+        "gap": { "$ref": "#/$defs/summary" },
+        "curve": { "$ref": "#/$defs/shape" }
+      },
+      "unevaluatedProperties": false
+    }
+  }
+}

@@ -75,7 +75,7 @@ while IFS=$'\t' read -r arm seed copies sfr sen nfr nen efr een real; do
   rm -rf "$out"; mkdir -p "$(dirname "$out")"
   if (( ${#running[@]} >= 5 )); then wait "${running[0]}" || status=1; running=("${running[@]:1}"); fi
   wait_memory
-  ink=(); [ "$copies" != - ] && ink=(--writer "$top/writer" --copies "$copies")
+  ink=(); [ "$copies" != - ] && ink=(--writer "$top/writer" --writer-ink own --copies "$copies")
   nice -n 19 "$JULIA" -t1,0 --gcthreads=1 --startup-file=no --heap-size-hint=3G --project=ml \
     ml/scripts/writer_finetune.jl --base "$top/base" --out "$out" --seed "$seed" "${ink[@]}" \
     --synth "$g/m29/robust" --synth-fr "$sfr" --synth-en "$sen" \

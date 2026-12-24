@@ -10,6 +10,11 @@
 # such as attribution. "conditional" limits purpose, users or inputs as detailed
 # in notes. "prohibited" applies under these terms. "unknown" means no verified
 # grant. Training permission alone says nothing about releasing weights.
+# uses.training = "prohibited" may also record a project decision, with its date
+# and reason in training_decision. Every training input passes
+# manifest::training_refusal (crates/eval): prohibited, unknown, missing or
+# rejected entries never reach a training pool. commercial = "prohibited" with
+# training = "allowed" is an error: InkCommons models must allow commercial use.
 # Carry research and non-commercial limits into model cards. Treat all real ink
 # and writer metadata as personal data, even where names are fictitious.
 # Counts include units and refer to the indicated edition or subset. "both"
@@ -551,23 +556,24 @@ checked = "2026-12-20"
 access = "Private inkinbox storage only. Locally exported words ZIPs from the project text prompt pools."
 writers = "Adult volunteers. Report counts only after a cohort freeze and anonymity review."
 samples = "One labelled InkML sample per completed text prompt. Counts pending a reviewed cohort freeze."
-uses = { training = "conditional", evaluation = "conditional", commercial = "prohibited" }
+uses = { training = "prohibited", evaluation = "conditional", commercial = "prohibited" }
+training_decision = { decided = "2026-12-24", reason = "Never used for training: commercial processing of this collection's personal data is prohibited, and InkCommons models must allow commercial use." }
 notes = """
-Pending maintainer review. No use while reviewing. Covers only verified project
+Pending maintainer review. No use while reviewing. Never used for training
+(maintainer decision, 2026-12-24): see training_decision. Covers only verified project
 text prompts (CC0, docs/data/text-prompts.md), excluding custom inputs, reserved
 line lists, multiline captures and formula lists. Recheck the ZIP digest, prompt
 pool, recorded consent, restriction, withdrawal and expiry before
 each use. Apply the notice recorded for each contribution (current version
 1.1). Never infer new permissions from a later notice. Exclude missing or
 inconsistent records. Require adult confirmation,
-CC BY 4.0 acceptance and evaluation consent. Training requires separate opt-in
-and review of the proposed use.
+CC BY 4.0 acceptance and evaluation consent. A training opt-in in a
+contribution does not lift the decision above.
 The project prohibits commercial processing of personal data. This restriction
 is distinct from the licence on the contribution (docs/data/consent-en.md).
 
 Use one split per writer across submissions before viewing ink (ADR 0041).
-Exclude held-out prompts and writers from training. Keep held-out samples on
-the storage machine. Retain contributions up to three years after the last
+Keep held-out samples on the storage machine. Retain contributions up to three years after the last
 contribution, with annual review, unless erased earlier. Never publish ink,
 receipts, addresses or per-writer results. Publish only anonymity-reviewed
 aggregates and respect the writer's credit choice. Apply ADR 0042 to optional

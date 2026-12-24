@@ -46,4 +46,18 @@ end
         @test_throws ErrorException indexes(root, manifest; include_test = false)
     end
 end
+
+@testset "Held-out prompt texts come from Rust" begin
+    @test held_out_key("  e\u301t\u00e9 \t x\n") == "\u00e9t\u00e9 x"
+    inkrec = get(ENV, "INKCOMMONS_INKREC", INKREC)
+    if isfile(inkrec)
+        sealed = held_out_texts(inkrec)
+        @test length(sealed) > 100
+        @test all(t -> held_out_key(t) == t && !isempty(t), sealed)
+    else
+        @info "Skipping the held-out list. Build inkcommons-eval in release mode."
+        @test_skip false
+    end
+end
+
 end

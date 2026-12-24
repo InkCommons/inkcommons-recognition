@@ -277,42 +277,24 @@ pub fn reserved(c: &crate::capture::Capture) -> Option<&'static str> {
     }
 }
 
-/// Whitespace collapsed, for comparing texts.
-fn norm(text: &str) -> String {
-    text.split_whitespace().collect::<Vec<_>>().join(" ")
+/// The dataset register this build checks training inputs against.
+const REGISTER: &str = include_str!("../../../data/datasets.toml");
+/// Register entry of words captures from the capture page.
+pub const WORDS_DATASET: &str = "inkcommons-volunteer-words-v1";
+
+/// Register entry whose training permission governs the capture, if any.
+/// Only volunteer words captures map to an entry here: the maintainer's own
+/// ink (`own_captures`) is outside the volunteer collections, and maths,
+/// multi-line and held-out line captures are barred from training by their
+/// reserved prompt lists ([`reserved`]).
+pub fn dataset(l: &Loaded) -> Option<&'static str> {
+    (l.capture.kind == Kind::Words && !l.own).then_some(WORDS_DATASET)
 }
 
-/// Every text of a held-out test or dev half, with where it comes from:
-/// the maths lists 1 to 5 (test and dev prompts, written and canonical
-/// LaTeX), the held-out line list and the multi-line list. The Evaluate
-/// page's maths list (`eval-extra`) and the contributor path are not sealed.
-fn sealed_texts() -> &'static BTreeMap<String, String> {
-    static SEALED: std::sync::OnceLock<BTreeMap<String, String>> = std::sync::OnceLock::new();
-    SEALED.get_or_init(|| {
-        use inkcommons_eval::{line_prompts, math_prompts, multiline_prompts};
-        let mut out = BTreeMap::new();
-        for version in 1..=9 {
-            let Some(list) = math_prompts::list_version(version) else {
-                continue;
-            };
-            for p in &list.prompts {
-                let half = if p.split == "test" { "test" } else { "dev" };
-                let place = format!("maths list {version}, {half} prompt {}", p.id);
-                out.entry(norm(&p.canonical)).or_insert(place.clone());
-                out.entry(norm(&p.latex)).or_insert(place);
-            }
-        }
-        for p in line_prompts::repository().prompts {
-            out.entry(norm(&p.text))
-                .or_insert(format!("held-out line list, {} prompt {}", p.split, p.id));
-        }
-        for p in multiline_prompts::repository().prompts {
-            out.entry(norm(&p.truth()))
-                .or_insert(format!("multi-line list, {} prompt {}", p.split, p.id));
-        }
-        out.remove("");
-        out
-    })
+/// Why the dataset register bars the capture from training, if it does
+/// (`inkcommons_eval::manifest::training_refusal`).
+pub fn register_refusal(l: &Loaded) -> Option<String> {
+    dataset(l).and_then(|id| inkcommons_eval::manifest::training_refusal(REGISTER, id))
 }
 
 /// Where a sample's text is sealed for evaluation, if it is the text of a
@@ -320,10 +302,9 @@ fn sealed_texts() -> &'static BTreeMap<String, String> {
 /// formula or text must never reach training, even written by another
 /// writer on another page.
 pub fn sealed(s: &crate::capture::Sample) -> Option<&'static str> {
-    let texts = sealed_texts();
     [&s.text, &s.prompt]
         .into_iter()
-        .find_map(|t| texts.get(&norm(t)).map(String::as_str))
+        .find_map(|t| inkcommons_eval::heldout::place(t))
 }
 
 /// Whether a capture's samples carry their prompt's split: multi-line
@@ -461,6 +442,9 @@ pub fn check(r: &Registry, l: &Loaded, req: &Request) -> Result<Vec<String>, Str
             if !c.training {
                 return Err("the contributor did not allow training".into());
             }
+            if let Some(why) = register_refusal(l) {
+                return Err(format!("not for training: {why}"));
+            }
             // Only the reserved test and dev lists are barred; math-eval-v1
             // trains like any other capture whose contributor allowed it.
             if reserved(c).is_some() {
@@ -580,6 +564,13 @@ mod tests {
             samples: samples.iter().map(|s| s.to_string()).collect(),
             note: String::new(),
         }
+    }
+
+    #[test]
+    fn the_register_bars_volunteer_words_from_training() {
+        let why = inkcommons_eval::manifest::training_refusal(REGISTER, WORDS_DATASET)
+            .expect("inkcommons-volunteer-words-v1 is never a training input");
+        assert!(why.contains("prohibited"), "{why}");
     }
 
     #[test]

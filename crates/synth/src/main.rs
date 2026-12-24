@@ -126,7 +126,7 @@ fn engine_commit() -> Result<String> {
 }
 
 fn sha256(input: &str) -> String {
-    format!("{:x}", Sha256::digest(input.as_bytes()))
+    hex::encode(Sha256::digest(input.as_bytes()))
 }
 
 // Every derivative of a base hand stays in the same split, across languages
@@ -191,6 +191,7 @@ fn generate(
     if let Some(path) = nluk {
         texts::exclude_nluk_tokens(&mut lists, &fs::read_to_string(path)?)?;
     }
+    let held_out_removed = training_pools(&mut lists)?;
     // A capital first letter may only use capitals the register already has.
     let capitals: BTreeSet<char> = lists
         .source
@@ -296,6 +297,7 @@ fn generate(
         "sources": lists.source.iter().map(|s| json!({"id": s.id, "language": s.language,
             "url": s.url, "licence": s.licence, "licence_url": s.licence_url, "checked": s.checked})).collect::<Vec<_>>(),
     });
+    manifest["held_out_removed"] = json!(held_out_removed);
     if let Some(path) = nluk {
         manifest["exclude_nluk_tokens"] = json!({"path": path, "sha256": texts::NLUK_SHA256});
     }
@@ -314,6 +316,21 @@ fn generate(
         serde_json::to_string_pretty(&manifest)?,
     )?;
     Ok(count)
+}
+
+/// Leave the texts of held-out test and dev prompts out of the training
+/// pools, as drawn (`inkcommons_eval::heldout`). The registered lists and
+/// their other splits stay byte-identical. Returns the number removed.
+fn training_pools(lists: &mut texts::Texts) -> Result<usize> {
+    let removed = inkcommons_eval::heldout::remove_from_training(lists);
+    if lists
+        .source
+        .iter()
+        .any(|s| s.train.words.is_empty() || s.train.lines.is_empty())
+    {
+        return Err("empty training pool after removing held-out texts".into());
+    }
+    Ok(removed)
 }
 
 struct Sample {
@@ -469,4 +486,85 @@ fn sample(
             ),
         },
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use inkcommons_eval::heldout;
+
+    /// Every prose register a corpus may be drawn from: the embedded default
+    /// and the committed `data/texts*.toml` registers.
+    fn registers() -> Vec<(String, texts::Texts)> {
+        let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let mut out = vec![(
+            "embedded data/texts.toml".to_string(),
+            texts::check_with(TEXTS, embedded_list).unwrap(),
+        )];
+        let mut paths: Vec<_> = fs::read_dir(&data)
+            .unwrap()
+            .map(|e| e.unwrap().path())
+            .filter(|p| {
+                let name = p.file_name().unwrap().to_string_lossy();
+                name.starts_with("texts") && name.ends_with(".toml")
+            })
+            .collect();
+        paths.sort();
+        for path in paths {
+            let lists = texts::check_in(&fs::read_to_string(&path).unwrap(), &data)
+                .unwrap_or_else(|e| panic!("{}: {}", path.display(), e.join("\n")));
+            out.push((path.display().to_string(), lists));
+        }
+        out
+    }
+
+    #[test]
+    fn no_held_out_prompt_text_is_drawn_for_training() {
+        let mut total = 0;
+        for (name, mut lists) in registers() {
+            let removed = training_pools(&mut lists).unwrap();
+            total += removed;
+            for source in &lists.source {
+                for text in source.train.words.iter().chain(&source.train.lines) {
+                    // The place names the list and prompt id, never the text.
+                    if let Some(place) = heldout::place(text) {
+                        panic!(
+                            "{name}/{}: a training prompt is the text of {place}",
+                            source.id
+                        );
+                    }
+                }
+            }
+        }
+        // The default French word pool held five held-out single words.
+        assert!(total >= 5, "{total}");
+    }
+
+    #[test]
+    fn held_out_removal_keeps_the_other_splits() {
+        let mut lists = texts::check_with(TEXTS, embedded_list).unwrap();
+        let before: Vec<_> = lists
+            .source
+            .iter()
+            .map(|s| {
+                (
+                    s.train.words.len(),
+                    s.valid.words.clone(),
+                    s.test.words.clone(),
+                )
+            })
+            .collect();
+        let removed = training_pools(&mut lists).unwrap();
+        let held_in_train: usize = before.iter().map(|b| b.0).sum::<usize>()
+            - lists
+                .source
+                .iter()
+                .map(|s| s.train.words.len())
+                .sum::<usize>();
+        assert!(held_in_train <= removed && removed > 0);
+        for (s, (_, valid, test)) in lists.source.iter().zip(before) {
+            assert_eq!(s.valid.words, valid);
+            assert_eq!(s.test.words, test);
+        }
+    }
 }

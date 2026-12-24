@@ -13,7 +13,7 @@ fn weights(change: impl FnOnce(&mut Value)) -> Vec<u8> {
     let mut header = json!({"__metadata__": {
         "architecture":"bilstm-ctc-v1", "layers":"1", "hidden":"1", "classes":"3", "inputs":"3",
         "features_version":"1", "step":"0.5", "baseline":"0", "slant":"0",
-        "alphabet_sha256":format!("{:x}", Sha256::digest(ALPHABET)),
+        "alphabet_sha256":hex::encode(Sha256::digest(ALPHABET)),
         "id":"unit", "version":"2", "languages":"fr,en", "training_commit":"untrained"
     }});
     let mut data = Vec::new();
@@ -662,7 +662,7 @@ fn wide_model(classes: usize) -> CtcRecognizer {
     let weights = weights(|header| {
         let meta = &mut header["__metadata__"];
         meta["classes"] = json!(classes.to_string());
-        meta["alphabet_sha256"] = json!(format!("{:x}", Sha256::digest(alphabet.as_bytes())));
+        meta["alphabet_sha256"] = json!(hex::encode(Sha256::digest(alphabet.as_bytes())));
         // The fixture's head is three classes; widen it in place.
         let start = header["head.weight"]["data_offsets"][0].as_u64().unwrap() as usize;
         header["head.weight"] = json!({"dtype":"F32","shape":[classes, 2],

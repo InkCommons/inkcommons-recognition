@@ -155,7 +155,7 @@ pub fn alphabet(text: &str) -> Result<BTreeSet<char>, String> {
 }
 
 fn sha256(bytes: &[u8]) -> String {
-    format!("{:x}", Sha256::digest(bytes))
+    hex::encode(Sha256::digest(bytes))
 }
 
 /// A prompt shape every page can show and every writer can copy.
