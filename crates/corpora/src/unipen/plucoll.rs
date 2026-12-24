@@ -274,6 +274,8 @@ pub fn convert_m212(inputs: &mut Inputs, corpus: &mut Corpus, source: &mut Value
     let (writers, incomplete) = complete_sessions(inputs)?;
     let mut ink = BTreeSet::new();
     let mut counts = BTreeMap::new();
+    // Emitted sessions in emission order, so sample ids map to sessions.
+    let mut blocks: BTreeMap<&str, Vec<Value>> = BTreeMap::new();
     let (mut sessions, mut skipped, mut repeated) =
         (BTreeMap::new(), BTreeMap::new(), BTreeMap::new());
     for (writer, paths) in writers {
@@ -310,15 +312,20 @@ pub fn convert_m212(inputs: &mut Inputs, corpus: &mut Corpus, source: &mut Value
             for c in &mut set.components {
                 c.header.language = Some("en".into());
             }
+            let first_id = corpus.samples();
             set.emit(corpus)?;
             *sessions.entry(split).or_insert(0usize) += 1;
+            blocks.entry(split).or_default().push(
+                json!({"session": session + 1, "first_id": first_id, "words": set.segments.len()}),
+            );
             *counts.entry(split).or_insert(0usize) += set.segments.len();
         }
     }
     source["protocol"] = json!({"id":"nluk-v1-m212","list_sha256":NLUK,"incomplete":incomplete,
       "prompt_split":"as nluk-v1: SHA-256(1729:word), first 70 train, next 35 valid, last 105 test",
       "views":"valid: validation writers, training spellings, sessions 1-5; test: test writers, test spellings, sessions 3-5; en; training writers not read",
-      "sessions":sessions,"words":counts,"skipped_sessions":skipped,"repeated_words_dropped":repeated});
+      "sessions":sessions,"words":counts,"skipped_sessions":skipped,"repeated_words_dropped":repeated,
+      "session_blocks":blocks});
     Ok(())
 }
 

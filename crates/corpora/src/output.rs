@@ -136,6 +136,11 @@ impl<'a> Corpus<'a> {
         })
     }
 
+    /// Samples emitted so far: the id of the next one.
+    pub fn samples(&self) -> usize {
+        self.samples
+    }
+
     pub fn writer_key(&self, writer: &str) -> String {
         match self.links.get(writer) {
             Some(key) => hash(format!("linked\0{key}")),
