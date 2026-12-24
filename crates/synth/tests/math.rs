@@ -215,7 +215,7 @@ fn grammar_two_pages_write_function_names_letter_by_letter_as_one_symbol() {
     let config = dir.join("m811e.toml");
     fs::write(&config, include_str!("../../../data/synth/math-m811e.toml")).unwrap();
     let out = dir.join("a");
-    assert!(run(&out, &config, "12"));
+    assert!(run(&out, &config, "40"));
     let corpus = files(&out);
     fs::remove_dir_all(&dir).unwrap();
     let manifest: Value = serde_json::from_str(&corpus["manifest.json"]).unwrap();
