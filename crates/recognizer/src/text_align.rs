@@ -217,5 +217,5 @@ pub fn point_accuracy(found: &[Vec<u32>], truth: &[Vec<u32>]) -> Option<f64> {
         hit += a.iter().zip(b).filter(|(x, y)| x == y).count();
         total += a.len();
     }
-    (total > 0).then(|| hit as f64 / total as f64)
+    (total > 0).then_some(hit as f64 / total as f64)
 }
