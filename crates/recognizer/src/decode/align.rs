@@ -4,12 +4,26 @@ use crate::{Ink, InkRange, Span, SpanKind};
 use std::ops::Range;
 
 /// Both arrays are in exact Unicode scalar order, including whitespace.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct ForcedAlignment {
     /// Half-open non-blank runs in the optimal CTC path, before gap filling.
     pub frames: Vec<Range<usize>>,
     /// Dense v1 character links to the original ink, including delayed marks.
     pub spans: Vec<Span>,
+    /// How well the model supports this text, when the log probabilities
+    /// are known ([Alphabet::force_align]); `None` for a path traced by beam search.
+    pub confidence: Option<AlignmentConfidence>,
+}
+
+/// Model support for a forced alignment. Callers choose their own thresholds.
+#[derive(Clone, Debug, PartialEq)]
+pub struct AlignmentConfidence {
+    /// Mean over frames of the forced path's log probability minus that of
+    /// the best class of the frame: at most 0, and 0 when the model's own
+    /// frame-wise reading follows the text everywhere.
+    pub frame_margin: f32,
+    /// Per scalar: mean probability of its class over its non-blank run.
+    pub characters: Vec<f32>,
 }
 
 impl Alphabet {
@@ -52,8 +66,27 @@ impl Alphabet {
         }
         check_size(rows.len(), count)?;
         let mut path = vec![self.blank; rows.len()];
-        self.trellis(rows, text, Some(&mut path))?;
-        self.align_path(&path, index_map, ink, text)
+        let score = self.trellis(rows.clone(), text, Some(&mut path))?;
+        let mut aligned = self.align_path(&path, index_map, ink, text)?;
+        let best: f64 = rows
+            .clone()
+            .map(|row| f64::from(row.iter().copied().fold(f32::NEG_INFINITY, f32::max)))
+            .sum();
+        let frames: Vec<&[f32]> = rows.collect();
+        let characters = text
+            .chars()
+            .zip(&aligned.frames)
+            .map(|(c, run)| {
+                let class = self.indices[&c];
+                let sum: f32 = frames[run.clone()].iter().map(|row| row[class].exp()).sum();
+                sum / run.len() as f32
+            })
+            .collect();
+        aligned.confidence = Some(AlignmentConfidence {
+            frame_margin: ((score - best) / frames.len() as f64) as f32,
+            characters,
+        });
+        Ok(aligned)
     }
 
     // Beam search has already traced the same path for the winning text.
@@ -67,7 +100,11 @@ impl Alphabet {
         let frames: Vec<_> = self.runs(path).map(|(_, frames)| frames).collect();
         let spans = dense_spans(ink, index_map, text, &frames)?;
         Span::validate_all(&spans, text, Some(ink))?;
-        Ok(ForcedAlignment { frames, spans })
+        Ok(ForcedAlignment {
+            frames,
+            spans,
+            confidence: None,
+        })
     }
 }
 

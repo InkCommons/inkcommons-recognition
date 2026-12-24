@@ -31,8 +31,9 @@ usage:
   inkinbox registry correct ID --input METHOD --note TEXT [--by NAME] [--config FILE]   a correction declared by the
       writer after the upload; the received ZIP stays byte-identical
   inkinbox graphometry profile (--own | CAPTURE...) --out PROFILE.json [--report PROFILE.html] [--lang fr|en]
-      [--force] [--config FILE]   style profile of one writer from training-routed samples only (ADR 0043);
-      personal data: written with mode 600, refused inside a Git working tree without --force
+      [--model TAG|DIR | --no-align] [--force] [--config FILE]   style profile of one writer from training-routed
+      samples only (ADR 0043); texts are aligned to the ink with the line model (default m2.10-preview),
+      low-confidence alignments are dropped; personal data: mode 600, refused inside a Git working tree without --force
   inkinbox request [ADDRESS] [--date YYYY-MM-DD] [--subject TEXT] [--entry ID]
       list|export OUT|restrict|erase|rename NAME|rename --anonymous
       [--confirm] [--reason withdrawal|expiry|rejected] [--by NAME] [--config FILE]
@@ -74,6 +75,8 @@ struct Args {
     out: Option<PathBuf>,
     report: Option<PathBuf>,
     lang: Option<String>,
+    model: Option<String>,
+    no_align: bool,
     files: Vec<PathBuf>,
 }
 
@@ -110,6 +113,8 @@ fn parse() -> Result<Args, String> {
         out: None,
         report: None,
         lang: None,
+        model: None,
+        no_align: false,
         files: Vec::new(),
     };
     while let Some(a) = it.next() {
@@ -141,6 +146,8 @@ fn parse() -> Result<Args, String> {
             "--out" => args.out = Some(value("--out")?.into()),
             "--report" => args.report = Some(value("--report")?.into()),
             "--lang" => args.lang = Some(value("--lang")?),
+            "--model" => args.model = Some(value("--model")?),
+            "--no-align" => args.no_align = true,
             "--confirm-test" => args.confirm_test = true,
             "--read-test-once" => args.read_test_once = true,
             "-h" | "--help" => return Err(USAGE.into()),
@@ -308,12 +315,16 @@ fn main_inner() -> Result<ExitCode, String> {
                         .collect(),
                 )
             };
-            let collected = g::collect(&ctx, &root, &sel)?;
+            let mut collected = g::collect(&ctx, &root, &sel)?;
             if collected.samples.is_empty() {
                 return Err(format!(
                     "no training-routed sample in {} capture(s); left out: {:?}",
                     collected.captures, collected.excluded
                 ));
+            }
+            if !args.no_align {
+                let model = alignment_model(&config, args.model.as_deref())?;
+                g::align_all(&mut collected, &model, Default::default());
             }
             let (date, _) = inkcommons_inbox::util::now();
             let opts = Options {
@@ -337,10 +348,11 @@ fn main_inner() -> Result<ExitCode, String> {
                 })
                 .unwrap_or_default();
             eprintln!(
-                "{} sample(s) from {} capture(s); left out: {:?}; measures available: {}",
+                "{} sample(s) from {} capture(s); left out: {:?}; alignment: {:?}; measures available: {}",
                 collected.samples.len(),
                 collected.captures,
                 collected.excluded,
+                collected.alignment,
                 if available.is_empty() {
                     "none".into()
                 } else {
@@ -809,4 +821,31 @@ fn print_outcome(o: &consent::Outcome, confirm: bool) {
     if !confirm {
         println!("Dry run: nothing changed. Run again with --confirm.");
     }
+}
+
+/// The CTC line model used to align texts to ink: a pinned bundle tag in
+/// `[analysis] model_cache`, or a directory with `model.safetensors` and
+/// `model.alphabet.txt`.
+fn alignment_model(
+    config: &Config,
+    model: Option<&str>,
+) -> Result<inkcommons_recognizer::CtcRecognizer, String> {
+    let model = model.unwrap_or("m2.10-preview");
+    let dir = if model.contains('/') {
+        PathBuf::from(model)
+    } else {
+        let cache = config
+            .analysis
+            .settings()?
+            .model_cache
+            .ok_or("set [analysis] model_cache, or pass --model DIR or --no-align")?;
+        models::verify(&cache, model)?.dir
+    };
+    let read =
+        |f: &str| std::fs::read(dir.join(f)).map_err(|e| format!("{}: {e}", dir.join(f).display()));
+    inkcommons_recognizer::CtcRecognizer::from_bytes(
+        &read("model.safetensors")?,
+        &read("model.alphabet.txt")?,
+    )
+    .map_err(|e| format!("{model}: {e}"))
 }

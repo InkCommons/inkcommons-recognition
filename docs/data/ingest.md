@@ -787,7 +787,10 @@ author and history; its format and the command that reads it are in
 
 A style profile of one writer (ADR 0043) reads training routes only:
 `inkinbox graphometry profile --own --out PROFILE.json [--report PROFILE.html]
-[--lang fr|en]`, or capture ids instead of `--own`. The files are personal
+[--lang fr|en]`, or capture ids instead of `--own`. The prompt text of each training
+sample is aligned to its ink with the line model (`--model TAG|DIR`,
+default m2.10-preview, or `--no-align`). Alignments the model does not
+support are dropped, not guessed. The files are personal
 data, written with mode 600; a path inside a Git working tree is refused
 without `--force`. The terminal shows counts and the names of the available
 measures only.

@@ -156,6 +156,15 @@ inkinbox graphometry profile --own --out PROFILE.json --report PROFILE.html --la
 It reads only samples routed to training (never dev, test or private
 evaluation samples, never restricted captures, never held-out prompt
 texts), writes mode 600 files, refuses a path inside a Git working tree
-without `--force`, and prints counts only. Filed captures have no
-per-character truth spans yet, so their letter, join and mark sections are
-unavailable until a forced alignment exists.
+without `--force`, and prints counts only.
+
+Filed captures carry their text but no per-character spans. `align::align`
+places the known text on the ink with the CTC line model's forced
+alignment (default m2.10-preview, `--model TAG|DIR`). It keeps an alignment
+only when the model supports it: a frame margin of at least −0.15 and at
+least 0.05 for the weakest character. Otherwise it falls back to one stroke
+per character, only when the strokes are horizontally separate, or it
+rejects the sample. A rejected sample is never guessed: it counts only for
+the measures that need no character. `--no-align` skips the alignment. See
+[the alignment report](../../eval/reports/graphometry-alignment.md); the
+`align_eval` example reproduces it on synthetic ink.

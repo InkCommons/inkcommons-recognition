@@ -59,6 +59,40 @@ fn file(root: &Path, zip: &[u8], date: &str) -> String {
         .to_string()
 }
 
+/// A one-unit CTC model that reads `é` everywhere, written as a model folder.
+fn tiny_model(root: &Path) -> PathBuf {
+    use serde_json::json;
+    use sha2::{Digest, Sha256};
+    let alphabet = "é\n<blank>\na\n".as_bytes();
+    let mut header = json!({"__metadata__": {
+        "architecture":"bilstm-ctc-v1", "layers":"1", "hidden":"1", "classes":"3", "inputs":"3",
+        "features_version":"1", "step":"0.5", "baseline":"0", "slant":"0",
+        "alphabet_sha256":format!("{:x}", Sha256::digest(alphabet)),
+        "id":"unit", "version":"2", "languages":"fr,en", "training_commit":"untrained"
+    }});
+    let mut data = Vec::new();
+    let mut tensor = |name: &str, shape: &[usize], values: &[f32]| {
+        let start = data.len();
+        data.extend(values.iter().flat_map(|x| x.to_le_bytes()));
+        header[name] = json!({"dtype":"F32","shape":shape,"data_offsets":[start, data.len()]});
+    };
+    for dir in ["forward", "backward"] {
+        tensor(&format!("0.{dir}.Wi"), &[4, 3], &[0.2; 12]);
+        tensor(&format!("0.{dir}.Wh"), &[4, 1], &[0.1; 4]);
+        tensor(&format!("0.{dir}.bias"), &[4], &[0.; 4]);
+    }
+    tensor("head.weight", &[3, 2], &[1., 0., 0., 0., 0., 1.]);
+    tensor("head.bias", &[3], &[1000., 0., 0.]);
+    let mut bytes = serde_json::to_vec(&header).unwrap();
+    bytes.resize(bytes.len().next_multiple_of(8), b' ');
+    let dir = root.join("model");
+    std::fs::create_dir_all(&dir).unwrap();
+    let weights = [(bytes.len() as u64).to_le_bytes().to_vec(), bytes, data].concat();
+    std::fs::write(dir.join("model.safetensors"), weights).unwrap();
+    std::fs::write(dir.join("model.alphabet.txt"), alphabet).unwrap();
+    dir
+}
+
 fn mode(p: &Path) -> u32 {
     std::fs::metadata(p).unwrap().permissions().mode() & 0o777
 }
@@ -66,7 +100,7 @@ fn mode(p: &Path) -> u32 {
 #[test]
 fn profile_reads_training_routes_only_and_writes_private_files() {
     let root = private_root("own");
-    let train = file(&root, &words_zip_texts(["chaton", "lune"]), "2026-01-02");
+    let train = file(&root, &words_zip_texts(["é", "a"]), "2026-01-02");
     let dev = file(&root, &words_zip_texts(["soleil", "nuage"]), "2026-01-03");
     let cfg = config_own(&root, &[&train, &dev]);
     let route = |id: &str, args: &[&str]| {
@@ -80,6 +114,7 @@ fn profile_reads_training_routes_only_and_writes_private_files() {
 
     let out = root.join("graphometry/profile.json");
     let html = root.join("graphometry/profile.html");
+    let model = tiny_model(&root);
     let (ok, stdout, err) = inkinbox(
         &cfg,
         &[
@@ -92,10 +127,15 @@ fn profile_reads_training_routes_only_and_writes_private_files() {
             html.to_str().unwrap(),
             "--lang",
             "fr",
+            "--model",
+            model.to_str().unwrap(),
         ],
     );
     assert!(ok, "{err}");
     assert!(err.contains("personal data"), "{err}");
+    // The model reads é: the first word by CTC, the second (one stroke, one
+    // letter) by stroke gaps. Dev samples are never aligned.
+    assert!(err.contains("\"ctc\": 1, \"stroke-gaps\": 1"), "{err}");
     assert!(stdout.contains("profile.json"));
     assert_eq!(mode(&out), 0o600);
     assert_eq!(mode(&html), 0o600);
@@ -121,14 +161,15 @@ fn profile_reads_training_routes_only_and_writes_private_files() {
     assert_eq!(p["input"]["files"], 2);
     assert_eq!(p["input"]["roles"]["training"], 2);
     assert_eq!(p["input"]["excluded"]["dev"], 2);
-    assert_eq!(p["input"]["text_aligned"], false);
+    assert_eq!(p["input"]["text_aligned"], true);
+    assert_eq!(p["input"]["alignment"], "forced");
     assert_eq!(p["privacy"]["publishable"], false);
     assert_eq!(
         p["measures"]["letter.ascender_ratio"]["status"],
         "unavailable"
     );
     let page = std::fs::read_to_string(&html).unwrap();
-    assert!(page.contains("Profil de style") && !page.contains("chaton"));
+    assert!(page.contains("Profil de style") && !page.contains("soleil"));
 
     // A second run replaces the files, still private.
     let (ok, _, err) = inkinbox(
@@ -139,10 +180,14 @@ fn profile_reads_training_routes_only_and_writes_private_files() {
             "--own",
             "--out",
             out.to_str().unwrap(),
+            "--no-align",
         ],
     );
     assert!(ok, "{err}");
     assert_eq!(mode(&out), 0o600);
+    let p: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&out).unwrap()).unwrap();
+    assert_eq!(p["input"]["alignment"], "none");
     let _ = std::fs::remove_dir_all(&root);
 }
 

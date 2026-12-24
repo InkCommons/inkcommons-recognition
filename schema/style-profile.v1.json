@@ -251,7 +251,14 @@
     "shape": {
       "description": "Point distribution model of one stroke: mean resampled by arc length, principal modes. Needs n >= 5 (modes n >= 10), otherwise status and fallback only.",
       "type": "object",
-      "allOf": [{ "$ref": "#/$defs/status" }],
+      "allOf": [
+        { "$ref": "#/$defs/status" },
+        {
+          "if": { "properties": { "status": { "const": "ok" } } },
+          "then": { "required": ["points", "parameterisation", "mean"], "properties": { "n": { "minimum": 5 } } },
+          "else": { "not": { "anyOf": [{ "required": ["mean"] }, { "required": ["modes"] }] } }
+        }
+      ],
       "properties": {
         "points": { "type": "integer", "minimum": 4, "maximum": 128 },
         "parameterisation": { "const": "arc_length" },
@@ -269,10 +276,7 @@
         "residual_sd": { "type": "number", "minimum": 0 },
         "between": { "$ref": "#/$defs/shape" }
       },
-      "unevaluatedProperties": false,
-      "if": { "properties": { "status": { "const": "ok" } } },
-      "then": { "required": ["points", "parameterisation", "mean"], "properties": { "n": { "minimum": 5 } } },
-      "else": { "not": { "anyOf": [{ "required": ["mean"] }, { "required": ["modes"] }] } }
+      "unevaluatedProperties": false
     },
     "curve": {
       "description": "A channel profile along the normalised arc length (pressure, tilt).",
