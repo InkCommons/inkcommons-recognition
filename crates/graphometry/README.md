@@ -134,6 +134,26 @@ only (ADR 0043): the public site computes, exports and generates nothing
 with it. `scripts/build-wasm.sh` does not package it, and `check.sh` fails
 if a graphometry file appears in the site package.
 
+## Page and line layout
+
+`style::measure_line` also gives the line-scale shape of a line: the bow of
+its baseline (a parabola through the body-letter bottoms, as the height of
+its middle above its chord at the ends of the ink, positive for an arch),
+the spread of word baselines around the fitted baseline, and the slope of
+body-letter height along the line, all in x-heights.
+
+`page::split_lines` cuts a multi-line aligned sample at its `\n`
+characters, and `page::measure_page` measures the page: line spacing
+(baseline to baseline), left margin of each line from the leftmost start and
+its drift per line, line length, right edge from the rightmost end, and the
+x-height drift per line, in the page's median x-height. Starts and ends are
+de-slanted. Synthetic pages with a known layout come back within a tenth of
+an x-height (`tests/page.rs`).
+
+`text_align::align` aligns a multi-line text line by line: it segments the
+ink into lines, requires as many as there are non-empty text lines, and maps
+each line's alignment back into the whole text.
+
 ## Style profiles
 
 `profile::build` turns the samples of one writer into an

@@ -17,6 +17,17 @@ SPDX-License-Identifier: MIT
 
 ### Added
 
+- `page`: page measures of multi-line aligned samples (line spacing, left
+  margin and its drift, line length, right edge, x-height drift down the
+  page). `style::LineStyle` gains `baseline_bow`, `word_offset_sd` and
+  `size_slope`. The profile `layout` section holds them (ADR 0043, 3.7);
+  page measures are `unavailable` (`no_multiline_sample`) without a
+  multi-line sample, and populations pool them like any other group.
+- Measure definitions version 4 (`STYLE_VERSION`): multi-line samples are
+  aligned and measured line by line, so their line measures change, and the
+  layout section is new. `population::pool` refuses a profile of other
+  definitions (`current_definitions`), and inkinbox shows "recompute
+  needed" for it and refuses to compare it. Recompute stored profiles.
 - `coherence`: overlap of consecutive letters, body-height CV, ascender and
   descender ratios and m/n arch counts of a line of ink.
 

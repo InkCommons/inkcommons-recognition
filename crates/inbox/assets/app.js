@@ -93,7 +93,7 @@ const strings = {
     linesMismatch: 'line counts differ, so each line is shown without a score',
     styleProfiles: 'Style profiles', backStyles: '← Style profiles', writerCol: 'Writer', profileCol: 'Profile',
     styleHelp: 'Private. A profile is computed from samples routed to training only, aligned to their text. It is never published.',
-    compute: 'Compute the profile', recompute: 'Recompute', download: 'Download (private)', computing: 'Computing…',
+    compute: 'Compute the profile', recompute: 'Recompute', recomputeNeeded: 'Measured with older definitions: recompute needed', download: 'Download (private)', computing: 'Computing…',
     ownInk: 'Maintainer (own ink)', contributor: 'Contributor', notComputed: 'not computed', refused: 'refused',
     styleSummary: 'Input', samplesUsed: 'samples used', leftOut: 'left out', alignmentOutcome: 'alignment',
     savedPrivately: 'saved privately on the server',
@@ -200,7 +200,7 @@ const strings = {
     linesMismatch: 'nombres de lignes différents : chaque ligne est montrée sans score',
     styleProfiles: 'Profils de style', backStyles: '← Profils de style', writerCol: 'Scripteur', profileCol: 'Profil',
     styleHelp: 'Privé. Un profil est calculé à partir des seuls échantillons orientés vers l’entraînement, alignés sur leur texte. Il n’est jamais publié.',
-    compute: 'Calculer le profil', recompute: 'Recalculer', download: 'Télécharger (privé)', computing: 'Calcul…',
+    compute: 'Calculer le profil', recompute: 'Recalculer', recomputeNeeded: 'Mesuré avec des définitions antérieures : recalcul nécessaire', download: 'Télécharger (privé)', computing: 'Calcul…',
     ownInk: 'Mainteneur (encre personnelle)', contributor: 'Contributeur', notComputed: 'non calculé', refused: 'refusé',
     styleSummary: 'Entrées', samplesUsed: 'échantillons utilisés', leftOut: 'écartés', alignmentOutcome: 'alignement',
     savedPrivately: 'enregistré en privé sur le serveur',
@@ -425,6 +425,7 @@ async function styleList() {
     cell(row, w.own ? '' : w.captures);
     populationPicker(row, w);
     if (w.refusal) cell(row, `${t('refused')}: ${w.refusal}`, 'muted');
+    else if (w.profile && w.profile.current === false) cell(row, `${w.profile.created} · ${t('recomputeNeeded')}`, 'muted');
     else if (w.profile) cell(row, `${w.profile.created} · ${w.profile.samples} ${t('samplesUsed')} · ${t('alignmentOutcome')} ${w.profile.alignment}`);
     else cell(row, t('notComputed'), 'muted');
   }
@@ -457,6 +458,7 @@ async function stylePage(id) {
     $('style-download').hidden = false;
     $('style-generate').hidden = false;
     $('style-compute').textContent = t('recompute');
+    if (styleProfile.definitions_current === false) $('style-state').textContent = t('recomputeNeeded');
     // Default view: the first training sample next to its text generated.
     styleSample = 0;
     if ($('style-generate').open) styleSameText();

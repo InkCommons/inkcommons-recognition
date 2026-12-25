@@ -14,8 +14,11 @@
 //! depend on the coordinate unit. Definitions are version 1.
 use inkcommons_recognizer::Ink;
 
-/// Definition version of every measurement in [`LineStyle`].
-pub const STYLE_VERSION: u32 = 3;
+/// Definition version of every measurement in [`LineStyle`] and of the
+/// profile built from them. 4: multi-line samples are measured line by line,
+/// and the layout gains the line-scale shape and the page measures. Profiles
+/// of another version are recomputed, never pooled with these.
+pub const STYLE_VERSION: u32 = 4;
 
 /// Letters without ascender, descender or mark.
 const BODY: &str = "acemnorsuvwxz";
@@ -74,11 +77,22 @@ pub struct LineStyle {
     pub speed: Option<f64>,
     /// Median pen-up time between strokes, in milliseconds.
     pub pause_ms: Option<f64>,
+    /// Bow of the baseline: height of the middle of a parabola through the
+    /// body-letter bottoms above its chord at the two ends of the ink, in
+    /// x-heights
+    /// (positive for an arch, negative for a sag), from four body letters.
+    pub baseline_bow: Option<f64>,
+    /// Standard deviation of the words' baselines (median body-letter
+    /// bottom) around the fitted baseline, in x-heights, from three words.
+    pub word_offset_sd: Option<f64>,
+    /// Change of body-letter height along the line, in x-heights per
+    /// x-height of advance (least squares, from four letters).
+    pub size_slope: Option<f64>,
 }
 
 impl LineStyle {
     /// Names and values in a fixed order, for tables.
-    pub fn fields(&self) -> [(&'static str, Option<f64>); 15] {
+    pub fn fields(&self) -> [(&'static str, Option<f64>); 18] {
         [
             ("x_height", self.x_height),
             ("slant", self.slant),
@@ -95,6 +109,9 @@ impl LineStyle {
             ("looped_ascenders", self.looped_ascenders),
             ("speed", self.speed),
             ("pause_ms", self.pause_ms),
+            ("baseline_bow", self.baseline_bow),
+            ("word_offset_sd", self.word_offset_sd),
+            ("size_slope", self.size_slope),
         ]
     }
 }
@@ -145,6 +162,44 @@ fn ratio(count: usize, total: usize) -> Option<f64> {
 type P = (f64, f64);
 
 /// Measure one aligned line. Nothing in the input is modified.
+/// Least-squares parabola `y = a x² + b x + c` through the points, as
+/// `[a, b, c]`; None when the points do not fix it.
+fn quadratic(points: &[P]) -> Option<[f64; 3]> {
+    // Normal equations: sums of x^k and of x^k y.
+    let mut s = [0.0f64; 5];
+    let mut t = [0.0f64; 3];
+    for &(x, y) in points {
+        let mut xk = 1.0;
+        for k in 0..5 {
+            s[k] += xk;
+            if k < 3 {
+                t[k] += xk * y;
+            }
+            xk *= x;
+        }
+    }
+    let m = [[s[4], s[3], s[2]], [s[3], s[2], s[1]], [s[2], s[1], s[0]]];
+    let det = |m: &[[f64; 3]; 3]| {
+        m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1])
+            - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0])
+            + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0])
+    };
+    let d = det(&m);
+    if d.abs() < 1e-12 {
+        return None;
+    }
+    let rhs = [t[2], t[1], t[0]];
+    let mut out = [0.0; 3];
+    for (k, o) in out.iter_mut().enumerate() {
+        let mut mk = m;
+        for r in 0..3 {
+            mk[r][k] = rhs[r];
+        }
+        *o = det(&mk) / d;
+    }
+    Some(out)
+}
+
 pub fn measure_line(line: &AlignedLine<'_>) -> Result<LineStyle, StyleError> {
     let chars: Vec<char> = line.text.chars().collect();
     if line.letters.len() != line.ink.strokes.len()
@@ -243,6 +298,74 @@ pub fn measure_line(line: &AlignedLine<'_>) -> Result<LineStyle, StyleError> {
         out.baseline_sd = Some((ss / (m - 2.0)).sqrt() / xh);
         angle = slope.atan();
         out.baseline_angle = Some(angle.to_degrees());
+        if bases.len() >= 4 {
+            let u: Vec<P> = bases
+                .iter()
+                .map(|p| ((p.0 - mx) / xh, (p.1 - my) / xh))
+                .collect();
+            if let Some([a, _, _]) = quadratic(&u) {
+                // Over the whole line, ink from end to end, not only the
+                // span of the body letters.
+                let (lo, hi) = strokes
+                    .iter()
+                    .flatten()
+                    .fold((f64::INFINITY, f64::NEG_INFINITY), |r, p| {
+                        (r.0.min(p.0 .0), r.1.max(p.0 .0))
+                    });
+                let (lo, hi) = (lo / xh, hi / xh);
+                // y is down: a positive a lowers both ends below the middle.
+                out.baseline_bow = Some(a * ((hi - lo) / 2.0).powi(2));
+            }
+        }
+        // Each word's baseline: the median bottom of its body letters.
+        let mut offsets: Vec<f64> = Vec::new();
+        let mut word: Vec<(f64, f64)> = Vec::new();
+        let flush = |word: &mut Vec<(f64, f64)>, offsets: &mut Vec<f64>| {
+            if !word.is_empty() {
+                let mut bottoms: Vec<f64> = word.iter().map(|p| p.1).collect();
+                let x = word.iter().map(|p| p.0).sum::<f64>() / word.len() as f64;
+                if let Some(b) = median(&mut bottoms) {
+                    offsets.push((b - my - slope * (x - mx)) / xh);
+                }
+                word.clear();
+            }
+        };
+        for i in 0..n {
+            if chars[i].is_whitespace() {
+                flush(&mut word, &mut offsets);
+            } else if count[i] > 0 && BODY.contains(chars[i]) {
+                word.push((centre_x[i] / count[i] as f64, bottom[i]));
+            }
+        }
+        flush(&mut word, &mut offsets);
+        if offsets.len() >= 3 {
+            let mean = offsets.iter().sum::<f64>() / offsets.len() as f64;
+            let var = offsets.iter().map(|o| (o - mean).powi(2)).sum::<f64>()
+                / (offsets.len() - 1) as f64;
+            out.word_offset_sd = Some(var.sqrt());
+        }
+    }
+    // Height along the line: body letters that end at the x-height.
+    let sized: Vec<P> = (0..n)
+        .filter(|&i| count[i] > 0 && X_HEIGHT_LETTERS.contains(chars[i]))
+        .map(|i| {
+            (
+                centre_x[i] / count[i] as f64 / xh,
+                (bottom[i] - top[i]) / xh,
+            )
+        })
+        .collect();
+    if sized.len() >= 4 {
+        let m = sized.len() as f64;
+        let (mx, my) = (
+            sized.iter().map(|p| p.0).sum::<f64>() / m,
+            sized.iter().map(|p| p.1).sum::<f64>() / m,
+        );
+        let sxx: f64 = sized.iter().map(|p| (p.0 - mx).powi(2)).sum();
+        let sxy: f64 = sized.iter().map(|p| (p.0 - mx) * (p.1 - my)).sum();
+        if sxx > 0.0 {
+            out.size_slope = Some(sxy / sxx);
+        }
     }
     // Work in the line's frame from here on: rotate the baseline to horizontal.
     let (sin, cos) = angle.sin_cos();

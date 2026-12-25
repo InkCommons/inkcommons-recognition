@@ -10,6 +10,7 @@
 //! it is never exported (see [export]) and never written to disk. An element
 //! is `ok` only when at least [MIN_WRITERS] writers measured it well enough;
 //! the export keeps only the status of the other elements.
+use crate::style::STYLE_VERSION;
 use serde_json::{json, Map, Value};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -699,8 +700,16 @@ fn add_counts(target: &mut Map<String, Value>, from: &Value) {
     }
 }
 
+/// Whether a stored profile was measured with the current definitions
+/// ([`STYLE_VERSION`]); an older one must be recomputed before it is pooled
+/// or compared.
+pub fn current_definitions(profile: &Value) -> bool {
+    profile["tool"]["parameters"]["style_definitions"].as_u64() == Some(u64::from(STYLE_VERSION))
+}
+
 /// Pool the stored individual profiles of a set of writers. Refuses anything
-/// that is not an individual v1 profile, and mixed catalogues.
+/// that is not an individual v1 profile, mixed catalogues, and profiles of
+/// other measure definitions than the current ones.
 pub fn pool(profiles: &[&Value], created: &str) -> Result<Pooled, String> {
     if profiles.is_empty() {
         return Err("no writer".into());
@@ -708,6 +717,11 @@ pub fn pool(profiles: &[&Value], created: &str) -> Result<Pooled, String> {
     for p in profiles {
         if p["format"] != "inkcommons-style-profile" || p["version"] != 1 {
             return Err("not a version 1 style profile".into());
+        }
+        if !current_definitions(p) {
+            return Err(format!(
+                "a profile was measured with other definitions than version {STYLE_VERSION}: recompute it"
+            ));
         }
         if p["scope"] != "individual" {
             return Err("only individual profiles are pooled".into());
@@ -792,7 +806,7 @@ pub fn pool(profiles: &[&Value], created: &str) -> Result<Pooled, String> {
             "version": env!("CARGO_PKG_VERSION"),
             "parameters": {
                 "method": "pooled", "min_writers": MIN_WRITERS as u64, "bootstrap": BOOTSTRAP as u64,
-                "seed": SEED, "modes": MODES as u64,
+                "seed": SEED, "modes": MODES as u64, "style_definitions": STYLE_VERSION,
             },
         },
         "scope": "population",

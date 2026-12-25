@@ -13,6 +13,7 @@ pub use inkcommons_recognizer::text_align as align;
 pub mod coherence;
 pub mod engine;
 pub mod fidelity;
+pub mod page;
 pub mod population;
 pub mod profile;
 pub mod report;

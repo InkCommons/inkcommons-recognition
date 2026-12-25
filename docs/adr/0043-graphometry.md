@@ -323,6 +323,27 @@ the bigram falls back to it. Each join holds:
 These require line segmentation and several lines, otherwise they are
 `unavailable`.
 
+Version 1 measures (amended 2026-12): `word_gap`; `line.spacing` (baseline
+to baseline, per pair of lines), `line.left_margin` (from the page's
+leftmost start), `line.margin_drift` (per line, per page), `line.length`,
+`line.right_edge` (from the page's rightmost end), `line.baseline_bow`
+(middle of a parabola through the body-letter bottoms above its chord at
+the ends of the ink, positive for an arch) and `line.word_offset_sd` (word
+baselines around the fitted baseline); `size_drift.along_line` (x-heights
+per x-height of advance) and `size_drift.down_page` (per line). Lengths are
+in x-heights, page measures in the page's median x-height. Page measures
+come from multi-line aligned samples, aligned line by line, and are
+`unavailable` with reason `no_multiline_sample` without one; the line-scale
+measures come from every aligned line. Baseline angle and scatter stay in
+`measures` (`line.baseline_angle`, `line.baseline_sd`). Letter spacing per
+class pair, alignment and `line_start` are not measured yet.
+
+These are measure definitions version 4. A profile records its definitions
+version (`tool.parameters.style_definitions`); a profile of another version
+is recomputed before it is pooled or compared, and a population never mixes
+versions. Version 4 changes stored profiles: multi-line samples were
+measured as one line before, and the layout section is new.
+
 #### 3.8 Kinematics (`kinematics`)
 
 - `speed`: summaries of mean pen-down speed, peak-to-mean ratio, the

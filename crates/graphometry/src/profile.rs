@@ -1348,6 +1348,52 @@ fn slant_only(ink: &Ink) -> Option<f64> {
         .map(|s| s.0)
 }
 
+/// A selector of one line measure over every aligned line.
+type Pick<'a> = dyn Fn(&dyn Fn(&LineStyle) -> Option<f64>) -> Vec<f64> + 'a;
+
+/// The `layout` section (ADR 0043, 3.7): word gap, the line-scale shape of
+/// the baseline and of the size, from every aligned line, and the page
+/// measures from multi-line samples (`unavailable` without any).
+fn layout_section(
+    pick: &Pick<'_>,
+    pages: &[crate::page::PageStyle],
+    rng: &mut Rng,
+    boot: usize,
+) -> Value {
+    let lines = |values: Vec<f64>, rng: &mut Rng| {
+        summary(&values, "continuous", "x_height", "lines", rng, boot)
+    };
+    let paged = |values: Vec<f64>, n_of: &str, rng: &mut Rng| {
+        if pages.is_empty() {
+            unavailable("no_multiline_sample", n_of)
+        } else {
+            summary(&values, "continuous", "x_height", n_of, rng, boot)
+        }
+    };
+    let all = |f: &dyn Fn(&crate::page::PageStyle) -> &Vec<f64>| -> Vec<f64> {
+        pages.iter().flat_map(|p| f(p).iter().copied()).collect()
+    };
+    let each = |f: &dyn Fn(&crate::page::PageStyle) -> Option<f64>| -> Vec<f64> {
+        pages.iter().filter_map(f).collect()
+    };
+    json!({
+        "word_gap": summary(&pick(&|s| s.word_gap), "continuous", "x_height", "samples", rng, boot),
+        "line": {
+            "spacing": paged(all(&|p| &p.line_spacing), "line_pairs", rng),
+            "left_margin": paged(all(&|p| &p.left_margin), "lines", rng),
+            "margin_drift": paged(each(&|p| p.margin_drift), "pages", rng),
+            "length": paged(all(&|p| &p.line_length), "lines", rng),
+            "right_edge": paged(all(&|p| &p.right_edge), "lines", rng),
+            "baseline_bow": lines(pick(&|s| s.baseline_bow), rng),
+            "word_offset_sd": lines(pick(&|s| s.word_offset_sd), rng),
+        },
+        "size_drift": {
+            "along_line": lines(pick(&|s| s.size_slope), rng),
+            "down_page": paged(each(&|p| p.size_drift), "pages", rng),
+        },
+    })
+}
+
 /// Build the profile. `samples` must be one writer's; only training samples
 /// make a profile a generator may use.
 pub fn build(samples: &[Sample<'_>], counts: &InputCounts, opts: &Options) -> Value {
@@ -1395,7 +1441,42 @@ pub fn build(samples: &[Sample<'_>], counts: &InputCounts, opts: &Options) -> Va
             roles.insert(name.into(), json!(n));
         }
     }
-    let framed: Vec<Framed> = samples.iter().filter_map(frame).collect();
+    // A page (text with newlines, aligned) counts as its lines for every
+    // line-level measure, and gives the page measures of `layout`.
+    let split: Vec<Vec<crate::page::PageLine>> = samples
+        .iter()
+        .map(|s| match (s.text, s.letters) {
+            (Some(t), Some(l)) if t.contains('\n') => crate::page::split_lines(s.ink, l, t),
+            _ => Vec::new(),
+        })
+        .collect();
+    let pages: Vec<crate::page::PageStyle> = split
+        .iter()
+        .filter(|lines| lines.len() >= 2)
+        .filter_map(|lines| crate::page::measure_page(lines).ok())
+        .collect();
+    let mut line_samples: Vec<Sample> = Vec::new();
+    for (s, lines) in samples.iter().zip(&split) {
+        if lines.is_empty() {
+            line_samples.push(Sample {
+                ink: s.ink,
+                text: s.text,
+                letters: s.letters,
+                role: s.role,
+                meta: s.meta.clone(),
+            });
+        }
+        for (ink, letters, text) in lines {
+            line_samples.push(Sample {
+                ink,
+                text: Some(text),
+                letters: Some(letters),
+                role: s.role,
+                meta: s.meta.clone(),
+            });
+        }
+    }
+    let framed: Vec<Framed> = line_samples.iter().filter_map(frame).collect();
     let styles: Vec<&LineStyle> = framed.iter().map(|f| &f.style).collect();
     let pick = |f: &dyn Fn(&LineStyle) -> Option<f64>| -> Vec<f64> {
         styles.iter().filter_map(|s| f(s)).collect()
@@ -1696,10 +1777,7 @@ pub fn build(samples: &[Sample<'_>], counts: &InputCounts, opts: &Options) -> Va
         profile["letters"] = letters_section(&framed, opts, &mut rng, boot);
         profile["marks"] = marks_section(&framed, opts, &mut rng);
         profile["joins"] = joins_section(&framed, opts, &mut rng);
-        profile["layout"] = json!({
-            "word_gap": summary(&pick(&|s| s.word_gap), "continuous", "x_height", "samples", &mut rng, boot),
-            "line": { "spacing": unavailable("no_line_segmentation", "lines") },
-        });
+        profile["layout"] = layout_section(&pick, &pages, &mut rng, boot);
     }
     profile["kinematics"] = if time {
         json!({ "pauses": {
