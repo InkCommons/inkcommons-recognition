@@ -136,11 +136,15 @@ end
 
 # --- filter -----------------------------------------------------------------------
 
+# Folding of the filter: the pilot's `fold`, with the ligatures spelled out
+# first, so that "Coeur" reads "Cœur" (stripping marks keeps œ and æ).
+fold_text(s) = fold(replace(String(s), 'œ' => "oe", 'Œ' => "OE", 'æ' => "ae", 'Æ' => "AE"))
+
 # Folded CER of a reading against the line: the better of its text and its
 # reading without crossed-out words (a reader may or may not skip them).
 function folded_cer(hyp, line)
-    h = collect(fold(hyp))
-    minimum(t -> lev(collect(fold(t)), h) / max(length(fold(t)), 1), (line["text"], line["reading"]))
+    h = collect(fold_text(hyp))
+    minimum(t -> lev(collect(fold_text(t)), h) / max(length(fold_text(t)), 1), (line["text"], line["reading"]))
 end
 
 # The ADR 0051 rule for one line. `teacher` is `nothing` when the teacher was
@@ -237,7 +241,7 @@ function filter_split(corpus, split, m29_file, teacher_file, outdir, fraction = 
     flagged = sort([g for (g, s) in table if g != "all" && s["teacher_fail_rate"] > 2 * overall])
     manifest = JSON.parse(read(joinpath(corpus, "manifest.json"), String))
     summary = Dict("corpus_index_sha256" => manifest["splits"][split]["index_sha256"], "split" => split,
-                   "rule" => "drop a line only when both readers fail: folded CER above $FAIL_CER against the line text or its reading without crossed-out words; a teacher runaway is a failure",
+                   "rule" => "drop a line only when both readers fail: folded CER (ligatures spelled out) above $FAIL_CER against the line text or its reading without crossed-out words; a teacher runaway is a failure",
                    "teacher" => "Qwen3-VL-4B-Instruct Q4_K_M (ADR 0051), temperature 0, max_tokens 16 + 2 × truth length",
                    "m29" => "M2.9 preview, inkrec recognize top-1, no language model",
                    "teacher_reads" => fraction >= 1 ? "every line" :

@@ -10,6 +10,8 @@ include("../scripts/teacher_filter.jl")
     @test runaway("abcabcabcabc", "abc def")
     @test !runaway("Il était là.", "Il était là.")
     @test !runaway("mmmm", "mmmm")  # the truth repeats too
+    # Ligatures fold to their letters.
+    @test fold_text("Mène sœur, LE CÆCUM") == "mene soeur le caecum"
 
     # A tiny rendered documents corpus.
     root = mktempdir()

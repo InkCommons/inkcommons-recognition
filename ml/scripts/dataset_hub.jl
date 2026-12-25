@@ -191,6 +191,7 @@ function card(m, version, stats, summaries)
 end
 
 pct(x) = string(round(100x; digits = 1), " %")
+group_rate(summaries, g) = haskey(summaries["train"]["groups"], g) ? pct(summaries["train"]["groups"][g]["drop_rate"]) : "—"
 
 function datasheet(m, version, stats, summaries)
     inputs = m["inputs"]
@@ -274,22 +275,31 @@ function datasheet(m, version, stats, summaries)
     No text or formula of the InkCommons held-out evaluation prompts is in
     this corpus:
 
-    - **Training lines:** held-out prompt texts are removed from the
-      training lines ($(inputs["held_out_texts"])).
+    - **Training lines:** held-out prompt texts are
+      $(inputs["held_out_texts"]).
     - **Formulas and systems:** they are drawn again when they match a
       held-out formula ($(inputs["held_out_formulas"])).
 
     ## Teacher filter
 
-    Each train and validation line image was read by two readers:
+    Two readers checked each train and validation line:
 
-    - a vision-language teacher, $(summaries["train"]["teacher"]);
-    - the InkCommons M2.9 recogniser on the line's ink, $(summaries["train"]["m29"]).
+    - the InkCommons M2.9 recogniser read every line from its ink:
+      $(summaries["train"]["m29"]);
+    - a vision-language teacher read the line image:
+      $(summaries["train"]["teacher"]).
+      Train: $(summaries["train"]["teacher_reads"]). Validation:
+      $(summaries["valid"]["teacher_reads"]). A line M2.9 reads is kept
+      whatever the teacher says, so the decisions are those of a full read
+      (ADR 0051, Amendment 1).
 
     Rule: $(summaries["train"]["rule"]). Dropped lines stay in the `lines`
     config with `kept = false`. The filter never read the test split.
 
-    Known biases, as drop rates and reader failure rates by group:
+    Known biases, as drop rates and reader failure rates by group. Drop
+    and M2.9 rates are exact. Teacher rates are exact where every line was
+    read, and otherwise estimated from the audit sample
+    ($(summaries["train"]["teacher_fail_rate"])):
 
     | Split | Group | Lines | Dropped | Teacher fails | M2.9 fails |
     | --- | --- | ---: | ---: | ---: | ---: |
@@ -308,7 +318,13 @@ function datasheet(m, version, stats, summaries)
       - paragraphs are independent register lines, not running prose;
       - systems are random linear systems;
       - population writers come from English writers but also write French;
-      - engine hands follow school models.
+      - engine hands follow school models;
+      - some ornate capitals are ambiguous: P drawn close to R, F close
+        to E, I close to J. Most dropped lines are such short words;
+      - both readers tend to transcribe crossed-out words, so lines with a
+        crossing-out are dropped more often
+        ($(group_rate(summaries, "content=with-crossing-out")) against
+        $(group_rate(summaries, "all")) of train lines).
     - **Not for:** identifying or imitating a person. No real writer is
       represented.
 
@@ -350,10 +366,14 @@ function verify(out)
         for (shard, expected) in JSON.parse(read(joinpath(out, v, "shards.json"), String))
             names = readlines(`tar -tf $(joinpath(out, shard))`)
             Set(names) == Set(keys(expected)) || error("$shard: members differ from shards.json")
+            # One extraction per shard, then a hash per member.
+            tmp = mktempdir()
+            run(`tar -xf $(joinpath(out, shard)) -C $tmp`)
             for name in names
-                sha(read(`tar -xOf $(joinpath(out, shard)) $name`)) == expected[name] || error("$shard/$name: SHA-256 differs")
+                sha_file(joinpath(tmp, name)) == expected[name] || error("$shard/$name: SHA-256 differs")
                 m += 1
             end
+            rm(tmp; recursive = true)
         end
     end
     println("verified $n files and $m shard members in $out")

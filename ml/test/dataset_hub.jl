@@ -25,7 +25,7 @@ include("../scripts/dataset_hub.jl")
             write(joinpath(filter_dir, "filtered-$s.jsonl"), JSON.json(Dict("id" => id, "line" => 0, "kept" => true,
                                                                             "reason" => "both-read", "image_sha256" => line["image_sha256"])) * "\n")
             write(joinpath(filter_dir, "filter-$s.json"), JSON.json(Dict(
-                "rule" => "r", "teacher" => "t", "m29" => "m",
+                "rule" => "r", "teacher" => "t", "m29" => "m", "teacher_reads" => "every line", "teacher_fail_rate" => "exact",
                 "groups" => Dict("all" => Dict("lines" => 1, "drop_rate" => 0.0, "teacher_fail_rate" => 0.0, "m29_fail_rate" => 0.0)))))
         end
         index_sha[s] = put("$s/index.jsonl", JSON.json(row) * "\n")
