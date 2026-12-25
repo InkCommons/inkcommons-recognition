@@ -67,10 +67,12 @@ fn order_and_conflicting_hosts() {
         ],
     };
     let page = layout(&ink);
-    assert_eq!(page.lines[0].words, [vec![2], vec![1]]);
-    assert_eq!(page.lines[0].strokes, [1, 2]);
+    // The dot above both words is a tie. The dot on the baseline right
+    // after the left word is its full stop, not a dot of either word (#322).
+    assert_eq!(page.lines[0].words, [vec![2, 4], vec![1]]);
+    assert_eq!(page.lines[0].strokes, [1, 2, 4]);
     assert_eq!(page.lines[1].strokes, [0]);
-    assert_eq!(page.unresolved, [3, 4]);
+    assert_eq!(page.unresolved, [3]);
     check_partition(&ink, &page);
 }
 

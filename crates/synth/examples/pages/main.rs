@@ -1,5 +1,6 @@
 //! Reproduce the M5.2 smoke report. All inputs are synthetic and in memory.
 mod fixture;
+mod negatives;
 use fixture::{Truth, CASES};
 use inkcommons_eval::{metrics::Variant, page::score_groups};
 use inkcommons_recognizer::page::{
@@ -184,9 +185,15 @@ fn probe(label: &str, ink: &Ink, options: PageOptions) {
 
 fn main() {
     let probing = env::args_os().nth(1).is_some_and(|p| p == "--probe");
+    if env::args_os().nth(1).is_some_and(|p| p == "--negatives") {
+        return negatives_report();
+    }
     let (ink, truth) = fixture::mixed();
     if probing {
         probe("mixed", &ink, PageOptions::default());
+        for neg in negatives::all() {
+            probe(&neg.name, &neg.ink, PageOptions::default());
+        }
     } else {
         score("mixed adjacent", &ink, &truth, &adjacent(&ink));
         score(
@@ -280,5 +287,78 @@ fn main() {
             transcript("reference", &text, &gold);
             transcript("predicted", &text, &predicted.results);
         }
+    }
+}
+
+// Per-class outcomes on the synthetic negatives (issue #322).
+fn negatives_report() {
+    use negatives::{Counts, CLASSES};
+    let f = |v: Option<f64>| v.map_or("-".to_owned(), |v| format!("{v:.3}"));
+    let mut total = [Counts::default(); 4];
+    let verbose = env::var_os("PAGES_VERBOSE").is_some();
+    for neg in negatives::all() {
+        let page = analyze_page(&neg.ink, PageOptions::default()).unwrap();
+        let counts = negatives::score(&neg, &page);
+        print!("{}:", neg.name);
+        for (c, n) in CLASSES.iter().zip(&counts) {
+            if n.total() > 0 {
+                print!(" {} {}/{}/{}", c.name(), n.correct, n.wrong, n.abstained);
+            }
+        }
+        println!();
+        if verbose {
+            println!(
+                "  truth {:?} drawings {:?}",
+                neg.truth.lines, neg.truth.drawings
+            );
+            println!(
+                "  got {:?} drawings {:?} math {:?} unresolved {:?}",
+                page.lines.iter().map(|l| &l.words).collect::<Vec<_>>(),
+                page.drawings,
+                page.math,
+                page.unresolved
+            );
+        }
+        for (t, n) in total.iter_mut().zip(counts) {
+            t.add(n);
+        }
+    }
+    let mut raised = (0, 0);
+    for neg in negatives::scripts() {
+        let page = analyze_page(&neg.ink, PageOptions::default()).unwrap();
+        for &s in &neg.raised {
+            raised.1 += 1;
+            let word = page
+                .lines
+                .iter()
+                .flat_map(|l| &l.words)
+                .find(|w| w.contains(&s));
+            if word.is_some_and(|w| {
+                w.iter()
+                    .all(|&i| neg.classes[i as usize] == negatives::Class::Script)
+            }) {
+                raised.0 += 1;
+            }
+        }
+    }
+    println!(
+        "raised scripts in a word of their own: {}/{}",
+        raised.0, raised.1
+    );
+    println!(
+        "| Class | Strokes | Correct | Wrong | Unresolved | Precision | Recall | Abstention |"
+    );
+    for (c, n) in CLASSES.iter().zip(total) {
+        println!(
+            "| {} | {} | {} | {} | {} | {} | {} | {} |",
+            c.name(),
+            n.total(),
+            n.correct,
+            n.wrong,
+            n.abstained,
+            f(n.precision()),
+            f(n.recall()),
+            f(n.abstention())
+        );
     }
 }
