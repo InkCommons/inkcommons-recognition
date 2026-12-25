@@ -100,6 +100,9 @@ const strings = {
     testGeneration: 'Test generation', generate: 'Generate', textLabel: 'Text', seedLabel: 'Seed',
     previewNote: 'Preview only: held in memory, never saved or exported. No text restriction.', previewNoteProtected: 'Preview only: held in memory, never saved or exported. This writer\'s names and signatures are refused (notice 1.2).',
     previewCaption: 'Preview (engine in the writer\'s style)', fallbackLetters: 'School model, no letter template', realCaption: 'A training sample of this writer',
+    coherence: 'Coherence', cohOverlap: 'overlapping letter pairs', cohWorst: 'worst', cohXhCv: 'x-height CV',
+    cohAscender: 'ascender ratio', cohDescender: 'descender ratio', cohProfile: 'profile',
+    cohArches: 'letters with wrong arches', cohReadBack: 'read-back CER', cohLines: 'lines',
   },
   fr: {
     other: 'English', title: 'Réception InkCommons', login: 'Connexion',
@@ -198,6 +201,9 @@ const strings = {
     testGeneration: 'Génération de test', generate: 'Générer', textLabel: 'Texte', seedLabel: 'Graine',
     previewNote: 'Aperçu seulement : gardé en mémoire, jamais enregistré ni exporté. Aucune restriction de texte.', previewNoteProtected: 'Aperçu seulement : gardé en mémoire, jamais enregistré ni exporté. Noms et signatures de ce scripteur refusés (notice 1.2).',
     previewCaption: 'Aperçu (moteur dans le style du scripteur)', fallbackLetters: 'Modèle scolaire, sans gabarit de lettre', realCaption: 'Un échantillon d’entraînement de ce scripteur',
+    coherence: 'Cohérence', cohOverlap: 'paires de lettres qui se chevauchent', cohWorst: 'pire', cohXhCv: 'CV de la hauteur d’x',
+    cohAscender: 'rapport des hampes', cohDescender: 'rapport des jambages', cohProfile: 'profil',
+    cohArches: 'lettres aux arches fausses', cohReadBack: 'CER de relecture', cohLines: 'lignes',
   },
 };
 
@@ -513,6 +519,22 @@ function previewLineWidth() {
   return Math.max(10, Math.floor((box - 24) / (PREVIEW_XH_PX * ENGINE_ADVANCE_XH)));
 }
 
+// One line of coherence measures of a preview (graphometry `coherence`).
+function coherenceText(c) {
+  if (!c) return '';
+  const num = (v) => (v === null || v === undefined ? '–' : String(v));
+  const ratio = (r) => `${num(r.generated)} (${t('cohProfile')} ${num(r.profile)})`;
+  const parts = [
+    `${t('cohOverlap')} ${c.overlap.piled}/${c.overlap.pairs}, ${t('cohWorst')} ${num(c.overlap.worst)}`,
+    `${t('cohXhCv')} ${num(c.x_height_cv)}`,
+    `${t('cohAscender')} ${ratio(c.ascender_ratio)}`,
+    `${t('cohDescender')} ${ratio(c.descender_ratio)}`,
+    `${t('cohArches')} ${c.arches.mismatched}/${c.arches.letters}`,
+  ];
+  if (c.read_back) parts.push(`${t('cohReadBack')} ${num(c.read_back.cer)} (${c.read_back.model}, ${c.read_back.lines} ${t('cohLines')})`);
+  return `${t('coherence')}: ${parts.join(' · ')}`;
+}
+
 async function styleGenerate(event) {
   event.preventDefault();
   if (!styleWriter) return;
@@ -533,6 +555,8 @@ async function styleGenerate(event) {
     const fallback = r.preview.fallback || [];
     const legend = fallback.length ? ` · ${t('fallbackLetters')} (${fallback.length}): ${fallback.join(' ')}` : '';
     fig.append(scaledInk(r.preview.ink), el('figcaption', `${t('previewCaption')}${legend} · ${fitted}`));
+    const coherence = coherenceText(r.preview.coherence);
+    if (coherence) fig.append(el('p', coherence));
     out.append(fig);
     if (r.real) {
       const ink = await api(

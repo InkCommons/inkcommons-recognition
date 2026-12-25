@@ -969,8 +969,15 @@ fn style_generate(app: &App, req: &mut Request) -> Reply {
         }
     }
     let fitted = crate::style_generate::fit(&profile);
-    let spacing = inkcommons_graphometry::engine::central(&profile["layout"]["line"]["spacing"]);
-    let preview = match crate::style_generate::generate_with(&fitted, text, seed, width, spacing) {
+    let reader = crate::style_generate::reader(app.analysis.model_cache.as_deref());
+    let preview = match crate::style_generate::generate_with(
+        &fitted,
+        text,
+        seed,
+        width,
+        Some(&profile),
+        reader.as_deref(),
+    ) {
         Ok(p) => p,
         Err(m) => return error(422, &m),
     };

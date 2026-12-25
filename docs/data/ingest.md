@@ -852,7 +852,9 @@ For an allowed writer, the page offers four actions:
     profile's measures. They are the slant, baseline angle, width, word
     spacing, speed, pauses, variation, baseline jitter, ascender and
     descender proportions, pressure level, loops and lifts before round
-    letters.
+    letters. Letter templates keep their own size and width, so the shape
+    parameters (proportions, width, size variation) are fitted on the school
+    letters alone, and the spacing and timing on the whole line.
   One of the writer's training samples is shown alongside. The preview stays
   in memory and is never stored or exported.
 - **Any text length.** The engine lays out at most 128 characters at a
@@ -866,6 +868,16 @@ For an allowed writer, the page offers four actions:
 - **Fixed scale.** The preview and the real sample are drawn at the same
   x-height in pixels. The preview grows downwards with the text and is never
   shrunk to fit its box.
+- **Coherence.** Under the preview, one line of measures of the generated
+  ink: consecutive letters that overlap beyond 0.05 square x-heights (i-dots, t-bars
+  and accents excepted), the coefficient of variation of the x-height, the
+  ascender and descender ratios against the profile's, the m and n
+  letters whose arch count is wrong, and the character error rate of the
+  first eight lines read back by the pinned `m2.9-preview` line model
+  (greedy decoding). The read-back needs that bundle in the model cache
+  (`inkinbox models fetch m2.9-preview`) and is left out without it. On the
+  synthetic writer of the tests the style reads back at a CER of 0.017,
+  the school model at 0.003.
 
 ### Set of writers
 

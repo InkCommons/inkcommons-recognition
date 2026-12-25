@@ -2,7 +2,8 @@
 use inkcommons_cursive::{layout_school_with_options, CursiveOptions, FrenchHand, FrenchStyle};
 use inkcommons_graphometry::profile::{build, InputCounts, Options, Role, Sample, SampleMeta};
 use inkcommons_inbox::style_generate::{
-    fit, generate, lines, refusal, DEFAULT_LINE_SPACING, ENGINE_MAX, LINE_WIDTH,
+    fit, generate, generate_with, lines, reader, refusal, DEFAULT_LINE_SPACING, ENGINE_MAX,
+    LINE_WIDTH, READ_BACK_MODEL,
 };
 use inkcommons_recognizer::{Ink, Point, Stroke};
 
@@ -37,8 +38,9 @@ fn signature_wording_and_own_names_are_refused_other_names_are_not() {
     }
 }
 
-#[test]
-fn fitted_global_parameters_reproduce_a_synthetic_writer() {
+/// Profile of a synthetic writer: the school model slanted, wider, with
+/// lifts before rounds.
+fn synthetic_profile() -> serde_json::Value {
     let lines = [
         "le chat boit du lait dans la cuisine",
         "une petite maison au bord de la mer",
@@ -91,7 +93,12 @@ fn fitted_global_parameters_reproduce_a_synthetic_writer() {
             meta: SampleMeta::default(),
         })
         .collect();
-    let profile = build(&samples, &InputCounts::default(), &Options::default());
+    build(&samples, &InputCounts::default(), &Options::default())
+}
+
+#[test]
+fn fitted_global_parameters_reproduce_a_synthetic_writer() {
+    let profile = synthetic_profile();
     let f = fit(&profile);
     assert!((f.pen.slant - 0.35).abs() < 0.05, "slant {}", f.pen.slant);
     assert!((f.pen.width - 1.2).abs() < 0.12, "width {}", f.pen.width);
@@ -286,4 +293,65 @@ fn a_very_long_text_is_written_in_bounded_time() {
     eprintln!("advance {advance:.2} x-heights per character");
     // Generous: the measured time is a small fraction of this (debug build).
     assert!(elapsed.as_secs() < 60, "{elapsed:?}");
+}
+
+#[test]
+fn the_preview_carries_coherence_measures_against_the_profile() {
+    let profile = synthetic_profile();
+    let f = fit(&profile);
+    let preview = generate_with(&f, "mmmnnn", 2, LINE_WIDTH, Some(&profile), None).unwrap();
+    let c = &preview["coherence"];
+    // Five consecutive pairs, none piled beyond the tolerance.
+    assert_eq!(c["overlap"]["pairs"], 5, "{c}");
+    assert_eq!(c["overlap"]["piled"], 0, "{c}");
+    assert!(c["overlap"]["worst"].as_f64().unwrap() <= c["overlap"]["tolerance"].as_f64().unwrap());
+    // Every m has three arches and every n two.
+    assert_eq!(c["arches"]["letters"], 6, "{c}");
+    assert_eq!(c["arches"]["mismatched"], 0, "{c}");
+    assert!(c["x_height_cv"].as_f64().unwrap() < 0.1, "{c}");
+    // No reader, no read-back.
+    assert!(c["read_back"].is_null());
+
+    let preview = generate_with(&f, &prose(200), 2, LINE_WIDTH, Some(&profile), None).unwrap();
+    let c = &preview["coherence"];
+    for key in ["ascender_ratio", "descender_ratio"] {
+        let (generated, target) = (
+            c[key]["generated"].as_f64().unwrap(),
+            c[key]["profile"].as_f64().unwrap(),
+        );
+        assert!((generated / target - 1.0).abs() < 0.25, "{key}: {c}");
+    }
+    let (piled, pairs) = (
+        c["overlap"]["piled"].as_u64().unwrap(),
+        c["overlap"]["pairs"].as_u64().unwrap(),
+    );
+    assert!(pairs > 100 && piled * 20 <= pairs, "{c}");
+    assert!(c["x_height_cv"].as_f64().unwrap() < 0.15, "{c}");
+    assert_eq!(c["arches"]["mismatched"], 0, "{c}");
+}
+
+#[test]
+#[ignore = "requires the m2.9-preview bundle under INKCOMMONS_MODEL_CACHE"]
+fn read_back_of_a_style_is_close_to_the_school_model() {
+    let cache = std::path::PathBuf::from(std::env::var_os("INKCOMMONS_MODEL_CACHE").unwrap());
+    let model = reader(Some(&cache)).expect("the read-back model loads");
+    let profile = synthetic_profile();
+    let text = prose(300);
+    let cer = |preview: serde_json::Value| {
+        let r = &preview["coherence"]["read_back"];
+        assert_eq!(r["model"], READ_BACK_MODEL);
+        r["cer"].as_f64().unwrap()
+    };
+    let styled = cer(generate_with(
+        &fit(&profile),
+        &text,
+        4,
+        LINE_WIDTH,
+        Some(&profile),
+        Some(&model),
+    )
+    .unwrap());
+    let school = cer(generate_with(&neutral(), &text, 4, LINE_WIDTH, None, Some(&model)).unwrap());
+    eprintln!("read-back CER: styled {styled}, school {school}");
+    assert!(styled <= school + 0.05, "styled {styled}, school {school}");
 }
