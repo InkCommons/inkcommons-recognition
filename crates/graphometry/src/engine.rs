@@ -401,6 +401,10 @@ pub fn fit_with(profile: &Value, parts: Parts) -> Fitted {
         t_height: 2.0,
         d_height: 2.5,
     });
+    // Templates keep their own geometry (the engine does not stretch them by
+    // the pen's width or proportions): letter shape knobs are fitted on the
+    // school letters alone, then the templates are put back.
+    let templates = std::mem::take(&mut style.letters);
     // Two passes: the parameters interact.
     for _ in 0..2 {
         if let Some(t) = measure(profile, "letter.ascender_ratio") {
@@ -484,8 +488,13 @@ pub fn fit_with(profile: &Value, parts: Parts) -> Fitted {
             let Some(t) = measure(profile, key) else {
                 continue;
             };
+            // Spacing and timing are measured on the whole line, templates included.
+            let shape = matches!(key, "word.letter_width" | "letter.height_cv");
             let r = bisect(lo, hi, t, |v| {
                 let (mut p, mut st) = (pen, style.clone());
+                if !shape {
+                    st.letters.clone_from(&templates);
+                }
                 set(&mut p, &mut st, v);
                 measured(&p, &features, &st, Probe::Line(pick))
             });
@@ -494,6 +503,7 @@ pub fn fit_with(profile: &Value, parts: Parts) -> Fitted {
             }
         }
     }
+    style.letters = templates;
     // Pressure level: shift the pressure range, keeping its width.
     if let Some(t) = central(&profile["pressure"]["level"]) {
         let (lo, hi) = (pen.pressure_min, pen.pressure_max);

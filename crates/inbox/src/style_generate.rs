@@ -8,8 +8,13 @@
 //! The result is a preview held in memory: never written, never exported.
 //! No text restriction, except the narrow refusal of [`refusal`] for writers
 //! measured under notice 1.2.
-use inkcommons_graphometry::engine::ink_of;
+use inkcommons_graphometry::coherence::{
+    measure as measure_coherence, Coherence, OVERLAP_TOLERANCE,
+};
+use inkcommons_graphometry::engine::{central, ink_of};
 pub use inkcommons_graphometry::engine::{fit, Fitted};
+use inkcommons_graphometry::style::AlignedLine;
+use inkcommons_recognizer::CtcRecognizer;
 use inkcommons_recognizer::Ink;
 use serde_json::{json, Value};
 
@@ -144,42 +149,77 @@ pub fn lines(text: &str, width: usize) -> Vec<String> {
 /// with its own seed (`seed` + line index) and stacked at the profile's line
 /// spacing (else [`DEFAULT_LINE_SPACING`]).
 pub fn generate(f: &Fitted, text: &str, seed: u64) -> Result<Value, String> {
-    generate_with(f, text, seed, LINE_WIDTH, None)
+    generate_with(f, text, seed, LINE_WIDTH, None, None)
 }
 
+/// The line model that reads previews back (greedy decoding), as the
+/// synthetic corpus checks do.
+pub const READ_BACK_MODEL: &str = "m2.9-preview";
+
+/// The read-back model from the model cache, loaded once. None without a
+/// cache or when the bundle is missing: the preview then has no read-back.
+pub fn reader(cache: Option<&std::path::Path>) -> Option<std::sync::Arc<CtcRecognizer>> {
+    use std::sync::{Arc, Mutex, OnceLock};
+    type Loaded = Option<(std::path::PathBuf, Option<Arc<CtcRecognizer>>)>;
+    static MODEL: OnceLock<Mutex<Loaded>> = OnceLock::new();
+    let cache = cache?;
+    let mut slot = MODEL.get_or_init(|| Mutex::new(None)).lock().ok()?;
+    if let Some((dir, model)) = slot.as_ref() {
+        if dir == cache {
+            return model.clone();
+        }
+    }
+    // A failed load is cached too, so a missing bundle costs one attempt.
+    let model = crate::graphometry::alignment_model(Some(cache), READ_BACK_MODEL)
+        .ok()
+        .map(Arc::new);
+    *slot = Some((cache.to_path_buf(), model.clone()));
+    model
+}
+
+/// Lines read back by the line model in a preview, from the first.
+pub const READ_BACK_LINES: usize = 8;
+
 /// [`generate`] wrapped to `width` characters per line (the page's box),
-/// with the profile's line spacing in x-heights, if measured.
+/// with the line spacing of `profile` in x-heights, if measured, and
+/// coherence measures of the generated ink against the profile. `reader`,
+/// when given, reads the first [READ_BACK_LINES] lines back.
 pub fn generate_with(
     f: &Fitted,
     text: &str,
     seed: u64,
     width: usize,
-    line_spacing: Option<f64>,
+    profile: Option<&Value>,
+    reader: Option<&CtcRecognizer>,
 ) -> Result<Value, String> {
-    let spacing = line_spacing
+    let measure = |key: &str| profile.and_then(|p| central(&p["measures"][key]));
+    let spacing = profile
+        .and_then(|p| central(&p["layout"]["line"]["spacing"]))
         .filter(|s| s.is_finite() && (1.5..=12.0).contains(s))
         .unwrap_or(DEFAULT_LINE_SPACING);
     // Engine units are about one x-height: scale so the page's rounding keeps the shapes.
     const SCALE: f64 = 40.0;
     let mut parts = Vec::new();
-    for (i, line) in lines(text, width).iter().enumerate() {
+    for (i, line) in lines(text, width).into_iter().enumerate() {
         if line.is_empty() {
             continue;
         }
         let points = f
-            .write(line, seed.wrapping_add(i as u64))
+            .write(&line, seed.wrapping_add(i as u64))
             .map_err(|e| format!("the engine cannot write this text: {e:?}"))?;
-        parts.push((i, ink_of(&points, SCALE).0));
+        let (ink, letters) = ink_of(&points, SCALE);
+        parts.push((i, line, ink, letters));
     }
+    let coherence = coherence(&parts, measure, reader);
     // Line pitch from the x-height of the ink itself, measured like the page does.
     let x_height = parts
         .iter()
-        .find_map(|(_, part)| crate::store::x_height(part))
+        .find_map(|(_, _, part, _)| crate::store::x_height(part))
         .map_or(SCALE * f.style.global.size * 0.6, f64::from);
     let pitch = spacing * x_height;
     let mut ink = Ink::default();
     let mut clock = 0.0f32;
-    for (i, mut part) in parts {
+    for (i, _, mut part, _) in parts {
         let start = clock;
         for stroke in &mut part.strokes {
             for p in &mut stroke.points {
@@ -210,5 +250,91 @@ pub fn generate_with(
         .collect();
     fallback.sort();
     fallback.dedup();
-    Ok(json!({ "ink": crate::store::ink_json(&ink), "fitted": fitted, "fallback": fallback }))
+    Ok(json!({
+        "ink": crate::store::ink_json(&ink), "fitted": fitted, "fallback": fallback,
+        "coherence": coherence,
+    }))
+}
+
+/// Median of finite values.
+fn median(mut v: Vec<f64>) -> Option<f64> {
+    v.retain(|x| x.is_finite());
+    v.sort_by(f64::total_cmp);
+    (!v.is_empty()).then(|| v[v.len() / 2])
+}
+
+fn round3(v: Option<f64>) -> Value {
+    v.map_or(Value::Null, |v| json!((v * 1000.0).round() / 1000.0))
+}
+
+/// Character edit distance.
+fn edits(a: &str, b: &str) -> usize {
+    let (a, b): (Vec<char>, Vec<char>) = (a.chars().collect(), b.chars().collect());
+    let mut row: Vec<usize> = (0..=b.len()).collect();
+    for (i, ca) in a.iter().enumerate() {
+        let mut diag = row[0];
+        row[0] = i + 1;
+        for (j, cb) in b.iter().enumerate() {
+            let next = (row[j + 1] + 1)
+                .min(row[j] + 1)
+                .min(diag + usize::from(ca != cb));
+            diag = row[j + 1];
+            row[j + 1] = next;
+        }
+    }
+    row[b.len()]
+}
+
+/// Coherence of the generated lines (graphometry `coherence`), against the
+/// profile's ascender and descender ratios, and the read-back of the first
+/// lines by the line model.
+fn coherence(
+    parts: &[(usize, String, Ink, Vec<Vec<u32>>)],
+    measure: impl Fn(&str) -> Option<f64>,
+    reader: Option<&CtcRecognizer>,
+) -> Value {
+    let measured: Vec<Coherence> = parts
+        .iter()
+        .filter_map(|(_, text, ink, letters)| {
+            measure_coherence(&AlignedLine { ink, letters, text }).ok()
+        })
+        .collect();
+    let read_back = reader.map(|model| {
+        let options = inkcommons_recognizer::Options::default();
+        let (mut errors, mut chars, mut lines) = (0, 0, 0);
+        for (_, text, ink, _) in parts.iter().take(READ_BACK_LINES) {
+            let read = model
+                .recognize_greedy(ink, &options)
+                .ok()
+                .and_then(|r| r.candidates.first().map(|c| c.text.clone()))
+                .unwrap_or_default();
+            errors += edits(text, &read);
+            chars += text.chars().count();
+            lines += 1;
+        }
+        json!({ "model": READ_BACK_MODEL, "lines": lines,
+                "cer": round3((chars > 0).then_some(errors as f64 / chars as f64)) })
+    });
+    json!({
+        "overlap": {
+            "pairs": measured.iter().map(|c| c.pairs).sum::<usize>(),
+            "piled": measured.iter().map(|c| c.overlapping).sum::<usize>(),
+            "worst": round3(Some(measured.iter().map(|c| c.worst_overlap).fold(0.0, f64::max))),
+            "tolerance": OVERLAP_TOLERANCE,
+        },
+        "x_height_cv": round3(median(measured.iter().filter_map(|c| c.x_height_cv).collect())),
+        "ascender_ratio": {
+            "generated": round3(median(measured.iter().filter_map(|c| c.ascender_ratio).collect())),
+            "profile": round3(measure("letter.ascender_ratio")),
+        },
+        "descender_ratio": {
+            "generated": round3(median(measured.iter().filter_map(|c| c.descender_ratio).collect())),
+            "profile": round3(measure("letter.descender_ratio")),
+        },
+        "arches": {
+            "letters": measured.iter().map(|c| c.arch_letters).sum::<usize>(),
+            "mismatched": measured.iter().map(|c| c.arch_mismatches.len()).sum::<usize>(),
+        },
+        "read_back": read_back,
+    })
 }
