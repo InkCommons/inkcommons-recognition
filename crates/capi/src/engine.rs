@@ -8,7 +8,7 @@ use inkcommons_recognizer::page::{
     analyze_page, recognize_math_region_rescored, PageOptions, Ruling,
 };
 use inkcommons_recognizer::symbol_mlp::{StrokeModel, SymbolMlp};
-use inkcommons_recognizer::{CtcRecognizer, Model, Options};
+use inkcommons_recognizer::{CtcRecognizer, Model, Options, Tta};
 use serde::de::DeserializeOwned;
 use serde::Deserialize;
 use std::collections::BTreeMap;
@@ -212,6 +212,9 @@ pub struct TextRequest {
     lm_weight: Option<f32>,
     word_bonus: Option<f32>,
     char_bonus: Option<f32>,
+    /// Test-time augmentation (ADR 0051): `{"variants": 1 | 3 | 5}`, off
+    /// when absent.
+    tta: Option<Tta>,
 }
 
 #[derive(Deserialize)]
@@ -395,7 +398,7 @@ impl Engine {
         let ink = r.ink.ink().map_err(Failure::Failed)?;
         let result = text
             .model
-            .recognize_with_beam(&ink, &options, beam)
+            .recognize_tta(&ink, &options, beam, r.tta.unwrap_or_default())
             .map_err(failed)?;
         serde_json::to_vec(&result).map_err(failed)
     }

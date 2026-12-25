@@ -46,9 +46,20 @@ function channels({ x, y, t, pressure }) {
 
 export const OUTPUT_TYPES = Object.freeze(['auto', 'text', 'number', 'alphanumeric', 'inline-math']);
 
+// Test-time augmentation of the final reading (ADR 0051): off, or 3 or 5
+// readings of the line pooled. Previews never use it.
+function ttaOption(tta) {
+    if (tta === undefined || tta === null || tta === 'off') return undefined;
+    if (typeof tta !== 'object' || Object.keys(tta).some(k => k !== 'variants')
+        || ![1, 3, 5].includes(tta.variants)) {
+        throw new TypeError("tta must be 'off' or { variants: 1, 3 or 5 }");
+    }
+    return tta.variants === 1 ? undefined : { variants: tta.variants };
+}
+
 function sessionOptions({
     languages, maxCandidates, greedy, beamWidth, lmOrder, lmWeight, wordBonus, charBonus, markOrder,
-    outputType,
+    outputType, tta,
 } = {}) {
     if (markOrder !== undefined && !['off', 'strokes', 'split'].includes(markOrder)) {
         throw new TypeError('markOrder must be off, strokes or split');
@@ -62,7 +73,7 @@ function sessionOptions({
         if (value !== undefined && !Number.isFinite(value)) throw new TypeError(`${key} must be finite`);
     }
     if (lmWeight < 0) throw new RangeError('lmWeight must be nonnegative');
-    return { languages, greedy, markOrder, outputType, ...numeric };
+    return { languages, greedy, markOrder, outputType, ...numeric, tta: ttaOption(tta) };
 }
 
 // Result v1 has no field for the output type (ADR 0026). Record it on the

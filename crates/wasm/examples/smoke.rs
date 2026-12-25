@@ -1,7 +1,9 @@
 //! Emit an in-memory Node fixture and independent native Rust answers.
 use inkcommons_recognizer::decode::{BeamOptions, LanguageModel, OutputType, SymbolLm};
 use inkcommons_recognizer::marks::MarkOrder;
-use inkcommons_recognizer::{CtcRecognizer, Ink, Options, Point, Recognizer, Stroke};
+use inkcommons_recognizer::{
+    Augment, CtcRecognizer, Ink, Options, Point, Recognizer, Stroke, TTA_POOL,
+};
 use serde_json::json;
 use sha2::{Digest, Sha256};
 
@@ -128,6 +130,36 @@ fn main() {
         let read = model.recognize_with_beam(&ink, &options, beam).unwrap();
         math.insert(output_type.name().into(), json!(read));
     }
+    // Test-time augmentation through the evaluation kit's call (`inkrec
+    // batch --tta 5|3`, ADR 0051), without and with the LM.
+    let mut tta = serde_json::Map::new();
+    for spec in ["3", "5"] {
+        let list = Augment::parse_list(spec).unwrap();
+        let options = Options {
+            max_candidates: 3,
+            ..Default::default()
+        };
+        let read = |ink: &Ink, beam| {
+            model
+                .recognize_augmented(ink, &options, beam, &list, TTA_POOL)
+                .unwrap()
+        };
+        let tuned = BeamOptions {
+            width: 4,
+            lm: Some(&language),
+            lm_order: 4,
+            lm_weight: 0.35,
+            word_bonus: 1.5,
+            char_bonus: 1.0,
+            ..Default::default()
+        };
+        let reads = json!({
+            "plain": read(&ink, BeamOptions::default()),
+            "marks": read(&late_ink, BeamOptions::default()),
+            "tuned": read(&late_ink, tuned),
+        });
+        tta.insert(spec.into(), reads);
+    }
     // Debug runs (ADR 0029): the plain beam, the preview LM settings and
     // the school-order line, whose marks move.
     let traced = |ink: &Ink, options: &Options, beam| {
@@ -153,7 +185,7 @@ fn main() {
             "weights": weights, "alphabet": alphabet, "xml": xml, "beam": beam, "greedy": greedy,
             "lm": lm, "tuned": tuned, "custom": custom, "marks": marks, "outputs": outputs,
             "mathLm": math_lm, "math": math,
-            "debug": debug
+            "debug": debug, "tta": tta
         })
     );
 }

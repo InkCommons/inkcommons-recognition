@@ -8,7 +8,9 @@ use inkcommons_recognizer::math_prior::LatexPrior;
 use inkcommons_recognizer::page::{analyze_page, recognize_math_region_rescored, PageOptions};
 use inkcommons_recognizer::stroke_graph::{pair_labels, CONTEXT_FEATURES, PAIR_FEATURES};
 use inkcommons_recognizer::symbol_mlp::{StrokeModel, SymbolMlp, SYMBOL_MLP_ARCHITECTURE};
-use inkcommons_recognizer::{CtcRecognizer, Ink, Model, Options, Point, Stroke};
+use inkcommons_recognizer::{
+    Augment, CtcRecognizer, Ink, Model, Options, Point, Stroke, Tta, TTA_POOL,
+};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
@@ -287,6 +289,27 @@ fn text_and_math_equal_direct_rust_calls() {
         invoke(inkcommons_recognize_text, engine, &request).1,
         expected
     );
+    // Test-time augmentation (ADR 0051): the evaluation kit's call.
+    for (variants, list) in [(3, &Tta::SHEARS[..]), (5, &Augment::DEFAULT[..])] {
+        let tta = serde_json::to_value(
+            model
+                .recognize_augmented(&ink, &options, beam, list, TTA_POOL)
+                .unwrap(),
+        )
+        .unwrap();
+        let request = json!({"version": 1, "ink": flat(&ink), "language": "fr", "maxCandidates": 4,
+                             "tta": {"variants": variants}});
+        assert_eq!(
+            invoke(inkcommons_recognize_text, engine, &request),
+            (OK, tta)
+        );
+    }
+    let request = json!({"version": 1, "ink": flat(&ink), "language": "fr", "maxCandidates": 4,
+                         "tta": {"variants": 1}});
+    assert_eq!(
+        invoke(inkcommons_recognize_text, engine, &request),
+        (OK, expected)
+    );
 
     let stroke_model = files.stroke_model();
     let prior = LatexPrior::build(PRIOR);
@@ -341,6 +364,14 @@ fn errors_are_json_replies_with_a_status() {
         ),
         (
             json!({"version": 1, "ink": ink, "beamWidth": 1}),
+            INVALID_REQUEST,
+        ),
+        (
+            json!({"version": 1, "ink": ink, "tta": {"variants": 4}}),
+            INVALID_REQUEST,
+        ),
+        (
+            json!({"version": 1, "ink": ink, "tta": {"variants": 3, "pool": 8}}),
             INVALID_REQUEST,
         ),
         (

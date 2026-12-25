@@ -71,6 +71,19 @@ node crates/wasm/js/school-replay-test.mjs target/wasm "$synth_dir/school"
 cargo run --quiet --locked -p inkcommons-synth -- --config data/synth/default.toml \
   --texts data/texts.toml --out "$synth_dir/corpus" --limit 20
 test -s "$synth_dir/corpus/manifest.json"
+# TTA (ADR 0051): inkrec batch --tta and the Wasm option on synthetic lines,
+# with the seeded smoke model.
+cargo run --quiet --locked -p inkcommons-wasm --example smoke > "$synth_dir/smoke.json"
+node crates/wasm/js/tta-parity.mjs --model "$synth_dir/smoke.json" "$synth_dir/tiny"
+tta_runs=()
+for split in train valid; do
+  for n in 3 5; do
+    cargo run --quiet --locked -p inkcommons-eval -- batch "$synth_dir/tiny/model.safetensors" \
+      "$synth_dir/corpus" "$split" "$synth_dir/$split-tta$n" --tta "$n" --beam 16 >/dev/null
+    tta_runs+=("$synth_dir/$split-tta$n:$n")
+  done
+done
+node crates/wasm/js/tta-parity.mjs target/wasm "$synth_dir/tiny" "$synth_dir/corpus" "${tta_runs[@]}"
 cargo run --quiet --locked -p inkcommons-synth -- images --seed 42 --limit 20 --out "$synth_dir/images"
 cargo run --quiet --locked -p inkcommons-eval -- image-features "$synth_dir/images" "$synth_dir/features"
 test -s "$synth_dir/features/train.bin"

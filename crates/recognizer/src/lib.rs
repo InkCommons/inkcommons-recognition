@@ -39,7 +39,7 @@ mod weights;
 
 pub use ctc::{
     Augment, CtcRecognizer, IncrementalRecognizer, RebuildOptions, RebuildProgress, RebuildReport,
-    WriterAdapter, WriterRebuild, WriterScore, WriterStep,
+    Tta, WriterAdapter, WriterRebuild, WriterScore, WriterStep, TTA_POOL,
 };
 pub use ink::{Ink, Point, Stroke};
 pub use recognizer::{Error, Options, Recognizer};

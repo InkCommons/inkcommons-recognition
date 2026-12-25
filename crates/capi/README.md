@@ -26,7 +26,7 @@ threads may share it.
 | Function | Request | Reply |
 | --- | --- | --- |
 | `inkcommons_engine_load` | Model files, below | `{version, text, math}`: what was loaded |
-| `inkcommons_recognize_text` | `{version, ink, language, maxCandidates, markOrder, outputType, greedy, beamWidth, lmOrder, lmWeight, wordBonus, charBonus}` | [Recognition result v1](../../docs/spec/recognition-result.md) |
+| `inkcommons_recognize_text` | `{version, ink, language, maxCandidates, markOrder, outputType, greedy, beamWidth, lmOrder, lmWeight, wordBonus, charBonus, tta}` | [Recognition result v1](../../docs/spec/recognition-result.md) |
 | `inkcommons_recognize_math` | `{version, ink, maxCandidates, prior}` | [Maths result v1](../../docs/spec/math-result.md) |
 | `inkcommons_analyze_page` | `{version, ink, ruling}` | Page layout: `{lines, drawings, math, unresolved, overflow}` |
 | `inkcommons_synthesize` | `{version, text, hand or profile, seed, language, lineWidth, lineSpacing}` | `{version, inkml, lines}`: synthetic ink as one [InkML profile v1](../../docs/spec/inkml-profile.md) document |
@@ -44,7 +44,11 @@ zero-based and refer to the request's strokes.
 Text settings and their defaults are those of the WebAssembly wrapper: with
 an LM for the request's `language`, beam 4, LM order 4, weight 0.35, word
 bonus 1.5 and character bonus 1.0; `inline-math` and `alphanumeric` use the
-maths LM if one is loaded. Maths requests read 1 to 16 candidates (5 by
+maths LM if one is loaded. `tta: {"variants": 3}` or `{"variants": 5}` pools 3 or
+5 readings of the line (test-time augmentation, about 3 or 5 times the
+time of a plain reading; off when absent or `{"variants": 1}`), exactly as
+`inkrec batch --tta 3` or `--tta 5` ([ADR 0051](../../docs/adr/0051-final-reading-tta.md)).
+Maths requests read 1 to 16 candidates (5 by
 default) and use the LaTeX prior when one is loaded, unless `"prior": false`.
 
 ## Synthesis

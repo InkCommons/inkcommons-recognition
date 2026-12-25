@@ -1,4 +1,4 @@
-use super::{BeamOptions, CtcRecognizer, EncodedLine};
+use super::{BeamOptions, CtcRecognizer, EncodedLine, Tta, TTA_POOL};
 use crate::{Error, Ink, Options, Recognition, Stroke};
 
 /// One editable line. Keep the source traces in the editor and pass copies
@@ -97,5 +97,20 @@ impl<'a> IncrementalRecognizer<'a> {
                 .model
                 .recognize_with_beam(&self.ink, &self.options, beam),
         }
+    }
+
+    /// [Self::finish_with_beam] with test-time augmentation: exactly
+    /// [CtcRecognizer::recognize_tta] on the session's ink, reusing the
+    /// latest preview's frame scores for the plain reading. Previews never
+    /// use TTA; only this final reading does (ADR 0051).
+    pub fn finish_with_tta(self, beam: BeamOptions<'_>, tta: Tta) -> Result<Recognition, Error> {
+        self.model.augmented(
+            &self.ink,
+            &self.options,
+            beam,
+            tta.variants(),
+            TTA_POOL,
+            self.encoded,
+        )
     }
 }

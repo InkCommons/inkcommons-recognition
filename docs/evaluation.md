@@ -193,8 +193,11 @@ inkrec batch MODEL.safetensors CORPUS valid OUT --output-type text \
   records `open_lexicon_penalty` and `open_lexicon_sha256`.
 - `--tta default` reads each line as written and under four variants
   about the centroid of its points (horizontal stretch ×1.15 and ×0.87,
-  shear +0.15 and −0.15); `--tta stretch:F,shear:F,...` gives another
-  list. Each reading keeps `--tta-pool N` candidates (default 4). Every
+  shear +0.15 and −0.15). `--tta 5` is the same list and `--tta 3` keeps
+  the two shears: they are the product presets `Tta::Five` and
+  `Tta::Three` of the WebAssembly and C option `tta: {variants}`
+  ([ADR 0051](adr/0051-final-reading-tta.md)). `--tta stretch:F,shear:F,...`
+  gives another list. Each reading keeps `--tta-pool N` candidates (default 4). Every
   text found is scored by its mean CTC log likelihood over all readings
   plus the decoder's language terms, and the best one is returned, with
   the spans of the reading that proposed it. It reads ink only, not
@@ -203,7 +206,8 @@ inkrec batch MODEL.safetensors CORPUS valid OUT --output-type text \
   records `tta` and `tta_pool`.
 
 The library call is `CtcRecognizer::recognize_augmented` with
-`inkcommons_recognizer::Augment`. Dev results that motivated both options
+`inkcommons_recognizer::Augment`; `recognize_tta` with `Tta` is the same
+call with a preset and the default pool, and sessions finish with it. Dev results that motivated both options
 are in the exploration report of 2026-12-19 (pull request #225).
 
 ### Comparing upper loops

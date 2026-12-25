@@ -122,10 +122,27 @@ const result = await english.recognize(strokes, options);
 | `charBonus` | Added per collapsed Unicode scalar, including spaces | 1 | 0 |
 | `markOrder` | [Delayed marks](../../docs/spec/delayed-marks.md): `strokes`, `off` or experimental `split` | `strokes` | `strokes` |
 | `outputType` | [Output type](#output-types): `auto`, `text`, `number`, `alphanumeric` or `inline-math` | `auto` | `auto` |
+| `tta` | [Test-time augmentation](#test-time-augmentation) of the final reading: `'off'` or `{ variants: 1, 3 or 5 }` | off | off |
 
 With `markOrder: 'strokes'` an accent, dot or bar written after the rest of
 the word is read just after its host stroke. Spans still refer to the
 original stroke indices. Use `off` to read the ink in writing order.
+
+### Test-time augmentation
+
+`tta: { variants: 5 }` reads the line as written and under four small
+variants about the centroid of its points (horizontal stretch ×1.15 and
+×0.87, shear +0.15 and −0.15), keeps 4 candidates per reading, and returns
+the text with the best mean CTC log likelihood over all readings plus the
+language terms. `{ variants: 3 }` uses the plain ink and the two shears.
+Candidates, spans and scores come from the reading that proposed the text;
+the first candidate takes at least that reading's top score. It is the
+same code as `inkrec batch --tta 5` and `--tta 3` ([ADR 0051](../../docs/adr/0051-final-reading-tta.md)),
+so a figure measured with the evaluation kit is what the module returns.
+
+Use it for the final reading of a line only: it costs one more encoding
+and beam search per variant, so about 3 or 5 times a plain reading. Session
+previews never use it, `finish()` does, and `debug: true` rejects it.
 
 ### Output types
 
@@ -492,7 +509,7 @@ try {
 ```
 
 - `createSession` snapshots `languages`, `maxCandidates`, `greedy` and the
-  [decoding options](#decoding-options).
+  [decoding options](#decoding-options), `tta` included.
   Several lines can share one reader. Edits run no inference. `undo()`
   resolves to false on an empty line.
 - `preview()` returns a replacement snapshot with at most one greedy
@@ -500,7 +517,8 @@ try {
   reading. Unchanged previews reuse the Rust frame scores. A failed
   preview leaves the line editable. Clear the display if it has no points.
 - `finish()` returns exactly the batch result for the remaining ink and
-  settings, including any language resources. It consumes the line even on
+  settings, including any language resources and `tta` (the plain reading
+  reuses the preview's frame scores). It consumes the line even on
   error. A preview is optional. Both calls reject if there are no points.
 - Always finish or dispose each session to free its ink and cached scores.
   `dispose()` is synchronous and safe to repeat. Other methods reject on a
