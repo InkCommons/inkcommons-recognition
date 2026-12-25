@@ -121,7 +121,11 @@ pub fn run(corpus: &Path, split: &str, flags: &[&str]) -> Result<()> {
             "not a synthetic corpus written by inksynth pages or inksynth documents".into(),
         );
     }
-    let open = if documents { &["train", "valid"][..] } else { &["dev"][..] };
+    let open = if documents {
+        &["train", "valid"][..]
+    } else {
+        &["dev"][..]
+    };
     let index_text = fs::read_to_string(corpus.join(split).join("index.jsonl"))?;
     let index_sha = sha256(index_text.as_bytes());
     if manifest["splits"][split]["index_sha256"] != index_sha.as_str() {
