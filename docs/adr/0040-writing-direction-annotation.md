@@ -1,7 +1,8 @@
 # 0040 · Writing direction and per-group language annotations
 
-- Status: proposed
+- Status: accepted (2026-12-25, maintainer decision)
 - Date: 2026-12-19
+- Implementation: [#378](https://github.com/InkCommons/inkcommons-recognition/issues/378) (not started on main)
 
 ## Context
 
