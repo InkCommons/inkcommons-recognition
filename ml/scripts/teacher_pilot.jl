@@ -6,8 +6,8 @@
 #   julia --project=ml ml/scripts/teacher_pilot.jl score DATA m29.jsonl teacher.jsonl OUT.json
 # DATA holds `inksynth images` corpora: DATA/<set>/<split>/<language>/index.jsonl.
 import JSON
-using Base64: base64encode
-using Unicode: normalize
+# Only JSON and Base: the ml project lists no Base64 or Unicode dependency.
+const normalize = Base.Unicode.normalize
 
 # --- layout -----------------------------------------------------------------
 
@@ -87,7 +87,7 @@ function teacher(url, data, out)
             corpus = corpus_of(index)
             for row in rows(index)
                 (basename(corpus), row["path"]) in done && continue
-                png = base64encode(read(joinpath(corpus, row["path"])))
+                png = read(`base64 -w0 $(joinpath(corpus, row["path"]))`, String)
                 write(body, JSON.json(Dict(
                     "messages" => [Dict("role" => "user", "content" => [
                         Dict("type" => "image_url", "image_url" => Dict("url" => "data:image/png;base64,$png")),

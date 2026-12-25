@@ -1,6 +1,6 @@
 # 0051 · Synthetic documents with an oracle generator and a teacher filter
 
-- Status: proposed
+- Status: accepted (2026-12-25, maintainer decision)
 - Date: 2026-12-25
 - Task: [#388](https://github.com/InkCommons/inkcommons-recognition/issues/388)
 - Pilot: [teacher pilot report](../../eval/reports/teacher-pilot.md)
@@ -38,6 +38,17 @@ drops styles it reads badly, even when those styles are legible. It cannot
 tell an illegible sample from one our model has not learned yet.
 
 ## Decision
+
+The maintainer accepted this ADR on 2026-12-25 with these binding rules:
+
+- **Two failures to drop.** A synthetic line is dropped only when both the
+  teacher and the internal reader fail on it.
+- **No test split.** The filter never reads a test split.
+- **Bias guard.** Flag rates are reported by style group.
+- **Separate go for real ink.** Real-ink pseudo-labels, kept where the
+  teacher and our model agree, need a separate maintainer go.
+- **No Python.** Teacher clients and filter tools are Julia or Rust
+  (AGENTS.md rule 7).
 
 Progress on documents comes from synthetic documents. Their truth is exact.
 An independent teacher reads them before any training use. The work has
