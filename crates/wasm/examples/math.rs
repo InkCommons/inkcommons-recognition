@@ -8,7 +8,8 @@ use flat::Flat;
 use inkcommons_recognizer::math_parse::Rescoring;
 use inkcommons_recognizer::math_prior::LatexPrior;
 use inkcommons_recognizer::page::{
-    recognize_math_page_rescored, recognize_math_region_rescored, PageOptions, Ruling,
+    recognize_math_page_rescored, recognize_math_region_rescored, recognize_math_system,
+    PageOptions, Ruling,
 };
 use inkcommons_recognizer::symbol_mlp::{StrokeModel, SymbolMlp};
 use inkcommons_recognizer::Model;
@@ -52,6 +53,9 @@ struct Request {
     ruling: Option<Ruling>,
     /// Rescore with the loaded LaTeX prior (default true when one is loaded).
     prior: Option<bool>,
+    /// `recognize` only: a braced system of equations gives a maths system
+    /// result (ADR 0050, proposed) instead of one formula.
+    systems: Option<bool>,
 }
 
 fn split<'a>(bytes: &'a [u8], len: usize, what: &str) -> Result<(&'a [u8], &'a [u8]), String> {
@@ -143,6 +147,13 @@ pub extern "C" fn recognize() -> u32 {
         }
         let rescoring = rescoring(&request);
         let ink = request.flat.ink()?;
+        if request.systems.unwrap_or(false) {
+            if let Some(system) =
+                recognize_math_system(&engine.model, &ink, &engine.id, rescoring.as_ref())
+            {
+                return serde_json::to_vec(&system).map_err(|e| e.to_string());
+            }
+        }
         let strokes: Vec<u32> = (0..ink.strokes.len() as u32).collect();
         let result = recognize_math_region_rescored(
             &engine.model,
@@ -162,6 +173,9 @@ pub extern "C" fn recognize() -> u32 {
 pub extern "C" fn recognize_page() -> u32 {
     reply((|| {
         let (engine, request, n) = request()?;
+        if request.systems.is_some() {
+            return Err("systems applies to recognize only".into());
+        }
         let page = PageOptions {
             ruling: request.ruling,
             ..Default::default()
@@ -188,7 +202,11 @@ pub extern "C" fn suggest_quantified() -> u32 {
     use inkcommons_recognizer::math_structure::sentence::suggest;
     reply((|| {
         let (engine, request, _) = request()?;
-        if request.ruling.is_some() || request.max_candidates.is_some() || request.prior.is_some() {
+        if request.ruling.is_some()
+            || request.max_candidates.is_some()
+            || request.prior.is_some()
+            || request.systems.is_some()
+        {
             return Err("quantified suggestions use one whole region and fixed settings".into());
         }
         let ink = request.flat.ink()?;

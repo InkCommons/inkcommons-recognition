@@ -17,6 +17,7 @@ pub mod models;
 pub mod multiline_prompts;
 pub mod multiline_score;
 pub mod page;
+pub mod page_corpus;
 pub mod path_prompts;
 pub mod rulings;
 pub mod session_capture;

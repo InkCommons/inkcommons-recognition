@@ -43,6 +43,13 @@ cargo run --quiet --locked -p inkcommons-wasm --example math_smoke | node crates
 cargo build --quiet --locked --target wasm32-unknown-unknown -p inkcommons-wasm --features page-probe
 cargo run --quiet --locked -p inkcommons-wasm --example page_smoke |
   node crates/wasm/js/page-smoke.mjs target/wasm32-unknown-unknown/debug/inkcommons_wasm.wasm
+# Page edits (#325): asynchronous host with stale replies, and the latency
+# replay harness, on one synthetic page with a small seeded model.
+page_fixture=$(mktemp)
+cargo run --quiet --locked -p inkcommons-synth --example page_replay -- emit small "$page_fixture" 1
+node crates/wasm/js/page-host-test.mjs target/wasm32-unknown-unknown/debug/inkcommons_wasm.wasm "$page_fixture"
+node crates/wasm/js/page-replay.mjs target/wasm32-unknown-unknown/debug/inkcommons_wasm.wasm "$page_fixture" 1
+rm -f -- "$page_fixture"
 # Graphometry measurements: same JSON from the native example and the Wasm module.
 cargo build --quiet --locked -p inkcommons-graphometry --example measure
 node crates/graphometry/js/wasm-parity.mjs \
@@ -79,6 +86,13 @@ test ! -e "$synth_dir/features/test.bin"
 cargo run --quiet --locked -p inkcommons-eval -- build-lm data/texts.toml "$synth_dir/lm"
 cargo run --quiet --locked -p inkcommons-synth -- math --out "$synth_dir/math" --limit 20
 test -s "$synth_dir/math/manifest.json"
+# Page corpus: written, scored on dev, and the test split refused without a reading.
+cargo run --quiet --locked -p inkcommons-synth -- pages --out "$synth_dir/pages" --dev 16 --test 8
+cargo run --quiet --locked -p inkcommons-eval -- page-score "$synth_dir/pages" dev >/dev/null
+if cargo run --quiet --locked -p inkcommons-eval -- page-score "$synth_dir/pages" test >/dev/null 2>&1; then
+  echo "page-score read the test split without --allow-test" >&2
+  exit 1
+fi
 cargo run --quiet --locked -p inkcommons-eval -- math-symbols "$synth_dir/math" "$synth_dir/math-symbols"
 # No formula of a real prompt list in the synthetic maths pool, and the
 # language models built without any held-out text.
