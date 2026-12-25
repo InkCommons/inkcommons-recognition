@@ -51,9 +51,12 @@ Two changes from the site's first version, found on synthetic ink:
 - a cusp brace's arms must bow towards their stems, so a straight angle
   bracket is no brace (33 of 300 synthetic negatives were read as
   systems before);
-- when the page reader puts the brace inside one of two regions, the
-  rows are split geometrically, as when it splits a row (24 of 240
-  synthetic systems were lost before, all two-row systems in two hands).
+- when the page reader puts the brace inside one of two regions, or
+  leaves ink other than the brace unresolved (a minus sign split off at
+  a wide operator), the rows are split geometrically, as when it splits
+  a row (24 of 240 synthetic systems were lost before, all two-row
+  systems in two hands; with the site's formula engine, the two-row
+  systems of one hand of ten).
 
 Alternatives considered:
 
