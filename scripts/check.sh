@@ -39,6 +39,10 @@ if ls target/wasm | grep -i graphometry; then
 fi
 cargo run --quiet --locked -p inkcommons-wasm --example smoke | node crates/wasm/js/smoke.mjs target/wasm
 cargo run --quiet --locked -p inkcommons-wasm --example math_smoke | node crates/wasm/js/math-smoke.mjs target/wasm
+# Page analysis with host overrides (#324): the optional probe, never in the package.
+cargo build --quiet --locked --target wasm32-unknown-unknown -p inkcommons-wasm --features page-probe
+cargo run --quiet --locked -p inkcommons-wasm --example page_smoke |
+  node crates/wasm/js/page-smoke.mjs target/wasm32-unknown-unknown/debug/inkcommons_wasm.wasm
 # Graphometry measurements: same JSON from the native example and the Wasm module.
 cargo build --quiet --locked -p inkcommons-graphometry --example measure
 node crates/graphometry/js/wasm-parity.mjs \

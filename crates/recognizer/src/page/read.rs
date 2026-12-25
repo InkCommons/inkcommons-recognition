@@ -1,4 +1,4 @@
-use super::{analyze_page, PageLayout, PageOptions};
+use super::{analyze_page, apply_overrides, Override, PageLayout, PageOptions};
 use crate::{Error, Ink, Options, Recognition, Recognizer};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -17,7 +17,17 @@ pub fn recognize_page(
     options: &Options,
     page: PageOptions,
 ) -> Result<PageRecognition, Error> {
-    let layout = analyze_page(ink, page)?;
+    recognize_layout(model, ink, options, analyze_page(ink, page)?)
+}
+
+/// Recognise each text line of a given layout of `ink`, for instance one
+/// with host overrides applied, as one batch request per line.
+pub fn recognize_layout(
+    model: &dyn Recognizer,
+    ink: &Ink,
+    options: &Options,
+    layout: PageLayout,
+) -> Result<PageRecognition, Error> {
     let mut results = Vec::new();
     for line in &layout.lines {
         let local = select(ink, &line.strokes);
@@ -58,13 +68,20 @@ pub(crate) fn project(
     Ok(result)
 }
 
-/// Recompute the layout on each edit. Reuse final line-local results only
-/// for identical ordered host IDs and samples under the same model/options.
+/// Handle of an active override, unique within one [`PageRecognizer`].
+pub type OverrideId = u64;
+
+/// Recompute the layout on each edit, then apply the host overrides.
+/// Reuse final line-local results only for identical ordered host IDs and
+/// samples under the same model/options, so only lines whose membership or
+/// ink changed are read again.
 pub struct PageRecognizer<'a> {
     model: &'a dyn Recognizer,
     options: Options,
     revision: Option<u64>,
     cache: BTreeMap<Vec<u64>, (Ink, Recognition)>,
+    overrides: Vec<(OverrideId, Override)>,
+    next: OverrideId,
 }
 
 impl<'a> PageRecognizer<'a> {
@@ -74,7 +91,30 @@ impl<'a> PageRecognizer<'a> {
             options: options.clone(),
             revision: None,
             cache: BTreeMap::new(),
+            overrides: Vec::new(),
+            next: 0,
         }
+    }
+
+    /// Add an override after the active ones. It takes effect at the next
+    /// `update`, which the host calls with a new revision.
+    pub fn apply(&mut self, o: Override) -> OverrideId {
+        let id = self.next;
+        self.next += 1;
+        self.overrides.push((id, o));
+        id
+    }
+
+    /// Remove an active override, for instance to undo it. The next
+    /// `update` gives the partition without it.
+    pub fn remove(&mut self, id: OverrideId) -> Option<Override> {
+        let at = self.overrides.iter().position(|(i, _)| *i == id)?;
+        Some(self.overrides.remove(at).1)
+    }
+
+    /// Active overrides in application order.
+    pub fn overrides(&self) -> impl Iterator<Item = (OverrideId, &Override)> {
+        self.overrides.iter().map(|(id, o)| (*id, o))
     }
 
     /// Supply one unique stable host ID per stroke, including empties.
@@ -94,7 +134,9 @@ impl<'a> PageRecognizer<'a> {
         {
             return Err(Error::Backend("expected unique page stroke IDs".into()));
         }
-        let layout = analyze_page(ink, page)?;
+        let mut layout = analyze_page(ink, page)?;
+        let active: Vec<_> = self.overrides.iter().map(|(_, o)| o.clone()).collect();
+        apply_overrides(&mut layout, ink, ids, &active);
         let mut results = Vec::new();
         let mut cache = BTreeMap::new();
         for line in &layout.lines {
