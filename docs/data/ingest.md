@@ -710,7 +710,14 @@ the page: no reading of them is sent to it, stored or not.
   candidates, compared on canonical LaTeX tokens. With `math_prior` (the
   M8.11c LaTeX token prior), every formula is read twice: without the prior,
   and with n-best rescoring at `math_prior_weight` (reported as
-  `m8.11d-math-preview+prior-0.25`).
+  `m8.11d-math-preview+prior-0.25`). A braced system of equations (a tall
+  left brace and two to six equations) reads as one candidate,
+  `\begin{cases} … \\ … \end{cases}`, from the best reading of each row
+  and scored by its weakest row ([ADR 0052](../adr/0052-math-systems.md),
+  the reader of `inkrec math-read --systems`). Any other formula keeps the
+  same five candidates and the same results as before. Results analysed
+  before this change still count as current: analyse a capture again to
+  read its systems.
 - **multi-line captures**: the line models, as for a multi-line words
   capture, on each line found by `segment_lines`.
 

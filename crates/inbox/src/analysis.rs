@@ -7,7 +7,9 @@
 //!   maths LM for `inline-math` and `alphanumeric`, marks in stroke order,
 //!   four candidates.
 //! - Maths captures: the maths stroke model (M8.11), up to five candidates,
-//!   on confirmed formulas only. Scored on canonical LaTeX tokens.
+//!   on confirmed formulas only. Scored on canonical LaTeX tokens. A braced
+//!   system of equations reads as one `\begin{cases}…\end{cases}`
+//!   candidate (ADR 0052).
 //!
 //! The analysis runs in its own process (`inkinbox analyse ID`), started by
 //! the page at nice 19, with at most two threads. It writes
@@ -23,6 +25,7 @@ use inkcommons_recognizer::lines::{line_ink, segment_lines};
 use inkcommons_recognizer::math_parse::{recognize_n_rescored, Rescoring};
 use inkcommons_recognizer::math_prior::LatexPrior;
 use inkcommons_recognizer::metrics::{edit_distance, normalize};
+use inkcommons_recognizer::page::{read_system, ModelReader, SystemReader};
 use inkcommons_recognizer::symbol_mlp::{StrokeModel, SymbolMlp};
 use inkcommons_recognizer::{Augment, CtcRecognizer, Ink, Model, Options};
 use serde_json::{json, Map, Value};
@@ -552,9 +555,18 @@ impl MathReader {
     }
 
     /// Read a formula, with n-best rescoring by `prior` if given (M8.11c).
+    /// A braced system of equations gives its one system reading instead.
     fn read(&self, ink: &Ink, prior: Option<(&LatexPrior, f32)>) -> Result<Vec<Value>, String> {
         let strokes: Vec<u32> = (0..ink.strokes.len() as u32).collect();
         let rescoring = prior.map(|(prior, weight)| Rescoring { prior, weight });
+        let reader = ModelReader {
+            model: &self.model,
+            id: &self.id,
+            rescoring: rescoring.as_ref(),
+        };
+        if let Some(system) = system_reading(&reader, ink) {
+            return Ok(vec![system]);
+        }
         let result = recognize_n_rescored(
             &self.model,
             ink,
@@ -570,6 +582,19 @@ impl MathReader {
             .map(|c| json!({"text": c.latex, "score": c.score}))
             .collect())
     }
+}
+
+/// The reading of a braced system of equations (ADR 0052), or `None` for
+/// any other ink, which then keeps its usual n-best. One candidate: the
+/// rows' best readings in a `cases` environment, scored by its weakest row.
+pub fn system_reading(reader: &dyn SystemReader, ink: &Ink) -> Option<Value> {
+    let system = read_system(reader, ink).ok().flatten()?;
+    let score = system
+        .rows
+        .iter()
+        .map(|row| row.candidate().score)
+        .fold(f64::INFINITY, f64::min);
+    Some(json!({"text": system.latex(), "score": score}))
 }
 
 enum Reader<'a> {
