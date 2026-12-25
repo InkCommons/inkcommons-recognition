@@ -57,25 +57,25 @@ accepted an engine of up to 1 MB.
 
 ## Measurements
 
-Same source, Rust 1.100.1, synthetic replay of the M5.2 pages with a
-seeded model of the released shape; details in the
-[size report](../../eval/reports/m5.2-browser-module-size.md).
+Sizes at `main` `2cd9b58`, with test-time augmentation, Rust 1.100.1;
+details in the [size report](../../eval/reports/m5.2-browser-module-size.md).
 
 | Module | Bytes | gzip -9 bytes |
 | --- | ---: | ---: |
-| Line module before (release, LTO, no `wasm-opt`) | 887,677 | 342,126 |
-| Page module before | 1,212,336 | 436,948 |
-| `recognizer.wasm` with page analysis and editing, after | 768,055 | 335,362 |
-| Line module alone, after (information) | 576,056 | 264,581 |
+| Line package on `main` (release, LTO, no `wasm-opt`) | 904,289 | 346,886 |
+| Page module on `main` | 1,258,686 | 453,041 |
+| `recognizer.wasm`: lines, TTA, page analysis and editing | 799,941 | 348,050 |
+| Line module alone, after (information) | 578,594 | 266,593 |
 
-Test-time augmentation was not yet merged. Its author measured 16,740
-bytes more for it at opt-level 3 without `wasm-opt`, which leaves about
-215,000 bytes of room; the CI gate checks the merged module.
+CI built `recognizer.wasm` with Rust 1.101.0 in 798,585 bytes (347,183 gzip).
 
-Edit to final, Node, best of the interleaved rounds on a shared host:
+Latency, at `87caf18` before test-time augmentation (the replay does not
+use it), synthetic M5.2 pages, seeded model of the released shape, best
+of the interleaved rounds on a shared host. Edit to final in Node:
 102.5 / 185.8 ms p50 / p95 before, 106.0 / 178.8 ms after; previews
-20.5 / 32.1 and 23.0 / 33.9 ms. In Chromium 153: 108.6 / 223.0 ms before, 114.1 / 213.4 ms after; previews 20.9 / 40.7 and 23.0 / 41.1 ms. Both fit the latency
-budgets. Grouping alone measured 2.4 ms p95 in Chromium in the
+20.5 / 32.1 and 23.0 / 33.9 ms. In Chromium 153: 108.6 / 223.0 ms before,
+114.1 / 213.4 ms after; previews 20.9 / 40.7 and 23.0 / 41.1 ms. Both fit
+the latency budgets. Grouping alone measured 2.4 ms p95 in Chromium in the
 [analysis report](../../eval/reports/m5.2-page-analysis.md).
 
 ## Consequences
