@@ -196,7 +196,39 @@ This part is design only. It is not run under this ADR.
 - Synthetic results stay labelled as synthetic. They are not real-page
   results, so #326 stays blocked.
 
-## Amendment 1 (2026-12-25, maintainer decision)
+## Amendment 1 (2026-12-25, maintainer decision): teacher reads only where it can matter
+
+Accepted by the maintainer on 2026-12-25 (#388 phase 2).
+
+A line is dropped only when both readers fail. A line the internal reader
+reads is therefore kept, whatever the teacher says. Reading such a line
+with the teacher changes no decision. It only measures the teacher.
+
+- **Reads.** The teacher reads:
+  - every line the internal reader fails;
+  - a seeded audit sample of the other lines.
+
+  A line belongs to the sample when the first 8 bytes of
+  SHA-256("teacher-audit/<seed>/<document>/<line>") are below the audit
+  fraction. The sample depends only on the seed and the line, so it stays
+  the same when a split grows. The filtered manifest records the fraction
+  and the seed. A fraction of 1 reads every line, as before.
+- **Same decisions.** The kept and dropped lines are exactly those of a
+  full read. On documents-v1 valid, a full read and a 10 % audit gave
+  identical decisions.
+- **Bias guard.**
+  - Drop rates and internal-reader failure rates stay exact.
+  - Teacher failure rates (the flag rates) are exact on the lines the
+    internal reader fails. On the other lines, they are estimated from the
+    audit sample, which weights each failure by 1 / fraction.
+  - Tables give the audit size of every group.
+  - A group whose estimated flag rate is more than twice the overall rate
+    still goes to the visual audit.
+  - So do the sampled lines that only the teacher fails.
+- **Default.** Train uses a 10 % audit. A small split, such as valid, may
+  be read in full.
+
+## Amendment 2 (2026-12-25, maintainer decision): no unfiltered control in M2.13
 
 For M2.13 ([rule](../../eval/thresholds/m2.13-lines.toml), amendment 1),
 the unfiltered control arm of section 3 is declared non-informative: on
