@@ -12,7 +12,7 @@ rust-version = "1.85"
 
 [workspace.dependencies]
 hex = { version = "0.4", default-features = false, features = ["alloc"] }
-inkcommons-cursive = { git = "https://github.com/InkCommons/inkcommons-cursive", rev = "a250a51c3d2514a5a795ee46d71414568ce1aa97", default-features = false }
+inkcommons-cursive = { git = "https://github.com/InkCommons/inkcommons-cursive", rev = "ef369fc07bb054d8f04d607023f3e6406fcda47a", default-features = false }
 
 # Browser module built by scripts/build-wasm.sh (ADR 0050). Native release
 # builds keep opt-level 3. "s" read pages as fast as 3 in the size report;

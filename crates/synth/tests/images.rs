@@ -20,11 +20,11 @@ fn seeded_pixels_and_regions_match_source_ink() {
     for (lines, expected) in [
         (
             "1",
-            "5cd06ca6bd65ffb620389789875d1534f95ca0bb95d68d062a1923991e9964aa",
+            "88c23e6b0af32c5ddde41bdbc01e8d1e2624b61faa76a3951a9fcd90d8723864",
         ),
         (
             "2",
-            "dbe49160a14bc464848fc5a08eb84d618e59690e846bdac35c7eae25aa8193d4",
+            "c14cfd2194094c2a66095f54d0d5662c96240682c5ebc30cf6183c58b71a2663",
         ),
     ] {
         let out = root.join(lines);
