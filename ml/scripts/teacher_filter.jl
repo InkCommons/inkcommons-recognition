@@ -188,6 +188,7 @@ function filter_split(corpus, split, m29_file, teacher_file, outdir, fraction = 
     end
     mkpath(outdir)
     stats = Dict{String,Dict{String,Float64}}()
+    dropped = String[]  # line ids: the basename of each line's InkML
     open(joinpath(outdir, "filtered-$split.jsonl"), "w") do w
         open(joinpath(outdir, "audit-$split.jsonl"), "w") do audit
             for x in lines
@@ -206,6 +207,7 @@ function filter_split(corpus, split, m29_file, teacher_file, outdir, fraction = 
                     row["teacher"] = t["text"]
                 end
                 println(w, JSON.json(row))
+                d.kept || push!(dropped, splitext(basename(x.line["inkml"]))[1])
                 # A line only the teacher fails goes to the visual audit.
                 sampled && !d.teacher_ok && println(audit, JSON.json(row))
                 for g in groups(x)
@@ -244,6 +246,7 @@ function filter_split(corpus, split, m29_file, teacher_file, outdir, fraction = 
                    "teacher_fail_rate" => fraction >= 1 ? "exact" : "exact on lines M2.9 fails, estimated from the audit sample on the others",
                    "visual_audit_groups" => flagged, "groups" => table)
     write(joinpath(outdir, "filter-$split.json"), JSON.json(summary))
+    write(joinpath(outdir, "dropped-$split.txt"), join(dropped, "\n") * (isempty(dropped) ? "" : "\n"))
     f3(x) = string(round(x; digits = 3))
     println("| Group | Lines | Dropped | Drop rate | Teacher fails | M2.9 fails | Teacher reads | Audit lines | Runaways |")
     println("| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |")

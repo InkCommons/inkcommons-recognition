@@ -46,6 +46,7 @@ include("../scripts/teacher_filter.jl")
     s = JSON.parse(read(joinpath(out, "filter-train.json"), String))["groups"]
     @test s["all"]["lines"] == 4 && s["all"]["dropped"] == 1 && s["all"]["teacher_runaways"] == 1
     @test s["content=heading"]["drop_rate"] == 1.0 && s["content=paragraph"]["drop_rate"] == 0.0
+    @test readlines(joinpath(out, "dropped-train.txt")) == ["d-02"]
 
     # Gated reading: the teacher reads the lines M2.9 fails and an audit
     # sample. The sample is seeded, stable and near its fraction.
