@@ -88,6 +88,9 @@ pub(super) struct Graph {
     pub height: f64,
     pub neighbours: Vec<Vec<usize>>,
     pub overflow: bool,
+    /// Body height around each stroke: `height`, unless the moving bodies on
+    /// its row are clearly larger (#323).
+    pub local: Vec<f64>,
 }
 
 const BUCKET: usize = 24;
@@ -193,11 +196,48 @@ impl Graph {
             ids.shrink_to_fit();
             neighbours.push(ids);
         }
+        let local = local_heights(&nodes, &neighbours, height);
         Ok(Self {
             nodes,
             height,
             neighbours,
             overflow,
+            local,
         })
     }
+}
+
+fn moving(a: &Node) -> bool {
+    a.h() > 0. && !a.flat() && a.length > 1.15 * a.chord
+}
+
+// Writing size per stroke, from the moving bodies among its neighbours whose
+// baseline is near its own: the strokes of its row. The page height is
+// kept unless the row is at least half as large again, so a page of one
+// writing size reads as before. Smaller rows keep the page height: their
+// thresholds stay as loose as on the rest of the page.
+fn local_heights(nodes: &[Node], neighbours: &[Vec<usize>], height: f64) -> Vec<f64> {
+    nodes
+        .iter()
+        .zip(neighbours)
+        .enumerate()
+        .map(|(i, (&a, ids))| {
+            let row = std::iter::once(&i)
+                .chain(ids)
+                .map(|&j| nodes[j])
+                .filter(|b| moving(b) && (a.baseline - b.baseline).abs() <= 0.4 * a.h().min(b.h()))
+                .map(|b| b.h())
+                .collect::<Vec<_>>();
+            // The stroke itself and at least three others.
+            if row.len() < 3 {
+                return height;
+            }
+            let size = median(row).unwrap();
+            if size <= 1.5 * height {
+                height
+            } else {
+                size.min(3. * height)
+            }
+        })
+        .collect()
 }

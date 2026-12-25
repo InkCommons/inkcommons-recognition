@@ -56,7 +56,7 @@ cargo build --quiet --locked --target wasm32-unknown-unknown -p inkcommons-wasm 
 cargo run --quiet --locked -p inkcommons-wasm --example page_smoke |
   node crates/wasm/js/page-smoke.mjs target/wasm32-unknown-unknown/debug/inkcommons_wasm.wasm
 # Page analysis: the same layouts natively and in WebAssembly on the M5.2
-# pages, the sketch and the synthetic negatives (#322).
+# pages, the sketch, the synthetic negatives (#322) and the ruled pages (#323).
 page_probe=$(mktemp)
 cargo run --quiet --locked -p inkcommons-synth --example pages -- --probe >"$page_probe"
 PAGE_RUNS=1 node crates/wasm/js/pages.mjs target/wasm32-unknown-unknown/debug/inkcommons_wasm.wasm <"$page_probe"

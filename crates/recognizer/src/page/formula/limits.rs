@@ -184,6 +184,7 @@ mod tests {
             height: 10.,
             neighbours: vec![],
             overflow: false,
+            local: vec![10.; 10],
         };
         let mut groups = Groups::from([(0, vec![0, 2, 8, 9])]);
         recover(&g, &units, &indices, &[true], &mut groups);
