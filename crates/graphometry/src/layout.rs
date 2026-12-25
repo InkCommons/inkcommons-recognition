@@ -18,6 +18,7 @@
 //! Lengths are in x-heights. The frame is the page's: y down.
 use crate::engine::central;
 use crate::page::{frame, PageLine};
+use crate::style::LineStyle;
 use inkcommons_recognizer::{Ink, Stroke};
 use serde_json::Value;
 
@@ -315,9 +316,40 @@ pub fn shape_line(
     }
 }
 
+/// The line-scale part of `style` that lines already written do not have,
+/// so that the page measures as `style` rather than as the lines plus
+/// `style`. The engine's own baseline jitter already gives the lines word
+/// baseline offsets, some bow and some size change along the line:
+///
+/// - spreads add in quadrature, so the word offset spread applied is
+///   `sqrt(max(0, target² − own²))`;
+/// - levels add, so the bow and the size change applied are the target less
+///   the lines' own median.
+///
+/// Only measured values are netted: a default (see [LayoutStyle::defaults])
+/// adds nothing and leaves the engine's own jitter as it is. `own` are the
+/// measures of the lines as written; without any, `style` is returned
+/// unchanged. Page-scale values are placed by [write_page] alone and stay
+/// as they are.
+pub fn net_of(style: &LayoutStyle, own: &[LineStyle]) -> LayoutStyle {
+    let level = |f: fn(&LineStyle) -> Option<f64>| median(own.iter().filter_map(f).collect());
+    let mut out = style.clone();
+    let measured = |key: &str| !style.is_default(key);
+    if let Some(sd) = level(|l| l.word_offset_sd).filter(|_| measured("word_offset_sd")) {
+        out.word_offset_sd = (style.word_offset_sd.powi(2) - sd.powi(2)).max(0.0).sqrt();
+    }
+    if let Some(bow) = level(|l| l.baseline_bow).filter(|_| measured("baseline_bow")) {
+        out.baseline_bow = style.baseline_bow - bow;
+    }
+    if let Some(slope) = level(|l| l.size_slope).filter(|_| measured("size_along_line")) {
+        out.size_along_line = style.size_along_line - slope;
+    }
+    out
+}
+
 /// Lines written by the engine (each with a character index per point into
-/// its own text) laid out as one page with `style`: each line shaped
-/// ([shape_line]), scaled and moved to its [Placement], and its times
+/// its own text) laid out as one page with `style`, net of what the lines
+/// already have ([net_of]): each line shaped ([shape_line]), scaled and moved to its [Placement], and its times
 /// shifted after the previous line with a [LINE_PAUSE_MS] pause. Returns the
 /// page's ink, a character index per point into the lines joined with `\n`,
 /// and that text. Spacing and margins are in the page's x-height (the median
@@ -328,14 +360,15 @@ pub fn write_page(
     style: &LayoutStyle,
     seed: u64,
 ) -> (Ink, Vec<Vec<u32>>, String) {
-    let frames: Vec<Option<(f64, f64, f64)>> = lines
+    let measured: Vec<_> = lines
         .iter()
-        .map(|(ink, letters, text)| {
-            frame(ink, letters, text)
-                .ok()
-                .flatten()
-                .map(|f| (f.x_height, f.base, f.start))
-        })
+        .map(|(ink, letters, text)| frame(ink, letters, text).ok().flatten())
+        .collect();
+    let own: Vec<LineStyle> = measured.iter().flatten().map(|f| f.style.clone()).collect();
+    let shaped = net_of(style, &own);
+    let frames: Vec<Option<(f64, f64, f64)>> = measured
+        .iter()
+        .map(|f| f.as_ref().map(|f| (f.x_height, f.base, f.start)))
         .collect();
     let x_height = median(frames.iter().flatten().map(|f| f.0).collect()).unwrap_or(1.0);
     let place = placements(style, lines.len(), seed);
@@ -363,7 +396,7 @@ pub fn write_page(
             line_text,
             base,
             xh,
-            style,
+            &shaped,
             seed.wrapping_add(k as u64 * 7919),
         );
         let p = place[k];

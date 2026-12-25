@@ -22,9 +22,14 @@ const LINES: [&str; 5] = [
 
 /// School-hand lines, one engine seed each, flat and at one size.
 fn lines(seed: u64) -> Vec<PageLine> {
+    lines_with(seed, 0.0)
+}
+
+/// School-hand lines with the engine's own jitter (`variation`).
+fn lines_with(seed: u64, variation: f64) -> Vec<PageLine> {
     let features = FrenchHand::Traditionnelle.school_features().unwrap();
     let pen = CursiveOptions {
-        variation: 0.0,
+        variation,
         ..features.pen()
     };
     LINES
@@ -290,4 +295,104 @@ fn pages_drawn_from_a_population_vary_like_its_writers() {
     // A population of four writers has nothing `ok` to draw from.
     let four = pool(&refs[..4], "2026-12").unwrap().profile;
     assert!(LayoutStyle::draw(&four, 7).is_default("line_spacing"));
+}
+
+/// Line-scale measures of written pages, median over their lines.
+fn line_scale(pages: &[(inkcommons_recognizer::Ink, Vec<Vec<u32>>, String)]) -> (f64, f64, f64) {
+    let all: Vec<LineStyle> = pages
+        .iter()
+        .flat_map(|(ink, letters, text)| split_lines(ink, letters, text))
+        .map(|(ink, letters, text)| {
+            measure_line(&AlignedLine {
+                ink: &ink,
+                letters: &letters,
+                text: &text,
+            })
+            .unwrap()
+        })
+        .collect();
+    let m = |f: fn(&LineStyle) -> Option<f64>| median(all.iter().filter_map(f).collect());
+    (
+        m(|l| l.word_offset_sd),
+        m(|l| l.baseline_bow),
+        m(|l| l.size_slope),
+    )
+}
+
+#[test]
+fn a_near_flat_writer_is_not_overshot_by_the_engine_jitter() {
+    let seeds = 40..46;
+    // The engine's own jitter alone, laid out flat.
+    let own: Vec<_> = seeds
+        .clone()
+        .map(|seed| write_page(&lines_with(seed, 1.0), &LayoutStyle::default(), seed))
+        .collect();
+    let (own_sd, own_bow, own_size) = line_scale(&own);
+    // A writer flatter than the engine's jitter, and one beyond it.
+    for target in [0.6 * own_sd, 2.5 * own_sd] {
+        let writer = LayoutStyle {
+            word_offset_sd: target,
+            baseline_bow: 0.01,
+            size_along_line: -0.0005,
+            defaults: Vec::new(),
+            ..LayoutStyle::default()
+        };
+        let pages: Vec<_> = seeds
+            .clone()
+            .map(|seed| write_page(&lines_with(seed, 1.0), &writer, seed))
+            .collect();
+        let (sd, bow, size) = line_scale(&pages);
+        eprintln!(
+            "engine own: sd {own_sd:.4} bow {own_bow:.4} size {own_size:.5}; \
+             target sd {target:.4}: measured sd {sd:.4} bow {bow:.4} size {size:.5}"
+        );
+        // Never above what was asked, beyond the measurement noise.
+        let floor = own_sd.max(target);
+        close("word_offset_sd", sd, floor, 0.012);
+        // Large word offsets blur the bow fit of a line; the levels are
+        // checked on the near-flat writer.
+        if target < own_sd {
+            close("baseline_bow", bow, writer.baseline_bow, 0.02);
+            close("size_along_line", size, writer.size_along_line, 0.001);
+        }
+    }
+}
+
+#[test]
+fn net_of_subtracts_what_the_lines_already_have() {
+    use inkcommons_graphometry::layout::net_of;
+    let own = LineStyle {
+        word_offset_sd: Some(0.04),
+        baseline_bow: Some(-0.01),
+        size_slope: Some(0.002),
+        ..LineStyle::default()
+    };
+    let target = LayoutStyle {
+        word_offset_sd: 0.05,
+        baseline_bow: 0.01,
+        size_along_line: -0.0006,
+        line_spacing: 5.0,
+        defaults: Vec::new(),
+        ..LayoutStyle::default()
+    };
+    let net = net_of(&target, std::slice::from_ref(&own));
+    close("quadrature", net.word_offset_sd, 0.03, 1e-9);
+    close("bow", net.baseline_bow, 0.02, 1e-9);
+    close("size", net.size_along_line, -0.0026, 1e-9);
+    assert_eq!(net.line_spacing, 5.0);
+    assert_eq!(net.defaults, target.defaults);
+    // Flatter than the lines: nothing more is added.
+    let flat = LayoutStyle {
+        word_offset_sd: 0.02,
+        ..target.clone()
+    };
+    assert_eq!(
+        net_of(&flat, std::slice::from_ref(&own)).word_offset_sd,
+        0.0
+    );
+    // No measured line: unchanged.
+    assert_eq!(net_of(&target, &[]), target);
+    // Defaults add nothing: the engine keeps its own jitter.
+    let neutral = LayoutStyle::default();
+    assert_eq!(net_of(&neutral, std::slice::from_ref(&own)), neutral);
 }

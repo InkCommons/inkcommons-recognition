@@ -158,7 +158,10 @@ each line's alignment back into the whole text.
 a `layout::LayoutStyle`, from a profile (`from_profile`) or drawn per page
 from a population (`draw`, from the between-writer distribution). Values
 the profile does not measure keep neutral defaults (four x-heights between
-flat lines) and are listed in `defaults`. A layout written and measured
+flat lines) and are listed in `defaults`. Engine lines carry their own
+baseline jitter, so `write_page` applies a measured value net of what the
+lines already have (`layout::net_of`): the word baseline spread in
+quadrature, the bow and the size change along the line as a difference. A layout written and measured
 again comes back within 0.1 x-height for spacing and bow, 0.06 for margin
 drift and 0.008 per line for size drift (`tests/layout.rs`).
 

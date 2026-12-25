@@ -17,6 +17,12 @@ SPDX-License-Identifier: MIT
 
 ### Added
 
+- `layout::net_of`: `write_page` applies only the line-scale layout the
+  engine lines do not already have. The word baseline spread combines in
+  quadrature with the lines' own (`sqrt(max(0, target² − own²))`); the bow
+  and the size change along the line are the target less the lines' own
+  median. Defaults add nothing. A writer flatter than the engine's jitter
+  is no longer overshot.
 - `layout`: `LayoutStyle` from a profile's `layout` (or drawn per page from
   a population's between-writer distribution), with neutral defaults named
   in `defaults`, and `write_page`, which lays engine lines out as a page:
