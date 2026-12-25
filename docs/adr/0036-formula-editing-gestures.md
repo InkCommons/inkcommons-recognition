@@ -1,7 +1,8 @@
 # 0036 · Editing gestures on formula ink: delete, insert, modify
 
-- Status: proposed
+- Status: accepted (2026-12-25, maintainer decision)
 - Date: 2026-12-19
+- Implementation: [#377](https://github.com/InkCommons/inkcommons-recognition/issues/377) (not started on main)
 - Task: Formula demo, part C (maintainer's request: "les gestes d'édition
   permettent de supprimer / insérer / modifier")
 
