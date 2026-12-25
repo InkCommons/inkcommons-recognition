@@ -269,19 +269,46 @@ enum Turn {
     None,
 }
 
+/// Smallest prominence of a landmark, in x-heights.
+const LANDMARK_PROMINENCE: f64 = 0.1;
+
 /// The tops and bottoms of a path (local extrema of y, plateaus included),
-/// ends excluded.
+/// ends excluded, that stand at least [`LANDMARK_PROMINENCE`] above (below)
+/// the path on both sides before it climbs higher (sinks lower) or ends. A
+/// wobble of the barycentre is not a landmark: taking each instance's
+/// extreme point there would deepen the wobble at each iteration.
 fn turns(path: &[P]) -> Vec<Turn> {
+    let ys: Vec<f64> = path.iter().map(|p| p.1).collect();
+    // How far the path drops from `j` on one side before it passes y[j],
+    // with `sign` 1 for a top and -1 for a bottom.
+    let drop = |j: usize, side: &mut dyn Iterator<Item = usize>, sign: f64| -> f64 {
+        let mut deepest: f64 = 0.0;
+        for i in side {
+            let d = sign * (ys[j] - ys[i]);
+            if d < 0.0 {
+                break;
+            }
+            deepest = deepest.max(d);
+        }
+        deepest
+    };
     (0..path.len())
         .map(|j| {
             if j == 0 || j + 1 == path.len() {
                 return Turn::None;
             }
-            let (a, y, b) = (path[j - 1].1, path[j].1, path[j + 1].1);
-            if y >= a && y >= b && (y > a || y > b) {
-                Turn::Top
+            let (a, y, b) = (ys[j - 1], ys[j], ys[j + 1]);
+            let (turn, sign) = if y >= a && y >= b && (y > a || y > b) {
+                (Turn::Top, 1.0)
             } else if y <= a && y <= b && (y < a || y < b) {
-                Turn::Bottom
+                (Turn::Bottom, -1.0)
+            } else {
+                return Turn::None;
+            };
+            let left = drop(j, &mut (0..j).rev(), sign);
+            let right = drop(j, &mut (j + 1..path.len()), sign);
+            if left.min(right) >= LANDMARK_PROMINENCE {
+                turn
             } else {
                 Turn::None
             }
@@ -1646,6 +1673,17 @@ pub fn build(samples: &[Sample<'_>], counts: &InputCounts, opts: &Options) -> Va
         "samples",
         pick(&|s| s.strokes_per_word),
         no_align,
+        None,
+        &mut rng,
+    );
+    put(
+        "stroke.tremor",
+        "stroke",
+        "continuous",
+        "ratio",
+        "samples",
+        pick(&|s| s.tremor),
+        None,
         None,
         &mut rng,
     );

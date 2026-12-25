@@ -180,8 +180,39 @@ fn point(v: &Value) -> Option<(f64, f64)> {
 /// Largest mode variance the engine accepts (`ShapeModel` validity).
 pub const MAX_MODE_VARIANCE: f64 = 4.0;
 
-/// The engine's shape model of a profile shape with status ok; mode
-/// variances are clamped to [MAX_MODE_VARIANCE].
+/// Largest standard deviation of one mode per point, in x-heights: a mode's
+/// variance is capped at this squared times the number of points (mode
+/// vectors have unit length). Wider modes are mostly alignment noise; at the
+/// engine's 2.5 sigma clamp they would throw a stroke (an accent, a returned
+/// stem) far from its place.
+pub const MAX_MODE_SD: f64 = 0.15;
+
+/// Savitzky-Golay smoothing (5 points, quadratic) of a polyline, ends kept:
+/// takes out point-to-point wobble and keeps arches and turns.
+pub fn smooth(points: &[(f64, f64)]) -> Vec<(f64, f64)> {
+    let n = points.len();
+    if n < 5 {
+        return points.to_vec();
+    }
+    const W: [f64; 5] = [-3.0, 12.0, 17.0, 12.0, -3.0];
+    (0..n)
+        .map(|i| {
+            if i < 2 || i + 2 >= n {
+                return points[i];
+            }
+            let (mut x, mut y) = (0.0, 0.0);
+            for (k, w) in W.iter().enumerate() {
+                x += w * points[i + k - 2].0;
+                y += w * points[i + k - 2].1;
+            }
+            (x / 35.0, y / 35.0)
+        })
+        .collect()
+}
+
+/// The engine's shape model of a profile shape with status ok. The mean and
+/// the mode vectors are smoothed ([`smooth`]); mode variances are capped at
+/// [`MAX_MODE_SD`] per point and clamped to [`MAX_MODE_VARIANCE`].
 pub fn shape_model(shape: &Value) -> Option<ShapeModel> {
     if shape["status"] != "ok" {
         return None;
@@ -191,28 +222,32 @@ pub fn shape_model(shape: &Value) -> Option<ShapeModel> {
         .iter()
         .map(point)
         .collect::<Option<_>>()?;
+    let cap = (MAX_MODE_SD * MAX_MODE_SD * mean.len() as f64).min(MAX_MODE_VARIANCE);
     let modes = shape["modes"]
         .as_array()
         .map(|modes| {
             modes
                 .iter()
                 .map(|m| {
+                    let vector: Vec<(f64, f64)> = m["vector"]
+                        .as_array()?
+                        .iter()
+                        .map(point)
+                        .collect::<Option<_>>()?;
                     Some(Mode {
-                        // The engine takes at most this variance per mode: a
-                        // wider mode is kept at the limit rather than losing
+                        // A wider mode is kept at the cap rather than losing
                         // the writer's letter to the school glyph.
-                        variance: m["variance"].as_f64()?.clamp(0.0, MAX_MODE_VARIANCE),
-                        vector: m["vector"]
-                            .as_array()?
-                            .iter()
-                            .map(point)
-                            .collect::<Option<_>>()?,
+                        variance: m["variance"].as_f64()?.clamp(0.0, cap),
+                        vector: smooth(&vector),
                     })
                 })
                 .collect::<Option<Vec<_>>>()
         })
         .unwrap_or(Some(Vec::new()))?;
-    Some(ShapeModel { mean, modes })
+    Some(ShapeModel {
+        mean: smooth(&mean),
+        modes,
+    })
 }
 
 /// Whether the engine accepts a style built from these parts.

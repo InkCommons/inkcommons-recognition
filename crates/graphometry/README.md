@@ -196,7 +196,34 @@ Letter shapes are robust to the alignment's boundary noise:
   and the modes, so arches, cusps and turns line up instead of averaging
   out. At the barycentre's tops and bottoms each instance gives its extreme
   matched point, not their mean, so a cusp (the top of an i) keeps its
-  height.
+  height. Only tops and bottoms that stand 0.1 x-height above (below) the
+  path on both sides count: at a small wobble of the barycentre, extreme
+  points would deepen the wobble at each iteration, and a writer's tremor
+  or capture noise would come out as a zigzag mean.
+
+The engine's shape models (`engine::shape_model`) smooth the mean and the
+mode vectors (Savitzky-Golay, five points, quadratic, ends kept) and cap
+each mode at 0.15 x-height of standard deviation per point
+(`engine::MAX_MODE_SD`): a wider mode is mostly alignment noise, and at the
+engine's 2.5 sigma clamp it would throw a stroke (an accent, a returned
+stem) far from its place.
+
+`stroke.tremor` (`style::tremor`) measures micro-tremor: per stroke at least
+one x-height long, its path length over the length of the same path
+smoothed with a Gaussian of 0.08 x-height of arc length, minus one, after
+resampling every 0.02 x-height; the median over a line's strokes. The
+preview shows it for the generated ink against the profile's, with the
+generated connection rate against the profile's, overall and for the most
+frequent bigrams of the text (`coherence.tremor`, `coherence.connection`).
+
+On synthetic writers (`tests/regenerate.rs`): a hand tremor of 0.04 body
+heights adds 2 tops or bottoms over 17 letter means (23 before the
+prominence rule); a school writer regenerated from its profile keeps its
+tremor (0.0455 against 0.0426); a writer who joins 0.88 of the boundaries,
+with a d whose stem is a second stroke, is regenerated at 0.90 and joins
+after 0.97 of its d (0.61 and none with the engine before it joined from a
+returned stem); accents from 1.8 to 2.5 body heights come back from 1.82
+to 2.48, 0.70 long (0.73 written), at their place within 0.03.
 
 On synthetic cursive with boundaries moved by up to 0.9 x-height of arc
 length, the mean n, m, u and e stay within 0.035 x-height (DTW) of the clean

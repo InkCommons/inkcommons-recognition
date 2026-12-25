@@ -10,7 +10,8 @@
 //! consecutive letters are counted. Marks (dots, bars, accents: the short
 //! extra runs of a letter) are left out, and so is the neighbourhood of the
 //! point where the pen goes on from one letter into the next, where joined
-//! letters touch by design.
+//! letters touch by design. The line's stroke tremor and its letter
+//! boundaries (joined or lifted) are kept for comparison with a profile.
 use std::collections::BTreeSet;
 
 use crate::style::{measure_line, AlignedLine, StyleError};
@@ -52,6 +53,13 @@ pub struct Coherence {
     /// Character index, expected and found arch count of each m or n whose
     /// arches do not match (n has 2, m has 3).
     pub arch_mismatches: Vec<(usize, usize, usize)>,
+    /// Stroke tremor of the line ([`crate::style::tremor`], median over
+    /// its longer strokes).
+    pub tremor: Option<f64>,
+    /// Each boundary between two consecutive letters of a word, as in the
+    /// profile's joins: the two letters and whether one stroke goes on from
+    /// the first into the second.
+    pub boundaries: Vec<(char, char, bool)>,
 }
 
 /// Arches of a path in the line frame (y up, x-heights): climbs above 0.65
@@ -220,6 +228,18 @@ pub fn measure(line: &AlignedLine<'_>) -> Result<Coherence, StyleError> {
             }
         }
     }
+    let mut boundaries = Vec::new();
+    for i in 0..chars.len().saturating_sub(1) {
+        let (a, b) = (chars[i], chars[i + 1]);
+        if !a.is_alphabetic() || !b.is_alphabetic() {
+            continue;
+        }
+        let joined = line.letters.iter().any(|l| {
+            l.windows(2)
+                .any(|w| w[0] as usize == i && w[1] as usize == i + 1)
+        });
+        boundaries.push((a, b, joined));
+    }
     let pairs = overlaps.len();
     let piled: Vec<(usize, f64)> = overlaps
         .iter()
@@ -241,5 +261,7 @@ pub fn measure(line: &AlignedLine<'_>) -> Result<Coherence, StyleError> {
         descender_ratio: style.descender_ratio,
         arch_letters,
         arch_mismatches,
+        tremor: style.tremor,
+        boundaries,
     })
 }

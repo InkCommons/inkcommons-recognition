@@ -328,6 +328,22 @@ fn the_preview_carries_coherence_measures_against_the_profile() {
         c["overlap"]["pairs"].as_u64().unwrap(),
     );
     assert!(pairs > 100 && piled * 20 <= pairs, "{c}");
+    // Tremor and connection rates, generated against the profile's, with
+    // the most frequent bigrams the profile has its own entry for.
+    let tremor = c["tremor"]["generated"].as_f64().unwrap();
+    assert!(
+        tremor < c["tremor"]["profile"].as_f64().unwrap() + 0.02,
+        "{c}"
+    );
+    let rate = c["connection"]["generated"].as_f64().unwrap();
+    let target = c["connection"]["profile"].as_f64().unwrap();
+    assert!((rate - target).abs() < 0.2, "{c}");
+    let bigrams = c["connection"]["pairs"].as_array().unwrap();
+    assert!(!bigrams.is_empty() && bigrams.len() <= 6, "{c}");
+    for b in bigrams {
+        assert_eq!(b["pair"].as_str().unwrap().chars().count(), 2, "{b}");
+        assert!(b["n"].as_u64().unwrap() > 0 && b["profile"].is_f64() && b["generated"].is_f64());
+    }
     assert!(c["x_height_cv"].as_f64().unwrap() < 0.15, "{c}");
     assert_eq!(c["arches"]["mismatched"], 0, "{c}");
 }

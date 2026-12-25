@@ -21,6 +21,7 @@ use inkcommons_graphometry::style::{measure_line, LineStyle};
 use inkcommons_recognizer::CtcRecognizer;
 use inkcommons_recognizer::Ink;
 use serde_json::{json, Value};
+use std::collections::BTreeMap;
 
 /// Lower case, accents removed, for comparing words.
 fn fold(text: &str) -> String {
@@ -239,7 +240,7 @@ fn render(
         page.push((ink.clone(), letters.clone(), line.clone()));
         parts.push((i, line, ink, letters));
     }
-    let coherence = coherence(&parts, measure, reader);
+    let coherence = coherence(&parts, measure, profile, reader);
     let written: Vec<Line> = parts
         .iter()
         .map(|(_, line, ink, letters)| (line.clone(), ink.clone(), letters.clone()))
@@ -507,12 +508,18 @@ fn edits(a: &str, b: &str) -> usize {
     row[b.len()]
 }
 
+/// Bigrams compared for their connection rate in a preview: the most
+/// frequent in the generated text that the profile has its own entry for.
+pub const CONNECTION_PAIRS: usize = 6;
+
 /// Coherence of the generated lines (graphometry `coherence`), against the
-/// profile's ascender and descender ratios, and the read-back of the first
-/// lines by the line model.
+/// profile's ascender and descender ratios, stroke tremor and connection
+/// rates (overall and for the most frequent bigrams), and the read-back of
+/// the first lines by the line model.
 fn coherence(
     parts: &[(usize, String, Ink, Vec<Vec<u32>>)],
     measure: impl Fn(&str) -> Option<f64>,
+    profile: Option<&Value>,
     reader: Option<&CtcRecognizer>,
 ) -> Value {
     let measured: Vec<Coherence> = parts
@@ -557,6 +564,55 @@ fn coherence(
             "letters": measured.iter().map(|c| c.arch_letters).sum::<usize>(),
             "mismatched": measured.iter().map(|c| c.arch_mismatches.len()).sum::<usize>(),
         },
+        "tremor": {
+            "generated": round3(median(measured.iter().filter_map(|c| c.tremor).collect())),
+            "profile": round3(measure("stroke.tremor")),
+        },
+        "connection": connection(&measured, parts, &measure, profile),
         "read_back": read_back,
+    })
+}
+
+/// Generated connection rate against the profile's: per line as
+/// `stroke.connection_rate`, and per bigram as the profile's joins.
+fn connection(
+    measured: &[Coherence],
+    parts: &[(usize, String, Ink, Vec<Vec<u32>>)],
+    measure: &impl Fn(&str) -> Option<f64>,
+    profile: Option<&Value>,
+) -> Value {
+    let rates: Vec<f64> = parts
+        .iter()
+        .filter_map(|(_, text, ink, letters)| {
+            measure_line(&AlignedLine { ink, letters, text })
+                .ok()
+                .and_then(|s| s.connection_rate)
+        })
+        .collect();
+    let mut tally: BTreeMap<String, (usize, usize)> = BTreeMap::new();
+    for (a, b, joined) in measured.iter().flat_map(|c| c.boundaries.iter()) {
+        let e = tally.entry(format!("{a}{b}")).or_default();
+        e.0 += 1;
+        e.1 += usize::from(*joined);
+    }
+    let joins = profile.map(|p| &p["joins"]);
+    let mut pairs: Vec<(String, usize, usize, f64, u64)> = tally
+        .into_iter()
+        .filter_map(|(pair, (n, joined))| {
+            let entry = &joins?[pair.as_str()];
+            let p = central(&entry["p_connect"])?;
+            Some((pair, n, joined, p, entry["n"].as_u64().unwrap_or(0)))
+        })
+        .collect();
+    pairs.sort_by(|a, b| b.1.cmp(&a.1).then(b.4.cmp(&a.4)).then(a.0.cmp(&b.0)));
+    pairs.truncate(CONNECTION_PAIRS);
+    json!({
+        "generated": round3(median(rates)),
+        "profile": round3(measure("stroke.connection_rate")),
+        "pairs": pairs.into_iter().map(|(pair, n, joined, p, profile_n)| json!({
+            "pair": pair, "n": n,
+            "generated": round3(Some(joined as f64 / n as f64)),
+            "profile": round3(Some(p)), "profile_n": profile_n,
+        })).collect::<Vec<_>>(),
     })
 }
