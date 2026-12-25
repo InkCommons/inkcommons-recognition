@@ -14,7 +14,9 @@ pub mod formula;
 pub mod graphometry;
 pub mod ingest;
 pub mod models;
-pub mod population;
+/// Population profiles live in `inkcommons_graphometry`, so that the C
+/// interface can pool them too.
+pub use inkcommons_graphometry::population;
 pub mod raw;
 pub mod registry;
 pub mod server;

@@ -186,6 +186,7 @@ dependencies = [
  "hex",
  "inkcommons-cursive",
  "inkcommons-gesture",
+ "inkcommons-graphometry",
  "inkcommons-inkml",
  "inkcommons-math",
  "inkcommons-recognizer",

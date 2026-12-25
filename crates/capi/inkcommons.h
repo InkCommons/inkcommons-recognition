@@ -53,7 +53,8 @@ int32_t inkcommons_analyze_page(const InkcommonsEngine *engine,
                                 const uint8_t *request, size_t request_len,
                                 uint8_t **reply, size_t *reply_len);
 
-/* Synthetic ink from a hand of the Cursive engine, any text length: one
+/* Synthetic ink from a hand of the Cursive engine, or from a style profile
+ * fitted to the engine ("profile" in place of "hand"), any text length: one
  * InkCommons InkML profile v1 document with per-letter truth spans. Added
  * in ABI version 1 after the first functions: look the symbol up before
  * use. engine may be null. */
@@ -69,6 +70,22 @@ int32_t inkcommons_synthesize(const InkcommonsEngine *engine,
 int32_t inkcommons_compare_gesture(const InkcommonsEngine *engine,
                                    const uint8_t *request, size_t request_len,
                                    uint8_t **reply, size_t *reply_len);
+
+/* The style profile v1 of one writer (schema/style-profile.v1.json), from
+ * samples of ink and text: each text is aligned to its ink with the
+ * engine's text model. A profile is personal data. Added in ABI version 1
+ * after the first functions: look the symbol up before use. */
+int32_t inkcommons_style_profile(const InkcommonsEngine *engine,
+                                 const uint8_t *request, size_t request_len,
+                                 uint8_t **reply, size_t *reply_len);
+
+/* Pool individual style profiles into a population profile, with its
+ * export from 5 writers and per-measure comparisons of writers with it.
+ * engine may be null. Added in ABI version 1 after the first functions:
+ * look the symbol up before use. */
+int32_t inkcommons_style_population(const InkcommonsEngine *engine,
+                                    const uint8_t *request, size_t request_len,
+                                    uint8_t **reply, size_t *reply_len);
 
 /* Pass NULL or an engine exactly once, after its last call. */
 void inkcommons_engine_free(InkcommonsEngine *engine);
