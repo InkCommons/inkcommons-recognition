@@ -78,7 +78,7 @@ node crates/wasm/js/school-replay-test.mjs target/wasm "$synth_dir/school"
 cargo run --quiet --locked -p inkcommons-synth -- --config data/synth/default.toml \
   --texts data/texts.toml --out "$synth_dir/corpus" --limit 20
 test -s "$synth_dir/corpus/manifest.json"
-# TTA (ADR 0051): inkrec batch --tta and the Wasm option on synthetic lines,
+# TTA (ADR 0053): inkrec batch --tta and the Wasm option on synthetic lines,
 # with the seeded smoke model.
 cargo run --quiet --locked -p inkcommons-wasm --example smoke > "$synth_dir/smoke.json"
 node crates/wasm/js/tta-parity.mjs --model "$synth_dir/smoke.json" "$synth_dir/tiny"

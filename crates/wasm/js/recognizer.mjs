@@ -46,7 +46,7 @@ function channels({ x, y, t, pressure }) {
 
 export const OUTPUT_TYPES = Object.freeze(['auto', 'text', 'number', 'alphanumeric', 'inline-math']);
 
-// Test-time augmentation of the final reading (ADR 0051): off, or 3 or 5
+// Test-time augmentation of the final reading (ADR 0053): off, or 3 or 5
 // readings of the line pooled. Previews never use it.
 function ttaOption(tta) {
     if (tta === undefined || tta === null || tta === 'off') return undefined;

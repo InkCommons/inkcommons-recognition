@@ -324,7 +324,7 @@ fn main() -> ExitCode {
              inkrec math-prior <corpus[,corpus...]> <split> <out.tsv> [--exclude-held-out | --exclude-held-out-and-diagnostic]\n\
              inkrec batch <model.safetensors> <corpus> <split> <out> \
              [--mark-order off|strokes|split] [--compare-bowls] [--school-order | --letter-order] [--output-type TYPE] [--numeric-log-prob LOGP] [--symbol-lm prose:DIR|FILE ORDER WEIGHT WORD_BONUS CHAR_BONUS class|plain] [--tta default|5|3|stretch:F,shear:F,... [--tta-pool N]] [--open-lexicon DIR PENALTY] [--beam WIDTH [--lm DIR ORDER WEIGHT WORD_BONUS [CHAR_BONUS] | --lexicon DIR COST]]\n\
-             (--tta: test-time augmentation, about 5x slower with default or 5 and 3x with 3 (ADR 0051); --open-lexicon: --output-type text only)\n\
+             (--tta: test-time augmentation, about 5x slower with default or 5 and 3x with 3 (ADR 0053); --open-lexicon: --output-type text only)\n\
              inkrec score <references.tsv> <hypotheses.tsv> [--per-sample]\n\
              inkrec score-lines <refs.tsv> <hypotheses.tsv> [--per-sample]\n\
              inkrec multiline-recognize <corpus> <out> [--split valid|test] [--allow-test] [--model model.safetensors] \

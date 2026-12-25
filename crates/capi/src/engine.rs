@@ -212,7 +212,7 @@ pub struct TextRequest {
     lm_weight: Option<f32>,
     word_bonus: Option<f32>,
     char_bonus: Option<f32>,
-    /// Test-time augmentation (ADR 0051): `{"variants": 1 | 3 | 5}`, off
+    /// Test-time augmentation (ADR 0053): `{"variants": 1 | 3 | 5}`, off
     /// when absent.
     tta: Option<Tta>,
 }

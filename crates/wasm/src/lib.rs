@@ -44,7 +44,7 @@ struct Request {
     char_bonus: Option<f32>,
     mark_order: Option<MarkOrder>,
     output_type: Option<OutputType>,
-    /// Test-time augmentation of the final reading (ADR 0051):
+    /// Test-time augmentation of the final reading (ADR 0053):
     /// `{"variants": 1 | 3 | 5}`, off when absent. Previews ignore it.
     tta: Option<Tta>,
 }

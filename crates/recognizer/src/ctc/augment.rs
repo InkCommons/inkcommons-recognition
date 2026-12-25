@@ -8,7 +8,7 @@
 //!
 //! This is the one implementation of TTA. The evaluation kit (`inkrec
 //! --tta`), the WebAssembly package and the C interface all call it, so
-//! measured and shipped readings cannot drift (ADR 0051).
+//! measured and shipped readings cannot drift (ADR 0053).
 
 use super::{CtcRecognizer, EncodedLine};
 use crate::decode::BeamOptions;
@@ -18,7 +18,7 @@ use crate::{Error, Ink, Options, Recognition};
 /// default, exploration report of 2026-12-19).
 pub const TTA_POOL: usize = 4;
 
-/// The test-time augmentation presets of the product (ADR 0051): how many
+/// The test-time augmentation presets of the product (ADR 0053): how many
 /// readings of a line are pooled, the plain one included. Only for the
 /// final reading of a line, never for live previews.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

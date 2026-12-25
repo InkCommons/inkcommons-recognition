@@ -196,7 +196,7 @@ inkrec batch MODEL.safetensors CORPUS valid OUT --output-type text \
   shear +0.15 and −0.15). `--tta 5` is the same list and `--tta 3` keeps
   the two shears: they are the product presets `Tta::Five` and
   `Tta::Three` of the WebAssembly and C option `tta: {variants}`
-  ([ADR 0051](adr/0051-final-reading-tta.md)). `--tta stretch:F,shear:F,...`
+  ([ADR 0053](adr/0053-final-reading-tta.md)). `--tta stretch:F,shear:F,...`
   gives another list. Each reading keeps `--tta-pool N` candidates (default 4). Every
   text found is scored by its mean CTC log likelihood over all readings
   plus the decoder's language terms, and the best one is returned, with

@@ -220,7 +220,7 @@ export interface SessionOptions {
      */
     outputType?: OutputType;
     /**
-     * Test-time augmentation of the final reading (ADR 0051), off by default:
+     * Test-time augmentation of the final reading (ADR 0053), off by default:
      * pool 3 readings (the ink and two shears) or 5 (also two stretches).
      * Takes about 3 or 5 times as long as a plain reading. Session previews
      * never use it, and `debug` rejects it.

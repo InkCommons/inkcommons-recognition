@@ -1,4 +1,4 @@
-// Test-time augmentation of the final reading (ADR 0051): the Wasm option
+// Test-time augmentation of the final reading (ADR 0053): the Wasm option
 // equals the evaluation kit's call (`inkrec batch --tta 3|5`) computed
 // natively, sessions apply it only when finishing, and bad values reject.
 import assert from 'node:assert/strict';

@@ -137,7 +137,7 @@ the text with the best mean CTC log likelihood over all readings plus the
 language terms. `{ variants: 3 }` uses the plain ink and the two shears.
 Candidates, spans and scores come from the reading that proposed the text;
 the first candidate takes at least that reading's top score. It is the
-same code as `inkrec batch --tta 5` and `--tta 3` ([ADR 0051](../../docs/adr/0051-final-reading-tta.md)),
+same code as `inkrec batch --tta 5` and `--tta 3` ([ADR 0053](../../docs/adr/0053-final-reading-tta.md)),
 so a figure measured with the evaluation kit is what the module returns.
 
 Use it for the final reading of a line only: it costs one more encoding

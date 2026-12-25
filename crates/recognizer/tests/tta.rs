@@ -1,4 +1,4 @@
-//! Test-time augmentation presets (ADR 0051): one implementation for the
+//! Test-time augmentation presets (ADR 0053): one implementation for the
 //! evaluation kit, batch requests and the final reading of a session.
 use inkcommons_recognizer::decode::BeamOptions;
 use inkcommons_recognizer::marks::MarkOrder;

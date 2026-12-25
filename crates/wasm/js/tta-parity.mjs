@@ -1,4 +1,4 @@
-// The Wasm `tta` option against the evaluation kit (ADR 0051): every line
+// The Wasm `tta` option against the evaluation kit (ADR 0053): every line
 // that `inkrec batch ... --tta N --beam 16` read must get the same best text
 // from `recognizeInkML` with `{ tta: { variants: N } }`.
 // usage: node tta-parity.mjs PACKAGE MODEL_DIR CORPUS_DIR BATCH_OUT:N...

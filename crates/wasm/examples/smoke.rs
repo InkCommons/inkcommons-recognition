@@ -131,7 +131,7 @@ fn main() {
         math.insert(output_type.name().into(), json!(read));
     }
     // Test-time augmentation through the evaluation kit's call (`inkrec
-    // batch --tta 5|3`, ADR 0051), without and with the LM.
+    // batch --tta 5|3`, ADR 0053), without and with the LM.
     let mut tta = serde_json::Map::new();
     for spec in ["3", "5"] {
         let list = Augment::parse_list(spec).unwrap();

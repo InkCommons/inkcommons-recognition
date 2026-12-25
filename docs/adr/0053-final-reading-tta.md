@@ -1,4 +1,4 @@
-# 0051 · Test-time augmentation of the final reading
+# 0053 · Test-time augmentation of the final reading
 
 - Status: proposed
 - Date: 2026-12-25

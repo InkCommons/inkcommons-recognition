@@ -5,7 +5,7 @@
 //! Every mode of the benchmark is read natively: `beam` and `greedy` as in
 //! M3.3 (no LM), and with `--lm` the shipped decoder (`lm`, the Wasm
 //! defaults with `LM_DIRECTORY/{fr,en}-4.lm`) and its final-reading TTA
-//! presets (`lm_tta3`, `lm_tta5`, ADR 0051). Without `--lm` the presets
+//! presets (`lm_tta3`, `lm_tta5`, ADR 0053). Without `--lm` the presets
 //! are `tta3` and `tta5` on the plain beam. `--time` adds native warm
 //! timings with the warm-up and repeats of `bench.mjs`.
 use inkcommons_recognizer::decode::{BeamOptions, LanguageModel};

@@ -47,7 +47,7 @@ bonus 1.5 and character bonus 1.0; `inline-math` and `alphanumeric` use the
 maths LM if one is loaded. `tta: {"variants": 3}` or `{"variants": 5}` pools 3 or
 5 readings of the line (test-time augmentation, about 3 or 5 times the
 time of a plain reading; off when absent or `{"variants": 1}`), exactly as
-`inkrec batch --tta 3` or `--tta 5` ([ADR 0051](../../docs/adr/0051-final-reading-tta.md)).
+`inkrec batch --tta 3` or `--tta 5` ([ADR 0053](../../docs/adr/0053-final-reading-tta.md)).
 Maths requests read 1 to 16 candidates (5 by
 default) and use the LaTeX prior when one is loaded, unless `"prior": false`.
 With `"systems": true`, a tall left brace and two to six complete equations

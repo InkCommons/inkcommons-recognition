@@ -291,7 +291,7 @@ fn text_and_math_equal_direct_rust_calls() {
         invoke(inkcommons_recognize_text, engine, &request).1,
         expected
     );
-    // Test-time augmentation (ADR 0051): the evaluation kit's call.
+    // Test-time augmentation (ADR 0053): the evaluation kit's call.
     for (variants, list) in [(3, &Tta::SHEARS[..]), (5, &Augment::DEFAULT[..])] {
         let tta = serde_json::to_value(
             model
