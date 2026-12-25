@@ -351,6 +351,91 @@ pub fn detect(ink: &Ink, mode: MarkOrder) -> Vec<Option<u32>> {
     )
 }
 
+/// Marks written before their letter, such as an i dot drawn before the
+/// word: for each stroke, the later stroke it belongs to, or `None`.
+///
+/// A stroke `m` is an early mark of the next non-empty stroke `h` when
+///
+/// 1. `m` is small, as for [`delayed_marks`];
+/// 2. `h` draws at least 4/3 of `m`'s path length and has points strictly
+///    left and right of the centre of `m`;
+/// 3. the previous non-empty stroke, if any, does not reach within 0.25
+///    of that centre, so `m` is not already a mark of an earlier stroke.
+///
+/// Moving each early mark just after its host gives the order of a mark
+/// written after its letter's stroke. See docs/spec/delayed-marks.md.
+pub fn early_marks(ink: &Ink) -> Vec<Option<u32>> {
+    let n = ink.strokes.len();
+    let mut host = vec![None; n];
+    if n < 2
+        || n > u32::MAX as usize
+        || ink
+            .strokes
+            .iter()
+            .flat_map(|s| &s.points)
+            .any(|p| !p.x.is_finite() || !p.y.is_finite())
+    {
+        return host;
+    }
+    let shapes: Vec<Option<Shape>> = ink.strokes.iter().map(|s| Shape::of(&s.points)).collect();
+    let Some(scale) = line_scale(ink, &shapes) else {
+        return host;
+    };
+    let slack = SLACK * scale;
+    for m in 0..n {
+        let Some(mark) = shapes[m] else { continue };
+        if mark.height() > MAX_HEIGHT * scale
+            || mark.width() > MAX_WIDTH * scale
+            || mark.length > MAX_LENGTH * scale
+        {
+            continue;
+        }
+        let centre = mark.centre().0;
+        let Some(h) = (m + 1..n).find(|&k| shapes[k].is_some()) else {
+            continue;
+        };
+        let body = shapes[h].unwrap();
+        let straddles = body.length > 0.0
+            && body.length >= HOST_RATIO * mark.length
+            && body.left < centre
+            && centre < body.right;
+        let over_previous = (0..m)
+            .rev()
+            .find_map(|k| shapes[k])
+            .is_some_and(|p| centre >= p.left - slack && centre <= p.right + slack);
+        if straddles && !over_previous {
+            host[m] = Some(h as u32);
+        }
+    }
+    // A host stays in place: drop chains of small strokes.
+    let moved: Vec<bool> = host.iter().map(Option::is_some).collect();
+    for h in &mut host {
+        if h.is_some_and(|h| moved[h as usize]) {
+            *h = None;
+        }
+    }
+    host
+}
+
+/// Writing order with each early mark ([`early_marks`]) just after its host,
+/// as whole strokes. Identity when there is none.
+pub fn early_marks_order(ink: &Ink) -> StrokeOrder {
+    let host = early_marks(ink);
+    let mut order = Vec::with_capacity(ink.strokes.len());
+    for s in 0..ink.strokes.len() {
+        if host[s].is_some() {
+            continue;
+        }
+        order.push(s as u32);
+        order.extend(
+            (0..s)
+                .filter(|&m| host[m] == Some(s as u32))
+                .map(|m| m as u32),
+        );
+    }
+    StrokeOrder::from_order(ink, &order).unwrap_or_else(|| StrokeOrder::identity(ink))
+}
+
 struct Analysis {
     shapes: Vec<Option<Shape>>,
     scale: f64,

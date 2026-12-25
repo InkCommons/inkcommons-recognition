@@ -1,7 +1,7 @@
 use inkcommons_recognizer::InkRange;
 
 /// Version of the standalone format in docs/spec/gesture-report.md.
-pub const REPORT_VERSION: u32 = 4;
+pub const REPORT_VERSION: u32 = 5;
 
 #[derive(Clone, Debug, PartialEq)]
 #[cfg_attr(
@@ -46,6 +46,26 @@ pub struct Character {
     /// In source capture order, one entry per matched stroke.
     pub matches: Vec<StrokeMatch>,
     pub findings: Vec<Finding>,
+    /// Text-only comparison: evidence beyond the forced links that gave this
+    /// letter a stroke, or found one missing. Empty otherwise.
+    pub stroke_evidence: Vec<StrokeEvidence>,
+}
+
+/// How a stroke was assigned to a letter when the alignment alone could not.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize),
+    serde(rename_all = "camelCase")
+)]
+pub enum StrokeEvidence {
+    /// A small stroke written before the stroke under it was aligned as a
+    /// mark written just after that stroke.
+    EarlyMark,
+    /// The line has one stroke more or less than the model and this is the
+    /// only letter whose stroke count differs. Page analysis agrees on its
+    /// marks and every linked mark lies nearest to its own letter.
+    LineStrokeCount,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -71,6 +91,9 @@ pub enum Status {
     BoundarySensitive,
     /// The line alignment as a whole has too little model confidence.
     RejectedAlignment,
+    /// Stroke count, order and lift findings are stable under alternative
+    /// splits but the geometry is not: only those findings are kept.
+    StructureOnly,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -110,6 +133,16 @@ pub enum Kind {
     Proportions,
     Slant,
     Shape,
+}
+
+impl Kind {
+    /// Findings about strokes as units (count, order, lifts), not geometry.
+    pub fn is_structural(self) -> bool {
+        matches!(
+            self,
+            Self::StrokeCount | Self::StrokeOrder | Self::ExtraLift | Self::MissingLift
+        )
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

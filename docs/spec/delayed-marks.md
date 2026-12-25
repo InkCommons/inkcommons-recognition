@@ -77,6 +77,18 @@ The result is a list of pieces `[stroke, start, end)` that cover every
 original point exactly once. Native and WebAssembly builds give identical
 pieces: only IEEE-exact operations are used.
 
+## Marks written first
+
+`early_marks` finds the opposite case for the text-only gesture comparison
+([gesture report](gesture-report.md#text-only-comparison)): a small stroke,
+such as an i dot, written before the stroke under it. A stroke is an early
+mark of the next non-empty stroke when it is small by the limits above, that
+next stroke draws at least 4/3 of its path length and has points strictly
+left and right of its centre, and the previous non-empty stroke does not
+reach within 0.25 of that centre. A host never moves. `early_marks_order`
+puts each early mark just after its host, as whole strokes. Recognition does
+not use it: the `mark_order` modes are unchanged.
+
 ## Results
 
 Frame source indices refer to the reordered copy. The decoder builds its

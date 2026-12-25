@@ -30,7 +30,7 @@ threads may share it.
 | `inkcommons_recognize_math` | `{version, ink, maxCandidates, prior}` | [Maths result v1](../../docs/spec/math-result.md) |
 | `inkcommons_analyze_page` | `{version, ink, ruling}` | Page layout: `{lines, drawings, math, unresolved, overflow}` |
 | `inkcommons_synthesize` | `{version, text, hand or profile, seed, language, lineWidth, lineSpacing}` | `{version, inkml, lines}`: synthetic ink as one [InkML profile v1](../../docs/spec/inkml-profile.md) document |
-| `inkcommons_compare_gesture` | `{version, ink, text, hand, seed, spans, settings}` | [Gesture report v4](../../docs/spec/gesture-report.md) |
+| `inkcommons_compare_gesture` | `{version, ink, text, hand, seed, spans, settings}` | [Gesture report v5](../../docs/spec/gesture-report.md) |
 | `inkcommons_style_profile` | `{version, samples, created, seed, bootstrap, files}` | `{version, profile, alignment}`: an individual [style profile v1](../../schema/style-profile.v1.json) |
 | `inkcommons_style_population` | `{version, profiles, created, compare}` | `{version, population, writers, export, comparisons}` |
 
@@ -75,7 +75,7 @@ cargo run -p inkcommons-capi --example synthesize -- "Bonjour" ecole 7 fr
 
 `inkcommons_compare_gesture` compares one line of ink with the seeded
 layout of a Cursive hand and returns the per-letter
-[gesture report v4](../../docs/spec/gesture-report.md) of `crates/gesture`
+[gesture report v5](../../docs/spec/gesture-report.md) of `crates/gesture`
 (ADR 0014): stroke count, order and direction, pen lifts, proportions,
 slant and shape distance, with findings, severities and abstentions.
 `text`, `hand` (engine name) and `seed` (of the reference layout) are

@@ -59,7 +59,7 @@ fn supplied_spans_equal_the_direct_comparison() {
     let (code, report) = call(&request);
     assert_eq!(code, OK, "{report}");
     assert_eq!(report, direct(&Settings::default()));
-    assert_eq!(report["version"], 4);
+    assert_eq!(report["version"], 5);
     // The automatic crossbar accepts the reversed bar; an explicit one flags it.
     assert!(report["characters"][2]["findings"]
         .as_array()

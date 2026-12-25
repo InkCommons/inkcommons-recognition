@@ -1,5 +1,5 @@
 //! Gesture comparison through the C interface (ADR 0047): the per-letter
-//! report v4 of `crates/gesture` (docs/spec/gesture-report.md) for one line
+//! report v5 of `crates/gesture` (docs/spec/gesture-report.md) for one line
 //! of ink and a hand of the Cursive engine.
 //!
 //! With `spans`, the supplied character links are trusted after the

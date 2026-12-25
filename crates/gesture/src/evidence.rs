@@ -11,6 +11,8 @@ pub struct Evidence {
     pub source: Alignment,
     pub control: Alignment,
     pub decisions: Vec<Status>,
+    /// The letter that a line stroke count assigned an extra or missing stroke to.
+    pub counted: Option<usize>,
     margins: Vec<Margin>,
 }
 
@@ -43,6 +45,7 @@ pub fn check(
     recognizer: &CtcRecognizer,
     reference: &Layout<'_>,
     join_frames: usize,
+    counts: bool,
 ) -> Result<Evidence, String> {
     let text = reference.text;
     if ink.point_count() == 0 {
@@ -78,8 +81,11 @@ pub fn check(
         }
     }
 
-    check_marks(ink, &source.ranges, &reference.ranges, &mut decisions)?;
+    let counted = check_marks(ink, &source.ranges, reference, &mut decisions, counts)?;
     let mut control = source.clone();
+    // An extra lift inside a counted letter: project joins along both strokes.
+    let lift = counted.and_then(|(_, lift)| lift);
+    let counted = counted.map(|(index, _)| index);
     let margins = check_joins(
         ink,
         &line.index_map,
@@ -88,11 +94,13 @@ pub fn check(
         reference,
         &mut decisions,
         join_frames,
+        lift,
     );
     Ok(Evidence {
         source,
         control,
         decisions,
+        counted,
         margins,
     })
 }
@@ -102,16 +110,23 @@ pub fn check(
 fn check_marks(
     ink: &Ink,
     source: &[Vec<InkRange>],
-    reference: &[Vec<InkRange>],
+    model: &Layout<'_>,
     decisions: &mut [Status],
-) -> Result<(), String> {
+    counts: bool,
+) -> Result<Option<(usize, Option<u32>)>, String> {
+    let reference = &model.ranges;
     if !source
         .iter()
         .chain(reference)
         .any(|ranges| ranges.len() > 1)
     {
-        return Ok(());
+        return Ok(None);
     }
+    let located = if counts {
+        locate_count_change(ink, source, model)
+    } else {
+        None
+    };
     let page = |attach_marks| {
         analyze_page(
             ink,
@@ -124,6 +139,7 @@ fn check_marks(
     };
     let bare = page(false)?;
     let attached = page(true)?;
+    let located = located.filter(|_| marks_near_owners(ink, source, &bare.unresolved));
     let mut owner = vec![None; ink.strokes.len()];
     for (id, word) in attached.lines.iter().flat_map(|l| &l.words).enumerate() {
         for &s in word {
@@ -131,7 +147,10 @@ fn check_marks(
         }
     }
     let isolated = source.len() == 1;
-    for ((parts, target), status) in source.iter().zip(reference).zip(decisions) {
+    let mut confirmed = None;
+    for (index, ((parts, target), status)) in
+        source.iter().zip(reference).zip(decisions).enumerate()
+    {
         if *status != Status::Compared || (parts.len() == 1 && (isolated || target.len() <= 1)) {
             continue;
         }
@@ -143,16 +162,101 @@ fn check_marks(
         // An isolated body split by a lift can have multiple body strokes
         // and no delayed marks. There is no competing letter to own them.
         let split = isolated && target.len() == 1 && marks == 0;
+        // The line has one stroke more or less than the model and only this
+        // letter differs. Page analysis must agree on the marks.
+        let expected_marks = target
+            .iter()
+            .filter(|r| model.marks.contains(&r.stroke))
+            .count();
+        // One body and one mark fewer than the model, or the model's marks
+        // and a body that continues across a lift.
+        let bodies: Vec<InkRange> = parts
+            .iter()
+            .filter(|r| bare.unresolved.binary_search(&r.stroke).is_err())
+            .copied()
+            .collect();
+        let lift = lift_between(ink, &bodies);
+        let counted = located == Some(index)
+            && if parts.len() < target.len() {
+                marks + 1 == parts.len() && marks + 1 == expected_marks
+            } else {
+                marks == expected_marks && lift.is_some()
+            };
         if bare.overflow
             || attached.overflow
             || word.is_none()
             || parts.iter().any(|r| owner[r.stroke as usize] != word)
-            || (!split && (marks + 1 != parts.len() || parts.len() != target.len()))
+            || (!split && !counted && (marks + 1 != parts.len() || parts.len() != target.len()))
         {
             *status = Status::UnconfirmedMark;
+        } else if counted {
+            confirmed = Some((index, lift.filter(|_| parts.len() > target.len())));
         }
     }
-    Ok(())
+    Ok(confirmed)
+}
+
+/// The only letter whose stroke count differs from the model when the
+/// whole line has exactly one stroke more or one stroke less than the model.
+/// Letters without model ink do not count; a letter without links does.
+fn locate_count_change(ink: &Ink, source: &[Vec<InkRange>], model: &Layout<'_>) -> Option<usize> {
+    let strokes = |ink: &Ink| ink.strokes.iter().filter(|s| !s.points.is_empty()).count() as isize;
+    let line = strokes(ink) - strokes(&model.ink);
+    if line.abs() != 1 {
+        return None;
+    }
+    let mut changed = source
+        .iter()
+        .zip(&model.ranges)
+        .enumerate()
+        .filter(|(_, (parts, target))| !target.is_empty() && parts.len() != target.len());
+    let (index, (parts, target)) = changed.next()?;
+    (changed.next().is_none() && parts.len() as isize - target.len() as isize == line)
+        .then_some(index)
+}
+
+/// Every linked mark is horizontally nearest to the body of its own letter,
+/// so a count change cannot be blamed on a mark given to a neighbour.
+fn marks_near_owners(ink: &Ink, source: &[Vec<InkRange>], marks: &[u32]) -> bool {
+    let is_mark = |r: &InkRange| marks.binary_search(&r.stroke).is_ok();
+    let centre = |ranges: &mut dyn Iterator<Item = &InkRange>| {
+        let (lo, hi) = ranges
+            .flat_map(|r| &ink.strokes[r.stroke as usize].points[r.start as usize..r.end as usize])
+            .fold((f32::INFINITY, f32::NEG_INFINITY), |(a, b), p| {
+                (a.min(p.x), b.max(p.x))
+            });
+        (lo <= hi).then(|| (lo + hi) / 2.)
+    };
+    let bodies: Vec<Option<f32>> = source
+        .iter()
+        .map(|parts| centre(&mut parts.iter().filter(|r| !is_mark(r))))
+        .collect();
+    source.iter().enumerate().all(|(i, parts)| {
+        parts.iter().filter(|r| is_mark(r)).all(|r| {
+            let Some(x) = centre(&mut std::iter::once(r)) else {
+                return true;
+            };
+            let nearest = bodies
+                .iter()
+                .enumerate()
+                .filter_map(|(k, b)| b.map(|b| (k, (b - x).abs())))
+                .min_by(|a, b| a.1.total_cmp(&b.1));
+            nearest.is_some_and(|(k, _)| k == i)
+        })
+    })
+}
+
+/// A stroke that some body part ends and whose next stroke the next body part
+/// starts: the letter continues across a lift after it. Pass body parts only.
+fn lift_between(ink: &Ink, parts: &[InkRange]) -> Option<u32> {
+    parts
+        .windows(2)
+        .find(|w| {
+            w[0].end as usize == ink.strokes[w[0].stroke as usize].points.len()
+                && w[1].stroke == w[0].stroke + 1
+                && w[1].start == 0
+        })
+        .map(|w| w[0].stroke)
 }
 
 // Index a shared stroke by the scalar and range owning each run. Ignore
@@ -176,6 +280,7 @@ fn shared(
     strokes
 }
 
+#[allow(clippy::too_many_arguments)]
 fn check_joins(
     ink: &Ink,
     map: &[[u32; 2]],
@@ -184,6 +289,7 @@ fn check_joins(
     model: &Layout<'_>,
     decisions: &mut [Status],
     join_frames: usize,
+    lift: Option<u32>,
 ) -> Vec<Margin> {
     let mut margins = vec![];
     // A reference join proposes a second cut by fraction of travelled
@@ -209,12 +315,34 @@ fn check_joins(
     };
     let ranges = &mut alternate.ranges;
     for (s, owners) in shared(ranges, reference) {
-        let cuts = distances(&ink.strokes[s as usize].points);
+        // Across an extra lift the reference stroke continues on the other
+        // stroke: measure the fraction along both, then keep this stroke's cuts.
+        let points = &ink.strokes[s as usize].points;
+        let (cuts, skip) = match lift {
+            Some(a) if s == a || s == a + 1 => {
+                let first = &ink.strokes[a as usize].points;
+                let both: Vec<Point> = first
+                    .iter()
+                    .chain(&ink.strokes[a as usize + 1].points)
+                    .copied()
+                    .collect();
+                (distances(&both), if s == a { 0 } else { first.len() })
+            }
+            _ => (distances(points), 0),
+        };
+        let local = |point: u32| {
+            let p = (point as usize).checked_sub(skip)?;
+            (p > 0 && p < points.len()).then_some(p as u32)
+        };
         let frame = |p| map.partition_point(|&sample| sample < [s, p]);
         for pair in owners.windows(2) {
             let (i, left) = pair[0];
             let (j, right) = pair[1];
-            let Some(point) = expected.remove(&(i, j)).and_then(|f| project(&cuts, f)) else {
+            let Some(point) = expected
+                .remove(&(i, j))
+                .and_then(|f| project(&cuts, f))
+                .and_then(local)
+            else {
                 uncertain(i, j);
                 continue;
             };
@@ -345,11 +473,13 @@ mod tests {
             &model,
             &mut decisions,
             1,
+            None,
         );
         Evidence {
             source,
             control,
             decisions,
+            counted: None,
             margins,
         }
     }
@@ -370,5 +500,62 @@ mod tests {
             assert_eq!(test.decisions, [Status::UncertainBoundary; 2]);
             assert_eq!(test.control.ranges, test.source.ranges);
         }
+    }
+
+    fn r(stroke: u32, start: u32, end: u32) -> InkRange {
+        InkRange { stroke, start, end }
+    }
+
+    /// Horizontal strokes from `x0`, `n` samples 1 apart, at height `y`.
+    fn line(strokes: &[(f32, u32, f32)]) -> Ink {
+        Ink {
+            strokes: strokes
+                .iter()
+                .map(|&(x0, n, y)| Stroke {
+                    points: (0..n).map(|p| Point::new(x0 + p as f32, y)).collect(),
+                })
+                .collect(),
+        }
+    }
+
+    /// « ai »: one body stroke for both letters and a dot over the i.
+    fn dotted() -> Layout<'static> {
+        Layout {
+            text: "ai",
+            hand: FrenchHand::Ecole,
+            seed: 7,
+            ink: line(&[(0., 8, 0.), (6., 2, -2.)]),
+            ranges: vec![vec![r(0, 0, 4)], vec![r(0, 4, 8), r(1, 0, 2)]],
+            settings: Default::default(),
+            marks: [1].into(),
+        }
+    }
+
+    #[test]
+    fn a_line_stroke_count_names_a_single_letter() {
+        let model = dotted();
+        let undotted = line(&[(0., 8, 0.)]);
+        let source = [vec![r(0, 0, 4)], vec![r(0, 4, 8)]];
+        assert_eq!(locate_count_change(&undotted, &source, &model), Some(1));
+        // Two letters differ, or the line has as many strokes as the model.
+        let unlinked = [vec![], vec![r(0, 4, 8)]];
+        assert_eq!(locate_count_change(&undotted, &unlinked, &model), None);
+        let moved = [vec![r(0, 0, 4), r(1, 0, 2)], vec![r(0, 4, 8)]];
+        assert_eq!(locate_count_change(&model.ink, &moved, &model), None);
+        // An extra lift inside the a.
+        let split = line(&[(0., 2, 0.), (2., 6, 0.), (6., 2, -2.)]);
+        let parts = [vec![r(0, 0, 2), r(1, 0, 2)], vec![r(1, 2, 6), r(2, 0, 2)]];
+        assert_eq!(locate_count_change(&split, &parts, &model), Some(0));
+        assert_eq!(lift_between(&split, &parts[0]), Some(0));
+        assert_eq!(lift_between(&split, &parts[1][..1]), None);
+    }
+
+    #[test]
+    fn a_mark_given_to_a_neighbour_blocks_the_count() {
+        let ink = dotted().ink;
+        let own = [vec![r(0, 0, 4)], vec![r(0, 4, 8), r(1, 0, 2)]];
+        assert!(marks_near_owners(&ink, &own, &[1]));
+        let neighbour = [vec![r(0, 0, 4), r(1, 0, 2)], vec![r(0, 4, 8)]];
+        assert!(!marks_near_owners(&ink, &neighbour, &[1]));
     }
 }

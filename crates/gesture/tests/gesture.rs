@@ -274,7 +274,7 @@ fn json_keeps_full_seed_ranges_and_findings() {
     });
     let report = compare_candidate(&ink, &c, Ecole, u64::MAX, &Settings::default()).unwrap();
     let v = serde_json::to_value(report).unwrap();
-    assert_eq!(v["version"], 4);
+    assert_eq!(v["version"], 5);
     // Every resolved setting is present. École marks follow the word.
     assert_eq!(v["settings"]["marks"]["tBars"], "word");
     assert_eq!(v["settings"]["writer"]["handedness"], "right");
@@ -287,6 +287,7 @@ fn json_keeps_full_seed_ranges_and_findings() {
     assert_eq!(row["findings"][0]["kind"], "strokeCount");
     assert_eq!(row["findings"][0]["severity"], "major");
     assert!(row["shapeDistance"].is_null());
+    assert_eq!(row["strokeEvidence"], serde_json::json!([]));
 }
 
 #[test]
