@@ -45,7 +45,10 @@ jobs:
           # One macOS job builds both Darwin targets: x86_64 is cross-compiled
           # on the arm64 runner. A second macOS job used to wait for a hosted
           # runner until it was cancelled, which left the release incomplete.
-          - { os: macos-latest, target: aarch64-apple-darwin, cross: x86_64-apple-darwin, lib: libinkcommons.dylib, test: true }
+          # macos-15 (arm64) is pinned: macos-latest moved to the macos-26
+          # arm64 image, whose hosted pool often never picks up the job; the
+          # job is then cancelled after about 15 minutes without a step.
+          - { os: macos-15, target: aarch64-apple-darwin, cross: x86_64-apple-darwin, lib: libinkcommons.dylib, test: true }
           - { os: windows-latest, target: x86_64-pc-windows-msvc, lib: inkcommons.dll, test: true }
     defaults:
       run:
