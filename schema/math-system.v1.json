@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://raw.githubusercontent.com/InkCommons/inkcommons-recognition/main/schema/math-system.v1.json",
   "title": "InkCommons maths system result v1",
-  "description": "A system of equations: a left brace and two to six rows, each a maths result v1 with one candidate. See docs/spec/math-system.md (ADR 0050, proposed).",
+  "description": "A system of equations: a left brace and two to six rows, each a maths result v1 with one candidate. See docs/spec/math-system.md (ADR 0052, proposed).",
   "type": "object",
   "additionalProperties": false,
   "required": ["kind", "version", "vocabulary", "partial", "model", "brace", "rows", "latex", "mathml"],

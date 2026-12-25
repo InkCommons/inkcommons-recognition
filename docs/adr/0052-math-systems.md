@@ -1,4 +1,4 @@
-# 0050 · Systems of equations: a maths system result
+# 0052 · Systems of equations: a maths system result
 
 - Status: proposed
 - Date: 2026-12-25

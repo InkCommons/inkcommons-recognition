@@ -5,6 +5,18 @@ cd "$(dirname "$0")/.."
 
 step() { printf '\n== %s\n' "$*"; }
 
+step "ADR numbers"
+# Each ADR number belongs to one file: docs/adr/NNNN-title.md.
+duplicates=$(find docs/adr -maxdepth 1 -name '[0-9][0-9][0-9][0-9]-*.md' -printf '%f\n' |
+  cut -c1-4 | sort | uniq -d)
+if [ -n "$duplicates" ]; then
+  for number in $duplicates; do
+    echo "ADR $number is used by more than one file:" >&2
+    find docs/adr -maxdepth 1 -name "$number-*.md" | sort >&2
+  done
+  exit 1
+fi
+
 step "Rust format"
 cargo fmt --all -- --check
 

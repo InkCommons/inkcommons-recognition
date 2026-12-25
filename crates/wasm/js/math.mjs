@@ -117,7 +117,7 @@ export async function createMathRecognizer(wasm, {
     return {
         /** Read all strokes, in writing order, as one maths region. With
          * `systems: true`, a braced system of equations gives a maths system
-         * result instead (`kind: 'math-system'`, ADR 0050). */
+         * result instead (`kind: 'math-system'`, ADR 0052). */
         async recognize(strokes, options) { return call(api.recognize, flat(flatten(strokes)), options); },
         async recognizeFlat(ink, options) { return call(api.recognize, flat(ink), options); },
         /** Analyse a page and read each maths region found. */

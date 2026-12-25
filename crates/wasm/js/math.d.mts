@@ -47,7 +47,7 @@ export interface MathPageOptions extends MathOptions {
 }
 
 export interface MathSystemOptions extends MathOptions {
-    /** Read a braced system of equations as a system (ADR 0050). */
+    /** Read a braced system of equations as a system (ADR 0052). */
     systems: true;
 }
 

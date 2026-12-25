@@ -1,5 +1,5 @@
 //! Systems of equations: a tall left brace in one stroke and two to six
-//! complete equations to its right, read row by row (ADR 0050, proposed).
+//! complete equations to its right, read row by row (ADR 0052, proposed).
 //!
 //! This is the reference behaviour of the site's Formula preview (formerly
 //! `recognition/demo/system-rows.mjs` in inkcommons.github.io, PR #168):

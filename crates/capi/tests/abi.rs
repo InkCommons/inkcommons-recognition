@@ -317,7 +317,7 @@ fn text_and_math_equal_direct_rust_calls() {
         invoke(inkcommons_recognize_math, engine, &request).1,
         read(None)
     );
-    // Systems (ADR 0050): without a brace, the same formula reading.
+    // Systems (ADR 0052): without a brace, the same formula reading.
     let request = json!({"version": 1, "ink": flat(&ink), "maxCandidates": 5, "systems": true});
     assert_eq!(
         invoke(inkcommons_recognize_math, engine, &request).1,

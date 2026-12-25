@@ -224,7 +224,7 @@ pub struct MathRequest {
     /// Rescore with the loaded LaTeX prior (default true when one is loaded).
     prior: Option<bool>,
     /// Read a braced system of equations as a maths system result when one
-    /// is found (ADR 0050, proposed). Default false: always one formula.
+    /// is found (ADR 0052, proposed). Default false: always one formula.
     systems: Option<bool>,
 }
 

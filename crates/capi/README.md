@@ -47,7 +47,7 @@ bonus 1.5 and character bonus 1.0; `inline-math` and `alphanumeric` use the
 maths LM if one is loaded. Maths requests read 1 to 16 candidates (5 by
 default) and use the LaTeX prior when one is loaded, unless `"prior": false`.
 With `"systems": true`, a tall left brace and two to six complete equations
-give a maths system result (`"kind": "math-system"`, [ADR 0050](../../docs/adr/0050-math-systems.md),
+give a maths system result (`"kind": "math-system"`, [ADR 0052](../../docs/adr/0052-math-systems.md),
 proposed); other ink gives the usual maths result.
 
 ## Synthesis
