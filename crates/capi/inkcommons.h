@@ -61,6 +61,15 @@ int32_t inkcommons_synthesize(const InkcommonsEngine *engine,
                               const uint8_t *request, size_t request_len,
                               uint8_t **reply, size_t *reply_len);
 
+/* Compare one line of ink with a hand of the Cursive engine: a gesture
+ * report v4 (docs/spec/gesture-report.md). With "spans" the links are
+ * given and engine may be null; without them the text is aligned with the
+ * engine's text model. Added in ABI version 1 after the first functions:
+ * look the symbol up before use. */
+int32_t inkcommons_compare_gesture(const InkcommonsEngine *engine,
+                                   const uint8_t *request, size_t request_len,
+                                   uint8_t **reply, size_t *reply_len);
+
 /* Pass NULL or an engine exactly once, after its last call. */
 void inkcommons_engine_free(InkcommonsEngine *engine);
 

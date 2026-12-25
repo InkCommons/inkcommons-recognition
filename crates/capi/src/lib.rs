@@ -6,6 +6,7 @@
 //! [`inkcommons_reply_free`]. Panics never cross it.
 
 mod engine;
+mod gesture;
 mod ink;
 mod synthesis;
 
@@ -17,6 +18,13 @@ pub use synthesis::{lines, ENGINE_MAX, LINE_PAUSE_MS, LINE_SPACING, LINE_WIDTH};
 pub fn synthesize_json(request: &[u8]) -> Result<Vec<u8>, String> {
     engine::parse(request)
         .and_then(synthesis::synthesize)
+        .map_err(|f| f.message())
+}
+/// The reply of [`inkcommons_compare_gesture`] for a JSON request, without
+/// the C boundary.
+pub fn compare_gesture_json(engine: Option<&Engine>, request: &[u8]) -> Result<Vec<u8>, String> {
+    engine::parse(request)
+        .and_then(|r| gesture::compare_gesture(engine, r))
         .map_err(|f| f.message())
 }
 use engine::{Failure, LoadRequest, MathRequest, PageRequest, TextRequest};
@@ -221,6 +229,27 @@ pub unsafe extern "C" fn inkcommons_analyze_page(
     unsafe {
         call(request, request_len, reply, reply_len, |bytes| {
             engine::analyze(engine::parse::<PageRequest>(bytes)?)
+        })
+    }
+}
+
+/// # Safety
+/// See inkcommons.h. `engine` is null or a live engine; it is needed only
+/// for text alignment (a request without `spans`).
+#[no_mangle]
+pub unsafe extern "C" fn inkcommons_compare_gesture(
+    engine: *const InkcommonsEngine,
+    request: *const u8,
+    request_len: usize,
+    reply: *mut *mut u8,
+    reply_len: *mut usize,
+) -> i32 {
+    // SAFETY: null or a live engine from inkcommons_engine_load.
+    let engine = unsafe { engine.as_ref() }.map(|e| &e.0);
+    // SAFETY: forwarded caller guarantees.
+    unsafe {
+        call(request, request_len, reply, reply_len, |bytes| {
+            gesture::compare_gesture(engine, engine::parse(bytes)?)
         })
     }
 }

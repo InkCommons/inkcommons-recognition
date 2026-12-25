@@ -185,6 +185,7 @@ version = "0.1.0"
 dependencies = [
  "hex",
  "inkcommons-cursive",
+ "inkcommons-gesture",
  "inkcommons-inkml",
  "inkcommons-math",
  "inkcommons-recognizer",
