@@ -162,7 +162,78 @@ pub fn stroke_gaps(ink: &Ink, text: &str) -> Option<Vec<Vec<u32>>> {
 }
 
 /// Align `text` to `ink` with the model, or with the stroke-gap fallback.
+/// A text of several lines (`\n`) is aligned line by line ([`align_lines`]).
 pub fn align(
+    model: &CtcRecognizer,
+    ink: &Ink,
+    text: &str,
+    thresholds: Thresholds,
+) -> Result<Aligned, Rejection> {
+    if text.contains('\n') {
+        return align_lines(ink, text, |ink, line| {
+            align_one(model, ink, line, thresholds)
+        });
+    }
+    align_one(model, ink, text, thresholds)
+}
+
+/// Align a text of several lines: the ink is cut into text lines
+/// ([`crate::lines::segment_lines`]), each aligned to its line of text by
+/// `one`, and the indices are put back into the whole text. The sample is
+/// rejected (`Failed`) when the ink does not have as many lines as the text
+/// has non-empty lines, and when any line is rejected.
+pub fn align_lines(
+    ink: &Ink,
+    text: &str,
+    mut one: impl FnMut(&Ink, &str) -> Result<Aligned, Rejection>,
+) -> Result<Aligned, Rejection> {
+    // Non-empty lines of text with the index of their first character.
+    let mut lines: Vec<(u32, &str)> = Vec::new();
+    let mut offset = 0u32;
+    for line in text.split('\n') {
+        if !line.trim().is_empty() {
+            lines.push((offset, line));
+        }
+        offset += line.chars().count() as u32 + 1;
+    }
+    let found = crate::lines::segment_lines(ink);
+    if found.len() != lines.len() {
+        return Err(Rejection::Failed);
+    }
+    let mut letters: Vec<Vec<u32>> = ink.strokes.iter().map(|_| Vec::new()).collect();
+    let (mut method, mut margin, mut weakest) = (Method::Ctc, None::<f32>, None::<f32>);
+    for (segment, (offset, line)) in found.iter().zip(&lines) {
+        let part = Ink {
+            strokes: segment
+                .strokes
+                .iter()
+                .map(|&s| ink.strokes[s as usize].clone())
+                .collect(),
+        };
+        let aligned = one(&part, line)?;
+        for (&s, l) in segment.strokes.iter().zip(aligned.letters) {
+            letters[s as usize] = l.into_iter().map(|c| c + offset).collect();
+        }
+        if aligned.method == Method::StrokeGaps {
+            method = Method::StrokeGaps;
+        }
+        let low = |a: Option<f32>, b: Option<f32>| match (a, b) {
+            (Some(a), Some(b)) => Some(a.min(b)),
+            (a, b) => a.or(b),
+        };
+        margin = low(margin, aligned.frame_margin);
+        weakest = low(weakest, aligned.weakest);
+    }
+    Ok(Aligned {
+        letters,
+        method,
+        frame_margin: margin,
+        weakest,
+    })
+}
+
+/// Align one line of text.
+fn align_one(
     model: &CtcRecognizer,
     ink: &Ink,
     text: &str,

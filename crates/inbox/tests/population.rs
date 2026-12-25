@@ -1,5 +1,6 @@
 //! Population profiles pooled from small hand-made synthetic individual
 //! profiles (ADR 0043, 3.11). No real handwriting, no real profile.
+use inkcommons_graphometry::style::STYLE_VERSION;
 use inkcommons_inbox::population::{compare, export, pool, MIN_WRITERS};
 use serde_json::{json, Value};
 
@@ -19,7 +20,8 @@ fn writer(slant: f64, dy: f64, p: f64, join_ok: bool) -> Value {
     json!({
         "format": "inkcommons-style-profile", "version": 1,
         "catalogue": "inkcommons-graphometry-measures/1", "created": "2026-12",
-        "tool": { "name": "inkcommons-graphometry", "version": "0.0.0" },
+        "tool": { "name": "inkcommons-graphometry", "version": "0.0.0",
+                  "parameters": { "style_definitions": STYLE_VERSION } },
         "scope": "individual",
         "input": { "files": 2, "samples": 10, "strokes": 40, "characters": 60,
                    "text_aligned": true, "alignment": "forced",
@@ -184,6 +186,23 @@ fn only_individual_profiles_of_one_catalogue_are_pooled() {
     let mut d = writer(0.2, 0.0, 0.5, true);
     d["version"] = json!(2);
     assert!(pool(&[&a, &d], "2026-12").is_err());
+}
+
+#[test]
+fn profiles_of_older_definitions_are_never_pooled() {
+    let a = writer(0.1, 0.0, 0.5, true);
+    let mut old = writer(0.2, 0.0, 0.5, true);
+    old["tool"]["parameters"]["style_definitions"] = json!(STYLE_VERSION - 1);
+    let err = pool(&[&a, &old], "2026-12").err().unwrap();
+    assert!(err.contains("recompute"), "{err}");
+    let mut none = writer(0.2, 0.0, 0.5, true);
+    none["tool"]["parameters"] = json!({});
+    assert!(pool(&[&a, &none], "2026-12").is_err());
+    let pooled = pool(&[&a], "2026-12").unwrap();
+    assert_eq!(
+        pooled.profile["tool"]["parameters"]["style_definitions"],
+        json!(STYLE_VERSION)
+    );
 }
 
 /// Set `STYLE_POPULATION_DUMP=DIR` to write a synthetic exported population

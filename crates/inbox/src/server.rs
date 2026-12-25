@@ -881,6 +881,7 @@ fn style_writers(app: &App) -> Reply {
                 json!({
                     "created": p["created"], "samples": p["input"]["samples"],
                     "alignment": p["input"]["alignment"],
+                    "current": crate::population::current_definitions(&p),
                 })
             });
             json!({
@@ -1060,7 +1061,12 @@ fn style_same_text(
 /// The stored profile of an allowed writer, for the page to draw and save.
 fn style_profile(app: &App, url: &str) -> Reply {
     match allowed_profile(app, url) {
-        Ok((_, profile)) => json_reply(200, &profile),
+        Ok((_, mut profile)) => {
+            // For the page only: the stored file is unchanged.
+            let current = crate::population::current_definitions(&profile);
+            profile["definitions_current"] = json!(current);
+            json_reply(200, &profile)
+        }
         Err(r) => r,
     }
 }
@@ -1138,6 +1144,14 @@ fn style_population(app: &App, req: &mut Request) -> Reply {
                 return error(403, &m);
             }
             match stored_profile(app, id) {
+                Ok(Some(p)) if !crate::population::current_definitions(&p) => {
+                    return error(
+                        422,
+                        &format!(
+                            "writer {id}: profile measured with older definitions: recompute it"
+                        ),
+                    )
+                }
                 Ok(Some(p)) => json!({
                     "writer": id, "in_set": ids.iter().any(|i| i == id),
                     "values": crate::population::compare(&pooled, &p),

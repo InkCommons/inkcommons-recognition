@@ -792,7 +792,11 @@ A style profile of one writer (ADR 0043) reads training routes only:
 [--lang fr|en]`, or capture ids instead of `--own`. The prompt text of each training
 sample is aligned to its ink with the line model (`--model TAG|DIR`,
 default m2.10-preview, or `--no-align`). Alignments the model does not
-support are dropped, not guessed. The files are personal
+support are dropped, not guessed. A multi-line sample is aligned line by
+line, and only when its ink splits into as many lines as its text; its lines
+then count as lines, and the sample as a page for the layout's page
+measures (line spacing, margins, line length, x-height drift). Without a
+multi-line sample these are unavailable. The files are personal
 data, written with mode 600; a path inside a Git working tree is refused
 without `--force`. The terminal shows counts and the names of the available
 measures only.

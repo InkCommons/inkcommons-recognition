@@ -2,6 +2,7 @@
 mod common;
 
 use common::*;
+use inkcommons_graphometry::style::STYLE_VERSION;
 use inkcommons_inbox::config::{AuthMode, Serve};
 use inkcommons_inbox::server::{self, App};
 use serde_json::{json, Value};
@@ -2237,7 +2238,8 @@ fn stored_style_profile(root: &std::path::Path, id: &str, slant: f64) {
     let p = json!({
         "format": "inkcommons-style-profile", "version": 1,
         "catalogue": "inkcommons-graphometry-measures/1", "created": "2026-12",
-        "tool": { "name": "inkcommons-graphometry", "version": "0.0.0" },
+        "tool": { "name": "inkcommons-graphometry", "version": "0.0.0",
+                  "parameters": { "style_definitions": STYLE_VERSION } },
         "scope": "individual",
         "input": { "files": 1, "samples": 2, "strokes": 4, "text_aligned": false,
                    "roles": { "training": 2 }, "length_units": ["x_height"],
@@ -2369,4 +2371,27 @@ fn style_populations_pool_allowed_writers_in_memory_and_export_from_five() {
     assert_eq!(p["privacy"]["publishable"], true);
     assert_eq!(p["measures"]["word.slant"]["status"], "ok");
     assert_eq!(files(), 6);
+
+    // A profile of older definitions: flagged, never pooled or compared.
+    let stored = r
+        .root
+        .join("graphometry")
+        .join(format!("{}.json", allowed[1]));
+    let mut old: Value = serde_json::from_slice(&std::fs::read(&stored).unwrap()).unwrap();
+    old["tool"]["parameters"]["style_definitions"] = json!(STYLE_VERSION - 1);
+    std::fs::write(&stored, old.to_string()).unwrap();
+    let writers = get(&r, "/api/style/writers").json();
+    let row = writers["writers"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|w| w["id"] == allowed[1].as_str())
+        .unwrap()
+        .clone();
+    assert_eq!(row["profile"]["current"], false, "{row}");
+    let reply = population_post(&r, path, &five, true);
+    assert_eq!(reply.status, 422, "{}", reply.body);
+    assert!(reply.body.contains("recompute"));
+    let others = json!({ "writers": [allowed[0], allowed[2]], "compare": allowed[1] });
+    assert_eq!(population_post(&r, path, &others, true).status, 422);
 }
