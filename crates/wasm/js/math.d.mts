@@ -46,6 +46,28 @@ export interface MathPageOptions extends MathOptions {
     ruling?: Ruling;
 }
 
+export interface MathSystemOptions extends MathOptions {
+    /** Read a braced system of equations as a system (ADR 0050). */
+    systems: true;
+}
+
+/** Maths system result v1 (docs/spec/math-system.md): a left brace and two to
+ * six equations. Each row is a maths result with one candidate, whose stroke
+ * indices are local to the row's `strokes`. */
+export interface MathSystemResult {
+    kind: 'math-system';
+    version: 1;
+    vocabulary: string;
+    partial: false;
+    model: { id: string; version: string };
+    /** Input stroke index of the brace. */
+    brace: number;
+    rows: { strokes: number[]; result: MathRecognitionResult }[];
+    /** `\\begin{cases} … \\\\ … \\end{cases}` */
+    latex: string;
+    mathml: string;
+}
+
 /** A maths InkML annotation region: page stroke ordinals and a reading. */
 export interface MathRegion {
     strokes: number[];
@@ -80,7 +102,9 @@ export interface MathModelFiles {
 
 export interface MathRecognizer {
     /** Read all strokes, in writing order, as one maths region. */
+    recognize(strokes: RecognitionInk, options: MathSystemOptions): Promise<MathRecognitionResult | MathSystemResult>;
     recognize(strokes: RecognitionInk, options?: MathOptions): Promise<MathRecognitionResult>;
+    recognizeFlat(ink: FlatInk, options: MathSystemOptions): Promise<MathRecognitionResult | MathSystemResult>;
     recognizeFlat(ink: FlatInk, options?: MathOptions): Promise<MathRecognitionResult>;
     /** Analyse a page (M5.2) and read each maths region found. */
     recognizePage(strokes: RecognitionInk, options?: MathPageOptions): Promise<MathPage>;

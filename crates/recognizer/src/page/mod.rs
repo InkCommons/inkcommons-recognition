@@ -44,6 +44,7 @@ mod signed_power;
 mod signed_script;
 #[cfg(feature = "spatial-math")]
 mod spatial;
+mod system;
 #[cfg(any(feature = "math-upper-bowl", feature = "math-late-rank"))]
 mod upper_bowl;
 #[cfg(feature = "view-probe")]
@@ -59,6 +60,10 @@ pub use math::{
 pub(crate) use read::project;
 pub use read::{recognize_layout, recognize_page, OverrideId, PageRecognition, PageRecognizer};
 use std::collections::BTreeMap;
+pub use system::{
+    read_system, recognize_math_system, MathSystem, ModelReader, SystemReader, SystemRow,
+    MATH_SYSTEM_VERSION,
+};
 
 /// Main baselines in ink units, y increasing downwards. Give the vertical
 /// distance at fixed x, and dy/dx (the tangent of the paper angle).

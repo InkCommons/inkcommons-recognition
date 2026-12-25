@@ -57,18 +57,19 @@ function flatten(strokes) {
     return out;
 }
 
-function settings({ maxCandidates, ruling, prior } = {}) {
+function settings({ maxCandidates, ruling, prior, systems } = {}) {
     if (maxCandidates !== undefined && !Number.isInteger(maxCandidates)) {
         throw new TypeError('maxCandidates must be an integer');
     }
     if (prior !== undefined && typeof prior !== 'boolean') throw new TypeError('prior must be a boolean');
+    if (systems !== undefined && typeof systems !== 'boolean') throw new TypeError('systems must be a boolean');
     if (ruling !== undefined) {
         const { origin, slope, spacing } = ruling;
         if (![...(origin ?? []), slope, spacing].every(Number.isFinite) || origin.length !== 2) {
             throw new TypeError('invalid ruling');
         }
     }
-    return { maxCandidates, ruling, prior };
+    return { maxCandidates, ruling, prior, systems };
 }
 
 /**
@@ -114,7 +115,9 @@ export async function createMathRecognizer(wasm, {
     }
 
     return {
-        /** Read all strokes, in writing order, as one maths region. */
+        /** Read all strokes, in writing order, as one maths region. With
+         * `systems: true`, a braced system of equations gives a maths system
+         * result instead (`kind: 'math-system'`, ADR 0050). */
         async recognize(strokes, options) { return call(api.recognize, flat(flatten(strokes)), options); },
         async recognizeFlat(ink, options) { return call(api.recognize, flat(ink), options); },
         /** Analyse a page and read each maths region found. */

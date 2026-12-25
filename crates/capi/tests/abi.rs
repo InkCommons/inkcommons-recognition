@@ -5,7 +5,9 @@ use inkcommons_math::Symbol;
 use inkcommons_recognizer::decode::{BeamOptions, LanguageModel};
 use inkcommons_recognizer::math_parse::Rescoring;
 use inkcommons_recognizer::math_prior::LatexPrior;
-use inkcommons_recognizer::page::{analyze_page, recognize_math_region_rescored, PageOptions};
+use inkcommons_recognizer::page::{
+    analyze_page, recognize_math_region_rescored, recognize_math_system, PageOptions,
+};
 use inkcommons_recognizer::stroke_graph::{pair_labels, CONTEXT_FEATURES, PAIR_FEATURES};
 use inkcommons_recognizer::symbol_mlp::{StrokeModel, SymbolMlp, SYMBOL_MLP_ARCHITECTURE};
 use inkcommons_recognizer::{CtcRecognizer, Ink, Model, Options, Point, Stroke};
@@ -314,6 +316,45 @@ fn text_and_math_equal_direct_rust_calls() {
     assert_eq!(
         invoke(inkcommons_recognize_math, engine, &request).1,
         read(None)
+    );
+    // Systems (ADR 0050): without a brace, the same formula reading.
+    let request = json!({"version": 1, "ink": flat(&ink), "maxCandidates": 5, "systems": true});
+    assert_eq!(
+        invoke(inkcommons_recognize_math, engine, &request).1,
+        read(Some(&rescoring))
+    );
+    // With a brace, the reply of the Rust system reader, or one formula.
+    let mut braced = formula();
+    let path = |p: &[(f32, f32)]| Stroke {
+        points: p.iter().map(|&(x, y)| Point::new(x, y)).collect(),
+    };
+    braced.strokes = vec![path(&[
+        (15., 0.),
+        (7., 10.),
+        (7., 56.),
+        (0., 75.),
+        (7., 94.),
+        (7., 140.),
+        (15., 150.),
+    ])];
+    for y in [20., 95.] {
+        for x in [24., 48., 72., 96.] {
+            braced.strokes.push(path(&[(x, y), (x, y + 30.)]));
+        }
+    }
+    let all: Vec<u32> = (0..braced.strokes.len() as u32).collect();
+    let expected = match recognize_math_system(&stroke_model, &braced, &id, Some(&rescoring)) {
+        Some(system) => serde_json::to_value(system).unwrap(),
+        None => serde_json::to_value(
+            recognize_math_region_rescored(&stroke_model, &braced, &all, &id, 5, Some(&rescoring))
+                .unwrap(),
+        )
+        .unwrap(),
+    };
+    let request = json!({"version": 1, "ink": flat(&braced), "systems": true});
+    assert_eq!(
+        invoke(inkcommons_recognize_math, engine, &request).1,
+        expected
     );
 
     let layout = serde_json::to_value(analyze_page(&ink, PageOptions::default()).unwrap()).unwrap();

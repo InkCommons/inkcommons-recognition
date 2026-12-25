@@ -5,7 +5,7 @@ use inkcommons_recognizer::marks::MarkOrder;
 use inkcommons_recognizer::math_parse::Rescoring;
 use inkcommons_recognizer::math_prior::LatexPrior;
 use inkcommons_recognizer::page::{
-    analyze_page, recognize_math_region_rescored, PageOptions, Ruling,
+    analyze_page, recognize_math_region_rescored, recognize_math_system, PageOptions, Ruling,
 };
 use inkcommons_recognizer::symbol_mlp::{StrokeModel, SymbolMlp};
 use inkcommons_recognizer::{CtcRecognizer, Model, Options};
@@ -223,6 +223,9 @@ pub struct MathRequest {
     max_candidates: Option<usize>,
     /// Rescore with the loaded LaTeX prior (default true when one is loaded).
     prior: Option<bool>,
+    /// Read a braced system of equations as a maths system result when one
+    /// is found (ADR 0050, proposed). Default false: always one formula.
+    systems: Option<bool>,
 }
 
 #[derive(Deserialize)]
@@ -420,6 +423,13 @@ impl Engine {
                     weight: *weight,
                 });
         let ink = r.ink.ink().map_err(Failure::Failed)?;
+        if r.systems.unwrap_or(false) {
+            if let Some(system) =
+                recognize_math_system(&math.model, &ink, &math.id, rescoring.as_ref())
+            {
+                return serde_json::to_vec(&system).map_err(failed);
+            }
+        }
         let strokes: Vec<u32> = (0..ink.strokes.len() as u32).collect();
         let result = recognize_math_region_rescored(
             &math.model,

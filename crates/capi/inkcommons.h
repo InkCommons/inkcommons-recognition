@@ -42,7 +42,9 @@ int32_t inkcommons_recognize_text(const InkcommonsEngine *engine,
                                   const uint8_t *request, size_t request_len,
                                   uint8_t **reply, size_t *reply_len);
 
-/* Read every stroke as one formula: a maths result v1 (docs/spec/math-result.md). */
+/* Read every stroke as one formula: a maths result v1 (docs/spec/math-result.md).
+ * With "systems": true, a braced system of equations gives a maths system
+ * result v1 instead (docs/spec/math-system.md); check "kind". */
 int32_t inkcommons_recognize_math(const InkcommonsEngine *engine,
                                   const uint8_t *request, size_t request_len,
                                   uint8_t **reply, size_t *reply_len);
