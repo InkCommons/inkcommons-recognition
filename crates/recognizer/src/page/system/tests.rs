@@ -957,6 +957,24 @@ fn an_s_shaped_brace_reads_the_same_in_every_pen_order() {
         read(&two_regions, &with(tall.clone(), s_brace.clone())),
         Some(vec![other(), other()])
     );
+    // Two regions that split a row at an operator, leaving the minus sign
+    // unresolved, do not stand against the geometry.
+    let split_row = Fake {
+        page: Box::new(|_| {
+            page(
+                &[1, 8],
+                vec![
+                    (vec![0, 2, 3], rec(vec![equation("x 3")], false)),
+                    (vec![4, 5, 6, 7], rec(vec![lower()], false)),
+                ],
+            )
+        }),
+        read: by_first_row(),
+    };
+    assert_eq!(
+        read(&split_row, &with(tall.clone(), s_brace.clone())),
+        Some(vec![other(), lower()])
+    );
     let incomplete = Fake {
         page: fragmented().page,
         read: Box::new(|_, _| rec(vec![equation("x +")], false)),

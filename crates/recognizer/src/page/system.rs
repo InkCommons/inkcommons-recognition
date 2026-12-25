@@ -1278,10 +1278,15 @@ pub fn read_system(reader: &dyn SystemReader, ink: &Ink) -> Result<Option<MathSy
     // enough to split its rows geometrically. Each must still read as a
     // complete equation. Two inconsistent regions stay unread.
     let Some(page) = page else { return Ok(None) };
-    // A region that absorbed the brace is no evidence against the geometry.
+    // Two regions that leave only the brace unresolved are the page's own
+    // answer. A region that absorbed the brace, or other unresolved ink
+    // (a minus sign split off at a wide operator), is no evidence against
+    // the geometry.
     let brace = frame.index as u32;
     if retry.is_some()
-        || (page.math.len() == 2 && !page.math.iter().any(|m| m.strokes.contains(&brace)))
+        || (page.math.len() == 2
+            && !page.math.iter().any(|m| m.strokes.contains(&brace))
+            && page.layout.unresolved.iter().all(|&id| id == brace))
     {
         return Ok(None);
     }
