@@ -299,9 +299,10 @@ fn has_cusp(path: &[(f64, f64)], left: f64, top: f64, w: f64, h: f64) -> bool {
     upper && tip && lower && bulges(path, left, top, w, h)
 }
 
-// An angle bracket has straight arms. Each arm of a brace bows towards its
-// stem: some point lies at least a tenth of the width left of the chord
-// from the arm's end to the cusp. (Not in the site's first version.)
+// An angle bracket has straight arms. Each arm of a brace bends: some
+// point lies at least a tenth of the width off the chord from the arm's
+// end to the cusp. A full hook bows left of it; an arm that stops at the
+// shoulder bends right of it. (Not in the site's first version.)
 fn bulges(path: &[(f64, f64)], left: f64, top: f64, w: f64, h: f64) -> bool {
     let norm: Path = downwards(path)
         .iter()
@@ -319,7 +320,7 @@ fn bulges(path: &[(f64, f64)], left: f64, top: f64, w: f64, h: f64) -> bool {
         dy.abs() > 1e-9
             && arm.iter().any(|&(x, y)| {
                 let f = (y - end.1) / dy;
-                (0.0..=1.0).contains(&f) && end.0 + f * (tip.0 - end.0) - x >= 0.1
+                (0.0..=1.0).contains(&f) && (end.0 + f * (tip.0 - end.0) - x).abs() >= 0.1
             })
     };
     bow(norm[0], &norm[..at]) && bow(norm[norm.len() - 1], &norm[at + 1..])

@@ -1029,3 +1029,58 @@ fn projections_of_a_system() {
          <mtr data-row=\"1\"><mtd><mrow><mi>y</mi></mrow></mtd></mtr></mtable></mrow></math>"
     );
 }
+
+fn classic() -> Vec<(f64, f64)> {
+    pts(&[
+        (10., 0.),
+        (5., 10.),
+        (5., 40.),
+        (0., 50.),
+        (5., 60.),
+        (5., 90.),
+        (10., 100.),
+    ])
+}
+
+fn detected(mark: Vec<(f64, f64)>) -> bool {
+    let shifted = |dx: f64| -> Paths {
+        lines()
+            .into_iter()
+            .map(|p| p.into_iter().map(|(x, y)| (x + dx, y)).collect())
+            .collect()
+    };
+    let width = mark.iter().map(|p| p.0).fold(0., f64::max);
+    possible_brace(&ink(&with(shifted(width), mark))).is_some()
+}
+
+#[test]
+fn the_site_browser_marks_are_braces_and_straight_angles_are_not() {
+    // The marks of the site's recognition/build/formula.cjs.
+    let mut short = classic()[..6].to_vec();
+    short.push((5., 100.));
+    let scaled = |n: f64| {
+        classic()
+            .iter()
+            .map(|&(x, y)| (x * n / 2., y * n / 2.))
+            .collect()
+    };
+    for mark in [
+        classic(),
+        short.clone(),
+        reversed(&short),
+        curly(),
+        uneven(),
+        scaled(3.),
+        scaled(6.),
+    ] {
+        assert!(detected(mark.clone()), "{mark:?}");
+    }
+    let angle: Vec<(f64, f64)> = (0..=10)
+        .map(|i| {
+            let y = 10. * i as f64;
+            (10. * (y - 50.).abs() / 50., y)
+        })
+        .collect();
+    assert!(!detected(angle.clone()));
+    assert!(!detected(reversed(&angle)));
+}
