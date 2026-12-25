@@ -102,6 +102,27 @@ function cap_languages(rows, share; seed = 213)
     return rows, 0
 end
 
+"""
+Points and stroke offsets of a document-line InkML (plain traces, no
+profile annotations, as `inksynth documents --render` writes them): X and Y
+of each point, offsets from zero including the final point count, as
+`read_inkml` returns them.
+"""
+function line_ink(xml::AbstractString)
+    xs, ys, offsets = Float32[], Float32[], UInt32[0]
+    for m in eachmatch(r"<trace\b[^>]*>([^<]*)</trace>", xml)
+        for point in split(m[1], ',')
+            v = split(strip(point))
+            isempty(v) && continue
+            push!(xs, parse(Float32, v[1])); push!(ys, parse(Float32, v[2]))
+        end
+        length(xs) > offsets[end] || error("an empty trace")
+        push!(offsets, length(xs))
+    end
+    length(offsets) > 1 || error("no trace")
+    return (; xy = permutedims([xs ys]), offsets)
+end
+
 function doclines(documents, list, texts, out; dropped = nothing, mode = :strokes)
     m = JSON.parsefile(joinpath(documents, "manifest.json"))
     m["kind"] == "documents" || error("$documents is not an inksynth documents corpus")
@@ -137,7 +158,7 @@ function doclines(documents, list, texts, out; dropped = nothing, mode = :stroke
             end
             path = joinpath(documents, l["inkml"])
             digest(path) == l["inkml_sha256"] || error("$path differs from its index")
-            ink = read_inkml(read(path, String))
+            ink = line_ink(read(path, String))
             xy, offsets = plain((; id = 0), ink.xy, ink.offsets)
             if !feasible([classes[c] for c in l["reading"]], preprocess(xy, offsets; config).features)
                 counts["too_short"] += 1
@@ -212,7 +233,7 @@ function doc_samples(entries, classes, plain, config)
         e = entries[i]
         bytes = read(e.path)
         bytes2hex(SHA.sha256(bytes)) == e.sha256 || error("$(e.path) changed")
-        ink = read_inkml(String(bytes))
+        ink = line_ink(String(bytes))
         xy, offsets = plain(e, ink.xy, ink.offsets)
         features = preprocess(xy, offsets; config).features
         labels = [classes[c] for c in e.truth]

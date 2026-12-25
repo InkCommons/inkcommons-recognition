@@ -45,6 +45,10 @@ end
     @test cap_languages(kept, 0.8)[2] == 0
     @test cap_languages(rows, 0.8)[1] == kept
     @test cap_languages([r for r in rows if r.language == "fr"], 0.8)[1] == []
+    # Plain line InkML: points and offsets as read_inkml returns them.
+    ink = line_ink("<ink><trace xml:id=\"t0\">1 2 0 0.1, 3 4 8 0.1</trace><trace>5 6 9 0</trace></ink>")
+    @test ink.xy == Float32[1 3 5; 2 4 6] && ink.offsets == UInt32[0, 2, 3]
+    @test_throws ErrorException line_ink("<ink></ink>")
 end
 end
 
