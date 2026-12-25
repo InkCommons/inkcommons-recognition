@@ -225,7 +225,7 @@ fn marks_near_owners(ink: &Ink, source: &[Vec<InkRange>], marks: &[u32]) -> bool
             .fold((f32::INFINITY, f32::NEG_INFINITY), |(a, b), p| {
                 (a.min(p.x), b.max(p.x))
             });
-        (lo <= hi).then(|| (lo + hi) / 2.)
+        (lo <= hi).then_some((lo + hi) / 2.)
     };
     let bodies: Vec<Option<f32>> = source
         .iter()
