@@ -457,13 +457,13 @@ impl Counts {
     /// Correct among the strokes the analyser placed.
     pub fn precision(self) -> Option<f64> {
         let placed = self.correct + self.wrong;
-        (placed > 0).then(|| self.correct as f64 / placed as f64)
+        (placed > 0).then_some(self.correct as f64 / placed as f64)
     }
     pub fn recall(self) -> Option<f64> {
-        (self.total() > 0).then(|| self.correct as f64 / self.total() as f64)
+        (self.total() > 0).then_some(self.correct as f64 / self.total() as f64)
     }
     pub fn abstention(self) -> Option<f64> {
-        (self.total() > 0).then(|| self.abstained as f64 / self.total() as f64)
+        (self.total() > 0).then_some(self.abstained as f64 / self.total() as f64)
     }
     pub fn add(&mut self, other: Counts) {
         self.correct += other.correct;
