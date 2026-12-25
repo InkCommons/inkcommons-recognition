@@ -10,6 +10,7 @@
 
 /// Moved to the recognizer so that the gesture comparison can share it.
 pub use inkcommons_recognizer::text_align as align;
+pub mod coherence;
 pub mod engine;
 pub mod fidelity;
 pub mod population;

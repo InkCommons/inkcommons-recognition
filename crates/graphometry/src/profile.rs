@@ -261,6 +261,110 @@ pub fn resample(path: &[P], k: usize) -> Vec<P> {
         .collect()
 }
 
+/// Iterations of DTW barycentre averaging.
+const DBA_ITERATIONS: usize = 8;
+
+/// Squared distance of two points.
+fn d2(a: P, b: P) -> f64 {
+    (a.0 - b.0).powi(2) + (a.1 - b.1).powi(2)
+}
+
+/// DTW warping path of `a` onto `b` (pairs of indices), and its cost.
+fn dtw_path(a: &[P], b: &[P]) -> (Vec<(usize, usize)>, f64) {
+    let (n, m) = (a.len(), b.len());
+    let mut cost = vec![f64::INFINITY; (n + 1) * (m + 1)];
+    let at = |i: usize, j: usize| i * (m + 1) + j;
+    cost[0] = 0.0;
+    for i in 1..=n {
+        for j in 1..=m {
+            let best = cost[at(i - 1, j - 1)]
+                .min(cost[at(i - 1, j)])
+                .min(cost[at(i, j - 1)]);
+            cost[at(i, j)] = best + d2(a[i - 1], b[j - 1]).sqrt();
+        }
+    }
+    let (mut i, mut j) = (n, m);
+    let mut path = vec![(n - 1, m - 1)];
+    while i > 1 || j > 1 {
+        let moves = [
+            (i.wrapping_sub(1), j.wrapping_sub(1)),
+            (i.wrapping_sub(1), j),
+            (i, j.wrapping_sub(1)),
+        ];
+        let (ni, nj) = moves
+            .into_iter()
+            .filter(|&(x, y)| x >= 1 && y >= 1 && x <= n && y <= m)
+            .min_by(|&(x1, y1), &(x2, y2)| cost[at(x1, y1)].total_cmp(&cost[at(x2, y2)]))
+            .unwrap();
+        i = ni;
+        j = nj;
+        path.push((i - 1, j - 1));
+    }
+    path.reverse();
+    (path, cost[at(n, m)])
+}
+
+/// Each instance re-expressed on the points of the DTW barycentre of all
+/// (DBA, Petitjean et al. 2011): point `j` of a warped instance is the mean
+/// of its points matched to point `j` of the barycentre. The barycentre starts
+/// from the medoid. All instances have the same number of points.
+fn warp_to_barycentre(instances: &[Vec<P>], iterations: usize) -> Vec<Vec<P>> {
+    let n = instances.len();
+    if n < 2 || instances[0].len() < 2 {
+        return instances.to_vec();
+    }
+    let k = instances[0].len();
+    let medoid = (0..n)
+        .min_by(|&a, &b| {
+            let total = |x: usize| -> f64 {
+                (0..n)
+                    .map(|y| dtw_path(&instances[x], &instances[y]).1)
+                    .sum()
+            };
+            total(a).total_cmp(&total(b))
+        })
+        .unwrap();
+    let mut centre = instances[medoid].clone();
+    let warp = |centre: &[P]| -> Vec<Vec<P>> {
+        instances
+            .iter()
+            .map(|inst| {
+                let (path, _) = dtw_path(inst, centre);
+                let mut sum = vec![(0.0, 0.0, 0usize); k];
+                for (i, j) in path {
+                    sum[j].0 += inst[i].0;
+                    sum[j].1 += inst[i].1;
+                    sum[j].2 += 1;
+                }
+                sum.into_iter()
+                    .map(|(x, y, c)| (x / c as f64, y / c as f64))
+                    .collect()
+            })
+            .collect()
+    };
+    for _ in 0..iterations {
+        let warped = warp(&centre);
+        let next: Vec<P> = (0..k)
+            .map(|j| {
+                let (x, y) = warped
+                    .iter()
+                    .fold((0.0, 0.0), |a, w| (a.0 + w[j].0, a.1 + w[j].1));
+                (x / n as f64, y / n as f64)
+            })
+            .collect();
+        let moved = centre
+            .iter()
+            .zip(&next)
+            .map(|(a, b)| d2(*a, *b))
+            .sum::<f64>();
+        centre = next;
+        if moved < 1e-12 {
+            break;
+        }
+    }
+    warp(&centre)
+}
+
 /// Point distribution model of resampled instances (each `k` points).
 fn shape(instances: &[Vec<P>], opts: &Options) -> Value {
     let n = instances.len();
@@ -269,7 +373,10 @@ fn shape(instances: &[Vec<P>], opts: &Options) -> Value {
     }
     let k = opts.points;
     let dim = 2 * k;
-    let flat: Vec<Vec<f64>> = instances
+    // Instances warped onto their DTW barycentre: arches, cusps and turns that
+    // fall at slightly different arc lengths line up instead of averaging out.
+    let warped = warp_to_barycentre(instances, DBA_ITERATIONS);
+    let flat: Vec<Vec<f64>> = warped
         .iter()
         .map(|s| s.iter().flat_map(|p| [p.0, p.1]).collect())
         .collect();
@@ -408,6 +515,94 @@ fn frame(sample: &Sample<'_>) -> Option<Framed> {
         style,
     })
 }
+
+/// Letters whose exit joins the next letter from the top of the body.
+const HIGH_EXITS: &str = "bovwô";
+
+/// Highest valley taken as a join point, in x-heights above the baseline.
+const VALLEY_HEIGHT: f64 = 0.45;
+
+/// Move each letter boundary inside a stroke to the join, as the engine
+/// draws it: a little up the exit, [EXIT_RISE] above the join valley.
+///
+/// Alignment boundaries can fall anywhere along the connecting stroke, up to
+/// about half a letter away. The middle of each aligned run (halfway along
+/// its arc length) still lies inside the right letter, so the valley is
+/// searched between the middles of the two runs: the local minimum near the
+/// baseline that is closest to the aligned boundary. Every letter then has
+/// its entry and exit of the same extent in every context, so shapes average
+/// and cluster by form instead of by neighbour, whatever the alignment noise.
+/// A boundary already within [KEEP_NEAR] of the join stays as aligned. After
+/// a high exit ([HIGH_EXITS]), or with no valley between the middles, the
+/// boundary also stays as aligned.
+fn trim_at_valleys(strokes: &mut [Vec<FPoint>], chars: &[char]) {
+    for s in strokes.iter_mut() {
+        if s.len() < 3 {
+            continue;
+        }
+        let mut arc = vec![0.0];
+        for w in s.windows(2) {
+            arc.push(arc.last().unwrap() + (w[1].p.0 - w[0].p.0).hypot(w[1].p.1 - w[0].p.1));
+        }
+        // Runs of one character: [start, end) in point indices.
+        let mut runs: Vec<(usize, usize)> = Vec::new();
+        for k in 0..s.len() {
+            if k == 0 || s[k].c != s[k - 1].c {
+                runs.push((k, k + 1));
+            } else {
+                runs.last_mut().unwrap().1 = k + 1;
+            }
+        }
+        let centre = |r: (usize, usize)| (arc[r.0] + arc[r.1 - 1]) / 2.0;
+        let mut cuts = Vec::new();
+        for w in runs.windows(2) {
+            let (left, right) = (w[0], w[1]);
+            let k = right.0;
+            // After a high exit the join leaves from the top: the only valley
+            // nearby is the next letter's own first stroke.
+            let high = chars
+                .get(s[k - 1].c)
+                .is_some_and(|c| HIGH_EXITS.contains(c.to_lowercase().next().unwrap_or(*c)));
+            if high {
+                continue;
+            }
+            let (lo, hi) = (centre(left), centre(right));
+            let valley = (left.0.max(1)..right.1.min(s.len() - 1))
+                .filter(|&j| arc[j] > lo && arc[j] < hi)
+                .filter(|&j| {
+                    let y = s[j].p.1;
+                    y <= VALLEY_HEIGHT && y <= s[j - 1].p.1 && y <= s[j + 1].p.1
+                })
+                .min_by(|&a, &b| (arc[a] - arc[k]).abs().total_cmp(&(arc[b] - arc[k]).abs()));
+            cuts.push((k, valley, s[k - 1].c, s[k].c));
+        }
+        for (k, valley, before, after) in cuts {
+            let Some(v) = valley else { continue };
+            // The engine's own convention: a letter ends a little up its exit,
+            // where the join to the next letter starts.
+            let v = (v..s.len())
+                .find(|&j| s[j].p.1 >= s[v].p.1 + EXIT_RISE)
+                .unwrap_or(v);
+            // A boundary already at the join is kept as aligned.
+            if (arc[v] - arc[k]).abs() <= KEEP_NEAR {
+                continue;
+            }
+            if v < k {
+                (v..k).for_each(|j| s[j].c = after);
+            } else {
+                (k..v).for_each(|j| s[j].c = before);
+            }
+        }
+    }
+}
+
+/// Rise above the join valley where one letter ends and the next begins, in
+/// x-heights (where the engine starts its joins).
+const EXIT_RISE: f64 = 0.1;
+
+/// An aligned boundary this close to the join point, in x-heights of arc
+/// length, is left where it is.
+const KEEP_NEAR: f64 = 0.25;
 
 /// The runs of one character, in writing order.
 fn runs(f: &Framed, c: usize) -> Vec<Vec<FPoint>> {
@@ -612,6 +807,15 @@ fn allographs(instances: &[Instance], opts: &Options, rng: &mut Rng, boot: usize
 fn letters_section(framed: &[Framed], opts: &Options, rng: &mut Rng, boot: usize) -> Value {
     let mut by_char: BTreeMap<char, Vec<Instance>> = BTreeMap::new();
     for f in framed {
+        // Letters are cut at their join valleys, not at the raw alignment.
+        let mut strokes = f.strokes.clone();
+        trim_at_valleys(&mut strokes, &f.chars);
+        let trimmed = Framed {
+            strokes,
+            chars: f.chars.clone(),
+            style: f.style.clone(),
+        };
+        let f = &trimmed;
         for (i, &c) in f.chars.iter().enumerate() {
             if c.is_whitespace() {
                 continue;

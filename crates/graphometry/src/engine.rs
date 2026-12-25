@@ -176,7 +176,11 @@ fn point(v: &Value) -> Option<(f64, f64)> {
     Some((v.get(0)?.as_f64()?, v.get(1)?.as_f64()?))
 }
 
-/// A shape with status ok as the engine's shape model.
+/// Largest mode variance the engine accepts (`ShapeModel` validity).
+pub const MAX_MODE_VARIANCE: f64 = 4.0;
+
+/// The engine's shape model of a profile shape with status ok; mode
+/// variances are clamped to [MAX_MODE_VARIANCE].
 pub fn shape_model(shape: &Value) -> Option<ShapeModel> {
     if shape["status"] != "ok" {
         return None;
@@ -193,7 +197,10 @@ pub fn shape_model(shape: &Value) -> Option<ShapeModel> {
                 .iter()
                 .map(|m| {
                     Some(Mode {
-                        variance: m["variance"].as_f64()?,
+                        // The engine takes at most this variance per mode: a
+                        // wider mode is kept at the limit rather than losing
+                        // the writer's letter to the school glyph.
+                        variance: m["variance"].as_f64()?.clamp(0.0, MAX_MODE_VARIANCE),
                         vector: m["vector"]
                             .as_array()?
                             .iter()
