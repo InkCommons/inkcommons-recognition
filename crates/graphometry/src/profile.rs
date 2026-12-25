@@ -261,6 +261,38 @@ pub fn resample(path: &[P], k: usize) -> Vec<P> {
         .collect()
 }
 
+/// Vertical turn of a path at a point: a top, a bottom, or neither.
+#[derive(Clone, Copy, PartialEq)]
+enum Turn {
+    Top,
+    Bottom,
+    None,
+}
+
+/// The tops and bottoms of a path (local extrema of y, plateaus included),
+/// ends excluded.
+fn turns(path: &[P]) -> Vec<Turn> {
+    (0..path.len())
+        .map(|j| {
+            if j == 0 || j + 1 == path.len() {
+                return Turn::None;
+            }
+            let (a, y, b) = (path[j - 1].1, path[j].1, path[j + 1].1);
+            if y >= a && y >= b && (y > a || y > b) {
+                Turn::Top
+            } else if y <= a && y <= b && (y < a || y < b) {
+                Turn::Bottom
+            } else {
+                Turn::None
+            }
+        })
+        .collect()
+}
+
+/// Barycentre points on each side of a landmark where its instance's
+/// extreme point is looked for.
+const LANDMARK_REACH: usize = 1;
+
 /// Iterations of DTW barycentre averaging.
 const DBA_ITERATIONS: usize = 8;
 
@@ -306,7 +338,10 @@ fn dtw_path(a: &[P], b: &[P]) -> (Vec<(usize, usize)>, f64) {
 
 /// Each instance re-expressed on the points of the DTW barycentre of all
 /// (DBA, Petitjean et al. 2011): point `j` of a warped instance is the mean
-/// of its points matched to point `j` of the barycentre. The barycentre starts
+/// of its points matched to point `j` of the barycentre, except at the
+/// barycentre's tops and bottoms (landmarks), where it is the highest or the
+/// lowest of them: a mean would flatten every cusp (the top of an i, the foot
+/// of a stem) a little more at each iteration. The barycentre starts
 /// from the medoid. All instances have the same number of points.
 fn warp_to_barycentre(instances: &[Vec<P>], iterations: usize) -> Vec<Vec<P>> {
     let n = instances.len();
@@ -326,18 +361,37 @@ fn warp_to_barycentre(instances: &[Vec<P>], iterations: usize) -> Vec<Vec<P>> {
         .unwrap();
     let mut centre = instances[medoid].clone();
     let warp = |centre: &[P]| -> Vec<Vec<P>> {
+        let turn = turns(centre);
         instances
             .iter()
             .map(|inst| {
                 let (path, _) = dtw_path(inst, centre);
-                let mut sum = vec![(0.0, 0.0, 0usize); k];
+                let mut matched: Vec<Vec<P>> = vec![Vec::new(); k];
                 for (i, j) in path {
-                    sum[j].0 += inst[i].0;
-                    sum[j].1 += inst[i].1;
-                    sum[j].2 += 1;
+                    matched[j].push(inst[i]);
                 }
-                sum.into_iter()
-                    .map(|(x, y, c)| (x / c as f64, y / c as f64))
+                matched
+                    .iter()
+                    .enumerate()
+                    .map(|(j, m)| {
+                        // A landmark takes its instance's extreme point
+                        // matched to it or to a neighbouring point.
+                        let near = || {
+                            matched
+                                [j.saturating_sub(LANDMARK_REACH)..(j + LANDMARK_REACH + 1).min(k)]
+                                .iter()
+                                .flatten()
+                        };
+                        match turn[j] {
+                            Turn::Top => *near().max_by(|a, b| a.1.total_cmp(&b.1)).unwrap(),
+                            Turn::Bottom => *near().min_by(|a, b| a.1.total_cmp(&b.1)).unwrap(),
+                            Turn::None => {
+                                let (x, y) =
+                                    m.iter().fold((0.0, 0.0), |a, p| (a.0 + p.0, a.1 + p.1));
+                                (x / m.len() as f64, y / m.len() as f64)
+                            }
+                        }
+                    })
                     .collect()
             })
             .collect()
@@ -365,7 +419,7 @@ fn warp_to_barycentre(instances: &[Vec<P>], iterations: usize) -> Vec<Vec<P>> {
     warp(&centre)
 }
 
-/// Point distribution model of resampled instances (each `k` points).
+/// Point distribution model of instances (polylines), on `k` points each.
 fn shape(instances: &[Vec<P>], opts: &Options) -> Value {
     let n = instances.len();
     if n < opts.min_n_shape {
@@ -375,7 +429,8 @@ fn shape(instances: &[Vec<P>], opts: &Options) -> Value {
     let dim = 2 * k;
     // Instances warped onto their DTW barycentre: arches, cusps and turns that
     // fall at slightly different arc lengths line up instead of averaging out.
-    let warped = warp_to_barycentre(instances, DBA_ITERATIONS);
+    let resampled: Vec<Vec<P>> = instances.iter().map(|i| resample(i, k)).collect();
+    let warped = warp_to_barycentre(&resampled, DBA_ITERATIONS);
     let flat: Vec<Vec<f64>> = warped
         .iter()
         .map(|s| s.iter().flat_map(|p| [p.0, p.1]).collect())
@@ -522,6 +577,10 @@ const HIGH_EXITS: &str = "bovwô";
 /// Highest valley taken as a join point, in x-heights above the baseline.
 const VALLEY_HEIGHT: f64 = 0.45;
 
+/// Lowest valley taken as a join point: the bottom of a descender is not a
+/// join, whatever its distance to the aligned boundary.
+const VALLEY_DEPTH: f64 = -0.3;
+
 /// Move each letter boundary inside a stroke to the join, as the engine
 /// draws it: a little up the exit, [EXIT_RISE] above the join valley.
 ///
@@ -571,7 +630,9 @@ fn trim_at_valleys(strokes: &mut [Vec<FPoint>], chars: &[char]) {
                 .filter(|&j| arc[j] > lo && arc[j] < hi)
                 .filter(|&j| {
                     let y = s[j].p.1;
-                    y <= VALLEY_HEIGHT && y <= s[j - 1].p.1 && y <= s[j + 1].p.1
+                    (VALLEY_DEPTH..=VALLEY_HEIGHT).contains(&y)
+                        && y <= s[j - 1].p.1
+                        && y <= s[j + 1].p.1
                 })
                 .min_by(|&a, &b| (arc[a] - arc[k]).abs().total_cmp(&(arc[b] - arc[k]).abs()));
             cuts.push((k, valley, s[k - 1].c, s[k].c));
@@ -592,6 +653,177 @@ fn trim_at_valleys(strokes: &mut [Vec<FPoint>], chars: &[char]) {
             } else {
                 (k..v).for_each(|j| s[j].c = before);
             }
+        }
+    }
+}
+
+/// Body letters whose top is the x-height (as in the line measures).
+const X_HEIGHT_LETTERS: &str = "acemnouvwx";
+
+/// Scale a sample so that its body letters, once cut at their joins, reach
+/// one x-height.
+///
+/// The line measures take the x-height from the raw alignment, where a body
+/// letter can hold part of a neighbour's stem or loop: the x-height comes out
+/// too large and every letter of the sample too small. The median top of the
+/// cut body letters is the x-height the templates are drawn at. Only a
+/// correction between 0.7 and 1.3 is applied, from three letters on.
+fn level_body(strokes: &mut [Vec<FPoint>], chars: &[char]) {
+    let mut tops: Vec<f64> = (0..chars.len())
+        .filter(|&i| X_HEIGHT_LETTERS.contains(chars[i]))
+        .filter_map(|i| {
+            strokes
+                .iter()
+                .flatten()
+                .filter(|p| p.c == i)
+                .map(|p| p.p.1)
+                .reduce(f64::max)
+        })
+        .collect();
+    if tops.len() < 3 {
+        return;
+    }
+    tops.sort_by(f64::total_cmp);
+    let top = tops[tops.len() / 2];
+    if !(0.7..=1.3).contains(&top) {
+        return;
+    }
+    for p in strokes.iter_mut().flatten() {
+        p.p = (p.p.0 / top, p.p.1 / top);
+    }
+}
+
+/// Letters whose stem rises above [ASCENDER_LEVEL] (t is left out: a short
+/// t is a common form).
+const STEM_UP: &str = "bdhkl";
+/// Letters whose stem or loop falls below [DESCENDER_LEVEL] (f is left out:
+/// many writers do not loop it).
+const STEM_DOWN: &str = "gjpqy";
+/// Height above which a point belongs to an ascender, in x-heights.
+const ASCENDER_LEVEL: f64 = 1.4;
+/// Depth below which a point belongs to a descender, in x-heights.
+const DESCENDER_LEVEL: f64 = -0.5;
+
+/// Whether the points of letter `c` reach its ascender or descender, when
+/// it has one.
+fn has_excursion(c: char, ys: impl Iterator<Item = f64>) -> bool {
+    let c = c.to_lowercase().next().unwrap_or(c);
+    let (up, down) = (STEM_UP.contains(c), STEM_DOWN.contains(c));
+    if !up && !down {
+        return true;
+    }
+    let (lo, hi) = ys.fold((f64::INFINITY, f64::NEG_INFINITY), |a, y| {
+        (a.0.min(y), a.1.max(y))
+    });
+    (!up || hi > ASCENDER_LEVEL) && (!down || lo < DESCENDER_LEVEL)
+}
+
+/// Give back to an ascender or descender letter the stem or loop that the
+/// alignment put on a neighbour.
+///
+/// The alignment can cut a d after its bowl, so that its stem goes to the
+/// next letter, or give the stem of an l to the letter before. A letter of
+/// [STEM_UP] (or [STEM_DOWN]) with no point beyond the level takes the
+/// excursion of the run that follows it in the same stroke, up to the next
+/// join (the first valley after it for a stem, the rise back to the baseline
+/// for a loop), or else the excursion that ends the run before it, from the
+/// previous join. A neighbour of the same kind keeps its own. A whole stroke
+/// beyond the level put on a neighbour of another kind is given back too.
+fn own_excursions(strokes: &mut [Vec<FPoint>], chars: &[char]) {
+    let kind = |i: usize| -> Option<bool> {
+        let c = chars.get(i)?.to_lowercase().next()?;
+        if STEM_UP.contains(c) {
+            Some(true)
+        } else if STEM_DOWN.contains(c) {
+            Some(false)
+        } else {
+            None
+        }
+    };
+    let beyond = |up: bool, y: f64| {
+        if up {
+            y > ASCENDER_LEVEL
+        } else {
+            y < DESCENDER_LEVEL
+        }
+    };
+    for letter in 0..chars.len() {
+        let Some(up) = kind(letter) else { continue };
+        let reaches = |strokes: &[Vec<FPoint>]| {
+            strokes
+                .iter()
+                .flatten()
+                .any(|p| p.c == letter && beyond(up, p.p.1))
+        };
+        if !strokes.iter().flatten().any(|p| p.c == letter) || reaches(strokes) {
+            continue;
+        }
+        let other = |c: usize| c != letter && kind(c) != Some(up);
+        let valley = |s: &[FPoint], j: usize| {
+            j > 0
+                && j + 1 < s.len()
+                && (VALLEY_DEPTH..=VALLEY_HEIGHT).contains(&s[j].p.1)
+                && s[j].p.1 <= s[j - 1].p.1
+                && s[j].p.1 <= s[j + 1].p.1
+        };
+        // A join point: a little up the exit from a valley.
+        let rise_from = |s: &[FPoint], v: usize| {
+            (v..s.len())
+                .find(|&j| s[j].p.1 >= s[v].p.1 + EXIT_RISE)
+                .unwrap_or(v)
+        };
+        'strokes: for s in strokes.iter_mut() {
+            let n = s.len();
+            for k in 1..n {
+                // The run after the letter: its first excursion, up to the next join.
+                if s[k - 1].c == letter && other(s[k].c) {
+                    let next = s[k].c;
+                    let end = (k..n).find(|&j| s[j].c != next).unwrap_or(n);
+                    let Some(e0) = (k..end).find(|&j| beyond(up, s[j].p.1)) else {
+                        continue;
+                    };
+                    let e1 = (e0..end).find(|&j| !beyond(up, s[j].p.1)).unwrap_or(end);
+                    let cut = if up {
+                        (e1..end).find(|&j| valley(s, j)).map(|v| rise_from(s, v))
+                    } else {
+                        (e1..end).find(|&j| s[j].p.1 >= EXIT_RISE)
+                    };
+                    if let Some(cut) = cut {
+                        (k..cut).for_each(|j| s[j].c = letter);
+                        break 'strokes;
+                    }
+                }
+                // The run before the letter: its last excursion, from the previous join.
+                if s[k].c == letter && other(s[k - 1].c) {
+                    let prev = s[k - 1].c;
+                    let start = (0..k).rev().find(|&j| s[j].c != prev).map_or(0, |j| j + 1);
+                    let Some(e1) = (start..k).rev().find(|&j| beyond(up, s[j].p.1)) else {
+                        continue;
+                    };
+                    let e0 = (start..=e1)
+                        .rev()
+                        .find(|&j| !beyond(up, s[j].p.1))
+                        .unwrap_or(start);
+                    if let Some(v) = (start..=e0).rev().find(|&j| valley(s, j)) {
+                        let cut = rise_from(s, v).min(e0);
+                        (cut..k).for_each(|j| s[j].c = letter);
+                        break 'strokes;
+                    }
+                }
+            }
+        }
+        if reaches(strokes) {
+            continue;
+        }
+        // A whole stroke beyond the level on the letter just before or after.
+        if let Some(s) = strokes.iter_mut().find(|s| {
+            let c = s.first().map_or(usize::MAX, |p| p.c);
+            (c + 1 == letter || c == letter + 1)
+                && other(c)
+                && s.iter().all(|p| p.c == c)
+                && s.iter().any(|p| beyond(up, p.p.1))
+        }) {
+            s.iter_mut().for_each(|p| p.c = letter);
         }
     }
 }
@@ -769,7 +1001,7 @@ fn allographs(instances: &[Instance], opts: &Options, rng: &mut Rng, boot: usize
         let n = members.len();
         let strokes: Vec<Value> = (0..modal)
             .map(|s| {
-                let inst: Vec<Vec<P>> = members.iter().map(|m| resample(&m.strokes[s], opts.points)).collect();
+                let inst: Vec<Vec<P>> = members.iter().map(|m| m.strokes[s].clone()).collect();
                 let starts: Vec<f64> = members.iter().map(|m| m.strokes[s][0].1).collect();
                 json!({ "shape": shape(&inst, opts), "start": summary(&starts, "continuous", "x_height", "instances", rng, 0) })
             })
@@ -810,6 +1042,8 @@ fn letters_section(framed: &[Framed], opts: &Options, rng: &mut Rng, boot: usize
         // Letters are cut at their join valleys, not at the raw alignment.
         let mut strokes = f.strokes.clone();
         trim_at_valleys(&mut strokes, &f.chars);
+        own_excursions(&mut strokes, &f.chars);
+        level_body(&mut strokes, &f.chars);
         let trimmed = Framed {
             strokes,
             chars: f.chars.clone(),
@@ -825,6 +1059,12 @@ fn letters_section(framed: &[Framed], opts: &Options, rng: &mut Rng, boot: usize
                 continue;
             }
             let all: Vec<P> = r.iter().flatten().map(|p| p.p).collect();
+            // An ascender or descender letter that still lacks its stem or
+            // loop is a broken alignment: it would pull the mean towards a
+            // different letter.
+            if !has_excursion(c, all.iter().map(|p| p.1)) {
+                continue;
+            }
             let (minx, maxx) = all.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |a, p| {
                 (a.0.min(p.0), a.1.max(p.0))
             });
@@ -908,10 +1148,7 @@ fn marks_section(framed: &[Framed], opts: &Options, rng: &mut Rng) -> Value {
                 dx.push(cx - body_x);
                 dy.push(cy - body_top);
                 let origin = mark.iter().map(|p| p.0).fold(f64::INFINITY, f64::min);
-                shapes.push(resample(
-                    &mark.iter().map(|p| (p.0 - origin, p.1)).collect::<Vec<_>>(),
-                    opts.points,
-                ));
+                shapes.push(mark.iter().map(|p| (p.0 - origin, p.1)).collect::<Vec<_>>());
                 // Timing: right after the letter, after the word, or in between.
                 let body_last = runs_at
                     .iter()
