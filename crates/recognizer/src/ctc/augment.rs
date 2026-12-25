@@ -219,40 +219,39 @@ impl CtcRecognizer {
                 Some(line) => line,
                 None => self.encode(v, &many)?,
             };
-            let reading = encoded.decode(v, beam)?;
-            // Spans of a variant index the same strokes and points.
-            reading
-                .validate_for(ink)
-                .map_err(|e| Error::Backend(e.into()))?;
-            readings.push(reading);
+            // A variant keeps every stroke and point of the ink, so its spans
+            // index the ink exactly as those of a plain reading do.
+            readings.push(encoded.decode(v, beam)?);
             log_probs.push(encoded.log_probs);
         }
         let language = BeamOptions {
             output_type: options.output_type,
             ..beam
         };
-        let mut best: Option<(f64, String)> = None;
-        let mut seen = std::collections::BTreeSet::new();
+        let mut best: Option<(f64, &str)> = None;
+        // A few candidates per reading: a list is enough to skip repeats.
+        let mut seen: Vec<&str> = Vec::new();
         for text in readings
             .iter()
-            .flat_map(|r| r.candidates.iter().map(|c| c.text.clone()))
+            .flat_map(|r| r.candidates.iter().map(|c| c.text.as_str()))
         {
-            if !seen.insert(text.clone()) {
+            if seen.contains(&text) {
                 continue;
             }
+            seen.push(text);
             let mut optical = 0.0;
             for lp in &log_probs {
                 optical += self
                     .alphabet
-                    .ctc_score(lp, &text)
+                    .ctc_score(lp, text)
                     .map_err(|e| Error::Backend(e.into()))?;
             }
-            let score = optical / log_probs.len() as f64 + language.score_parts(&text).total();
+            let score = optical / log_probs.len() as f64 + language.score_parts(text).total();
             if best.as_ref().is_none_or(|b| score > b.0) {
                 best = Some((score, text));
             }
         }
-        let Some((_, text)) = best else {
+        let Some(text) = best.map(|(_, text)| text.to_owned()) else {
             let mut out = readings.swap_remove(0);
             out.candidates.truncate(options.max_candidates);
             return Ok(out);

@@ -131,7 +131,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 
 fn usage() -> Box<dyn std::error::Error> {
-    "usage: lines MODEL_DIRECTORY CORPUS_DIRECTORY [--split SPLIT] [--lm LM_DIRECTORY] [--time]".into()
+    "usage: lines MODEL_DIRECTORY CORPUS_DIRECTORY [--split SPLIT] [--lm LM_DIRECTORY] [--time]"
+        .into()
 }
 
 /// The first ten lines with each of 1, 3 and 8 words per language.
