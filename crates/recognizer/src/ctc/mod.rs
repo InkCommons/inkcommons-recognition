@@ -18,7 +18,7 @@ use crate::{Error, Ink, Model, Options, Recognition, Recognizer, Span};
 use encoder::Encoder;
 pub use incremental::IncrementalRecognizer;
 pub mod debug;
-pub use augment::Augment;
+pub use augment::{Augment, Tta, TTA_POOL};
 
 /// An owned BiLSTM-CTC model. See docs/spec/model-format.md for the two files.
 #[derive(Clone)]

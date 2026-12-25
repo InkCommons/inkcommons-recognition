@@ -4,7 +4,7 @@ use inkcommons_recognizer::decode::{BeamOptions, LanguageModel, Lexicon, OutputT
 use inkcommons_recognizer::lines::recognize_lines;
 use inkcommons_recognizer::marks::MarkOrder;
 use inkcommons_recognizer::{
-    CtcRecognizer, Error, IncrementalRecognizer, Ink, Options, Recognition,
+    CtcRecognizer, Error, IncrementalRecognizer, Ink, Options, Recognition, Tta,
 };
 use serde::Deserialize;
 use std::cell::RefCell;
@@ -44,6 +44,9 @@ struct Request {
     char_bonus: Option<f32>,
     mark_order: Option<MarkOrder>,
     output_type: Option<OutputType>,
+    /// Test-time augmentation of the final reading (ADR 0053):
+    /// `{"variants": 1 | 3 | 5}`, off when absent. Previews ignore it.
+    tta: Option<Tta>,
 }
 
 struct Engine {
@@ -197,7 +200,7 @@ impl Engine {
         Ok(beam)
     }
 
-    fn request(&self) -> Result<(Option<Input>, Options, BeamOptions<'_>), String> {
+    fn request(&self) -> Result<(Option<Input>, Options, BeamOptions<'_>, Tta), String> {
         let settings: Request = read_request()?;
         let beam = self.beam(&settings)?;
         let mut options = Options::default();
@@ -211,13 +214,18 @@ impl Engine {
             options.mark_order = mode;
         }
         options.output_type = beam.output_type;
-        Ok((settings.ink, options, beam))
+        Ok((
+            settings.ink,
+            options,
+            beam,
+            settings.tta.unwrap_or_default(),
+        ))
     }
 
     fn recognize(&self, reader: &CtcRecognizer) -> Result<Vec<u8>, String> {
-        let (input, options, beam) = self.request()?;
+        let (input, options, beam, tta) = self.request()?;
         let ink = input.ok_or("missing ink")?.ink()?;
-        snapshot(reader.recognize_with_beam(&ink, &options, beam))
+        snapshot(reader.recognize_tta(&ink, &options, beam, tta))
     }
 
     /// Split the ink into text lines and read each line with the same
@@ -238,12 +246,10 @@ impl Engine {
             lines: Vec<LineReading<'a>>,
             text: String,
         }
-        let (input, options, beam) = self.request()?;
+        let (input, options, beam, tta) = self.request()?;
         let ink = input.ok_or("missing ink")?.ink()?;
-        let read = recognize_lines(&ink, |line| {
-            reader.recognize_with_beam(line, &options, beam)
-        })
-        .map_err(|e| e.to_string())?;
+        let read = recognize_lines(&ink, |line| reader.recognize_tta(line, &options, beam, tta))
+            .map_err(|e| e.to_string())?;
         let lines = read
             .lines
             .iter()
@@ -271,6 +277,7 @@ static ENGINE: OnceLock<Engine> = OnceLock::new();
 struct Session {
     line: IncrementalRecognizer<'static>,
     beam: BeamOptions<'static>,
+    tta: Tta,
 }
 
 struct Sessions<T> {
@@ -360,12 +367,12 @@ pub extern "C" fn recognize_multiline() -> u32 {
 pub extern "C" fn session_create() -> u32 {
     reply(SESSIONS.with_borrow_mut(|sessions| {
         let engine = engine()?;
-        let (input, options, beam) = engine.request()?;
+        let (input, options, beam, tta) = engine.request()?;
         if input.is_some() {
             return Err("a session must start without ink".into());
         }
         let line = IncrementalRecognizer::new(&engine.model, &options);
-        let id = sessions.insert(Session { line, beam })?;
+        let id = sessions.insert(Session { line, beam, tta })?;
         Ok(id.to_string().into_bytes())
     }))
 }
@@ -409,7 +416,7 @@ pub extern "C" fn session_preview(id: u32) -> u32 {
 pub extern "C" fn session_finish(id: u32) -> u32 {
     reply(SESSIONS.with_borrow_mut(|sessions| {
         let session = sessions.take(id)?;
-        snapshot(session.line.finish_with_beam(session.beam))
+        snapshot(session.line.finish_with_tta(session.beam, session.tta))
     }))
 }
 
@@ -559,7 +566,10 @@ thread_local! {
 pub extern "C" fn debug_start() -> u32 {
     DEBUG.set(None);
     reply(engine().and_then(|engine| {
-        let (input, options, beam) = engine.request()?;
+        let (input, options, beam, tta) = engine.request()?;
+        if tta != Tta::Off {
+            return Err("tta cannot be combined with debug".into());
+        }
         let ink = input.ok_or("missing ink")?.ink()?;
         let run = engine
             .model

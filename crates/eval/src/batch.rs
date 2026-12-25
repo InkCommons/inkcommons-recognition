@@ -8,7 +8,7 @@ use inkcommons_recognizer::decode::{
 };
 use inkcommons_recognizer::marks::MarkOrder;
 use inkcommons_recognizer::{
-    offline::OfflineRecognizer, v2::ImageSource, Augment, CtcRecognizer, Options,
+    offline::OfflineRecognizer, v2::ImageSource, Augment, CtcRecognizer, Options, TTA_POOL,
 };
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -17,9 +17,6 @@ use std::fmt::Write;
 use std::fs;
 use std::path::{Component, Path};
 use std::time::Instant;
-
-/// Candidates per reading pooled by `--tta` (exploration report 2026-12-19).
-const TTA_POOL: usize = 4;
 
 #[derive(Deserialize)]
 struct Row {

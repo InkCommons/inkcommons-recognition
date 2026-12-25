@@ -6,6 +6,7 @@ import { testAdapters, testRebuild } from './writer.mjs';
 import { testCollection } from './collection-test.mjs';
 import { testDebug } from './debug-test.mjs';
 import { testSessions, testHandles, testMemory, testDebounce } from './incremental.mjs';
+import { testTta } from './tta-test.mjs';
 
 const dir = process.argv[2];
 const { createRecognizer, debouncePreview } = await import(pathToFileURL(dir + '/recognizer.mjs'));
@@ -14,7 +15,7 @@ const wasm = readFileSync(dir + '/recognizer.wasm');
 const module = new WebAssembly.Module(wasm);
 assert.deepEqual(WebAssembly.Module.imports(module), []);
 const {
-    xml, weights, alphabet, beam, greedy, lm, tuned, custom, marks, outputs, debug, mathLm, math,
+    xml, weights, alphabet, beam, greedy, lm, tuned, custom, marks, outputs, debug, mathLm, math, tta,
 } = JSON.parse(readFileSync(0));
 const files = { weights: Uint8Array.from(weights), alphabet: Buffer.from(alphabet) };
 const reader = await createRecognizer(wasm, files);
@@ -181,6 +182,7 @@ await assert.rejects(maths.recognize(strokes, { outputType: 'inline-math', lmOrd
 await assert.rejects(createRecognizer(module, { ...files, mathLm: Buffer.from('bad') }));
 await assert.rejects(createRecognizer(module, { ...files, mathLm: new Uint8Array() }), /nonempty/);
 delta = Math.max(delta, await testDebug(reader, scoring, writer, strokes, late, debug));
+delta = Math.max(delta, await testTta(reader, scoring, strokes, late, tta));
 writer.dispose();
 await assert.rejects(reader.createSession({ lmOrder: 4 }), /LM/);
 await assert.rejects(reader.recognize(strokes, { lmWeight: 1 }), /LM/);

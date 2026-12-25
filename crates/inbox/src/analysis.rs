@@ -27,7 +27,7 @@ use inkcommons_recognizer::math_prior::LatexPrior;
 use inkcommons_recognizer::metrics::{edit_distance, normalize};
 use inkcommons_recognizer::page::{read_system, ModelReader, SystemReader};
 use inkcommons_recognizer::symbol_mlp::{StrokeModel, SymbolMlp};
-use inkcommons_recognizer::{Augment, CtcRecognizer, Ink, Model, Options};
+use inkcommons_recognizer::{CtcRecognizer, Ink, Model, Options, Tta};
 use serde_json::{json, Map, Value};
 use std::collections::BTreeMap;
 use std::fs;
@@ -382,8 +382,6 @@ impl Decoding {
     const ALL: [Self; 4] = [Self::Plain, Self::Lexicon, Self::Tta, Self::LexiconTta];
     /// Unknown-word penalty of the open lexicon arms.
     const PENALTY: f32 = 5.0;
-    /// Variants decoded at once by the TTA arms (`--tta-pool` default).
-    const POOL: usize = 4;
 
     fn name(self) -> &'static str {
         match self {
@@ -516,8 +514,7 @@ impl Line {
             ..Default::default()
         };
         let result = if decoding.tta() {
-            self.model
-                .recognize_augmented(ink, &options, beam, &Augment::DEFAULT, Decoding::POOL)
+            self.model.recognize_tta(ink, &options, beam, Tta::Five)
         } else {
             self.model.recognize_with_beam(ink, &options, beam)
         }

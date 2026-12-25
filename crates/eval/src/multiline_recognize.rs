@@ -6,7 +6,7 @@
 //! ```text
 //! inkrec multiline-recognize corpus out [--split valid|test] [--allow-test]
 //!     [--model model.safetensors] [--beam WIDTH] [--lm LANG FILE WEIGHT WORD_BONUS CHAR_BONUS]...
-//!     [--tta default|stretch:F,shear:F,... [--tta-pool N]] [--score]
+//!     [--tta default|5|3|stretch:F,shear:F,... [--tta-pool N]] [--score]
 //! ```
 //!
 //! The split defaults to `valid` (the dev prompts). `test` is read once, on
@@ -52,7 +52,7 @@ pub fn run(corpus: &Path, out: &Path, flags: &[&str]) -> Result<()> {
     let mut lms = BTreeMap::<String, Lm>::new();
     let mut print = false;
     let mut augment: Vec<inkcommons_recognizer::Augment> = Vec::new();
-    let mut pool = 4usize;
+    let mut pool = inkcommons_recognizer::TTA_POOL;
     let mut rest = flags;
     while let [flag, tail @ ..] = rest {
         rest = match (*flag, tail) {
