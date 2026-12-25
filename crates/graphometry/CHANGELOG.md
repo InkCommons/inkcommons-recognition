@@ -9,6 +9,19 @@ SPDX-License-Identifier: MIT
 
 ### Changed
 
+- Style definitions version 6. Letter shapes keep only tops and bottoms that
+  stand 0.1 x-height above (below) the path on both sides as DBA landmarks:
+  a wobble of the barycentre no longer takes each instance's extreme point
+  and deepens at each iteration. Version 5 profiles are recomputed.
+- `engine::shape_model` smooths the mean and the mode vectors
+  (`engine::smooth`, Savitzky-Golay over five points, ends kept) and caps
+  each mode at `MAX_MODE_SD` (0.15 x-height per point) under
+  `MAX_MODE_VARIANCE`. A returned stem or an accent no longer jumps from
+  its place, and existing profiles lose their point-to-point wobble.
+- Cursive pin: later strokes of a template keep their place on the first;
+  in a writer's own structure, short strokes above the body are marks
+  scheduled like the hand's, and the next letter joins on from a returned
+  stem that ends low on the right.
 - Letter shapes: letter boundaries move to the join (between the middles of
   the aligned runs), and instances are averaged after DTW barycentre
   alignment. Means no longer wash out arches under alignment noise.
@@ -17,6 +30,14 @@ SPDX-License-Identifier: MIT
 
 ### Added
 
+- `stroke.tremor` (`LineStyle::tremor`, `style::tremor`): micro-tremor of
+  a line's strokes. `coherence::Coherence` gains the line's `tremor` and its
+  word-internal letter `boundaries` (joined or lifted).
+- The preview's coherence line shows the generated stroke tremor and
+  connection rate against the profile's, and the connection rate of the
+  most frequent bigrams of the text against the profile's joins.
+- `tests/regenerate.rs`: profile, then generate, on synthetic writers
+  (tremor, a 0.9 connection rate with a two-stroke d, tall accents).
 - `layout::net_of`: `write_page` applies only the line-scale layout the
   engine lines do not already have. The word baseline spread combines in
   quadrature with the lines' own (`sqrt(max(0, target² − own²))`); the bow

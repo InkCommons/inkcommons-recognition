@@ -17,9 +17,11 @@ use inkcommons_recognizer::Ink;
 /// Definition version of every measurement in [`LineStyle`] and of the
 /// profile built from them. 4: multi-line samples are measured line by line,
 /// and the layout gains the line-scale shape and the page measures. 5: word
-/// baseline offsets are measured around the bowed baseline. Profiles
+/// baseline offsets are measured around the bowed baseline. 6: letter
+/// shapes keep only prominent tops and bottoms as landmarks, and lines gain
+/// the stroke tremor. Profiles
 /// of another version are recomputed, never pooled with these.
-pub const STYLE_VERSION: u32 = 5;
+pub const STYLE_VERSION: u32 = 6;
 
 /// Letters without ascender, descender or mark.
 const BODY: &str = "acemnorsuvwxz";
@@ -90,11 +92,15 @@ pub struct LineStyle {
     /// Change of body-letter height along the line, in x-heights per
     /// x-height of advance (least squares, from four letters).
     pub size_slope: Option<f64>,
+    /// Micro-tremor: median over strokes at least [`TREMOR_MIN_LENGTH`]
+    /// long of their path length over the length of the same path smoothed
+    /// at [`TREMOR_SIGMA`], minus one ([`tremor`]).
+    pub tremor: Option<f64>,
 }
 
 impl LineStyle {
     /// Names and values in a fixed order, for tables.
-    pub fn fields(&self) -> [(&'static str, Option<f64>); 18] {
+    pub fn fields(&self) -> [(&'static str, Option<f64>); 19] {
         [
             ("x_height", self.x_height),
             ("slant", self.slant),
@@ -114,6 +120,7 @@ impl LineStyle {
             ("baseline_bow", self.baseline_bow),
             ("word_offset_sd", self.word_offset_sd),
             ("size_slope", self.size_slope),
+            ("tremor", self.tremor),
         ]
     }
 }
@@ -162,6 +169,63 @@ fn ratio(count: usize, total: usize) -> Option<f64> {
 }
 
 type P = (f64, f64);
+
+/// Resampling step of [`tremor`], in x-heights.
+pub const TREMOR_STEP: f64 = 0.02;
+/// Gaussian smoothing of [`tremor`], in x-heights of arc length.
+pub const TREMOR_SIGMA: f64 = 0.08;
+/// Shortest stroke [`tremor`] measures, in x-heights of arc length.
+pub const TREMOR_MIN_LENGTH: f64 = 1.0;
+
+/// Micro-tremor of one stroke given in x-heights: its length over the
+/// length of the same stroke smoothed with a Gaussian of [`TREMOR_SIGMA`]
+/// of arc length, minus one, after resampling every [`TREMOR_STEP`]. A
+/// smooth stroke gives about 0; wobbles of a few hundredths of an x-height
+/// along it raise it. `None` below [`TREMOR_MIN_LENGTH`].
+pub fn tremor(stroke: &[P]) -> Option<f64> {
+    let segment = |a: P, b: P| (b.0 - a.0).hypot(b.1 - a.1);
+    let total: f64 = stroke.windows(2).map(|w| segment(w[0], w[1])).sum();
+    if !total.is_finite() || total < TREMOR_MIN_LENGTH {
+        return None;
+    }
+    // Resample by arc length.
+    let n = (total / TREMOR_STEP).round() as usize + 1;
+    let mut points = Vec::with_capacity(n);
+    let (mut j, mut walked) = (0, 0.0);
+    for i in 0..n {
+        let target = total * i as f64 / (n - 1) as f64;
+        while j + 2 < stroke.len() && walked + segment(stroke[j], stroke[j + 1]) < target {
+            walked += segment(stroke[j], stroke[j + 1]);
+            j += 1;
+        }
+        let l = segment(stroke[j], stroke[j + 1]);
+        let f = if l > 0.0 {
+            ((target - walked) / l).clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        let (a, b) = (stroke[j], stroke[j + 1]);
+        points.push((a.0 + f * (b.0 - a.0), a.1 + f * (b.1 - a.1)));
+    }
+    let sigma = TREMOR_SIGMA / TREMOR_STEP;
+    let reach = (3.0 * sigma).ceil() as isize;
+    let smooth: Vec<P> = (0..n as isize)
+        .map(|i| {
+            let (mut x, mut y, mut w) = (0.0, 0.0, 0.0);
+            for d in -reach..=reach {
+                let k = (i + d).clamp(0, n as isize - 1) as usize;
+                let g = (-0.5 * (d as f64 / sigma).powi(2)).exp();
+                x += g * points[k].0;
+                y += g * points[k].1;
+                w += g;
+            }
+            (x / w, y / w)
+        })
+        .collect();
+    let length = |p: &[P]| p.windows(2).map(|w| segment(w[0], w[1])).sum::<f64>();
+    let smoothed = length(&smooth);
+    (smoothed > 0.0).then(|| length(&points) / smoothed - 1.0)
+}
 
 /// Measure one aligned line. Nothing in the input is modified.
 /// Least-squares parabola `y = a x² + b x + c` through the points, as
@@ -494,6 +558,16 @@ pub fn measure_line(line: &AlignedLine<'_>) -> Result<LineStyle, StyleError> {
         looped += usize::from(hi - lo > 0.15 * xh);
     }
     out.looped_ascenders = ratio(looped, ascenders);
+
+    // Micro-tremor of the longer strokes.
+    let mut tremors: Vec<f64> = strokes
+        .iter()
+        .filter_map(|s| {
+            let path: Vec<P> = s.iter().map(|p| (p.0 .0 / xh, p.0 .1 / xh)).collect();
+            tremor(&path)
+        })
+        .collect();
+    out.tremor = median(&mut tremors);
 
     // Kinematics, only when every point has a time.
     if strokes.iter().flatten().all(|p| p.1.is_some()) {

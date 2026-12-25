@@ -169,9 +169,9 @@ fn wide_shape_modes_are_clamped_not_dropped() {
     }}}});
     let l = letters(&p);
     let o = &l[&'o'];
-    assert_eq!(
-        o[0].strokes[0].modes[0].variance,
-        inkcommons_graphometry::engine::MAX_MODE_VARIANCE
-    );
+    // 16 points at 0.15 x-height per point: 0.36, under the engine's 4.
+    let cap = inkcommons_graphometry::engine::MAX_MODE_SD.powi(2) * 16.0;
+    assert!((o[0].strokes[0].modes[0].variance - cap).abs() < 1e-12);
+    assert!(cap < inkcommons_graphometry::engine::MAX_MODE_VARIANCE);
     assert!(o[0].own_structure);
 }

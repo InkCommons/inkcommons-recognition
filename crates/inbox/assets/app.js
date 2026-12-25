@@ -103,6 +103,7 @@ const strings = {
     coherence: 'Coherence', cohOverlap: 'overlapping letter pairs', cohWorst: 'worst', cohXhCv: 'x-height CV',
     cohAscender: 'ascender ratio', cohDescender: 'descender ratio', cohProfile: 'profile',
     cohArches: 'letters with wrong arches', cohReadBack: 'read-back CER', cohLines: 'lines',
+    cohTremor: 'stroke tremor', cohConnection: 'connection rate', cohPairs: 'generated/profile per pair',
     layout: 'Page layout (x-heights)', layoutDefault: 'default', lay_line_spacing: 'line spacing', lay_margin_drift: 'margin drift per line',
     lay_margin_sd: 'margin spread', lay_baseline_bow: 'baseline bow', lay_word_offset_sd: 'word baseline spread',
     lay_size_along_line: 'size change along a line', lay_size_down_page: 'size change per line', lay_line_length: 'line length',
@@ -219,6 +220,7 @@ const strings = {
     coherence: 'Cohérence', cohOverlap: 'paires de lettres qui se chevauchent', cohWorst: 'pire', cohXhCv: 'CV de la hauteur d’x',
     cohAscender: 'rapport des hampes', cohDescender: 'rapport des jambages', cohProfile: 'profil',
     cohArches: 'lettres aux arches fausses', cohReadBack: 'CER de relecture', cohLines: 'lignes',
+    cohTremor: 'tremblement du tracé', cohConnection: 'taux de liaison', cohPairs: 'généré/profil par paire',
     layout: 'Mise en page (hauteurs d’x)', layoutDefault: 'par défaut', lay_line_spacing: 'interligne', lay_margin_drift: 'dérive de la marge par ligne',
     lay_margin_sd: 'dispersion de la marge', lay_baseline_bow: 'courbure de la ligne de base', lay_word_offset_sd: 'dispersion des lignes de base des mots',
     lay_size_along_line: 'variation de taille le long d’une ligne', lay_size_down_page: 'variation de taille par ligne', lay_line_length: 'longueur de ligne',
@@ -566,6 +568,12 @@ function coherenceText(c) {
     `${t('cohDescender')} ${ratio(c.descender_ratio)}`,
     `${t('cohArches')} ${c.arches.mismatched}/${c.arches.letters}`,
   ];
+  if (c.tremor) parts.push(`${t('cohTremor')} ${ratio(c.tremor)}`);
+  if (c.connection) {
+    const pairs = (c.connection.pairs || [])
+      .map((p) => `${p.pair} ${shown(p.generated)}/${shown(p.profile)}`).join(', ');
+    parts.push(`${t('cohConnection')} ${ratio(c.connection)}${pairs ? ` (${t('cohPairs')}: ${pairs})` : ''}`);
+  }
   if (c.read_back) parts.push(`${t('cohReadBack')} ${shown(c.read_back.cer)} (${c.read_back.model}, ${c.read_back.lines} ${t('cohLines')})`);
   return `${t('coherence')}: ${parts.join(' · ')}`;
 }

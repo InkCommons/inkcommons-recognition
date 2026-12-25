@@ -237,6 +237,7 @@ that are global today. There is one entry per catalogue measure (section
 2), keyed `<level>.<name>`, for example `word.slant`, `letter.x_height`,
 `letter.ascender_ratio`, `word.gap`, `line.baseline_drift`,
 `line.spacing`, `stroke.lifts_per_word`, `stroke.connection_rate`,
+`stroke.tremor`,
 `kinematics.speed`, `kinematics.word_pause` or `pressure.level`. Each
 entry has `level`, `kind`, `unit`, a summary and `coverage`, the share of
 samples where the measure could be computed.
@@ -338,13 +339,19 @@ measures come from every aligned line. Baseline angle and scatter stay in
 `measures` (`line.baseline_angle`, `line.baseline_sd`). Letter spacing per
 class pair, alignment and `line_start` are not measured yet.
 
-These are measure definitions version 4. A profile records its definitions
+These are measure definitions version 6. A profile records its definitions
 version (`tool.parameters.style_definitions`); a profile of another version
 is recomputed before it is pooled or compared, and a population never mixes
 versions. Version 4 changes stored profiles: multi-line samples were
 measured as one line before, and the layout section is new. Version 5
 measures word baseline offsets around the bowed baseline (from four body
-letters), so that a bow is not counted as word offsets.
+letters), so that a bow is not counted as word offsets. Version 6 keeps
+only prominent tops and bottoms (0.1 x-height on both sides) as landmarks
+of the letter shapes' DTW barycentre, so that a writer's tremor or capture
+noise no longer comes out as a zigzag mean, and adds `stroke.tremor`: per
+stroke at least one x-height long, its length over the length of the same
+stroke smoothed with a Gaussian of 0.08 x-height of arc length, minus one,
+the median over a line.
 
 #### 3.8 Kinematics (`kinematics`)
 
