@@ -1,6 +1,6 @@
 # 0054 · A self-contained synthetic documents corpus, published as a dataset
 
-- Status: proposed
+- Status: accepted (2026-12-25, maintainer decision)
 - Date: 2026-12-25
 - Task: [#388](https://github.com/InkCommons/inkcommons-recognition/issues/388) phases 1 and 2 ([ADR 0051](0051-synthetic-documents-with-a-teacher.md))
 
@@ -45,13 +45,21 @@ separate repository, and then chose where and when:
 - **The test split** of each version is fixed by its `index_sha256` and
   read once per milestone through `eval/readings/synthetic-documents.tsv`,
   as for pages-v1. The teacher filter never reads it.
+- **The test split is published too** (maintainer decision, 2026-12-25).
+  The card and the datasheet label it "frozen benchmark, do not train on
+  it", with its SHA-256. InkCommons training excludes it by that hash and
+  by the held-out text filters.
+- **A split may grow without a new version.** Document seeds depend only
+  on the split and the index. A larger train count therefore adds
+  documents after the existing ones and leaves valid and test
+  byte-identical. The manifest records the counts.
 - **Publication goes through one checked step.** A recognition command
   packs a version for the Hub: sharded files, one config per unit
   (documents, pages, lines) with the splits as Hub splits, and a dataset
   card generated from the manifest. It verifies every file against the
   manifest hashes. The `hf` CLI is called only through that step, and
   only after the maintainer's go.
-- **Licence (proposal for the maintainer).** The data could be CC BY 4.0.
+- **Licence (proposed in the datasheet, for the maintainer at upload).** The data could be CC BY 4.0.
   The ink comes from the MIT Cursive engine. The text lines come from the
   MIT `inkcommons-fr` and `inkcommons-en` sources, which are compiled from
   public-domain books. The population writers come from statistics pooled
@@ -64,5 +72,6 @@ separate repository, and then chose where and when:
   its users can check every file.
 - A change to the documents needs a new generator version and a new
   corpus version. The old test split stays readable under its own hash.
-- Uploading, the repository name and the licence remain the maintainer's
-  decisions. This ADR adds no upload and no new repository.
+- The upload itself, the repository name and the licence card wait for
+  the maintainer's go on the datasheet. This ADR creates no repository and
+  uploads nothing.
