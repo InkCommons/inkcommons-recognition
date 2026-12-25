@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 /// One final reading per layout line. Every span indexes the original page.
 /// These independent snapshots are for display, not a document annotation.
 #[derive(Clone, Debug, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub struct PageRecognition {
     pub layout: PageLayout,
     pub results: Vec<Recognition>,
@@ -47,15 +48,24 @@ fn select(ink: &Ink, map: &[u32]) -> Ink {
 }
 
 pub(crate) fn project(
+    result: Recognition,
+    local: &Ink,
+    map: &[u32],
+    page: &Ink,
+) -> Result<Recognition, Error> {
+    if result.partial {
+        return Err(Error::Backend("expected a final line reading".into()));
+    }
+    remap(result, local, map, page)
+}
+
+fn remap(
     mut result: Recognition,
     local: &Ink,
     map: &[u32],
     page: &Ink,
 ) -> Result<Recognition, Error> {
     let invalid = |s: &str| Error::Backend(s.into());
-    if result.partial {
-        return Err(invalid("expected a final line reading"));
-    }
     result.validate_for(local).map_err(invalid)?;
     for candidate in &mut result.candidates {
         for span in &mut candidate.spans {
@@ -117,16 +127,44 @@ impl<'a> PageRecognizer<'a> {
         self.overrides.iter().map(|(id, o)| (*id, o))
     }
 
-    /// Supply one unique stable host ID per stroke, including empties.
-    /// Undo is a new revision. Failed calls leave the last good cache intact.
-    /// The host must also discard replies superseded while in transit.
-    pub fn update(
-        &mut self,
+    /// Like `update`, without reading anything as final or touching the
+    /// cache: lines with a cached final reading keep it, every other line
+    /// gets the model's partial [`Recognizer::preview`]. The revision must
+    /// be newer than the last `update`; the final `update` of the same
+    /// revision may follow.
+    pub fn preview(
+        &self,
         revision: u64,
         ink: &Ink,
         ids: &[u64],
         page: PageOptions,
     ) -> Result<PageRecognition, Error> {
+        let layout = self.layout(revision, ink, ids, page)?;
+        let mut results = Vec::new();
+        for line in &layout.lines {
+            let (key, local) = key(ink, ids, &line.strokes);
+            let result = match self.cache.get(&key) {
+                Some((previous, result)) if *previous == local => {
+                    project(result.clone(), &local, &line.strokes, ink)?
+                }
+                _ => {
+                    let mut result = self.model.preview(&local, &self.options)?;
+                    result.partial = true;
+                    remap(result, &local, &line.strokes, ink)?
+                }
+            };
+            results.push(result);
+        }
+        Ok(PageRecognition { layout, results })
+    }
+
+    fn layout(
+        &self,
+        revision: u64,
+        ink: &Ink,
+        ids: &[u64],
+        page: PageOptions,
+    ) -> Result<PageLayout, Error> {
         if self.revision.is_some_and(|prev| prev >= revision) {
             return Err(Error::Backend("stale page revision".into()));
         }
@@ -137,11 +175,24 @@ impl<'a> PageRecognizer<'a> {
         let mut layout = analyze_page(ink, page)?;
         let active: Vec<_> = self.overrides.iter().map(|(_, o)| o.clone()).collect();
         apply_overrides(&mut layout, ink, ids, &active);
+        Ok(layout)
+    }
+
+    /// Supply one unique stable host ID per stroke, including empties.
+    /// Undo is a new revision. Failed calls leave the last good cache intact.
+    /// The host must also discard replies superseded while in transit.
+    pub fn update(
+        &mut self,
+        revision: u64,
+        ink: &Ink,
+        ids: &[u64],
+        page: PageOptions,
+    ) -> Result<PageRecognition, Error> {
+        let layout = self.layout(revision, ink, ids, page)?;
         let mut results = Vec::new();
         let mut cache = BTreeMap::new();
         for line in &layout.lines {
-            let key: Vec<_> = line.strokes.iter().map(|&i| ids[i as usize]).collect();
-            let local = select(ink, &line.strokes);
+            let (key, local) = key(ink, ids, &line.strokes);
             let result = match self.cache.get(&key) {
                 Some((previous, result)) if *previous == local => result.clone(),
                 _ => self.model.recognize(&local, &self.options)?,
@@ -153,4 +204,9 @@ impl<'a> PageRecognizer<'a> {
         self.cache = cache;
         Ok(PageRecognition { layout, results })
     }
+}
+
+fn key(ink: &Ink, ids: &[u64], strokes: &[u32]) -> (Vec<u64>, Ink) {
+    let key = strokes.iter().map(|&i| ids[i as usize]).collect();
+    (key, select(ink, strokes))
 }

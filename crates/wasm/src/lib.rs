@@ -463,6 +463,96 @@ pub extern "C" fn analyze_page() -> u32 {
     }))
 }
 
+// One editable page per instance for the M5.2 latency harness (#325),
+// in the optional probe only. Final lines use the batch defaults (width 16)
+// without sidecars; changed lines preview greedily. Each request carries
+// the whole page and the full override list.
+#[cfg(feature = "page-probe")]
+mod page_session {
+    use super::{engine, read_request, reply, Flat};
+    use inkcommons_recognizer::page::{Override, PageOptions, PageRecognizer, Ruling};
+    use inkcommons_recognizer::Options;
+    use serde::Deserialize;
+    use std::cell::RefCell;
+
+    thread_local! {
+        static PAGE: RefCell<Option<PageRecognizer<'static>>> = const { RefCell::new(None) };
+    }
+
+    #[derive(Deserialize)]
+    #[serde(rename_all = "camelCase", deny_unknown_fields)]
+    struct Open {
+        languages: Option<Vec<String>>,
+        max_candidates: Option<usize>,
+    }
+
+    #[derive(Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Edit {
+        revision: u64,
+        flat: Flat,
+        ids: Vec<u64>,
+        ruling: Option<Ruling>,
+        #[serde(default)]
+        overrides: Vec<Override>,
+    }
+
+    #[no_mangle]
+    pub extern "C" fn page_open() -> u32 {
+        reply(engine().and_then(|engine| {
+            if engine.lexicon.is_some() || engine.lm.is_some() || engine.math_lm.is_some() {
+                return Err("the page probe reads without language resources".into());
+            }
+            let open: Open = read_request()?;
+            let mut options = Options::default();
+            if let Some(tags) = open.languages {
+                options.languages = tags;
+            }
+            if let Some(limit) = open.max_candidates {
+                options.max_candidates = limit;
+            }
+            PAGE.set(Some(PageRecognizer::new(&engine.model, &options)));
+            Ok(Vec::new())
+        }))
+    }
+
+    fn edit(finish: bool) -> u32 {
+        reply(PAGE.with_borrow_mut(|page| {
+            let page = page.as_mut().ok_or("no open page")?;
+            let edit: Edit = read_request()?;
+            let ink = edit.flat.ink()?;
+            let active: Vec<_> = page.overrides().map(|(id, _)| id).collect();
+            for id in active {
+                page.remove(id);
+            }
+            for o in edit.overrides {
+                page.apply(o);
+            }
+            let options = PageOptions {
+                ruling: edit.ruling,
+                ..Default::default()
+            };
+            let result = if finish {
+                page.update(edit.revision, &ink, &edit.ids, options)
+            } else {
+                page.preview(edit.revision, &ink, &edit.ids, options)
+            }
+            .map_err(|e| e.to_string())?;
+            serde_json::to_vec(&result).map_err(|e| e.to_string())
+        }))
+    }
+
+    #[no_mangle]
+    pub extern "C" fn page_preview() -> u32 {
+        edit(false)
+    }
+
+    #[no_mangle]
+    pub extern "C" fn page_update() -> u32 {
+        edit(true)
+    }
+}
+
 mod writer;
 
 // Opt-in diagnostics (ADR 0029). The host calls debug_step once per stage

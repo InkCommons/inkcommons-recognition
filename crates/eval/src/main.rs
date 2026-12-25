@@ -12,13 +12,14 @@
 //! inkrec math-symbols corpus out
 //! inkrec math-pairs corpus out
 //! inkrec math-recognize pairs_dir[,pairs_dir...] context_dir[,context_dir...] corpus split out [--candidates N] [--list V] [--prior FILE WEIGHT] [--fuse-nbest] [--structure P] [--syntax P] [--score]
-//! inkrec math-read pairs_dir context_dir formula.inkml [--candidates N] [--prior FILE WEIGHT] [--model ID VERSION]
+//! inkrec math-read pairs_dir context_dir formula.inkml [--candidates N] [--prior FILE WEIGHT] [--model ID VERSION] [--systems]
 //! inkrec math-prompts data/prompts/math-v1.toml out.js
 //! inkrec text-prompts data/prompts/text-v2 out.js
 //! inkrec multiline-prompts data/prompts/multiline-v1.toml out.js
 //! inkrec line-prompts data/prompts/line-heldout-v1.toml out.js
 //! inkrec path-prompts data/prompts/path-v1.toml out.js
 //! inkrec math-regions pairs_dir context_dir corpus split [--truth-lines] [--out summary.json] [--misses misses.tsv]
+//! inkrec page-score corpus dev|test [--out FILE.json] [--layouts FILE.jsonl] [--allow-test --milestone ID --readings FILE]
 //! inkrec batch model.safetensors corpus valid out [--mark-order off|strokes|split] [--compare-bowls] [--school-order | --letter-order] [--output-type TYPE] [--numeric-log-prob LOGP] [--symbol-lm prose:DIR|FILE ORDER WEIGHT WORD_BONUS CHAR_BONUS class|plain] [--tta default|5|3|stretch:F,shear:F,... [--tta-pool N]] [--open-lexicon DIR PENALTY] [--beam WIDTH [--lm DIR ORDER WEIGHT WORD_BONUS [CHAR_BONUS] | --lexicon DIR COST]]
 //! inkrec score references.tsv hypotheses.tsv [--per-sample]
 //! inkrec score-marks references.tsv hypotheses.tsv
@@ -56,6 +57,7 @@ mod math_recognize;
 mod math_regions;
 mod math_train;
 mod multiline_recognize;
+mod page_score;
 mod pairs;
 mod recognize;
 mod render_features;
@@ -243,6 +245,9 @@ fn main() -> ExitCode {
                 .map_err(|e| format!("math-regions: {e}"))
             }
         }
+        ["page-score", corpus, split, ref flags @ ..] => {
+            page_score::run(corpus.as_ref(), split, flags).map_err(|e| format!("page-score: {e}"))
+        }
         ["math-pairs", root, out] => {
             pairs::prepare(root.as_ref(), out.as_ref()).map_err(|e| format!("math-pairs: {e}"))
         }
@@ -301,6 +306,7 @@ fn main() -> ExitCode {
         }
         _ => Err("usage: inkrec check-datasets <file>\n\
              inkrec check-models <file>\n\
+             inkrec page-score <corpus> dev|test [--out FILE.json] [--layouts FILE.jsonl] [--allow-test --milestone ID --readings FILE]\n\
              inkrec formula-extract <kind> <input> <out.txt>\n\
              inkrec formula-corpus <out.txt> [--repeats] <candidates.txt>... --held-out <list.toml>...\n\
              inkrec latex-prior <out.tsv> <order> <min-count> <corpus.txt>...\n\
@@ -314,7 +320,7 @@ fn main() -> ExitCode {
              inkrec math-align <pairs-dir> <context-dir> <corpus> <split> <out>\n\
              inkrec math-augment <aligned-corpus> <out> <copies> <seed>\n\
              inkrec math-recognize <pairs_dir> <context_dir> <corpus> <split> <out> [--candidates N] [--list V] [--prior FILE WEIGHT]\n\
-             inkrec math-read <pairs_dir> <context_dir> <formula.inkml> [--candidates N] [--prior FILE WEIGHT] [--model ID VERSION]\n\
+             inkrec math-read <pairs_dir> <context_dir> <formula.inkml> [--candidates N] [--prior FILE WEIGHT] [--model ID VERSION] [--systems]\n\
              inkrec math-prior <corpus[,corpus...]> <split> <out.tsv> [--exclude-held-out | --exclude-held-out-and-diagnostic]\n\
              inkrec batch <model.safetensors> <corpus> <split> <out> \
              [--mark-order off|strokes|split] [--compare-bowls] [--school-order | --letter-order] [--output-type TYPE] [--numeric-log-prob LOGP] [--symbol-lm prose:DIR|FILE ORDER WEIGHT WORD_BONUS CHAR_BONUS class|plain] [--tta default|5|3|stretch:F,shear:F,... [--tta-pool N]] [--open-lexicon DIR PENALTY] [--beam WIDTH [--lm DIR ORDER WEIGHT WORD_BONUS [CHAR_BONUS] | --lexicon DIR COST]]\n\

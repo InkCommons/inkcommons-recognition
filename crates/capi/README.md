@@ -27,7 +27,7 @@ threads may share it.
 | --- | --- | --- |
 | `inkcommons_engine_load` | Model files, below | `{version, text, math}`: what was loaded |
 | `inkcommons_recognize_text` | `{version, ink, language, maxCandidates, markOrder, outputType, greedy, beamWidth, lmOrder, lmWeight, wordBonus, charBonus, tta}` | [Recognition result v1](../../docs/spec/recognition-result.md) |
-| `inkcommons_recognize_math` | `{version, ink, maxCandidates, prior}` | [Maths result v1](../../docs/spec/math-result.md) |
+| `inkcommons_recognize_math` | `{version, ink, maxCandidates, prior, systems}` | [Maths result v1](../../docs/spec/math-result.md), or with `"systems": true` a [maths system result v1](../../docs/spec/math-system.md) for a braced system |
 | `inkcommons_analyze_page` | `{version, ink, ruling}` | Page layout: `{lines, drawings, math, unresolved, overflow}` |
 | `inkcommons_synthesize` | `{version, text, hand or profile, seed, language, lineWidth, lineSpacing}` | `{version, inkml, lines}`: synthetic ink as one [InkML profile v1](../../docs/spec/inkml-profile.md) document |
 | `inkcommons_compare_gesture` | `{version, ink, text, hand, seed, spans, settings}` | [Gesture report v5](../../docs/spec/gesture-report.md) |
@@ -50,6 +50,9 @@ time of a plain reading; off when absent or `{"variants": 1}`), exactly as
 `inkrec batch --tta 3` or `--tta 5` ([ADR 0051](../../docs/adr/0051-final-reading-tta.md)).
 Maths requests read 1 to 16 candidates (5 by
 default) and use the LaTeX prior when one is loaded, unless `"prior": false`.
+With `"systems": true`, a tall left brace and two to six complete equations
+give a maths system result (`"kind": "math-system"`, [ADR 0050](../../docs/adr/0050-math-systems.md),
+proposed); other ink gives the usual maths result.
 
 ## Synthesis
 

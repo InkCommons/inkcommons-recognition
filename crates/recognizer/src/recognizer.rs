@@ -56,4 +56,12 @@ pub trait Recognizer {
     fn languages(&self) -> &[String];
 
     fn recognize(&self, ink: &Ink, options: &Options) -> Result<Recognition, Error>;
+
+    /// A quick reading marked partial, for display while the writer edits.
+    /// The default is the final reading marked partial.
+    fn preview(&self, ink: &Ink, options: &Options) -> Result<Recognition, Error> {
+        let mut result = self.recognize(ink, options)?;
+        result.partial = true;
+        Ok(result)
+    }
 }

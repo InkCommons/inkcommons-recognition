@@ -49,6 +49,9 @@ await assert.rejects(reader.recognize([[{ x: 0, y: NaN }]]), /finite/);
 await assert.rejects(reader.recognize(region, { ruling: { origin: [0, 0], slope: 0, spacing: 10 } }), /pages only/);
 await assert.rejects(reader.recognize(region, { signal: AbortSignal.abort() }), { name: 'AbortError' });
 await assert.rejects(reader.recognizePage(page, { ruling: { origin: [0], slope: 0, spacing: 1 } }), /ruling/);
+compare(await reader.recognize(strokes(fixture.braced), { systems: true }), fixture.bracedReply);
+await assert.rejects(reader.recognizePage(page, { systems: true }), /recognize only/);
+await assert.rejects(reader.recognize(region, { systems: 1 }), /systems must be a boolean/);
 assert.deepEqual((await reader.recognizePage([])).math, []);
 compare(await reader.recognize(region), fixture.five);
 for (const bad of [
