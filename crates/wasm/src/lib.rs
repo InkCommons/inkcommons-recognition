@@ -428,9 +428,9 @@ pub extern "C" fn session_dispose(id: u32) -> u32 {
     }))
 }
 
-// Exercise the Rust analyser from the browser without changing the shipped
-// line package. See js/pages.mjs and the M5.2 report.
-#[cfg(feature = "page-probe")]
+// Page analysis (ADR 0013) in the packaged module (ADR 0050). See
+// analyzePage in js/recognizer.mjs, js/pages.mjs and the M5.2 report.
+#[cfg(feature = "page")]
 #[no_mangle]
 pub extern "C" fn analyze_page() -> u32 {
     use inkcommons_recognizer::page::{self, Override, PageOptions, Ruling};
@@ -463,11 +463,11 @@ pub extern "C" fn analyze_page() -> u32 {
     }))
 }
 
-// One editable page per instance for the M5.2 latency harness (#325),
-// in the optional probe only. Final lines use the batch defaults (width 16)
-// without sidecars; changed lines preview greedily. Each request carries
-// the whole page and the full override list.
-#[cfg(feature = "page-probe")]
+// One editable page per instance (#325, openPage in js/recognizer.mjs).
+// Final lines use the batch defaults (width 16) without sidecars; changed
+// lines preview greedily. Each request carries the whole page and the full
+// override list.
+#[cfg(feature = "page")]
 mod page_session {
     use super::{engine, read_request, reply, Flat};
     use inkcommons_recognizer::page::{Override, PageOptions, PageRecognizer, Ruling};
@@ -501,7 +501,7 @@ mod page_session {
     pub extern "C" fn page_open() -> u32 {
         reply(engine().and_then(|engine| {
             if engine.lexicon.is_some() || engine.lm.is_some() || engine.math_lm.is_some() {
-                return Err("the page probe reads without language resources".into());
+                return Err("the page reader reads without language resources".into());
             }
             let open: Open = read_request()?;
             let mut options = Options::default();

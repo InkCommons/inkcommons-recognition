@@ -320,6 +320,64 @@ export interface MultilineReading {
     text: string;
 }
 
+/** Optional ruled-paper hint for page analysis, in ink units. */
+export interface Ruling {
+    origin: [number, number];
+    slope: number;
+    spacing: number;
+}
+
+/** One host correction of the page partition, with host stroke IDs (#324). */
+export type PageOverride =
+    | { op: 'toLine'; stroke: number; anchor: number }
+    | { op: 'toWord'; stroke: number; anchor: number }
+    | { op: 'merge'; a: number; b: number }
+    | { op: 'split'; strokes: number[] }
+    | { op: 'class'; stroke: number; class: 'text' | 'drawing' };
+
+/** Page stroke indices, in capture order within each group. */
+export interface PageLayout {
+    /** Top to bottom; words left to right. */
+    lines: { strokes: number[]; words: number[][] }[];
+    drawings: number[][];
+    math: number[][];
+    /** Every empty stroke and ambiguous mark. */
+    unresolved: number[];
+    /** A spatial search hit a cell or neighbour limit. */
+    overflow: boolean;
+}
+
+export interface PageAnalysisOptions {
+    ruling?: Ruling;
+    /** One unique host ID per stroke; required with `overrides`. */
+    ids?: number[];
+    overrides?: PageOverride[];
+    signal?: AbortSignal;
+}
+
+export interface PageEditOptions extends PageAnalysisOptions {
+    /** Newer than the last `update`; `update` of the same revision may follow its `preview`. */
+    revision: number;
+    ids: number[];
+}
+
+/** One reading per layout line, in the same order. Preview readings of changed lines are partial. */
+export interface PageReading {
+    layout: PageLayout;
+    results: RecognitionResult[];
+}
+
+/**
+ * The page under edit. Each call carries the whole page. Lines whose IDs and
+ * samples are unchanged keep their last final reading.
+ */
+export interface PageEditor {
+    /** Fresh grouping, cached finals and a greedy partial reading of every other line. */
+    preview(ink: RecognitionInk, options: PageEditOptions): Promise<PageReading>;
+    /** Final readings (batch defaults) of the changed lines. */
+    update(ink: RecognitionInk, options: PageEditOptions): Promise<PageReading>;
+}
+
 export interface Recognizer extends BatchReader {
     /** Split the ink into text lines (Rust `lines::segment_lines`) and read each one. `debug` is not supported. */
     recognizeMultiline(ink: RecognitionInk, options?: Omit<Options, 'debug' | 'onPartial'>): Promise<MultilineReading>;
@@ -333,6 +391,13 @@ export interface Recognizer extends BatchReader {
     /** `debug` is rejected: sessions have no debug runs. */
     createSession(options?: SessionOptions): Promise<RecognitionSession>;
     createAdapter(options?: { seed?: number }): Promise<WriterAdapter>;
+    /** Group a page into text lines, words, drawings and formula regions (ADR 0013). */
+    analyzePage?(ink: RecognitionInk, options?: PageAnalysisOptions): Promise<PageLayout>;
+    /**
+     * Start editing a page, replacing any open page of this instance. Only
+     * without a lexicon or language models; rejects otherwise.
+     */
+    openPage?(options?: { languages?: string[]; maxCandidates?: number }): Promise<PageEditor>;
     readonly memoryBytes: number;
 }
 

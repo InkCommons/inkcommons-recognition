@@ -134,9 +134,12 @@ returns the same layout with cached finals for unchanged lines and the
 model's partial `Recognizer::preview` (greedy for CTC models) for the
 others, without touching the cache. Call `update` with the same revision
 for the finals. Both reject revisions older than the last `update`.
-[ADR 0050](adr/0050-page-module-and-edit-latency-budgets.md) proposes the
-page module and edit latency budgets; the [edit latency report](../eval/reports/m5.2-page-edit-latency.md)
-explains why the JS package has no page API yet.
+[ADR 0050](adr/0050-page-module-and-edit-latency-budgets.md) sets the
+browser module and edit latency budgets. The packaged `recognizer.wasm`
+exposes both through `analyzePage` and `openPage` in the
+[JS package](../crates/wasm/README.md#pages); see the
+[edit latency](../eval/reports/m5.2-page-edit-latency.md) and
+[module size](../eval/reports/m5.2-browser-module-size.md) reports.
 
 ## Line preprocessing
 
