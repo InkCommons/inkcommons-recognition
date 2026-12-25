@@ -145,7 +145,7 @@
       "required": ["n", "status"],
       "properties": {
         "n": { "$ref": "#/$defs/count" },
-        "n_of": { "enum": ["samples", "lines", "words", "letters", "strokes", "boundaries", "pauses", "marks", "instances"] },
+        "n_of": { "enum": ["samples", "lines", "line_pairs", "pages", "words", "letters", "strokes", "boundaries", "pauses", "marks", "instances"] },
         "status": { "enum": ["ok", "low_n", "unavailable"] },
         "reason": { "$ref": "#/$defs/reason" },
         "fallback": {
