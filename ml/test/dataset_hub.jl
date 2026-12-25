@@ -49,6 +49,7 @@ include("../scripts/dataset_hub.jl")
     @test occursin("config_name: lines", card_text) && occursin("path: documents-v1/lines/train-*.tar", card_text)
     @test occursin("split: validation", card_text) && occursin("Synthetic, not real handwriting", card_text)
     @test occursin("frozen benchmark, do not train on it", card_text)
+    @test !occursin("word-gap fix", card_text)  # the test corpus has another engine commit
     @test isfile(joinpath(out, "documents-v1", "lines", "train-00000-of-00001.tar"))
     @test isfile(joinpath(out, "LICENSES", "CC-BY-4.0.txt")) && isfile(joinpath(out, "REUSE.toml"))
     # No test images, and the filter decision travels with each line.

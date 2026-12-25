@@ -17,6 +17,14 @@ const SHARD = Dict("lines" => 2000, "pages" => 250, "documents" => 250)
 const HUB_SPLIT = Dict("train" => "train", "valid" => "validation", "test" => "test")
 const PLUCOLL_CREDIT = "PluColl, L. Schomaker et al., NICI/HP 1994, Zenodo 7894283 (https://zenodo.org/records/7894283), CC BY 4.0"
 
+# Known limits of an ink engine commit, stated in the datasheet of every
+# corpus drawn with it.
+const ENGINE_LIMITS = Dict(
+    "a250a51c3d2514a5a795ee46d71414568ce1aa97" =>
+        "the ink engine commit predates the word-gap fix of InkCommons Cursive (issues 56 and 57, commit ef369fc): " *
+        "in four hands (anglaise, manuscript, anglaise-1900, connected) the ink of some words can " *
+        "touch or overlap the next word. The word truth stays exact;")
+
 sha(bytes::Vector{UInt8}) = bytes2hex(SHA.sha256(bytes))
 sha_file(path) = open(io -> bytes2hex(SHA.sha256(io)), path)
 jsonl(path) = [JSON.parse(l) for l in eachline(path) if !isempty(strip(l))]
@@ -191,6 +199,7 @@ function card(m, version, stats, summaries)
 end
 
 pct(x) = string(round(100x; digits = 1), " %")
+engine_limit(m) = haskey(ENGINE_LIMITS, m["engine_commit"]) ? "\n  - " * ENGINE_LIMITS[m["engine_commit"]] : ""
 group_rate(summaries, g) = haskey(summaries["train"]["groups"], g) ? pct(summaries["train"]["groups"][g]["drop_rate"]) : "—"
 
 function datasheet(m, version, stats, summaries)
@@ -318,7 +327,7 @@ function datasheet(m, version, stats, summaries)
       - paragraphs are independent register lines, not running prose;
       - systems are random linear systems;
       - population writers come from English writers but also write French;
-      - engine hands follow school models;
+      - engine hands follow school models;$(engine_limit(m))
       - some ornate capitals are ambiguous: P drawn close to R, F close
         to E, I close to J. Most dropped lines are such short words;
       - both readers tend to transcribe crossed-out words, so lines with a
