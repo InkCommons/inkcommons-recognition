@@ -17,6 +17,14 @@ SPDX-License-Identifier: MIT
 
 ### Added
 
+- `layout`: `LayoutStyle` from a profile's `layout` (or drawn per page from
+  a population's between-writer distribution), with neutral defaults named
+  in `defaults`, and `write_page`, which lays engine lines out as a page:
+  line spacing, margins and their drift, size drift down the page, baseline
+  bow, word baseline offsets, size change along the line. A layout written
+  and measured again comes back at every scale (`tests/layout.rs`).
+- Measure definitions version 5: word baseline offsets are measured around
+  the bowed baseline. Recompute stored profiles.
 - `page`: page measures of multi-line aligned samples (line spacing, left
   margin and its drift, line length, right edge, x-height drift down the
   page). `style::LineStyle` gains `baseline_bow`, `word_offset_sd` and

@@ -27,6 +27,14 @@ target/release/inksynth images --seed 42 --limit 4 --lines 5 \
   `seyes`. Large squares and lined paper have a 50 px pitch before projection.
   Small squares use 25 px. Seyès adds guides every 12.5 px and a red margin.
   Baselines are 100 px apart. A common scale fits the longest and tallest ink.
+- `--page-layout POPULATION.json` (opt-in, off by default) lays each page
+  out with a layout drawn from a population style profile (graphometry
+  `layout`, at least 5 writers; an individual profile is refused): line
+  spacing, margin drift, size drift, baseline bow, word baseline offsets.
+  The row records the drawn values and which were defaults under
+  `page_layout`, and the manifest records the population file's SHA-256.
+  The line InkML files stay as the engine wrote them. Without the flag,
+  pages are unchanged.
 - `--capture` accepts `clean` (textured stock), `scan` (slight skew, banding,
   blur and noise) or `photo` (rotation, perspective, uneven lighting,
   vignetting, blur and noise). Omitted capture and ruling are sampled

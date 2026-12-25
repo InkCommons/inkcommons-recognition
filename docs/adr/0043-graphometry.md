@@ -342,7 +342,9 @@ These are measure definitions version 4. A profile records its definitions
 version (`tool.parameters.style_definitions`); a profile of another version
 is recomputed before it is pooled or compared, and a population never mixes
 versions. Version 4 changes stored profiles: multi-line samples were
-measured as one line before, and the layout section is new.
+measured as one line before, and the layout section is new. Version 5
+measures word baseline offsets around the bowed baseline (from four body
+letters), so that a bow is not counted as word offsets.
 
 #### 3.8 Kinematics (`kinematics`)
 
@@ -454,7 +456,17 @@ each with its own tests and a synthetic round trip:
    profile's parameters.
 7. **Layout.** Letter spacing per context, line spacing, baseline drift
    and curvature, margins and size drift, for multi-line pages (today in
-   `crates/synth`).
+   `crates/synth`). Done in `inkcommons-recognition` without an engine
+   change (2026-12): `graphometry::layout` lays engine lines out as a page
+   from a profile's `layout` (line spacing and its spread, margin drift
+   and spread, size drift down the page, baseline bow, word baseline
+   offsets, size change along the line). A page drawn from a population
+   takes each value from the between-writer distribution, not the mean
+   writer. Values not measured are neutral defaults, named as such. The
+   inkinbox preview uses it; in `crates/synth` it is opt-in
+   (`inksynth images --page-layout POPULATION.json`) until a
+   pre-registered M2.x evaluation adopts it. Letter spacing per context and
+   wrapping to the writer's line length are not generated yet.
 
 Templates (steps 4 and 5) produce ink close to a writer's own shapes. They
 are therefore used only inside the private backend (section 9) for an

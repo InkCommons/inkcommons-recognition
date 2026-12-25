@@ -154,6 +154,14 @@ an x-height (`tests/page.rs`).
 ink into lines, requires as many as there are non-empty text lines, and maps
 each line's alignment back into the whole text.
 
+`layout::write_page` does the reverse: engine lines laid out as a page with
+a `layout::LayoutStyle`, from a profile (`from_profile`) or drawn per page
+from a population (`draw`, from the between-writer distribution). Values
+the profile does not measure keep neutral defaults (four x-heights between
+flat lines) and are listed in `defaults`. A layout written and measured
+again comes back within 0.1 x-height for spacing and bow, 0.06 for margin
+drift and 0.008 per line for size drift (`tests/layout.rs`).
+
 ## Style profiles
 
 `profile::build` turns the samples of one writer into an

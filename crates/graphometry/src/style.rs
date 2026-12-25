@@ -16,9 +16,10 @@ use inkcommons_recognizer::Ink;
 
 /// Definition version of every measurement in [`LineStyle`] and of the
 /// profile built from them. 4: multi-line samples are measured line by line,
-/// and the layout gains the line-scale shape and the page measures. Profiles
+/// and the layout gains the line-scale shape and the page measures. 5: word
+/// baseline offsets are measured around the bowed baseline. Profiles
 /// of another version are recomputed, never pooled with these.
-pub const STYLE_VERSION: u32 = 4;
+pub const STYLE_VERSION: u32 = 5;
 
 /// Letters without ascender, descender or mark.
 const BODY: &str = "acemnorsuvwxz";
@@ -83,7 +84,8 @@ pub struct LineStyle {
     /// (positive for an arch, negative for a sag), from four body letters.
     pub baseline_bow: Option<f64>,
     /// Standard deviation of the words' baselines (median body-letter
-    /// bottom) around the fitted baseline, in x-heights, from three words.
+    /// bottom) around the fitted baseline (the bowed one from four body
+    /// letters), in x-heights, from three words.
     pub word_offset_sd: Option<f64>,
     /// Change of body-letter height along the line, in x-heights per
     /// x-height of advance (least squares, from four letters).
@@ -298,12 +300,15 @@ pub fn measure_line(line: &AlignedLine<'_>) -> Result<LineStyle, StyleError> {
         out.baseline_sd = Some((ss / (m - 2.0)).sqrt() / xh);
         angle = slope.atan();
         out.baseline_angle = Some(angle.to_degrees());
+        // The bowed baseline, in x-heights about the centroid, from 4 bases.
+        let mut curve: Option<[f64; 3]> = None;
         if bases.len() >= 4 {
             let u: Vec<P> = bases
                 .iter()
                 .map(|p| ((p.0 - mx) / xh, (p.1 - my) / xh))
                 .collect();
-            if let Some([a, _, _]) = quadratic(&u) {
+            curve = quadratic(&u);
+            if let Some([a, _, _]) = curve {
                 // Over the whole line, ink from end to end, not only the
                 // span of the body letters.
                 let (lo, hi) = strokes
@@ -325,7 +330,14 @@ pub fn measure_line(line: &AlignedLine<'_>) -> Result<LineStyle, StyleError> {
                 let mut bottoms: Vec<f64> = word.iter().map(|p| p.1).collect();
                 let x = word.iter().map(|p| p.0).sum::<f64>() / word.len() as f64;
                 if let Some(b) = median(&mut bottoms) {
-                    offsets.push((b - my - slope * (x - mx)) / xh);
+                    // Around the bowed baseline when there is one, so that
+                    // a bow is not counted as word offsets.
+                    let u = (x - mx) / xh;
+                    let line = match curve {
+                        Some([a, b1, c]) => a * u * u + b1 * u + c,
+                        None => slope * (x - mx) / xh,
+                    };
+                    offsets.push((b - my) / xh - line);
                 }
                 word.clear();
             }

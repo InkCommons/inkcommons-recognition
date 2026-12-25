@@ -20,6 +20,13 @@ pub struct Options {
     pub lines: usize,
     ruling: Option<Ruling>,
     capture: Option<Capture>,
+    /// Opt-in multi-scale page layout (`--page-layout POPULATION.json`):
+    /// each page draws its layout from a population profile
+    /// (graphometry `layout`). Off by default: pages keep fixed rows.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    page_layout: Option<Value>,
+    #[serde(skip)]
+    population: Option<Value>,
 }
 
 impl Default for Options {
@@ -28,8 +35,52 @@ impl Default for Options {
             lines: 1,
             ruling: None,
             capture: None,
+            page_layout: None,
+            population: None,
         }
     }
+}
+
+/// A population profile for page layouts. Never an individual profile:
+/// pages are drawn from writers pooled under the 5-writer rule.
+fn population(path: &str) -> Result<(Value, Value)> {
+    let bytes = fs::read(path)?;
+    let p: Value = serde_json::from_slice(&bytes)?;
+    if p["format"] != "inkcommons-style-profile" || p["scope"] != "population" {
+        return Err("--page-layout needs a population style profile".into());
+    }
+    if p["privacy"]["publishable"] != true {
+        return Err("--page-layout needs a population of at least 5 writers".into());
+    }
+    let source = json!({ "population": path, "sha256": hex::encode(Sha256::digest(&bytes)) });
+    Ok((p, source))
+}
+
+/// The engine's character index of every point of a line, from its spans.
+fn letters(doc: &inkcommons_inkml::Document, ann: &profile::Profile) -> Result<Vec<Vec<u32>>> {
+    let mut out: Vec<Vec<u32>> = doc
+        .ink
+        .strokes
+        .iter()
+        .map(|s| vec![u32::MAX; s.points.len()])
+        .collect();
+    for span in &ann.truth_spans {
+        for r in &span.ink {
+            let stroke = out
+                .get_mut(r.stroke as usize)
+                .ok_or("span outside the ink")?;
+            for c in stroke
+                .get_mut(r.start as usize..r.end as usize)
+                .ok_or("span outside the ink")?
+            {
+                *c = span.chars.start;
+            }
+        }
+    }
+    if out.iter().flatten().any(|c| *c == u32::MAX) {
+        return Err("unlabelled ink point".into());
+    }
+    Ok(out)
 }
 
 impl Options {
@@ -43,6 +94,11 @@ impl Options {
             }
             "--ruling" => self.ruling = Some(serde_json::from_value(json!(value))?),
             "--capture" => self.capture = Some(serde_json::from_value(json!(value))?),
+            "--page-layout" => {
+                let (p, source) = population(&value)?;
+                self.population = Some(p);
+                self.page_layout = Some(source);
+            }
             _ => return Err(USAGE.into()),
         }
         Ok(())
@@ -55,21 +111,59 @@ impl Options {
         // large writer settings inside the row without cropping any marks.
         let mut scale = 32_f64;
         let mut width = 0_f64;
-        let mut lines = Vec::new();
+        let mut docs = Vec::new();
         for source in xml {
-            let (doc, ann) = profile::read(source)?;
+            docs.push(profile::read(source)?);
+        }
+        // Opt-in: the lines laid out as one page, first baseline at 0.
+        let layout = match &self.population {
+            None => None,
+            Some(p) => {
+                let style = inkcommons_graphometry::layout::LayoutStyle::draw(p, render_seed);
+                let mut parts = Vec::new();
+                for (doc, ann) in &docs {
+                    let truth = ann.truth.clone().ok_or("missing truth")?;
+                    parts.push((doc.ink.clone(), letters(doc, ann)?, truth));
+                }
+                let (page, _, _) =
+                    inkcommons_graphometry::layout::write_page(&parts, &style, render_seed);
+                let mut points = page.strokes.into_iter();
+                for (doc, _) in &mut docs {
+                    for stroke in &mut doc.ink.strokes {
+                        *stroke = points.next().ok_or("page lost a stroke")?;
+                    }
+                }
+                Some(style)
+            }
+        };
+        let mut lines = Vec::new();
+        let mut page = (
+            f32::INFINITY,
+            f32::INFINITY,
+            f32::NEG_INFINITY,
+            f32::NEG_INFINITY,
+        );
+        for (doc, ann) in docs {
             let (l, t, r, b) = doc.ink.bounds().ok_or("empty line")?;
-            width = width.max(f64::from(r - l));
-            scale = scale
-                .min(54. / f64::from((-t).max(0.)))
-                .min(36. / f64::from(b.max(0.)));
+            page = (page.0.min(l), page.1.min(t), page.2.max(r), page.3.max(b));
+            if layout.is_none() {
+                width = width.max(f64::from(r - l));
+                scale = scale
+                    .min(54. / f64::from((-t).max(0.)))
+                    .min(36. / f64::from(b.max(0.)));
+            }
             lines.push((doc, ann, [l, t, r, b]));
         }
+        if layout.is_some() {
+            width = f64::from(page.2 - page.0);
+            scale = scale.min(54. / f64::from((-page.1).max(0.)));
+        }
         scale = scale.min(1080. / width);
-        let size = [
-            (width * scale).ceil() + 100.,
-            self.lines as f64 * ROW_PITCH + 10.,
-        ];
+        let height = match layout {
+            None => self.lines as f64 * ROW_PITCH + 10.,
+            Some(_) => FIRST_BASELINE + scale * f64::from(page.3.max(0.)) + 46.,
+        };
+        let size = [(width * scale).ceil() + 100., height.ceil()];
         let view = raster::View::new(size, paper.rotation_deg, paper.perspective);
         let mut mask = vec![0u8; view.width * view.height];
         let mut text = String::new();
@@ -83,10 +177,14 @@ impl Options {
             let start = boxes.len();
             let truth = ann.truth.as_deref().ok_or("missing truth")?;
             text.push_str(truth);
-            let origin = [
-                MARGIN + 20. - scale * f64::from(l),
-                FIRST_BASELINE + ROW_PITCH * i as f64,
-            ];
+            let origin = match layout {
+                None => [
+                    MARGIN + 20. - scale * f64::from(l),
+                    FIRST_BASELINE + ROW_PITCH * i as f64,
+                ],
+                // Placed on the page already: one origin for every line.
+                Some(_) => [MARGIN + 20. - scale * f64::from(page.0), FIRST_BASELINE],
+            };
             let project = |x: f32, y: f32| {
                 view.project([
                     origin[0] + scale * f64::from(x),
@@ -120,13 +218,32 @@ impl Options {
             png::ColorType::Grayscale,
             &mask,
         )?;
-        Ok(json!({
+        let mut record = json!({
             "path": path, "mask": foreground, "unit": if self.lines == 1 {"line"} else {"page"},
             "width": view.width, "height": view.height,
             "rgb_sha256": hex::encode(Sha256::digest(&pixels)),
             "render_seed": render_seed, "paper": paper, "view": view, "scale": scale,
             "text": text, "boxes": boxes, "lines": sources
-        }))
+        });
+        if let Some(style) = layout {
+            let mut drawn = serde_json::Map::new();
+            for (key, value) in [
+                ("line_spacing", Some(style.line_spacing)),
+                ("line_spacing_sd", Some(style.line_spacing_sd)),
+                ("margin_drift", Some(style.margin_drift)),
+                ("margin_sd", Some(style.margin_sd)),
+                ("baseline_bow", Some(style.baseline_bow)),
+                ("word_offset_sd", Some(style.word_offset_sd)),
+                ("size_along_line", Some(style.size_along_line)),
+                ("size_down_page", Some(style.size_down_page)),
+            ] {
+                drawn.insert(key.into(), json!(value));
+            }
+            // The line InkML files stay as the engine wrote them; the image
+            // is the page laid out from them.
+            record["page_layout"] = json!({ "drawn": drawn, "defaults": style.defaults });
+        }
+        Ok(record)
     }
 }
 
