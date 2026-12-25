@@ -147,6 +147,31 @@ few observations carry their status and fallback only. The profile holds no
 ink, no text, no per-sample value and no identifier. `report::render` writes
 an offline HTML page (French or English) of the same object.
 
+Letter shapes are robust to the alignment's boundary noise:
+
+- each boundary between two letters of a stroke moves to the join, a tenth
+  of an x-height up the exit from the join valley, which is searched between
+  the middles of the two aligned runs (not after a high exit: b o v w);
+- the instances are warped onto their DTW barycentre (DBA) before the mean
+  and the modes, so arches, cusps and turns keep their height instead of
+  averaging out.
+
+On synthetic cursive with boundaries moved by up to 0.9 x-height of arc
+length, the mean n, m, u and e stay within 0.023 x-height (DTW) of the clean
+mean and keep their 2 (n) or 3 (m) arches at the x-height
+(`tests/letter_shapes.rs`). Without the move and the warp, the arches of n
+fall to 0.8 x-height at 0.6 x-height of noise.
+
+`coherence::measure` checks a line of ink on its own:
+
+- the overlap of consecutive letters, on a grid of 0.05 x-height (marks and
+  the neighbourhood of a join left out);
+- the CV of body-letter heights;
+- the ascender and descender ratios;
+- the arches of every m (3) and n (2).
+
+The sampler in `crates/synth` has its own corpus checks.
+
 The command that reads private captures is in `inkinbox`:
 
 ```sh

@@ -7,7 +7,18 @@ SPDX-License-Identifier: MIT
 
 ## Unreleased
 
+### Changed
+
+- Letter shapes: letter boundaries move to the join (between the middles of
+  the aligned runs), and instances are averaged after DTW barycentre
+  alignment. Means no longer wash out arches under alignment noise.
+- `engine::shape_model` clamps mode variances to the engine's limit
+  (`MAX_MODE_VARIANCE`) instead of dropping the writer's letter.
+
 ### Added
+
+- `coherence`: overlap of consecutive letters, body-height CV, ascender and
+  descender ratios and m/n arch counts of a line of ink.
 
 - `engine`: a style profile turned into Cursive engine settings. Letter
   templates (allographs, mean shapes, modes; drawn in the writer's own stroke

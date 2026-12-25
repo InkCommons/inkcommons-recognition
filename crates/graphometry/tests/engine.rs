@@ -158,3 +158,20 @@ fn identical_lines_have_full_fidelity() {
     .unwrap();
     assert!(other.dtw.unwrap() > 0.0);
 }
+
+#[test]
+fn wide_shape_modes_are_clamped_not_dropped() {
+    let mut wide = shape(ellipse(16, 0.8, 1.0));
+    wide["modes"][0]["variance"] = json!(12.4);
+    let p = json!({ "letters": { "o": { "status": "ok", "class": "round", "allographs": {
+        "c1": { "status": "ok", "frequency": 1.0, "n": 40, "assignment": "cluster",
+                "strokes": [{ "shape": wide }] },
+    }}}});
+    let l = letters(&p);
+    let o = &l[&'o'];
+    assert_eq!(
+        o[0].strokes[0].modes[0].variance,
+        inkcommons_graphometry::engine::MAX_MODE_VARIANCE
+    );
+    assert!(o[0].own_structure);
+}

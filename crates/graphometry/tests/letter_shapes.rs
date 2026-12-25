@@ -1,0 +1,181 @@
+// SPDX-FileCopyrightText: 2026 InkCommons contributors
+// SPDX-License-Identifier: MIT
+
+//! Mean letter shapes on synthetic cursive: a letter joined to its
+//! neighbours gives the same mean as the letter written alone, and arches
+//! survive the averaging.
+use inkcommons_cursive::{layout_school_with_options, CursiveOptions, FrenchHand, FrenchStyle};
+use inkcommons_graphometry::engine::ink_of;
+use inkcommons_graphometry::fidelity::dtw;
+use inkcommons_graphometry::profile::{build, InputCounts, Options, Role, Sample, SampleMeta};
+use inkcommons_recognizer::Ink;
+use serde_json::Value;
+
+type P = (f64, f64);
+
+/// Engine x-height at the test scale (body 0.42 engine units, scale 30).
+const XH: f64 = 0.42 * 30.0;
+
+/// Engine lines with their letter indices. `jitter` moves every boundary
+/// between two letters of a stroke along the stroke by up to that many
+/// x-heights of arc length, as a noisy alignment does.
+fn lines(texts: &[&str], seeds: u64, jitter: f64) -> Vec<(String, Ink, Vec<Vec<u32>>)> {
+    let features = FrenchHand::Traditionnelle.school_features().unwrap();
+    let pen = CursiveOptions {
+        variation: 0.4,
+        ..features.pen()
+    };
+    let mut out = Vec::new();
+    let mut state = 17u64;
+    let mut uniform = move || {
+        state = state
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
+        (state >> 11) as f64 / (1u64 << 53) as f64 * 2.0 - 1.0
+    };
+    for (i, text) in texts.iter().enumerate() {
+        for seed in 0..seeds {
+            let points = layout_school_with_options(
+                text,
+                100 * i as u64 + seed,
+                &pen,
+                &FrenchStyle::default(),
+                &features,
+            )
+            .unwrap();
+            let (ink, mut letters) = ink_of(&points, 30.0);
+            for (stroke, l) in ink.strokes.iter().zip(letters.iter_mut()) {
+                let mut arc = vec![0.0];
+                for w in stroke.points.windows(2) {
+                    let d = f64::from(w[1].x - w[0].x).hypot(f64::from(w[1].y - w[0].y));
+                    arc.push(arc.last().unwrap() + d);
+                }
+                let original = l.clone();
+                for k in 1..original.len() {
+                    if original[k] == original[k - 1] {
+                        continue;
+                    }
+                    let target = arc[k] + uniform() * jitter * XH;
+                    let at = arc.partition_point(|&a| a < target).clamp(1, l.len() - 1);
+                    if at < k {
+                        (at..k).for_each(|j| l[j] = original[k]);
+                    } else {
+                        (k..at).for_each(|j| l[j] = original[k - 1]);
+                    }
+                }
+            }
+            out.push((text.to_string(), ink, letters));
+        }
+    }
+    out
+}
+
+fn profile(lines: &[(String, Ink, Vec<Vec<u32>>)]) -> Value {
+    let samples: Vec<Sample> = lines
+        .iter()
+        .map(|(text, ink, letters)| Sample {
+            ink,
+            text: Some(text),
+            letters: Some(letters),
+            role: Role::Training,
+            meta: SampleMeta::default(),
+        })
+        .collect();
+    build(&samples, &InputCounts::default(), &Options::default())
+}
+
+/// Mean first stroke of the most frequent allograph of `c`.
+fn mean(profile: &Value, c: char) -> Vec<P> {
+    let allographs = profile["letters"][c.to_string()]["allographs"]
+        .as_object()
+        .unwrap_or_else(|| {
+            panic!(
+                "no allograph for {c}: {}",
+                profile["letters"][c.to_string()]
+            )
+        });
+    let best = allographs
+        .values()
+        .filter(|a| a["status"] == "ok")
+        .max_by(|a, b| {
+            a["frequency"]
+                .as_f64()
+                .unwrap()
+                .total_cmp(&b["frequency"].as_f64().unwrap())
+        })
+        .unwrap();
+    best["strokes"][0]["shape"]["mean"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| (p[0].as_f64().unwrap(), p[1].as_f64().unwrap()))
+        .collect()
+}
+
+/// Arches of a path (y up, x-heights): times it climbs above 0.65 after
+/// being below 0.35 or at the start, with the peak height of each.
+fn arches(path: &[P]) -> Vec<f64> {
+    let mut peaks = Vec::new();
+    let mut low = true;
+    for p in path {
+        if low && p.1 > 0.65 {
+            peaks.push(p.1);
+            low = false;
+        } else if !low && p.1 > *peaks.last().unwrap() {
+            *peaks.last_mut().unwrap() = p.1;
+        } else if p.1 < 0.35 {
+            low = true;
+        }
+    }
+    peaks
+}
+
+const JOINED: [&str; 6] = [
+    "une nana mange une mine",
+    "le moine nomme un ami",
+    "minimum nul en main",
+    "nous menons une mule",
+    "un renne mine le sommet",
+    "manie ennui ninon",
+];
+const ALONE: [&str; 2] = ["n m n m u e", "m n u e n m"];
+
+#[test]
+fn joined_letters_give_the_mean_of_the_isolated_letter_under_alignment_noise() {
+    let alone = profile(&lines(&ALONE, 12, 0.0));
+    let clean = profile(&lines(&JOINED, 3, 0.0));
+    for jitter in [0.0, 0.3, 0.6, 0.9] {
+        let joined = profile(&lines(&JOINED, 3, jitter));
+        for c in ['n', 'm', 'u', 'e'] {
+            let to_alone = dtw(&mean(&alone, c), &mean(&joined, c));
+            let to_clean = dtw(&mean(&clean, c), &mean(&joined, c));
+            eprintln!("{c} jitter {jitter}: DTW to alone {to_alone:.3}, to clean {to_clean:.3}");
+            // A joined letter starts at the previous letter's valley, a
+            // letter alone at its own lead-in: close, not identical.
+            assert!(
+                to_alone < 0.13,
+                "{c} jitter {jitter}: DTW to alone {to_alone:.3}"
+            );
+            // Boundary noise of the alignment does not move the mean.
+            assert!(
+                to_clean < 0.035,
+                "{c} jitter {jitter}: DTW to clean {to_clean:.3}"
+            );
+        }
+    }
+}
+
+#[test]
+fn mean_n_and_m_keep_their_arches_at_the_x_height() {
+    for (texts, seeds) in [(&JOINED[..], 3), (&ALONE[..], 12)] {
+        let p = profile(&lines(texts, seeds, 0.6));
+        for (c, count) in [('n', 2), ('m', 3)] {
+            let peaks = arches(&mean(&p, c));
+            eprintln!("{c}: arches {peaks:.2?}");
+            assert_eq!(peaks.len(), count, "{c}: arches {peaks:?}");
+            for h in peaks {
+                assert!((h - 1.0).abs() < 0.2, "{c}: arch peak {h:.2} x-heights");
+            }
+        }
+    }
+}
