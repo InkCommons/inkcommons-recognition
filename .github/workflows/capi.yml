@@ -33,7 +33,7 @@ permissions:
 
 jobs:
   build:
-    name: ${{ matrix.target }}
+    name: ${{ matrix.target }}${{ matrix.cross && format(' + {0}', matrix.cross) || '' }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -42,48 +42,89 @@ jobs:
           # The oldest supported Ubuntu runners keep the glibc requirement low.
           - { os: ubuntu-22.04, target: x86_64-unknown-linux-gnu, lib: libinkcommons.so, test: true }
           - { os: ubuntu-22.04-arm, target: aarch64-unknown-linux-gnu, lib: libinkcommons.so, test: true }
-          - { os: macos-latest, target: x86_64-apple-darwin, lib: libinkcommons.dylib, test: false }
-          - { os: macos-latest, target: aarch64-apple-darwin, lib: libinkcommons.dylib, test: true }
+          # One macOS job builds both Darwin targets: x86_64 is cross-compiled
+          # on the arm64 runner. A second macOS job used to wait for a hosted
+          # runner until it was cancelled, which left the release incomplete.
+          - { os: macos-latest, target: aarch64-apple-darwin, cross: x86_64-apple-darwin, lib: libinkcommons.dylib, test: true }
           - { os: windows-latest, target: x86_64-pc-windows-msvc, lib: inkcommons.dll, test: true }
     defaults:
       run:
         shell: bash
+    env:
+      TARGETS: ${{ matrix.target }} ${{ matrix.cross }}
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
         with:
-          targets: ${{ matrix.target }}
+          targets: ${{ matrix.cross && format('{0},{1}', matrix.target, matrix.cross) || matrix.target }}
       - uses: Swatinem/rust-cache@v2
         with:
           key: capi-${{ matrix.target }}
       - name: Test
         if: matrix.test
         run: cargo test --locked -p inkcommons-capi --target ${{ matrix.target }}
+      # The x86_64 test binaries run under the x86_64 translation layer of
+      # the arm64 runner when it is installed; otherwise they are skipped.
+      - name: Test the cross target
+        if: matrix.cross
+        run: |
+          if arch -x86_64 /usr/bin/true 2>/dev/null; then
+            cargo test --locked -p inkcommons-capi --target ${{ matrix.cross }}
+          else
+            echo "::notice::No x86_64 translation on this runner; ${{ matrix.cross }} tests skipped"
+          fi
       - name: Build
-        run: cargo build --locked --release -p inkcommons-capi --target ${{ matrix.target }}
+        run: |
+          for target in $TARGETS; do
+            cargo build --locked --release -p inkcommons-capi --target "$target"
+          done
+      - name: Check the Darwin architectures
+        if: runner.os == 'macOS'
+        run: |
+          for target in $TARGETS; do
+            lib="target/$target/release/${{ matrix.lib }}"
+            case "$target" in
+              x86_64-*) want=x86_64 ;;
+              aarch64-*) want=arm64 ;;
+            esac
+            got=$(lipo -archs "$lib")
+            file "$lib"
+            if [ "$got" != "$want" ]; then
+              echo "::error::$lib is '$got', expected '$want'"
+              exit 1
+            fi
+          done
       - name: Package
         run: |
-          name=inkcommons-capi-${{ matrix.target }}
-          mkdir -p "dist/$name"
-          cp "target/${{ matrix.target }}/release/${{ matrix.lib }}" crates/capi/inkcommons.h LICENSE "dist/$name/"
-          {
-            echo "crate inkcommons-capi $(cargo pkgid -p inkcommons-capi | sed 's/.*[#@]//')"
-            echo "abi 1"
-            echo "commit $GITHUB_SHA"
-            echo "target ${{ matrix.target }}"
-            rustc --version
-          } > "dist/$name/build.txt"
-          tar -C dist -czf "dist/$name.tar.gz" "$name"
-          cd dist
           if command -v sha256sum >/dev/null; then sum="sha256sum"; else sum="shasum -a 256"; fi
-          $sum "$name.tar.gz" > "$name.tar.gz.sha256"
-          cat "$name.tar.gz.sha256"
+          for target in $TARGETS; do
+            name=inkcommons-capi-$target
+            mkdir -p "dist/$name"
+            cp "target/$target/release/${{ matrix.lib }}" crates/capi/inkcommons.h LICENSE "dist/$name/"
+            {
+              echo "crate inkcommons-capi $(cargo pkgid -p inkcommons-capi | sed 's/.*[#@]//')"
+              echo "abi 1"
+              echo "commit $GITHUB_SHA"
+              echo "target $target"
+              rustc --version
+            } > "dist/$name/build.txt"
+            tar -C dist -czf "dist/$name.tar.gz" "$name"
+            (cd dist && $sum "$name.tar.gz" > "$name.tar.gz.sha256" && cat "$name.tar.gz.sha256")
+          done
       - uses: actions/upload-artifact@v7
         with:
           name: inkcommons-capi-${{ matrix.target }}
           path: |
-            dist/*.tar.gz
-            dist/*.tar.gz.sha256
+            dist/inkcommons-capi-${{ matrix.target }}.tar.gz
+            dist/inkcommons-capi-${{ matrix.target }}.tar.gz.sha256
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        if: matrix.cross
+        with:
+          name: inkcommons-capi-${{ matrix.cross }}
+          path: |
+            dist/inkcommons-capi-${{ matrix.cross }}.tar.gz
+            dist/inkcommons-capi-${{ matrix.cross }}.tar.gz.sha256
           if-no-files-found: error
 
   release:
