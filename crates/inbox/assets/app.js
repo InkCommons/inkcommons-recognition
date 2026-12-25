@@ -103,6 +103,12 @@ const strings = {
     coherence: 'Coherence', cohOverlap: 'overlapping letter pairs', cohWorst: 'worst', cohXhCv: 'x-height CV',
     cohAscender: 'ascender ratio', cohDescender: 'descender ratio', cohProfile: 'profile',
     cohArches: 'letters with wrong arches', cohReadBack: 'read-back CER', cohLines: 'lines',
+    sameText: 'Same text as a training sample', sameTextCaption: 'Training sample', comparison: 'Comparison with the sample',
+    cmpMeasure: 'Measure', cmpReal: 'Real', cmpGenerated: 'Generated', cmpUnavailable: 'No comparison',
+    cmpDtw: 'Mean letter distance, DTW in x-heights', cmpLetters: 'letters',
+    cmp_slant_deg: 'Slant (°)', cmp_ascender_ratio: 'Ascender ratio', cmp_descender_ratio: 'Descender ratio',
+    cmp_letter_width: 'Letter width (x-heights)', cmp_word_gap: 'Word gap (x-heights)', cmp_height_cv: 'Letter height CV',
+    cmp_connection_rate: 'Connection rate',
   },
   fr: {
     other: 'English', title: 'Réception InkCommons', login: 'Connexion',
@@ -204,6 +210,12 @@ const strings = {
     coherence: 'Cohérence', cohOverlap: 'paires de lettres qui se chevauchent', cohWorst: 'pire', cohXhCv: 'CV de la hauteur d’x',
     cohAscender: 'rapport des hampes', cohDescender: 'rapport des jambages', cohProfile: 'profil',
     cohArches: 'lettres aux arches fausses', cohReadBack: 'CER de relecture', cohLines: 'lignes',
+    sameText: 'Même texte qu’un échantillon d’entraînement', sameTextCaption: 'Échantillon d’entraînement', comparison: 'Comparaison avec l’échantillon',
+    cmpMeasure: 'Mesure', cmpReal: 'Réel', cmpGenerated: 'Généré', cmpUnavailable: 'Pas de comparaison',
+    cmpDtw: 'Distance moyenne par lettre, DTW en hauteurs d’x', cmpLetters: 'lettres',
+    cmp_slant_deg: 'Inclinaison (°)', cmp_ascender_ratio: 'Rapport des hampes', cmp_descender_ratio: 'Rapport des jambages',
+    cmp_letter_width: 'Largeur de lettre (hauteurs d’x)', cmp_word_gap: 'Espace entre mots (hauteurs d’x)', cmp_height_cv: 'CV de la hauteur des lettres',
+    cmp_connection_rate: 'Taux de liaison',
   },
 };
 
@@ -445,6 +457,9 @@ async function stylePage(id) {
     $('style-download').hidden = false;
     $('style-generate').hidden = false;
     $('style-compute').textContent = t('recompute');
+    // Default view: the first training sample next to its text generated.
+    styleSample = 0;
+    if ($('style-generate').open) styleSameText();
   } catch (e) {
     $('style-state').textContent = e.message;
   }
@@ -535,6 +550,30 @@ function coherenceText(c) {
   return `${t('coherence')}: ${parts.join(' · ')}`;
 }
 
+// The generated figure: ink, caption (fallback letters, fitted parameters)
+// and the coherence line.
+function previewFigure(preview) {
+  const fig = el('figure');
+  const fitted = Object.entries(preview.fitted || {}).map(([k, v]) => `${k} ${v}`).join(', ');
+  const fallback = preview.fallback || [];
+  const legend = fallback.length ? ` · ${t('fallbackLetters')} (${fallback.length}): ${fallback.join(' ')}` : '';
+  fig.append(scaledInk(preview.ink), el('figcaption', `${t('previewCaption')}${legend} · ${fitted}`));
+  const coherence = coherenceText(preview.coherence);
+  if (coherence) fig.append(el('p', coherence));
+  return fig;
+}
+
+// A real sample's ink, at the preview's scale.
+async function realFigure(real, caption) {
+  const ink = await api(
+    `api/ink?id=${encodeURIComponent(real.capture)}&sample=${encodeURIComponent(real.sample)}&format=json`,
+    { headers: headers() },
+  );
+  const fig = el('figure');
+  fig.append(scaledInk(ink), el('figcaption', caption));
+  return fig;
+}
+
 async function styleGenerate(event) {
   event.preventDefault();
   if (!styleWriter) return;
@@ -550,22 +589,60 @@ async function styleGenerate(event) {
         width: previewLineWidth(),
       }),
     });
-    const fig = el('figure');
-    const fitted = Object.entries(r.preview.fitted || {}).map(([k, v]) => `${k} ${v}`).join(', ');
-    const fallback = r.preview.fallback || [];
-    const legend = fallback.length ? ` · ${t('fallbackLetters')} (${fallback.length}): ${fallback.join(' ')}` : '';
-    fig.append(scaledInk(r.preview.ink), el('figcaption', `${t('previewCaption')}${legend} · ${fitted}`));
-    const coherence = coherenceText(r.preview.coherence);
-    if (coherence) fig.append(el('p', coherence));
-    out.append(fig);
-    if (r.real) {
-      const ink = await api(
-        `api/ink?id=${encodeURIComponent(r.real.capture)}&sample=${encodeURIComponent(r.real.sample)}&format=json`,
-        { headers: headers() },
-      );
-      const real = el('figure');
-      real.append(scaledInk(ink), el('figcaption', t('realCaption')));
-      out.append(real);
+    out.append(previewFigure(r.preview));
+    if (r.real) out.append(await realFigure(r.real, t('realCaption')));
+  } catch (e) {
+    $('style-generate-error').textContent = e.message;
+  }
+}
+
+// Next training sample shown by "same text"; reset for every writer.
+let styleSample = 0;
+
+// The comparison of a real sample with its text generated: mean letter
+// distance and the line measures of both.
+function comparisonTable(c) {
+  if (!c) return null;
+  if (c.unavailable) return el('p', `${t('cmpUnavailable')}: ${c.unavailable}`, 'muted');
+  const table = el('table', null, 'stats');
+  const head = table.createTHead().insertRow();
+  for (const h of [t('cmpMeasure'), t('cmpReal'), t('cmpGenerated')]) head.append(el('th', h));
+  const body = table.createTBody();
+  const row = (name, real, generated) => {
+    const tr = body.insertRow();
+    cell(tr, name);
+    cell(tr, real === null || real === undefined ? '–' : String(real));
+    cell(tr, generated === null || generated === undefined ? '–' : String(generated));
+  };
+  row(`${t('cmpDtw')} (${c.letters} ${t('cmpLetters')})`, '', c.dtw);
+  for (const m of c.measures || []) row(t(`cmp_${m.name}`), m.real, m.generated);
+  return table;
+}
+
+// One of the writer's training samples, next to its text generated in the
+// writer's style at the same scale, with their comparison.
+async function styleSameText() {
+  if (!styleWriter) return;
+  const out = $('style-preview');
+  out.replaceChildren();
+  $('style-generate-error').textContent = '';
+  try {
+    const r = await api('api/style/generate', {
+      method: 'POST',
+      headers: headers({ 'X-CSRF-Token': csrf, 'Content-Type': 'application/json' }),
+      body: JSON.stringify({
+        writer: styleWriter, same_text: true, sample: styleSample,
+        seed: parseInt($('style-seed').value, 10) || 1,
+      }),
+    });
+    styleSample = r.real.index + 1;
+    out.append(await realFigure(r.real, `${t('sameTextCaption')} ${r.real.index + 1}/${r.real.count}`));
+    out.append(previewFigure(r.preview));
+    const table = comparisonTable(r.preview.comparison);
+    if (table) {
+      const fig = el('figure');
+      fig.append(el('figcaption', t('comparison')), table);
+      out.append(fig);
     }
   } catch (e) {
     $('style-generate-error').textContent = e.message;
@@ -2265,6 +2342,11 @@ document.addEventListener('DOMContentLoaded', () => {
   $('style-compute').addEventListener('click', styleCompute);
   $('style-download').addEventListener('click', styleDownload);
   $('style-generate-form').addEventListener('submit', styleGenerate);
+  $('style-same').addEventListener('click', styleSameText);
+  // Opening the generation panel shows the default view once.
+  $('style-generate').addEventListener('toggle', () => {
+    if ($('style-generate').open && !$('style-preview').childElementCount) styleSameText();
+  });
   for (const b of document.querySelectorAll('#routing [data-route]')) {
     b.addEventListener('click', () => decide(b.dataset.route));
   }

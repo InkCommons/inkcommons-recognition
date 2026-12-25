@@ -868,6 +868,18 @@ For an allowed writer, the page offers four actions:
 - **Fixed scale.** The preview and the real sample are drawn at the same
   x-height in pixels. The preview grows downwards with the text and is never
   shrunk to fit its box.
+- **Same text as a training sample.** The default view, shown when the
+  test generation panel opens, and the button of the same name. It draws
+  one of the writer's training samples (training-routed only), then its text
+  generated in the writer's style with the chosen seed, at the same fixed
+  scale. Each press shows the next sample. A table compares them: the mean
+  DTW distance per letter in x-heights (graphometry `fidelity::compare`) and
+  the slant, ascender and descender ratios, letter width, word gap, letter
+  height CV and connection rate of both. The sample's letters are aligned
+  with the profile's line model (`m2.10-preview`), in memory. Without that
+  model, when the alignment is rejected, or for a sample of several lines,
+  the table gives the reason instead. The x-height is not compared: both
+  are drawn at the same x-height.
 - **Coherence.** Under the preview, one line of measures of the generated
   ink: consecutive letters that overlap beyond 0.05 square x-heights (i-dots, t-bars
   and accents excepted), the coefficient of variation of the x-height, the
