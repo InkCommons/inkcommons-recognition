@@ -4,6 +4,7 @@ mod capture;
 mod coherence;
 mod config;
 mod delayed;
+mod documents;
 mod formula;
 mod images;
 mod math;
@@ -42,6 +43,7 @@ inksynth images --out data/generated/<name> [same corpus options] [--lines 1..16
 inksynth build-texts --raw DIR --recipe FILE --out FILE [--config FILE]
 inksynth build-special --texts FILE --exclude-nluk-tokens FILE --out FILE [--seed N]
 inksynth math --out data/generated/<name> [--config FILE] [--seed N] [--limit N]
+inksynth documents --out data/generated/<name> [--seed N] [--train N] [--valid N] [--test N] [--population FILE] [--page-layout FILE] [--render SPLIT,...]
 inksynth pages --out data/generated/<name> [--seed N] [--dev N] [--test N]
 inksynth math-capture --out NEW_DIR --prompts m01,m02 [options]
 inksynth multiline-capture --out NEW_DIR --prompts p01,p09 [options]
@@ -74,6 +76,9 @@ fn main() -> Result<()> {
     }
     if args.peek().map(String::as_str) == Some("multiline-capture") {
         return multiline::main(args.skip(1));
+    }
+    if args.peek().map(String::as_str) == Some("documents") {
+        return documents::main(args.skip(1));
     }
     if args.peek().map(String::as_str) == Some("pages") {
         return pages::main(args.skip(1));
