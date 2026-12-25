@@ -22,7 +22,7 @@ use inkcommons_recognizer::{Ink, Point, Stroke};
 use std::fmt::Write as _;
 
 /// Pinned engine revision, as in the workspace manifest.
-const CURSIVE_REVISION: &str = "5861803f2b256c6465c2ac832901d58ab39d5757";
+const CURSIVE_REVISION: &str = "a250a51c3d2514a5a795ee46d71414568ce1aa97";
 const LINES_PER_SET: usize = 8;
 const WORDS_PER_LINE: usize = 5;
 
