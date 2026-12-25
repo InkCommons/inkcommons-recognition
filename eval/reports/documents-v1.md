@@ -7,6 +7,9 @@ engine. Some writers are drawn from a population file of statistics pooled
 over PluColl training writers. No real handwriting, no capture and no
 held-out text was read. Scores on this corpus say nothing about real pages.
 
+Phase 2 grew train to 3,600 documents for M2.13, with valid and test
+unchanged. See the [filter report](documents-v1-filter.md).
+
 The corpus is new and versioned. pages-v1 (#321) and its frozen test split
 are unchanged. The teacher filter of phase 2 reads only train and valid.
 

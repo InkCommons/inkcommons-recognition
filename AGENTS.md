@@ -84,6 +84,8 @@ cargo run -p inkcommons-synth --bin inksynth -- pages --out data/generated/pages
 cargo run -p inkcommons-eval -- page-score data/generated/pages-v1 dev --out dev.json   # page analysis scores (test: --allow-test --milestone ID --readings eval/readings/synthetic-pages.tsv)
 cargo run -p inkcommons-synth --bin inksynth -- documents --out data/generated/documents-v1 --population FILE --render train,valid   # synthetic documents with truth, line images and a fixed test split (ADR 0051, eval/reports/documents-v1.md)
 cargo run -p inkcommons-eval -- page-score data/generated/documents-v1 valid --out valid.json   # page analysis on documents (test: --allow-test --milestone ID --readings eval/readings/synthetic-documents.tsv)
+julia --project=ml ml/scripts/teacher_filter.jl filter CORPUS valid m29.jsonl teacher.jsonl OUT   # teacher filter of documents lines, train and valid only (ADR 0051; readers: read-m29, teacher; job: scripts/teacher-filter/filter-job.sh)
+julia --project=ml ml/scripts/dataset_hub.jl pack CORPUS FILTER_DIR OUT && julia --project=ml ml/scripts/dataset_hub.jl verify OUT   # Hub dataset layout, card and datasheet, hashes checked (ADR 0054; upload only after the maintainer's go)
 cargo run -p inkcommons-fixtures   # regenerate eval/fixtures/
 cargo run -p inkcommons-synth --bin inksynth -- population-profile --corpus C1 --corpus C2 --model DIR --out FILE   # PluColl training population for the style sampler (docs/data/style-sampler.md)
 cargo run -p inkcommons-synth --bin inksynth -- style-diversity --config A.toml --config B.toml --out FILE.json   # diversity of sampled writers (docs/data/style-sampler.md)
