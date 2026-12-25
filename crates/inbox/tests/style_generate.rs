@@ -314,11 +314,13 @@ fn the_preview_carries_coherence_measures_against_the_profile() {
 
     let preview = generate_with(&f, &prose(200), 2, LINE_WIDTH, Some(&profile), None).unwrap();
     let c = &preview["coherence"];
+    // Ratios the profile measured (its training lines have few descenders).
+    assert!(c["ascender_ratio"]["profile"].is_f64(), "{c}");
     for key in ["ascender_ratio", "descender_ratio"] {
-        let (generated, target) = (
-            c[key]["generated"].as_f64().unwrap(),
-            c[key]["profile"].as_f64().unwrap(),
-        );
+        let Some(target) = c[key]["profile"].as_f64() else {
+            continue;
+        };
+        let generated = c[key]["generated"].as_f64().unwrap();
         assert!((generated / target - 1.0).abs() < 0.25, "{key}: {c}");
     }
     let (piled, pairs) = (
