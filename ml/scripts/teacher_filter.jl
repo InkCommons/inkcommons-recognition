@@ -8,7 +8,7 @@
 #   julia --project=ml ml/scripts/teacher_filter.jl filter CORPUS SPLIT m29.jsonl teacher.jsonl OUT_DIR [AUDIT_FRACTION AUDIT_SEED]
 # With an audit fraction below 1, the teacher reads only the lines M2.9 fails
 # and a seeded audit sample of the others: the decisions are the same as with
-# every line read (ADR 0051 amendment of #388 phase 2).
+# every line read (ADR 0051, Amendment 1).
 # Readers resume an interrupted OUT file.
 include("teacher_pilot.jl")  # JSON, lev, norm, fold, PROMPT
 import SHA

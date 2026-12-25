@@ -196,9 +196,9 @@ This part is design only. It is not run under this ADR.
 - Synthetic results stay labelled as synthetic. They are not real-page
   results, so #326 stays blocked.
 
-## Amendment proposed on 2026-12-25: teacher reads only where it can matter
+## Amendment 1 (2026-12-25, maintainer decision): teacher reads only where it can matter
 
-Status: proposed, for the maintainer's acceptance (#388 phase 2).
+Accepted by the maintainer on 2026-12-25 (#388 phase 2).
 
 A line is dropped only when both readers fail. A line the internal reader
 reads is therefore kept, whatever the teacher says. Reading such a line

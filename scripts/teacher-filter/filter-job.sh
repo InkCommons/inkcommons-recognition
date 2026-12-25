@@ -1,7 +1,7 @@
 #!/bin/sh
 # #388 phase 2: read every rendered train and valid line of a documents
 # corpus with M2.9, then with the teacher the lines M2.9 fails plus a seeded
-# audit sample (ADR 0051 and its amendment), and filter. Run inside a
+# audit sample (ADR 0051 and its Amendment 1), and filter. Run inside a
 # memory-capped scope from a directory holding models/ (the pinned teacher
 # GGUF files), src/ (this repository) and the corpus. Never reads test.
 # Resumes interrupted readings.
