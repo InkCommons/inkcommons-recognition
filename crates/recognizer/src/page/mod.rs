@@ -5,6 +5,7 @@
 mod alternatives;
 #[cfg(feature = "math-braced-rows")]
 mod braced_rows;
+mod drawing;
 mod edit;
 mod formula;
 mod graph;
@@ -165,6 +166,15 @@ fn regions(ink: &Ink, g: &Graph, page: &mut PageLayout) -> Vec<Kind> {
             }
         })
         .collect();
+    let mut taken = vec![false; kinds.len()];
+    for &i in page.drawings.iter().flatten() {
+        taken[i as usize] = true;
+    }
+    drawing::open(&ink.strokes, g, &mut taken, &mut page.drawings);
+    drawing::diagrams(&ink.strokes, g, &mut taken, &mut page.drawings);
+    for &i in page.drawings.iter().flatten() {
+        kinds[i as usize] = Kind::Other;
+    }
     for (i, &bar) in g.nodes.iter().enumerate() {
         if kinds[i] != Kind::Bar {
             continue;
@@ -274,14 +284,19 @@ fn lines(g: &Graph, kinds: &[Kind], ruling: Option<Ruling>) -> Vec<Vec<usize>> {
 fn words(g: &Graph, mut ids: Vec<usize>) -> TextLine {
     let local = median(ids.iter().map(|&i| g.nodes[i].h()).collect()).unwrap();
     let threshold = 0.25 * local.clamp(0.65 * g.height, 1.25 * g.height);
+    let script = scripts(g, &ids, local);
     ids.sort_by(|&i, &j| g.nodes[i].left.total_cmp(&g.nodes[j].left));
     let mut words = Vec::new();
     let mut right = f64::NEG_INFINITY;
+    let mut previous = None;
     for i in ids {
         let a = g.nodes[i];
-        if a.left - right > threshold {
+        // A raised or lowered symbol is a word of its own, so that it is
+        // never read as a letter of the word on its baseline.
+        if a.left - right > threshold || previous.is_some_and(|p| p != script(i)) {
             words.push(Vec::new());
         }
+        previous = Some(script(i));
         words.last_mut().unwrap().push(i as u32);
         right = right.max(a.right);
     }
@@ -291,7 +306,183 @@ fn words(g: &Graph, mut ids: Vec<usize>) -> TextLine {
     }
 }
 
-fn host(g: &Graph, i: usize, owners: &[Option<(usize, usize)>]) -> Option<(usize, usize)> {
+// The baseline under a body: its bottom unless a descender pulls it down.
+fn reference(b: Node) -> f64 {
+    if b.bottom - b.baseline <= 0.25 * b.h() {
+        b.bottom
+    } else {
+        b.baseline
+    }
+}
+
+// Whether `s` is raised or lowered against the baseline `base`.
+fn shifted(s: Node, base: f64) -> bool {
+    let raised = s.bottom <= base - 0.35 * s.h();
+    let lowered = s.top >= base - 0.65 * s.h() && s.bottom >= base + 0.4 * s.h();
+    raised || lowered
+}
+
+// A lowered or raised symbol can miss its line: its band is too far from
+// the line's. Move a group of at most two small strokes into the line of
+// the nearest body on its left, when it is shifted against that body and
+// within reach of it (#322).
+fn adopt_scripts(g: &Graph, groups: &mut Vec<Vec<usize>>) {
+    let h = g.height;
+    let mut line_of = vec![None; g.nodes.len()];
+    for (l, group) in groups.iter().enumerate() {
+        for &i in group {
+            line_of[i] = Some(l);
+        }
+    }
+    let mut moves = Vec::new();
+    for (l, group) in groups.iter().enumerate() {
+        if group.len() > 2 || group.iter().any(|&i| g.nodes[i].h() > 1.2 * h) {
+            continue;
+        }
+        let &first = group
+            .iter()
+            .min_by(|&&a, &&b| g.nodes[a].left.total_cmp(&g.nodes[b].left))
+            .unwrap();
+        let s = g.nodes[first];
+        let host = g.neighbours[first]
+            .iter()
+            .filter_map(|&j| Some((j, line_of[j]?)))
+            .filter(|&(j, k)| {
+                let b = g.nodes[j];
+                let base = reference(b);
+                k != l
+                    && groups[k].len() > 2
+                    && b.h() >= 0.5 * s.h()
+                    && b.right <= s.left + 0.3 * s.w()
+                    && s.left - b.right <= h
+                    && s.top <= base + 0.3 * h
+                    && s.bottom >= base - 1.2 * h
+                    && s.bottom >= b.top - 0.3 * s.h()
+                    && shifted(s, base)
+            })
+            .min_by(|a, b| {
+                let gap = |j: usize| s.left - g.nodes[j].right;
+                gap(a.0).total_cmp(&gap(b.0))
+            });
+        if let Some((_, k)) = host {
+            moves.push((l, k));
+        }
+    }
+    for &(from, to) in &moves {
+        let ids = std::mem::take(&mut groups[from]);
+        groups[to].extend(ids);
+    }
+    groups.retain(|group| !group.is_empty());
+}
+
+// Raised and lowered symbols of a line (#322). Walk left to right. A body
+// no larger than the line's typical stroke is a script when its bottom is
+// well above, or its top near and its bottom well below, the baseline of
+// the nearest body on its left. A body over or under a letter that sits on
+// that baseline is an accent or part of the letter, not a script. A body
+// beside a script, at its height, continues it.
+fn scripts(g: &Graph, ids: &[usize], local: f64) -> impl Fn(usize) -> bool {
+    let mut sorted = ids.to_vec();
+    sorted.sort_by(|&i, &j| g.nodes[i].left.total_cmp(&g.nodes[j].left));
+    let mut flags = std::collections::BTreeSet::new();
+    for (k, &i) in sorted.iter().enumerate() {
+        let s = g.nodes[i];
+        if s.h() > 1.2 * local || s.w() > 1.5 * local || s.h() <= 0. {
+            continue;
+        }
+        let Some(&j) = sorted[..k].iter().rev().find(|&&j| {
+            let b = g.nodes[j];
+            b.h() >= 0.5 * s.h() && b.right <= s.left + 0.3 * s.w() && s.left - b.right <= local
+        }) else {
+            continue;
+        };
+        let b = g.nodes[j];
+        if flags.contains(&j) {
+            // Another stroke of the same script: beside it, at its height.
+            if (s.y() - b.y()).abs() <= 0.3 * b.h().max(s.h()) && s.left - b.right <= 0.3 * local {
+                flags.insert(i);
+            }
+            continue;
+        }
+        let base = reference(b);
+        let on_base = |a: Node| a.top <= base - 0.2 * local && a.bottom >= base - 0.1 * local;
+        // Over or under a letter that sits on the baseline: an accent or a
+        // letter part. A lowered script written under a raised one does not
+        // sit on the baseline.
+        let covered = sorted.iter().any(|&o| {
+            let a = g.nodes[o];
+            o != i
+                && !flags.contains(&o)
+                && on_base(a)
+                && (reference(a) - base).abs() <= 0.15 * local
+                && a.right.min(s.right) - a.left.max(s.left) > 0.5 * s.w()
+        });
+        if !covered && shifted(s, base) {
+            flags.insert(i);
+        }
+    }
+    move |i| flags.contains(&i)
+}
+
+// Punctuation on a baseline (#322): a mark whose centre lies on the lower
+// edge of a body it follows on its line. Such a mark is not a dot or an
+// accent: it joins the word it follows, within a word space. Also report
+// the line on whose baseline the mark lies, beside a body of that line.
+fn punctuation(
+    g: &Graph,
+    i: usize,
+    owners: &[Option<(usize, usize)>],
+) -> (Option<(usize, usize)>, Option<usize>) {
+    let m = g.nodes[i];
+    let h = g.height;
+    let mut best: Option<(f64, (usize, usize))> = None;
+    let mut on_line = None;
+    for &j in &g.neighbours[i] {
+        let Some(owner) = owners[j] else {
+            continue;
+        };
+        let b = g.nodes[j];
+        let dx = m.left - b.right;
+        let level = m.y() - b.baseline;
+        let level_ok = (-0.2 * h..=0.35 * h).contains(&level) && b.h() >= 0.36 * h;
+        if level_ok && m.gap(b) > 0. && m.gap(b) <= 1.5 * h {
+            on_line = Some(owner.0);
+        }
+        if !level_ok || dx > h || m.x() < b.left + 0.5 * b.w() || m.x() < b.right - 0.2 * h {
+            continue;
+        }
+        let cost = dx.max(0.) + 0.5 * level.abs();
+        if best.is_none_or(|(c, _)| cost < c) {
+            best = Some((cost, owner));
+        }
+    }
+    // Punctuation sits between or after words, not inside one: a word that
+    // continues past the mark does not own it.
+    let inside = |owner: (usize, usize)| {
+        g.neighbours[i]
+            .iter()
+            .any(|&j| owners[j] == Some(owner) && g.nodes[j].right > m.right + 0.2 * h)
+    };
+    let best = best.map(|(_, owner)| owner).filter(|&o| !inside(o));
+    (best, on_line)
+}
+
+// The upper mark of a colon or semicolon: straight above a baseline
+// punctuation mark, at about the x-height.
+fn upper_dot(g: &Graph, i: usize, lower: &[Option<(usize, usize)>]) -> Option<(usize, usize)> {
+    let m = g.nodes[i];
+    let h = g.height;
+    g.neighbours[i].iter().find_map(|&j| {
+        let p = g.nodes[j];
+        let owner = lower[j]?;
+        ((m.x() - p.x()).abs() <= 0.3 * h && (0.25 * h..=1.2 * h).contains(&(p.y() - m.y())))
+            .then_some(owner)
+    })
+}
+
+// The word a dot or accent belongs to, with its rise over that word in page
+// heights.
+fn host(g: &Graph, i: usize, owners: &[Option<(usize, usize)>]) -> Option<((usize, usize), f64)> {
     let m = g.nodes[i];
     let h = g.height;
     let mut scores = BTreeMap::new();
@@ -302,20 +493,24 @@ fn host(g: &Graph, i: usize, owners: &[Option<(usize, usize)>]) -> Option<(usize
         let b = g.nodes[j];
         let dx = (b.left - m.x()).max(m.x() - b.right).max(0.) / h;
         let rise = (b.baseline - m.y()) / h;
-        if dx > 0.18 || rise < 0.2 || m.y() < b.top - 1.05 * h {
+        // A dot or accent sits just above its word: higher, it belongs to
+        // the line above (#322, was 1.05 page heights).
+        if dx > 0.18 || rise < 0.2 || m.y() < b.top - 0.7 * h {
             continue;
         }
         let cost = 3. * dx + (rise - 0.8).abs() + 0.005 * i.abs_diff(j).min(10) as f64;
-        let score = scores.entry(owner).or_insert(f64::INFINITY);
-        *score = cost.min(*score);
+        let score = scores.entry(owner).or_insert((f64::INFINITY, rise));
+        if cost < score.0 {
+            *score = (cost, rise);
+        }
     }
     let mut ranked: Vec<_> = scores.into_iter().collect();
-    ranked.sort_by(|a, b| a.1.total_cmp(&b.1));
-    let &(owner, cost) = ranked.first()?;
-    if ranked.get(1).is_some_and(|other| other.1 - cost < 0.1) {
+    ranked.sort_by(|a, b| a.1 .0.total_cmp(&b.1 .0));
+    let &(owner, (cost, rise)) = ranked.first()?;
+    if ranked.get(1).is_some_and(|other| other.1 .0 - cost < 0.1) {
         None
     } else {
-        Some(owner)
+        Some((owner, rise))
     }
 }
 
@@ -333,8 +528,27 @@ pub fn analyze_page(ink: &Ink, options: PageOptions) -> Result<PageLayout, Error
     };
     let mut kinds = regions(ink, &g, &mut page);
     formula::formulas(ink, &g, &mut kinds, &mut page);
+    // Underlines (#322), once maths regions have taken their bars.
+    let under: Vec<_> = (0..kinds.len())
+        .filter(|&i| {
+            matches!(kinds[i], Kind::Bar | Kind::Body)
+                && drawing::underline(
+                    &g,
+                    &ink.strokes,
+                    i,
+                    |j| j != i && kinds[j] == Kind::Body,
+                    |j| page.drawings.iter().flatten().any(|&d| d as usize == j),
+                )
+        })
+        .collect();
+    for i in under {
+        kinds[i] = Kind::Other;
+        page.drawings.push(vec![i as u32]);
+    }
     let mut owners = vec![None; g.nodes.len()];
-    for group in lines(&g, &kinds, options.ruling) {
+    let mut groups = lines(&g, &kinds, options.ruling);
+    adopt_scripts(&g, &mut groups);
+    for group in groups {
         let line = words(&g, group);
         for (w, word) in line.words.iter().enumerate() {
             for &j in word {
@@ -344,11 +558,37 @@ pub fn analyze_page(ink: &Ink, options: PageOptions) -> Result<PageLayout, Error
         page.lines.push(line);
     }
     if options.attach_marks {
-        for (i, &kind) in kinds.iter().enumerate() {
-            if kind == Kind::Mark {
-                if let Some((l, w)) = host(&g, i, &owners) {
-                    page.lines[l].words[w].push(i as u32);
+        let marks: Vec<_> = (0..kinds.len())
+            .filter(|&i| kinds[i] == Kind::Mark)
+            .collect();
+        let mut lower = vec![None; kinds.len()];
+        let mut on_line = vec![None; kinds.len()];
+        for &i in &marks {
+            (lower[i], on_line[i]) = punctuation(&g, i, &owners);
+        }
+        for &i in &marks {
+            let dot = host(&g, i, &owners);
+            // A mark on one line's baseline that is also a plausible dot or
+            // accent of another line is ambiguous: leave it unresolved, unless
+            // it is unusually high for a dot. A mark on a baseline away from
+            // any word is not a dot of another line either.
+            let owner = match (lower[i], dot) {
+                (Some(p), Some((d, rise))) if p.0 != d.0 => match rise {
+                    r if r > 1.1 => Some(p),
+                    r if (0.45..=1.05).contains(&r) => Some(d),
+                    _ => None,
+                },
+                (Some(p), _) => Some(p),
+                // Where lines are close, a typical dot height still wins.
+                (None, Some((d, rise)))
+                    if on_line[i].is_some_and(|l| l != d.0) && !(0.4..=1.2).contains(&rise) =>
+                {
+                    None
                 }
+                (None, _) => upper_dot(&g, i, &lower).or(dot.map(|(d, _)| d)),
+            };
+            if let Some((l, w)) = owner {
+                page.lines[l].words[w].push(i as u32);
             }
         }
     }

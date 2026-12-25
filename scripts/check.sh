@@ -55,6 +55,12 @@ cargo run --quiet --locked -p inkcommons-wasm --example math_smoke | node crates
 cargo build --quiet --locked --target wasm32-unknown-unknown -p inkcommons-wasm --features page-probe
 cargo run --quiet --locked -p inkcommons-wasm --example page_smoke |
   node crates/wasm/js/page-smoke.mjs target/wasm32-unknown-unknown/debug/inkcommons_wasm.wasm
+# Page analysis: the same layouts natively and in WebAssembly on the M5.2
+# pages, the sketch and the synthetic negatives (#322).
+page_probe=$(mktemp)
+cargo run --quiet --locked -p inkcommons-synth --example pages -- --probe >"$page_probe"
+PAGE_RUNS=1 node crates/wasm/js/pages.mjs target/wasm32-unknown-unknown/debug/inkcommons_wasm.wasm <"$page_probe"
+rm -f -- "$page_probe"
 # Page edits (#325): asynchronous host with stale replies, and the latency
 # replay harness, on one synthetic page with a small seeded model.
 page_fixture=$(mktemp)
