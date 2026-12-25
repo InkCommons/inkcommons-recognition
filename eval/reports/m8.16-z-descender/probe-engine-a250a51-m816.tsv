@@ -1,0 +1,11 @@
+model	hand	split	z_variant	lines	exact	z_kept	z_first_labels	p_z	p_J	p_s	p_I	z_depth	z_crossings	z_end
+m816	connected	test	0	96	95	111/112	z:111 \log:1	1.000	0.000	0.000	0.000	0.98	1.0	0.23
+m816	everyday	train	0	96	92	108/112	z:108 \log:4	1.000	0.000	0.000	0.000	0.98	1.0	0.23
+m816	anglaise	valid	0	96	95	111/112	z:111 \log:1	1.000	0.000	0.000	0.000	0.98	1.0	0.23
+m816	ronde	train	0	96	95	111/112	z:111 \log:1	1.000	0.000	0.000	0.000	0.98	1.0	0.23
+m816	manuscript	train	0	96	96	112/112	z:112	1.000	0.000	0.000	0.000	0.98	1.0	0.23
+m816	ecole	train	0	96	96	112/112	z:112	1.000	0.000	0.000	0.000	0.98	1.0	0.23
+m816	anglaise-1900	train	0	96	96	112/112	z:112	1.000	0.000	0.000	0.000	1.21	1.0	0.23
+m816	traditionnelle	train	0	96	96	112/112	z:112	1.000	0.000	0.000	0.000	1.21	1.0	0.23
+m816	eduscol-2013-a	train	0	96	93	109/112	z:109 \log:3	1.000	0.000	0.000	0.000	0.76	1.0	0.29
+m816	eduscol-2013-b	train	0	96	96	112/112	z:112	1.000	0.000	0.000	0.000	0.01	0.0	0.25
