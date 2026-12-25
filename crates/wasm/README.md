@@ -657,7 +657,7 @@ The maths module uses the same buffer and status conventions.
 | Export | Input | Success output |
 | --- | --- | --- |
 | `load_math(pairsLen, pairsAlphabetLen, contextLen, contextAlphabetLen)` | The four files, then UTF-8 JSON `{id, version}` | Empty |
-| `recognize()` | JSON `{flat, maxCandidates, prior, systems}` | Maths result v1 JSON, or with `systems: true` a maths system result v1 for a braced system ([ADR 0050](../../docs/adr/0050-math-systems.md)) |
+| `recognize()` | JSON `{flat, maxCandidates, prior, systems}` | Maths result v1 JSON, or with `systems: true` a maths system result v1 for a braced system ([ADR 0052](../../docs/adr/0052-math-systems.md)) |
 | `recognize_page()` | JSON `{flat, maxCandidates, ruling}` | JSON `{layout, math}` |
 
 ### Optional Formula reader M8.279

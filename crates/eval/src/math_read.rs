@@ -7,7 +7,7 @@
 //! ```
 //!
 //! With `--systems`, a braced system of equations prints a maths system
-//! result instead (ADR 0050, proposed): `\begin{cases} … \end{cases}` and
+//! result instead (ADR 0052): `\begin{cases} … \end{cases}` and
 //! one maths result per row. Other ink prints the usual maths result.
 //!
 //! Every stroke of the file belongs to the formula, in capture order. The

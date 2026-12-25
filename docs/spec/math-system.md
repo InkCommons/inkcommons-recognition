@@ -1,6 +1,6 @@
 # Maths system result v1
 
-- Status: proposed, see [ADR 0050](../adr/0050-math-systems.md)
+- Status: accepted, see [ADR 0052](../adr/0052-math-systems.md)
 - Schema: [`math-system.v1.json`](../../schema/math-system.v1.json), with
   an [example](../../schema/examples/math-system.v1.json)
 - Implementation: Rust `inkcommons_recognizer::page::system`

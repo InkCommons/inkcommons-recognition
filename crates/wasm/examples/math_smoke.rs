@@ -115,7 +115,7 @@ fn main() {
         Some(&rescoring),
     )
     .unwrap();
-    // A sharp brace and two rows of bars (ADR 0050): the system reader's
+    // A sharp brace and two rows of bars (ADR 0052): the system reader's
     // reply, or one formula when the seeded model reads no equations.
     let mut braced: Vec<Vec<[f32; 2]>> = vec![vec![
         [15., 0.],
