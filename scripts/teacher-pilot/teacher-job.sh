@@ -14,4 +14,4 @@ llama-server -m models/Qwen3VL-4B-Instruct-Q4_K_M.gguf \
 pid=$!
 trap 'kill $pid' EXIT
 for _ in $(seq 120); do curl -sf http://127.0.0.1:18731/health >/dev/null && break; sleep 2; done
-python3 src/scripts/teacher-pilot/teacher.py http://127.0.0.1:18731 "${DATA:-data}" "out/${OUT:-qwen3vl4b}.jsonl"
+julia --project="${JULIA_PROJECT:-src/ml}" src/ml/scripts/teacher_pilot.jl teacher http://127.0.0.1:18731 "${DATA:-data}" "out/${OUT:-qwen3vl4b}.jsonl"

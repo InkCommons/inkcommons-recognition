@@ -2,7 +2,7 @@
 
 Task: [#388](https://github.com/InkCommons/inkcommons-recognition/issues/388) ·
 Design: [proposed ADR 0051](../../docs/adr/0051-synthetic-documents-with-a-teacher.md) ·
-Scripts: [`scripts/teacher-pilot/`](../../scripts/teacher-pilot/) ·
+Scripts: [`scripts/teacher-pilot/`](../../scripts/teacher-pilot/) and [`ml/scripts/teacher_pilot.jl`](../../ml/scripts/teacher_pilot.jl) ·
 2026-12-25
 
 **All results are synthetic.** No real ink was read. These figures are
@@ -60,12 +60,12 @@ measured here.
 | Inputs | `inksynth images`, clean capture. Generator 0.1.0, engine `5861803`, `main` at `cfa4594`. Commands in [`generate.sh`](../../scripts/teacher-pilot/generate.sh) |
 | Engine lines | 200 single lines, default writer prior, 10 hands × 20, plain paper, French and English half each, seed 9101 |
 | Population lines | 200 single lines, writers from the PluColl training-writer population (M2.12 pool P, publishable, at least 5 writers per group), seed 9102 |
-| Pages | 40 pages of 8 lines with population writers, 20 on Seyès and 20 on lined paper (seeds 9103, 9104). Layout drawn from a hand-made synthetic layout population ([`layout-population.py`](../../scripts/teacher-pilot/layout-population.py)) that varies spacing, margin drift, baseline bow, word offsets and size drift |
+| Pages | 40 pages of 8 lines with population writers, 20 on Seyès and 20 on lined paper (seeds 9103, 9104). Layout drawn from a hand-made synthetic layout population ([`teacher_pilot.jl`](../../ml/scripts/teacher_pilot.jl) `layout`) that varies spacing, margin drift, baseline bow, word offsets and size drift |
 | Stress lines | 100 lines from the random writer prior pushed to the engine's bounds (variation, jitter, shape jitter, tight letters), seed 9105. A probe of the filter, not a realistic population |
 | Coherence filter | **Off.** The M2.12 config's `[coherence]` section rejects writers by the M2.9 read-back, which would bias this comparison. The pilot removes it |
-| Teacher | Qwen3-VL-4B-Instruct (approved teacher `qwen3-vl-4b-instruct`, Apache-2.0). Q4_K_M GGUF and Q8_0 vision projector from the publisher's repository, revision `1cd86af`, in `data/models.toml`. Served by llama.cpp 1.2.0, CPU only, 8 threads, temperature 0, image only (no truth, ink or mask). Prompt in [`teacher.py`](../../scripts/teacher-pilot/teacher.py) |
-| Our reader | M2.9 preview, `inkrec recognize` top-1 on each line's source InkML, no language model ([`read_m29.py`](../../scripts/teacher-pilot/read_m29.py)). On pages it reads line by line with the true segmentation, so it gets help the teacher does not |
-| Scoring | [`score.py`](../../scripts/teacher-pilot/score.py): pooled edit distance over truth length (NFC, spaces squeezed). *Folded*: lowercase, no accents or punctuation. *Capped*: each image's errors capped at its truth length |
+| Teacher | Qwen3-VL-4B-Instruct (approved teacher `qwen3-vl-4b-instruct`, Apache-2.0). Q4_K_M GGUF and Q8_0 vision projector from the publisher's repository, revision `1cd86af`, in `data/models.toml`. Served by llama.cpp 1.2.0, CPU only, 8 threads, temperature 0, image only (no truth, ink or mask). Client and prompt: [`teacher_pilot.jl`](../../ml/scripts/teacher_pilot.jl) `teacher` |
+| Our reader | M2.9 preview, `inkrec recognize` top-1 on each line's source InkML, no language model ([`teacher_pilot.jl`](../../ml/scripts/teacher_pilot.jl) `read-m29`). On pages it reads line by line with the true segmentation, so it gets help the teacher does not |
+| Scoring | [`teacher_pilot.jl`](../../ml/scripts/teacher_pilot.jl) `score`: pooled edit distance over truth length (NFC, spaces squeezed). *Folded*: lowercase, no accents or punctuation. *Capped*: each image's errors capped at its truth length |
 | Machine | Remote training host, threads 8–15, nice 19, one memory-capped scope (peak about 2.9 GB). Synthetic data only. Everything deleted after the run |
 
 ## Results
@@ -202,18 +202,25 @@ the 4 GB job cap, and the new candidates need approval before download.
 
 ## Reproduce
 
-On a machine with Rust, Python 3 and llama.cpp, from a fresh directory.
+On a machine with Rust, Julia (the `ml` project, or any environment with JSON) and llama.cpp, from a fresh directory.
 The generation step runs from the repository root (`src`):
 
 ```sh
 cargo build --locked --release -p inkcommons-synth -p inkcommons-eval
 sh scripts/teacher-pilot/generate.sh ../target/release POPULATION.json ../data
-python3 scripts/teacher-pilot/read_m29.py ../target/release/inkrec M2.9/model.safetensors ../data ../out/m29.jsonl
+julia --project=ml ml/scripts/teacher_pilot.jl read-m29 ../target/release/inkrec M2.9/model.safetensors ../data ../out/m29.jsonl
 # models/: the two GGUF files above, checked against data/models.toml
 DATA=data OUT=qwen3vl4b sh src/scripts/teacher-pilot/teacher-job.sh
-python3 src/scripts/teacher-pilot/score.py data out/m29.jsonl out/qwen3vl4b.jsonl out/score.json
+julia --project=src/ml src/ml/scripts/teacher_pilot.jl score data out/m29.jsonl out/qwen3vl4b.jsonl out/score.json
 ```
 
 `POPULATION.json` is the M2.12 PluColl training-writer population file
 ([style sampler](../../docs/data/style-sampler.md)). The stress lines come
-from the last block of `generate.sh`.
+from the last block of `generate.sh`, into `../data-stress`.
+
+The pilot first ran with equivalent Python scripts, which the repository
+does not allow (AGENTS.md rule 7). The Julia port was checked against that
+run on the regenerated corpus. Generation is deterministic, the M2.9
+read-backs are identical (540 of 540), the scores are identical in all 65
+groups, and four teacher readings repeated through the Julia client match
+the pilot.

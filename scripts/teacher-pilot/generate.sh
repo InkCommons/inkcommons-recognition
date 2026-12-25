@@ -8,7 +8,7 @@ mkdir -p "$out"
 # rejects writers by the M2.9 read-back, which would bias the comparison of
 # M2.9 with a teacher. The pilot wants unfiltered writers.
 sed '/^\[coherence\]/,/^\[/{/^\[coherence\]/d;/^\[/!d}' data/synth/m212/population.toml > "$out/population.toml"
-python3 "$(dirname "$0")/layout-population.py" "$out/layout.json"
+julia --project="${JULIA_PROJECT:-ml}" ml/scripts/teacher_pilot.jl layout "$out/layout.json"
 # Engine hands (default writer prior), single lines.
 "$bin/inksynth" images --seed 9101 --limit 200 --lines 1 --capture clean --ruling plain --out "$out/lines-engine"
 # PluColl training-writer population styles (publishable, >= 5 writers per group).
