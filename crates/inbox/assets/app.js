@@ -103,6 +103,9 @@ const strings = {
     coherence: 'Coherence', cohOverlap: 'overlapping letter pairs', cohWorst: 'worst', cohXhCv: 'x-height CV',
     cohAscender: 'ascender ratio', cohDescender: 'descender ratio', cohProfile: 'profile',
     cohArches: 'letters with wrong arches', cohReadBack: 'read-back CER', cohLines: 'lines',
+    layout: 'Page layout (x-heights)', layoutDefault: 'default', lay_line_spacing: 'line spacing', lay_margin_drift: 'margin drift per line',
+    lay_margin_sd: 'margin spread', lay_baseline_bow: 'baseline bow', lay_word_offset_sd: 'word baseline spread',
+    lay_size_along_line: 'size change along a line', lay_size_down_page: 'size change per line', lay_line_length: 'line length',
     sameText: 'Same text as a training sample', sameTextCaption: 'Training sample', comparison: 'Comparison with the sample',
     cmpMeasure: 'Measure', cmpReal: 'Real', cmpGenerated: 'Generated', cmpUnavailable: 'No comparison',
     cmpDtw: 'Mean letter distance, DTW in x-heights', cmpLetters: 'letters',
@@ -210,6 +213,9 @@ const strings = {
     coherence: 'Cohérence', cohOverlap: 'paires de lettres qui se chevauchent', cohWorst: 'pire', cohXhCv: 'CV de la hauteur d’x',
     cohAscender: 'rapport des hampes', cohDescender: 'rapport des jambages', cohProfile: 'profil',
     cohArches: 'lettres aux arches fausses', cohReadBack: 'CER de relecture', cohLines: 'lignes',
+    layout: 'Mise en page (hauteurs d’x)', layoutDefault: 'par défaut', lay_line_spacing: 'interligne', lay_margin_drift: 'dérive de la marge par ligne',
+    lay_margin_sd: 'dispersion de la marge', lay_baseline_bow: 'courbure de la ligne de base', lay_word_offset_sd: 'dispersion des lignes de base des mots',
+    lay_size_along_line: 'variation de taille le long d’une ligne', lay_size_down_page: 'variation de taille par ligne', lay_line_length: 'longueur de ligne',
     sameText: 'Même texte qu’un échantillon d’entraînement', sameTextCaption: 'Échantillon d’entraînement', comparison: 'Comparaison avec l’échantillon',
     cmpMeasure: 'Mesure', cmpReal: 'Réel', cmpGenerated: 'Généré', cmpUnavailable: 'Pas de comparaison',
     cmpDtw: 'Distance moyenne par lettre, DTW en hauteurs d’x', cmpLetters: 'lettres',
@@ -552,14 +558,26 @@ function coherenceText(c) {
   return `${t('coherence')}: ${parts.join(' · ')}`;
 }
 
-// The generated figure: ink, caption (fallback letters, fitted parameters)
-// and the coherence line.
+// One line of the page layout used, each value not measured in the profile
+// labelled as a default.
+function layoutText(layout) {
+  if (!layout) return '';
+  const parts = Object.entries(layout)
+    .filter(([, v]) => v.value !== null && v.value !== undefined)
+    .map(([k, v]) => `${t(`lay_${k}`)} ${v.value}${v.default ? ` (${t('layoutDefault')})` : ''}`);
+  return parts.length ? `${t('layout')}: ${parts.join(' · ')}` : '';
+}
+
+// The generated figure: ink, caption (fallback letters, fitted parameters),
+// the page layout and the coherence line.
 function previewFigure(preview) {
   const fig = el('figure');
   const fitted = Object.entries(preview.fitted || {}).map(([k, v]) => `${k} ${v}`).join(', ');
   const fallback = preview.fallback || [];
   const legend = fallback.length ? ` · ${t('fallbackLetters')} (${fallback.length}): ${fallback.join(' ')}` : '';
   fig.append(scaledInk(preview.ink), el('figcaption', `${t('previewCaption')}${legend} · ${fitted}`));
+  const layout = layoutText(preview.layout);
+  if (layout) fig.append(el('p', layout));
   const coherence = coherenceText(preview.coherence);
   if (coherence) fig.append(el('p', coherence));
   return fig;

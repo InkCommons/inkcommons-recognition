@@ -104,6 +104,65 @@ fn median(mut v: Vec<f64>) -> Option<f64> {
 /// Body letters whose bottom is the baseline (as in the line measures).
 const BODY: &str = "acemnorsuvwxz";
 
+/// Where a line sits: its measures, x-height, baseline height (median
+/// bottom of its body letters, y down) and the de-slanted start and end of
+/// its ink.
+pub(crate) struct Frame {
+    pub style: LineStyle,
+    pub x_height: f64,
+    pub base: f64,
+    pub start: f64,
+    pub end: f64,
+}
+
+/// The [Frame] of one aligned line; None without an x-height or a body letter.
+pub(crate) fn frame(
+    ink: &Ink,
+    letters: &[Vec<u32>],
+    text: &str,
+) -> Result<Option<Frame>, StyleError> {
+    let style = measure_line(&AlignedLine { ink, letters, text })?;
+    let Some(x_height) = style.x_height else {
+        return Ok(None);
+    };
+    let chars: Vec<char> = text.chars().collect();
+    let mut bottoms = vec![f64::NEG_INFINITY; chars.len()];
+    for (s, l) in ink.strokes.iter().zip(letters) {
+        for (p, &c) in s.points.iter().zip(l) {
+            if let Some(b) = bottoms.get_mut(c as usize) {
+                *b = b.max(f64::from(p.y));
+            }
+        }
+    }
+    let base = median(
+        bottoms
+            .iter()
+            .zip(&chars)
+            .filter(|(b, c)| b.is_finite() && BODY.contains(**c))
+            .map(|(b, _)| *b)
+            .collect(),
+    );
+    let Some(base) = base else {
+        return Ok(None);
+    };
+    let shear = style.slant.unwrap_or(0.0);
+    let xs = ink
+        .strokes
+        .iter()
+        .flat_map(|s| &s.points)
+        .map(|p: &Point| f64::from(p.x) + shear * (f64::from(p.y) - base));
+    let (start, end) = xs.fold((f64::INFINITY, f64::NEG_INFINITY), |r, x| {
+        (r.0.min(x), r.1.max(x))
+    });
+    Ok(Some(Frame {
+        style,
+        x_height,
+        base,
+        start,
+        end,
+    }))
+}
+
 /// Measures of a page from its lines, top to bottom (as [`split_lines`]
 /// gives them). Lines without an x-height are left out; at least two lines
 /// are needed for the page measures.
@@ -113,36 +172,11 @@ pub fn measure_page(lines: &[PageLine]) -> Result<PageStyle, StyleError> {
     // de-slanted start and end of its ink.
     let mut placed: Vec<(f64, f64, f64, f64)> = Vec::new();
     for (ink, letters, text) in lines {
-        let style = measure_line(&AlignedLine { ink, letters, text })?;
-        let Some(xh) = style.x_height else { continue };
-        let chars: Vec<char> = text.chars().collect();
-        let mut bottoms = vec![f64::NEG_INFINITY; chars.len()];
-        for (s, l) in ink.strokes.iter().zip(letters) {
-            for (p, &c) in s.points.iter().zip(l) {
-                let b = &mut bottoms[c as usize];
-                *b = b.max(f64::from(p.y));
-            }
-        }
-        let base = median(
-            bottoms
-                .iter()
-                .zip(&chars)
-                .filter(|(b, c)| b.is_finite() && BODY.contains(**c))
-                .map(|(b, _)| *b)
-                .collect(),
-        );
-        let Some(base) = base else { continue };
-        let shear = style.slant.unwrap_or(0.0);
-        let xs = ink
-            .strokes
-            .iter()
-            .flat_map(|s| &s.points)
-            .map(|p: &Point| f64::from(p.x) + shear * (f64::from(p.y) - base));
-        let (start, end) = xs.fold((f64::INFINITY, f64::NEG_INFINITY), |r, x| {
-            (r.0.min(x), r.1.max(x))
-        });
-        placed.push((xh, base, start, end));
-        out.lines.push(style);
+        let Some(f) = frame(ink, letters, text)? else {
+            continue;
+        };
+        placed.push((f.x_height, f.base, f.start, f.end));
+        out.lines.push(f.style);
     }
     if placed.len() < 2 {
         return Ok(out);

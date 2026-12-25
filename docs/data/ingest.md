@@ -865,8 +865,11 @@ For an allowed writer, the page offers four actions:
   time, so the text is split at its newlines and wrapped at word
   boundaries to the width of the preview box (60 characters by default). A
   word longer than 128 characters is cut. Each line is laid out with its own
-  seed (the seed plus the line index) and the lines are stacked at the
-  profile's line spacing, or four x-heights when the profile has none. The
+  seed (the seed plus the line index) and the lines are laid out as a page
+  with the profile's layout (graphometry `layout`: line spacing, margin
+  drift, size drift, baseline bow, word baseline offsets). The page shows
+  the values used; each one the profile does not measure is a neutral
+  default (four x-heights between flat lines), labelled "default". The
   refusal rules run on the whole text first. A synthetic text of 5,000
   characters (85 lines) takes about 0.7 s in a debug build.
 - **Fixed scale.** The preview and the real sample are drawn at the same

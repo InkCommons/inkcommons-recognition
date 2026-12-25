@@ -402,3 +402,38 @@ fn the_same_text_as_a_real_sample_is_compared_with_it() {
         &same_text(&f, &ink, Some(&letters), two, 3, Some(&profile), None).unwrap()["comparison"];
     assert!(c["unavailable"].is_string(), "{c}");
 }
+
+#[test]
+fn the_preview_layout_comes_from_the_profile_or_is_labelled_default() {
+    let f = neutral();
+    let text = prose(200);
+    // No profile: every layout value is the neutral default.
+    let plain = generate_with(&f, &text, 3, LINE_WIDTH, None, None).unwrap();
+    let layout = plain["layout"].as_object().unwrap();
+    assert!(layout.values().all(|v| v["default"] == true), "{layout:?}");
+    assert_eq!(layout["line_spacing"]["value"], DEFAULT_LINE_SPACING);
+    // A synthetic profile with a measured line spacing of six x-heights.
+    let mut profile = synthetic_profile();
+    profile["layout"]["line"]["spacing"] = serde_json::json!({
+        "kind": "continuous", "unit": "x_height", "n": 30, "n_of": "line_pairs", "status": "ok",
+        "within": { "mean": 6.0, "sd": 0.0, "median": 6.0 } });
+    let wide = generate_with(&f, &text, 3, LINE_WIDTH, Some(&profile), None).unwrap();
+    let spacing = &wide["layout"]["line_spacing"];
+    assert_eq!(spacing["value"], 6.0);
+    assert_eq!(spacing["default"], false);
+    assert_eq!(
+        wide["layout"]["baseline_bow"]["default"],
+        profile["layout"]["line"]["baseline_bow"]["status"] != "ok"
+    );
+    let height = |p: &serde_json::Value| {
+        let rows = stroke_rows(p);
+        rows.iter().map(|r| r.1).fold(f64::NEG_INFINITY, f64::max)
+            - rows.iter().map(|r| r.0).fold(f64::INFINITY, f64::min)
+    };
+    assert!(
+        height(&wide) > 1.3 * height(&plain),
+        "{} vs {}",
+        height(&wide),
+        height(&plain)
+    );
+}

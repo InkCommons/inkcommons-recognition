@@ -37,7 +37,7 @@ const DEFAULT: &str = include_str!("../../../data/synth/default.toml");
 pub(crate) const TEXTS: &str = include_str!("../../../data/texts.toml");
 const RECIPE: &str = include_str!("../../../data/synth/recipe.toml");
 const USAGE: &str = "inksynth --out data/generated/<name> [--config FILE] [--texts FILE | --tiny] [--seed N] [--limit N] [--exclude-nluk-tokens FILE] [--population FILE] [--read-model DIR]
-inksynth images --out data/generated/<name> [same corpus options] [--lines 1..16] [--ruling seyes|lined|squared|small-squares|plain] [--capture clean|scan|photo]
+inksynth images --out data/generated/<name> [same corpus options] [--lines 1..16] [--ruling seyes|lined|squared|small-squares|plain] [--capture clean|scan|photo] [--page-layout POPULATION.json]
 inksynth build-texts --raw DIR --recipe FILE --out FILE [--config FILE]
 inksynth build-special --texts FILE --exclude-nluk-tokens FILE --out FILE [--seed N]
 inksynth math --out data/generated/<name> [--config FILE] [--seed N] [--limit N]

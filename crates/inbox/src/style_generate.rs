@@ -14,6 +14,7 @@ use inkcommons_graphometry::coherence::{
 use inkcommons_graphometry::engine::{central, ink_of};
 pub use inkcommons_graphometry::engine::{fit, Fitted};
 use inkcommons_graphometry::fidelity::compare;
+use inkcommons_graphometry::layout::{write_page, LayoutStyle};
 use inkcommons_graphometry::style::AlignedLine;
 use inkcommons_recognizer::CtcRecognizer;
 use inkcommons_recognizer::Ink;
@@ -106,9 +107,7 @@ pub const MIN_LINE_WIDTH: usize = 10;
 pub const ENGINE_MAX: usize = 128;
 /// Line pitch in x-heights when the profile has no line spacing: a ruled
 /// school page (four x-heights between lines).
-pub const DEFAULT_LINE_SPACING: f64 = 4.0;
-/// Pen-up time between two laid-out lines, in milliseconds.
-const LINE_PAUSE_MS: f64 = 600.0;
+pub use inkcommons_graphometry::layout::DEFAULT_LINE_SPACING;
 
 /// The text as page lines: explicit newlines kept, each line wrapped at word
 /// boundaries to `width` characters, a word longer than the engine's limit
@@ -147,8 +146,10 @@ pub fn lines(text: &str, width: usize) -> Vec<String> {
 /// The engine's ink for `text`, as the page's ink JSON. Never stored.
 ///
 /// Any length: the text is split into page lines ([`lines`]), each laid out
-/// with its own seed (`seed` + line index) and stacked at the profile's line
-/// spacing (else [`DEFAULT_LINE_SPACING`]).
+/// with its own seed (`seed` + line index) and laid out as a page with the
+/// profile's layout (graphometry `layout::write_page`: line spacing, margin
+/// drift, size drift, baseline bow, word offsets), each value not measured
+/// being the neutral default ([`DEFAULT_LINE_SPACING`], flat lines).
 pub fn generate(f: &Fitted, text: &str, seed: u64) -> Result<Value, String> {
     generate_with(f, text, seed, LINE_WIDTH, None, None)
 }
@@ -214,50 +215,30 @@ fn render(
     reader: Option<&CtcRecognizer>,
 ) -> Result<(Value, Vec<Line>), String> {
     let measure = |key: &str| profile.and_then(|p| central(&p["measures"][key]));
-    let spacing = profile
-        .and_then(|p| central(&p["layout"]["line"]["spacing"]))
-        .filter(|s| s.is_finite() && (1.5..=12.0).contains(s))
-        .unwrap_or(DEFAULT_LINE_SPACING);
+    let style = profile.map_or_else(LayoutStyle::default, LayoutStyle::from_profile);
     // Engine units are about one x-height: scale so the page's rounding keeps the shapes.
     const SCALE: f64 = 40.0;
     let mut parts = Vec::new();
+    let mut page = Vec::new();
     for (i, line) in lines(text, width).into_iter().enumerate() {
         if line.is_empty() {
+            // A paragraph break: an empty line on the page.
+            page.push((Ink::default(), Vec::new(), String::new()));
             continue;
         }
         let points = f
             .write(&line, seed.wrapping_add(i as u64))
             .map_err(|e| format!("the engine cannot write this text: {e:?}"))?;
         let (ink, letters) = ink_of(&points, SCALE);
+        page.push((ink.clone(), letters.clone(), line.clone()));
         parts.push((i, line, ink, letters));
     }
     let coherence = coherence(&parts, measure, reader);
-    // Line pitch from the x-height of the ink itself, measured like the page does.
-    let x_height = parts
-        .iter()
-        .find_map(|(_, _, part, _)| crate::store::x_height(part))
-        .map_or(SCALE * f.style.global.size * 0.6, f64::from);
-    let pitch = spacing * x_height;
     let written: Vec<Line> = parts
         .iter()
         .map(|(_, line, ink, letters)| (line.clone(), ink.clone(), letters.clone()))
         .collect();
-    let mut ink = Ink::default();
-    let mut clock = 0.0f32;
-    for (i, _, mut part, _) in parts {
-        let start = clock;
-        for stroke in &mut part.strokes {
-            for p in &mut stroke.points {
-                p.y += (i as f64 * pitch) as f32;
-                if let Some(t) = p.t.as_mut() {
-                    *t += start;
-                    clock = clock.max(*t);
-                }
-            }
-        }
-        clock += LINE_PAUSE_MS as f32;
-        ink.strokes.extend(part.strokes);
-    }
+    let (ink, _, _) = write_page(&page, &style, seed);
     if ink.strokes.is_empty() {
         return Err("the engine cannot write this text: Empty".into());
     }
@@ -277,9 +258,32 @@ fn render(
     fallback.dedup();
     let preview = json!({
         "ink": crate::store::ink_json(&ink), "fitted": fitted, "fallback": fallback,
-        "coherence": coherence,
+        "coherence": coherence, "layout": layout_json(&style),
     });
     Ok((preview, written))
+}
+
+/// The page layout used, in x-heights, each value with whether it is a
+/// default (not measured in the profile) for the page to label.
+fn layout_json(style: &LayoutStyle) -> Value {
+    let round = |v: f64| (v * 1000.0).round() / 1000.0;
+    let mut out = serde_json::Map::new();
+    for (key, value) in [
+        ("line_spacing", Some(style.line_spacing)),
+        ("margin_drift", Some(style.margin_drift)),
+        ("margin_sd", Some(style.margin_sd)),
+        ("baseline_bow", Some(style.baseline_bow)),
+        ("word_offset_sd", Some(style.word_offset_sd)),
+        ("size_along_line", Some(style.size_along_line)),
+        ("size_down_page", Some(style.size_down_page)),
+        ("line_length", style.line_length),
+    ] {
+        out.insert(
+            key.into(),
+            json!({ "value": value.map(round), "default": style.is_default(key) }),
+        );
+    }
+    Value::Object(out)
 }
 
 /// The text of a real sample generated in the writer's style, compared with
