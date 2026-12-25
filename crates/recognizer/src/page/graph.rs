@@ -196,7 +196,9 @@ impl Graph {
             ids.shrink_to_fit();
             neighbours.push(ids);
         }
-        let local = local_heights(&nodes, &neighbours, height);
+        let local = local_heights(&nodes, &neighbours, height, |i| {
+            wider_row(&nodes, i, &occupied[i], &grid, height)
+        });
         Ok(Self {
             nodes,
             height,
@@ -215,24 +217,38 @@ fn moving(a: &Node) -> bool {
 // baseline is near its own: the strokes of its row. The page height is
 // kept unless the row is at least half as large again, so a page of one
 // writing size reads as before. Smaller rows keep the page height: their
-// thresholds stay as loose as on the rest of the page.
-fn local_heights(nodes: &[Node], neighbours: &[Vec<usize>], height: f64) -> Vec<f64> {
+// thresholds stay as loose as on the rest of the page. When the neighbours
+// hold too few row strokes, `wider` searches again at the stroke's own scale.
+fn local_heights(
+    nodes: &[Node],
+    neighbours: &[Vec<usize>],
+    height: f64,
+    wider: impl Fn(usize) -> Vec<usize>,
+) -> Vec<f64> {
     nodes
         .iter()
         .zip(neighbours)
         .enumerate()
         .map(|(i, (&a, ids))| {
-            let row = std::iter::once(&i)
-                .chain(ids)
-                .map(|&j| nodes[j])
-                .filter(|b| moving(b) && (a.baseline - b.baseline).abs() <= 0.4 * a.h().min(b.h()))
-                .map(|b| b.h())
-                .collect::<Vec<_>>();
+            let row = |ids: &[usize]| {
+                std::iter::once(&i)
+                    .chain(ids)
+                    .map(|&j| nodes[j])
+                    .filter(|b| {
+                        moving(b) && (a.baseline - b.baseline).abs() <= 0.4 * a.h().min(b.h())
+                    })
+                    .map(|b| b.h())
+                    .collect::<Vec<_>>()
+            };
+            let mut sizes = row(ids);
             // The stroke itself and at least three others.
-            if row.len() < 3 {
+            if sizes.len() < 3 {
+                sizes = row(&wider(i));
+            }
+            if sizes.len() < 3 {
                 return height;
             }
-            let size = median(row).unwrap();
+            let size = median(sizes).unwrap();
             if size <= 1.5 * height {
                 height
             } else {
@@ -240,4 +256,98 @@ fn local_heights(nodes: &[Node], neighbours: &[Vec<usize>], height: f64) -> Vec<
             }
         })
         .collect()
+}
+
+// Largest reach of the row search, in grid cells: the writing size is capped
+// at three page heights, so a stroke never needs to look further.
+const ROW_REACH: i64 = 3;
+
+// Row candidates for a stroke taller than the page height. The neighbour
+// grid has cells of four page heights, so the gaps between the words of a
+// larger row can put its other words out of reach. Here the horizontal reach
+// is four of the stroke's own heights, the ratio of the grid cell to the
+// page height, so the row is searched at its own scale (#323). A stroke no
+// taller than the page height gets no candidates: its neighbours already
+// cover that reach.
+fn wider_row(
+    nodes: &[Node],
+    i: usize,
+    keys: &[(i64, i64)],
+    grid: &BTreeMap<(i64, i64), Vec<usize>>,
+    height: f64,
+) -> Vec<usize> {
+    let a = nodes[i];
+    let ratio = a.h() / height;
+    if ratio.is_nan() || ratio <= 1. {
+        return vec![];
+    }
+    let reach = (ratio.ceil() as i64).min(ROW_REACH);
+    let mut ids = Vec::new();
+    for &(x, y) in keys {
+        for dx in -reach..=reach {
+            for dy in -reach..=reach {
+                if let Some(bucket) = grid.get(&(x.saturating_add(dx), y.saturating_add(dy))) {
+                    ids.extend(
+                        bucket
+                            .iter()
+                            .filter(|&&j| j != i && a.gap(nodes[j]) <= 4. * a.h()),
+                    );
+                }
+            }
+        }
+    }
+    ids.sort_unstable();
+    ids.dedup();
+    ids
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::Point;
+
+    // A wavy body like a cursive run: `h` high, `w` wide, from (x, top).
+    fn run(x: f32, top: f32, w: f32, h: f32) -> Stroke {
+        let points = (0..=40)
+            .map(|k| {
+                let t = k as f32 / 40.;
+                Point {
+                    x: x + w * t,
+                    y: top + h * (0.5 - 0.5 * (t * 6. * std::f32::consts::PI).cos()),
+                    t: None,
+                    pressure: None,
+                }
+            })
+            .collect();
+        Stroke { points }
+    }
+
+    // A row written three times larger than the page, with word gaps wider
+    // than the reach of the page-height grid, keeps its own writing size
+    // (#323).
+    #[test]
+    fn a_larger_row_with_wide_word_gaps_keeps_its_size() {
+        let mut strokes: Vec<Stroke> = (0..12)
+            .flat_map(|line| {
+                (0..4).map(move |word| run(5. * word as f32, 3. * line as f32, 3., 1.))
+            })
+            .collect();
+        let large = strokes.len();
+        // Words of two letters 3 wide, 9 apart: more than two grid cells.
+        strokes.extend((0..4).flat_map(|word| {
+            let x = 15. * word as f32;
+            [run(x, 60., 3., 3.), run(x + 3., 60., 3., 3.)]
+        }));
+        let graph = Graph::new(&Ink { strokes }).unwrap();
+        assert!(
+            (graph.height - 1.).abs() < 1e-6,
+            "page height {}",
+            graph.height
+        );
+        for (i, &h) in graph.local.iter().enumerate().skip(large) {
+            assert!((h - 3.).abs() < 1e-6, "stroke {i}: local {h}");
+        }
+        // The page-size rows keep the page height.
+        assert!(graph.local[..large].iter().all(|&h| (h - 1.).abs() < 1e-6));
+    }
 }
