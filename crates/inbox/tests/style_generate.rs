@@ -2,8 +2,8 @@
 use inkcommons_cursive::{layout_school_with_options, CursiveOptions, FrenchHand, FrenchStyle};
 use inkcommons_graphometry::profile::{build, InputCounts, Options, Role, Sample, SampleMeta};
 use inkcommons_inbox::style_generate::{
-    fit, generate, generate_with, lines, reader, refusal, DEFAULT_LINE_SPACING, ENGINE_MAX,
-    LINE_WIDTH, READ_BACK_MODEL,
+    fit, generate, generate_with, lines, reader, refusal, same_text, DEFAULT_LINE_SPACING,
+    ENGINE_MAX, LINE_WIDTH, READ_BACK_MODEL,
 };
 use inkcommons_recognizer::{Ink, Point, Stroke};
 
@@ -38,15 +38,9 @@ fn signature_wording_and_own_names_are_refused_other_names_are_not() {
     }
 }
 
-/// Profile of a synthetic writer: the school model slanted, wider, with
-/// lifts before rounds.
-fn synthetic_profile() -> serde_json::Value {
-    let lines = [
-        "le chat boit du lait dans la cuisine",
-        "une petite maison au bord de la mer",
-        "il fait beau ce matin sur la colline",
-        "nous lisons un livre dans le jardin",
-    ];
+/// A line of the synthetic writer: the school model slanted, wider, with
+/// lifts before rounds, and its exact letter indices.
+fn synthetic_line(text: &str, seed: u64) -> (Ink, Vec<Vec<u32>>) {
     let mut features = FrenchHand::Traditionnelle.school_features().unwrap();
     features.lift_before_rounds = true;
     let pen = CursiveOptions {
@@ -56,31 +50,37 @@ fn synthetic_profile() -> serde_json::Value {
         variation: 0.3,
         ..features.pen()
     };
+    let points =
+        layout_school_with_options(text, seed, &pen, &FrenchStyle::default(), &features).unwrap();
+    let (mut ink, mut letters) = (Ink::default(), Vec::<Vec<u32>>::new());
+    for p in points {
+        if p.pen_down == 0 || ink.strokes.is_empty() {
+            ink.strokes.push(Stroke { points: Vec::new() });
+            letters.push(Vec::new());
+        }
+        ink.strokes.last_mut().unwrap().points.push(Point {
+            x: p.x as f32 * 30.0,
+            y: p.y as f32 * 30.0,
+            t: Some(p.time_ms as f32),
+            pressure: None,
+        });
+        letters.last_mut().unwrap().push(p.letter);
+    }
+    (ink, letters)
+}
+
+/// Profile of the synthetic writer of [synthetic_line].
+fn synthetic_profile() -> serde_json::Value {
+    let lines = [
+        "le chat boit du lait dans la cuisine",
+        "une petite maison au bord de la mer",
+        "il fait beau ce matin sur la colline",
+        "nous lisons un livre dans le jardin",
+    ];
     let mut owned = Vec::new();
     for i in 0..12 {
         let text = lines[i % lines.len()];
-        let points = layout_school_with_options(
-            text,
-            40 + i as u64,
-            &pen,
-            &FrenchStyle::default(),
-            &features,
-        )
-        .unwrap();
-        let (mut ink, mut letters) = (Ink::default(), Vec::<Vec<u32>>::new());
-        for p in points {
-            if p.pen_down == 0 || ink.strokes.is_empty() {
-                ink.strokes.push(Stroke { points: Vec::new() });
-                letters.push(Vec::new());
-            }
-            ink.strokes.last_mut().unwrap().points.push(Point {
-                x: p.x as f32 * 30.0,
-                y: p.y as f32 * 30.0,
-                t: Some(p.time_ms as f32),
-                pressure: None,
-            });
-            letters.last_mut().unwrap().push(p.letter);
-        }
+        let (ink, letters) = synthetic_line(text, 40 + i as u64);
         owned.push((text, ink, letters));
     }
     let samples: Vec<Sample> = owned
@@ -356,4 +356,49 @@ fn read_back_of_a_style_is_close_to_the_school_model() {
     let school = cer(generate_with(&neutral(), &text, 4, LINE_WIDTH, None, Some(&model)).unwrap());
     eprintln!("read-back CER: styled {styled}, school {school}");
     assert!(styled <= school + 0.05, "styled {styled}, school {school}");
+}
+
+#[test]
+fn the_same_text_as_a_real_sample_is_compared_with_it() {
+    let profile = synthetic_profile();
+    let f = fit(&profile);
+    // A held-out line of the same writer, with its letters.
+    let text = "le jardin de la maison est beau";
+    let (ink, letters) = synthetic_line(text, 900);
+    let preview = same_text(&f, &ink, Some(&letters), text, 3, Some(&profile), None).unwrap();
+    assert!(preview["ink"]["strokes"].as_array().unwrap().len() > 1);
+    let c = &preview["comparison"];
+    assert!(c["unavailable"].is_null(), "{c}");
+    assert_eq!(
+        c["letters"],
+        text.chars().filter(|c| !c.is_whitespace()).count(),
+        "{c}"
+    );
+    assert!(c["dtw"].as_f64().unwrap() < 0.15, "{c}");
+    let measure = |name: &str| {
+        let m = c["measures"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|m| m["name"] == name)
+            .unwrap();
+        (
+            m["real"].as_f64().unwrap(),
+            m["generated"].as_f64().unwrap(),
+        )
+    };
+    let (real, generated) = measure("slant_deg");
+    assert!((real - generated).abs() < 3.0, "slant {real} / {generated}");
+    let (real, generated) = measure("letter_width");
+    assert!(
+        (real / generated - 1.0).abs() < 0.2,
+        "letter width {real} / {generated}"
+    );
+    // Without the sample's alignment, or over several lines: no comparison.
+    let c = &same_text(&f, &ink, None, text, 3, Some(&profile), None).unwrap()["comparison"];
+    assert!(c["unavailable"].is_string(), "{c}");
+    let two = "le jardin\nla maison";
+    let c =
+        &same_text(&f, &ink, Some(&letters), two, 3, Some(&profile), None).unwrap()["comparison"];
+    assert!(c["unavailable"].is_string(), "{c}");
 }

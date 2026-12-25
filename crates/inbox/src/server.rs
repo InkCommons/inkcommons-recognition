@@ -958,6 +958,9 @@ fn style_generate(app: &App, req: &mut Request) -> Reply {
         Ok(None) => return error(404, "no profile computed yet for this writer"),
         Err(r) => return r,
     };
+    if body["same_text"].as_bool() == Some(true) {
+        return style_same_text(app, &w, &profile, &body, seed);
+    }
     if text.is_empty() {
         return error(422, "empty text");
     }
@@ -989,6 +992,69 @@ fn style_generate(app: &App, req: &mut Request) -> Reply {
             json!({ "capture": capture, "sample": sample })
         });
     json_reply(200, &json!({ "preview": preview, "real": real }))
+}
+
+/// The text of one of the writer's training samples, generated in the
+/// writer's style next to the sample, with their comparison. `sample` picks
+/// the sample (modulo their number), so the page can step through them.
+fn style_same_text(
+    app: &App,
+    w: &crate::graphometry::Writer,
+    profile: &Value,
+    body: &Value,
+    seed: u64,
+) -> Reply {
+    let root = style_root(app);
+    let collected = match crate::graphometry::collect(&app.ctx, root, &w.selection()) {
+        Ok(c) => c,
+        Err(m) => return error(422, &m),
+    };
+    let samples: Vec<&crate::graphometry::Owned> = collected
+        .samples
+        .iter()
+        .filter(|s| !s.text.trim().is_empty())
+        .collect();
+    if samples.is_empty() {
+        return error(404, "no training sample with a text for this writer");
+    }
+    let index = (body["sample"].as_u64().unwrap_or(0) as usize) % samples.len();
+    let sample = samples[index];
+    if w.protected {
+        if let Some(why) = crate::style_generate::refusal(&sample.text, &w.names) {
+            return error(422, &why);
+        }
+    }
+    // The sample's letters, aligned as for the profile.
+    let cache = app.analysis.model_cache.as_deref();
+    let letters = crate::style_generate::model(cache, crate::graphometry::DEFAULT_MODEL)
+        .and_then(|m| {
+            inkcommons_graphometry::align::align(&m, &sample.ink, &sample.text, Default::default())
+                .ok()
+        })
+        .map(|a| a.letters);
+    let fitted = crate::style_generate::fit(profile);
+    let reader = crate::style_generate::reader(cache);
+    let preview = match crate::style_generate::same_text(
+        &fitted,
+        &sample.ink,
+        letters.as_deref(),
+        &sample.text,
+        seed,
+        Some(profile),
+        reader.as_deref(),
+    ) {
+        Ok(p) => p,
+        Err(m) => return error(422, &m),
+    };
+    let (capture, id) = &sample.source;
+    json_reply(
+        200,
+        &json!({
+            "preview": preview,
+            "real": { "capture": capture, "sample": id, "text": sample.text,
+                      "index": index, "count": samples.len() },
+        }),
+    )
 }
 
 /// The stored profile of an allowed writer, for the page to draw and save.

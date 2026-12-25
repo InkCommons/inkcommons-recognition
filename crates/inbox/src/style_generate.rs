@@ -13,6 +13,7 @@ use inkcommons_graphometry::coherence::{
 };
 use inkcommons_graphometry::engine::{central, ink_of};
 pub use inkcommons_graphometry::engine::{fit, Fitted};
+use inkcommons_graphometry::fidelity::compare;
 use inkcommons_graphometry::style::AlignedLine;
 use inkcommons_recognizer::CtcRecognizer;
 use inkcommons_recognizer::Ink;
@@ -159,22 +160,27 @@ pub const READ_BACK_MODEL: &str = "m2.9-preview";
 /// The read-back model from the model cache, loaded once. None without a
 /// cache or when the bundle is missing: the preview then has no read-back.
 pub fn reader(cache: Option<&std::path::Path>) -> Option<std::sync::Arc<CtcRecognizer>> {
+    model(cache, READ_BACK_MODEL)
+}
+
+/// A pinned line model from the model cache, loaded once per cache and tag.
+/// A failed load is remembered too, so a missing bundle costs one attempt.
+pub fn model(cache: Option<&std::path::Path>, tag: &str) -> Option<std::sync::Arc<CtcRecognizer>> {
+    use std::collections::BTreeMap;
+    use std::path::PathBuf;
     use std::sync::{Arc, Mutex, OnceLock};
-    type Loaded = Option<(std::path::PathBuf, Option<Arc<CtcRecognizer>>)>;
-    static MODEL: OnceLock<Mutex<Loaded>> = OnceLock::new();
+    type Loaded = BTreeMap<(PathBuf, String), Option<Arc<CtcRecognizer>>>;
+    static MODELS: OnceLock<Mutex<Loaded>> = OnceLock::new();
     let cache = cache?;
-    let mut slot = MODEL.get_or_init(|| Mutex::new(None)).lock().ok()?;
-    if let Some((dir, model)) = slot.as_ref() {
-        if dir == cache {
-            return model.clone();
-        }
-    }
-    // A failed load is cached too, so a missing bundle costs one attempt.
-    let model = crate::graphometry::alignment_model(Some(cache), READ_BACK_MODEL)
-        .ok()
-        .map(Arc::new);
-    *slot = Some((cache.to_path_buf(), model.clone()));
-    model
+    let mut loaded = MODELS.get_or_init(Default::default).lock().ok()?;
+    loaded
+        .entry((cache.to_path_buf(), tag.to_string()))
+        .or_insert_with(|| {
+            crate::graphometry::alignment_model(Some(cache), tag)
+                .ok()
+                .map(Arc::new)
+        })
+        .clone()
 }
 
 /// Lines read back by the line model in a preview, from the first.
@@ -192,6 +198,21 @@ pub fn generate_with(
     profile: Option<&Value>,
     reader: Option<&CtcRecognizer>,
 ) -> Result<Value, String> {
+    render(f, text, seed, width, profile, reader).map(|(preview, _)| preview)
+}
+
+/// One generated line before stacking: text, ink and letter index per point.
+type Line = (String, Ink, Vec<Vec<u32>>);
+
+/// [`generate_with`], with every generated line kept as written.
+fn render(
+    f: &Fitted,
+    text: &str,
+    seed: u64,
+    width: usize,
+    profile: Option<&Value>,
+    reader: Option<&CtcRecognizer>,
+) -> Result<(Value, Vec<Line>), String> {
     let measure = |key: &str| profile.and_then(|p| central(&p["measures"][key]));
     let spacing = profile
         .and_then(|p| central(&p["layout"]["line"]["spacing"]))
@@ -217,6 +238,10 @@ pub fn generate_with(
         .find_map(|(_, _, part, _)| crate::store::x_height(part))
         .map_or(SCALE * f.style.global.size * 0.6, f64::from);
     let pitch = spacing * x_height;
+    let written: Vec<Line> = parts
+        .iter()
+        .map(|(_, line, ink, letters)| (line.clone(), ink.clone(), letters.clone()))
+        .collect();
     let mut ink = Ink::default();
     let mut clock = 0.0f32;
     for (i, _, mut part, _) in parts {
@@ -250,10 +275,68 @@ pub fn generate_with(
         .collect();
     fallback.sort();
     fallback.dedup();
-    Ok(json!({
+    let preview = json!({
         "ink": crate::store::ink_json(&ink), "fitted": fitted, "fallback": fallback,
         "coherence": coherence,
-    }))
+    });
+    Ok((preview, written))
+}
+
+/// The text of a real sample generated in the writer's style, compared with
+/// the sample: the preview of [`generate_with`] (one line per line of the
+/// sample) with a `comparison` from graphometry `fidelity::compare`: the
+/// mean DTW distance per letter in x-heights and the line measures of both.
+/// The comparison needs the sample's letter alignment (`real_letters`) and a
+/// single line; otherwise it gives the reason it is unavailable.
+pub fn same_text(
+    f: &Fitted,
+    real: &Ink,
+    real_letters: Option<&[Vec<u32>]>,
+    text: &str,
+    seed: u64,
+    profile: Option<&Value>,
+    reader: Option<&CtcRecognizer>,
+) -> Result<Value, String> {
+    // As wide as the sample's longest line, so that it is not wrapped again.
+    let width = text
+        .lines()
+        .map(|l| l.chars().count())
+        .max()
+        .unwrap_or(0)
+        .clamp(MIN_LINE_WIDTH, ENGINE_MAX);
+    let (mut preview, written) = render(f, text, seed, width, profile, reader)?;
+    let comparison = match (real_letters, written.as_slice()) {
+        (None, _) => json!({ "unavailable": "the sample has no accepted letter alignment" }),
+        (Some(_), [_, _, ..]) | (Some(_), []) => {
+            json!({ "unavailable": "the sample has more than one line" })
+        }
+        (Some(letters), [(line, ink, generated)]) => {
+            // Letters are compared by index: the same characters on both sides.
+            let real_line = AlignedLine {
+                ink: real,
+                letters,
+                text,
+            };
+            let generated_line = AlignedLine {
+                ink,
+                letters: generated,
+                text: line,
+            };
+            match (text == line.as_str()).then(|| compare(&real_line, &generated_line)) {
+                None => json!({ "unavailable": "the sample does not fit on one engine line" }),
+                Some(Err(e)) => json!({ "unavailable": format!("{e:?}") }),
+                Some(Ok(c)) => json!({
+                    "letters": c.letters,
+                    "dtw": round3(c.dtw),
+                    "measures": c.measures.iter().map(|d| json!({
+                        "name": d.name, "real": round3(d.real), "generated": round3(d.generated),
+                    })).collect::<Vec<_>>(),
+                }),
+            }
+        }
+    };
+    preview["comparison"] = comparison;
+    Ok(preview)
 }
 
 /// Median of finite values.
