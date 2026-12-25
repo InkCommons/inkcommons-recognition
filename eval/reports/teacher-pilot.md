@@ -1,7 +1,7 @@
 # Teacher pilot: an independent reader of synthetic handwriting
 
 Task: [#388](https://github.com/InkCommons/inkcommons-recognition/issues/388) ·
-Design: [proposed ADR 0051](../../docs/adr/0051-synthetic-documents-with-a-teacher.md) ·
+Design: [ADR 0051, accepted](../../docs/adr/0051-synthetic-documents-with-a-teacher.md) ·
 Scripts: [`scripts/teacher-pilot/`](../../scripts/teacher-pilot/) and [`ml/scripts/teacher_pilot.jl`](../../ml/scripts/teacher_pilot.jl) ·
 2026-12-25
 
@@ -158,18 +158,20 @@ Only approved entries in `data/models.toml` run.
 | Qwen3-VL-4B-Instruct | Apache-2.0 | approved (2026-12-19) | 4.4B; Q4 GGUF 2.5 GB, CPU via llama.cpp | multilingual; fr and en measured here | not measured | **Used in this pilot.** Training data not disclosed |
 | Qwen3-VL-8B-Instruct | Apache-2.0 | approved | 8.8B; Q4 about 5 GB | multilingual | not measured | Does not fit a 4 GB job; second pass for disagreements |
 | Gemma 4 E4B instruct | Apache-2.0 | approved | 8B total; Q4_0 GGUF 4.6 GB | multilingual | not measured | Does not fit a 4 GB job. The best independent second family when a larger share is available |
-| PP-OCRv5 recognition (server, latin mobile; ONNX route) | Apache-2.0 (card metadata; ONNX route Apache-2.0) | **candidate**, added | small (latin ONNX about 7.5 MB), CPU without PaddlePaddle | server card: Chinese, English, Japanese; the latin model covers French and Dutch | no | Fastest independent line reader. Needs line boxes (the generator has them). Handwriting measured by the publisher for Chinese and English only |
-| PP-DocLayout_plus-L | Apache-2.0 | **candidate**, added | CPU | n/a | formula regions | A layout check of documents. Trained on printed pages |
-| PaddleOCR-VL | Apache-2.0 | **candidate**, added | 0.9B | 109 languages | yes (formulas, tables) | Handwriting named on the card. No CPU speed published |
-| GOT-OCR-2.0 | Apache-2.0 | **candidate**, added | 0.6B | languages not listed | LaTeX output | Handwriting not mentioned |
+| PP-OCRv5 recognition (server, latin mobile; ONNX route) | Apache-2.0 in card metadata only; no licence file in the weights repositories (re-checked 2026-12-25) | **candidate**: commercial use not clearly stated for the weights | small (latin ONNX about 7.5 MB), CPU without PaddlePaddle | server card: Chinese, English, Japanese; the latin model covers French and Dutch | no | Fastest independent line reader. Needs line boxes (the generator has them). Handwriting measured by the publisher for Chinese and English only |
+| PP-DocLayout_plus-L | Apache-2.0 in card metadata only; no licence file (re-checked 2026-12-25) | **candidate**, same reason | CPU | n/a | formula regions | A layout check of documents. Trained on printed pages |
+| PaddleOCR-VL | Apache-2.0, standard licence file in the weights repository (re-checked 2026-12-25) | **approved** (2026-12-25) | 0.9B | 109 languages | yes (formulas, tables) | Handwriting named on the card. No CPU speed published |
+| GOT-OCR-2.0 | Apache-2.0 in metadata only; upstream README shows a CC BY-NC 4.0 data badge (re-checked 2026-12-25) | **candidate**: commercial use not clearly allowed | 0.6B | languages not listed | LaTeX output | Handwriting not mentioned |
 | Internal teacher: M2.12 I-SA with TTA, M8.16 maths | project MIT | ours | small, CPU | fr, en | M8.16 | A second signal only: not independent. TTA in the recogniser is still in progress |
-| TrOCR handwritten | MIT (base); no licence on the large card | **candidate, recorded for rejection** | 0.3B | English | no | Fine-tuned on IAM, which is non-commercial |
+| TrOCR handwritten | MIT (base); no licence on the large card | **rejected** (2026-12-25) | 0.3B | English | no | Fine-tuned on IAM, which is non-commercial |
 | Qwen2.5-VL-3B | Qwen Research License | rejected (2026-12-19) | | | | Non-commercial |
 | olmOCR | Apache-2.0 | rejected (2026-12-19) | | | | Training labels under a proprietary provider's terms |
 | SmolDocling-256M | metadata CDLA-Permissive-2.0, card Apache-2.0 | not added | 0.3B | English only | yes | The two licences conflict and it is English only |
 
-A second teacher was not run. Both approved alternatives are larger than
-the 4 GB job cap, and the new candidates need approval before download.
+A second teacher was not run. Both alternatives approved at the time were
+larger than the 4 GB job cap, and the new candidates were not yet approved.
+After the pilot, on 2026-12-25, the maintainer approved PaddleOCR-VL
+(0.9B), which is small enough for a second teacher run.
 
 ## Recommendations for ADR 0051
 

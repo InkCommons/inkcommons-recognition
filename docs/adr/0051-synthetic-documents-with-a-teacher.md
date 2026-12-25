@@ -183,9 +183,14 @@ This part is design only. It is not run under this ADR.
 - Document work has a source of exact truth, and a check that does not
   come from the model being trained.
 - Teacher runs are offline and never ship. Every teacher needs an approved
-  register entry first. The 2026-12-25 candidates (PP-OCRv5 recognition,
-  PP-DocLayout_plus-L, PaddleOCR-VL, GOT-OCR-2.0) are listed as
-  `candidate` and need a maintainer decision.
+  register entry first.
+  - Qwen3-VL-4B-Instruct is the primary teacher, with a pinned GGUF
+    snapshot.
+  - PaddleOCR-VL was approved on 2026-12-25.
+  - PP-OCRv5 recognition, PP-DocLayout_plus-L and GOT-OCR-2.0 stay
+    candidates. Their licence is not clear for the weights (see
+    `data/models.toml`).
+  - TrOCR handwritten is rejected.
 - A teacher's blind spots become blind spots of the filter. The bias guard
   and the internal second signal limit this, but they do not remove it.
 - Synthetic results stay labelled as synthetic. They are not real-page
