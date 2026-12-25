@@ -1,4 +1,4 @@
-# Gesture report v4
+# Gesture report v5
 
 [ADR 0014](../adr/0014-gesture-comparison.md) proposes this standalone
 local comparison for one horizontal line. Keep the report with the input
@@ -75,7 +75,7 @@ about the quality of the handwriting.
 
 ```json
 {
-  "version": 4, "text": "b", "hand": "ecole", "seed": "7",
+  "version": 5, "text": "b", "hand": "ecole", "seed": "7",
   "settings": {
     "marks": {"accents": "word", "dots": "word", "tBars": "word"},
     "writer": {"handedness": "right", "position": "below", "crossbar": "auto",
@@ -86,16 +86,19 @@ about the quality of the handwriting.
     "index": 0, "character": "b", "status": "unaligned",
     "source": [], "model": [{"stroke": 0, "start": 0, "end": 217}],
     "heightRatio": null, "slantDelta": null, "shapeDistance": null,
-    "matches": [], "findings": []
+    "matches": [], "findings": [], "strokeEvidence": []
   }]
 }
 ```
 
-- `version` is integer 4. Version 2 extended the status vocabulary with
+- `version` is integer 5. Version 2 extended the status vocabulary with
   four reasons for abstaining on estimated links. Version 3 adds
   `settings` and accepts a reversed t bar under the automatic crossbar.
   Version 4 adds `rejectedAlignment` for text-only comparison
   ([ADR 0044](../adr/0044-gesture-line-alignment.md)).
+  Version 5 adds `structureOnly` and `strokeEvidence` for strokes that
+  the forced links alone cannot assign
+  ([ADR 0049](../adr/0049-gesture-stroke-evidence.md)).
   The recognition result and InkML profile stay at v1. `text` is
   unchanged. `hand` is the preset name and `seed` is a decimal u64 string.
 - `settings` holds the model's writer and mark settings with every field
@@ -114,8 +117,8 @@ about the quality of the handwriting.
   `letter`, retaining later marks under the original scalar. Union
   adjacent or overlapping source ranges for the same scalar and stroke.
   Only character spans contribute. A word span cannot fill missing points.
-- `status` is the first applicable row below. Only `compared` entries
-  can have findings. Their source and model array lengths give the
+- `status` is the first applicable row below. Only `compared` and
+  `structureOnly` entries can have findings. Their source and model array lengths give the
   observed and expected stroke counts within the letter.
 - `heightRatio` is written body height divided by fitted model body
   height. Character `slantDelta` gives the local difference before
@@ -125,6 +128,11 @@ about the quality of the handwriting.
 - Each entry of `findings` has `kind`, `severity` (`minor` or `major`)
   and `stroke` (source ordinal for a reversal, restart or unexpected
   connection, otherwise `null`).
+- `strokeEvidence` lists, in text-only comparison, the evidence beyond the
+  forced links that gave the letter a stroke or found one missing:
+  `earlyMark` (a mark written before the stroke under it was aligned as
+  if written after it, step 0) and `lineStrokeCount` (step 2). It is empty
+  otherwise, and always with supplied spans.
 
 | Status | Meaning |
 | --- | --- |
@@ -137,6 +145,7 @@ about the quality of the handwriting.
 | `unconfirmedMark` | Stroke ownership or mark count lacks support from page analysis |
 | `uncertainBoundary` | A join is missing, overlaps, crosses an emission or disagrees by more than one frame |
 | `boundarySensitive` | The assessment changes under a plausible alternative split |
+| `structureOnly` | Geometry changes under an alternative split; only stroke count, order and lift findings found under every split are kept |
 | `rejectedAlignment` | The alignment of the whole line failed its confidence test; no links are kept |
 | `compared` | At least stroke count was compared |
 
@@ -145,7 +154,7 @@ about the quality of the handwriting.
 `compare_text` applies [forced alignment](../architecture.md#forced-alignment)
 once to a single line and returns an error for an impossible transcript.
 The host provides the text. A forced path alone cannot confirm a reading.
-The five statuses from `weakEmission` on apply only to this mode.
+The six statuses from `weakEmission` on apply only to this mode.
 Withheld rows retain their original links, except under
 `rejectedAlignment`, with null measurements, empty matches and no
 findings.
@@ -162,7 +171,15 @@ findings.
    like `compare`, without the steps below. An accepted CTC alignment
    continues with steps 1 to 4, with a join tolerance of two frames in
    step 3 (`CONFIDENT_JOIN_FRAMES`). `compare_text_with(.., None)` skips
-   this step and keeps one frame, as in report version 3.
+   this step and keeps one frame, as in report version 3. It also skips
+   the additions of version 5 below.
+
+   Before this step, a mark written before its letter is aligned as if
+   written just after the stroke under it (`marks::early_marks`, see
+   [delayed marks](delayed-marks.md#marks-written-first)). Steps 0 to 3
+   read this order. The comparison and the report keep the original
+   capture order, so the letter still shows the order it was written in.
+   Letters linked to such a stroke list `earlyMark` in `strokeEvidence`.
 
 1. For a multi-scalar transcript, require at least one frame in each
    scalar's Viterbi run with encoder probability above 0.5 for that
@@ -177,23 +194,40 @@ findings.
    On a single-scalar line, a single written stroke can still reveal a
    missing dot or lift. Multiple body strokes in one word with no marks
    can reveal an extra lift on a single-stroke reference.
+   After an accepted line alignment, a count difference can be assigned
+   to a letter when the line has exactly one non-empty stroke more or
+   less than the model and this is the only letter with model ink whose
+   stroke count differs. A missing stroke must be one of the letter's
+   model marks: page analysis finds one body and one mark fewer than the
+   model. An extra stroke must be in the body: the expected marks, and two
+   body parts on consecutive strokes, one ending its stroke and the next
+   starting the following one. Every linked mark of the line must also be
+   horizontally nearest to the body of its own letter, so a mark given to
+   a neighbour cannot move the difference. The letter lists
+   `lineStrokeCount` in `strokeEvidence` and stays out of line fitting.
 3. Check each shared trace against the reference joins for the same
    ordered pairs of scalars. Ignore characters without model ink.
    Project each reference cut to the same fraction of travelled arc
    length in the written stroke, choosing the nearest gap between
    original points. Require adjacent ranges, non-empty sides and a cut
    between the two emission runs, within one resampled frame of the
-   estimated cut (two after an accepted line alignment, step 0). Count frames strictly before each point offset in the
-   index map. Withhold both neighbours on failure.
+   estimated cut (two after an accepted line alignment, step 0). Count
+   frames strictly before each point offset in the index map. Withhold
+   both neighbours on failure. For a letter with an extra lift assigned
+   in step 2, measure the fraction along its two strokes together, since
+   they stand for one model stroke.
 4. Exclude these initial abstentions from line fitting. Compare again
    with all accepted projected cuts, refitting scale and shear. Withhold
    a letter if it loses eligibility or its findings change, including
    severity or stroke. For surviving positive findings, repeat this
    stability check with all movable original cuts one frame earlier,
    then one frame later. Transfer only one frame at a time without
-   crossing emissions or emptying a range. These checks can suppress
-   feedback only. The reported links and fit remain those of the first
-   assessment.
+   crossing emissions or emptying a range. After an accepted line
+   alignment, a letter whose geometry changes keeps the stroke count,
+   order and lift findings found under every split as `structureOnly`,
+   with null measurements and empty matches, if there are any. These
+   checks can suppress feedback only. The reported links and fit remain
+   those of the first assessment.
 
 The [fixture study](../../eval/reports/forced-alignment.md) gives
 coverage and missed edits. Treat abstention as unavailable evidence.

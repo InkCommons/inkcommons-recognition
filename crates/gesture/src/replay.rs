@@ -167,7 +167,7 @@ pub fn replay(
             .collect();
         let source = Alignment::new(ink, text, &links)?;
         let model = alignment::reference(text, hand, seed, settings, &gesture);
-        Some(compare_layout(ink, &source, &model, &[])?)
+        Some(compare_layout(ink, &source, &model, &[], None)?)
     } else {
         None
     };

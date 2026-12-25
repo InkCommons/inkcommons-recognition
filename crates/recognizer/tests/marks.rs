@@ -1,5 +1,7 @@
 //! Delayed-mark detection on small hand-built lines (y down, x-height 1).
-use inkcommons_recognizer::marks::{delayed_marks, detect, MarkOrder, Piece, StrokeOrder};
+use inkcommons_recognizer::marks::{
+    delayed_marks, detect, early_marks, early_marks_order, MarkOrder, Piece, StrokeOrder,
+};
 use inkcommons_recognizer::{Ink, InkRange, Point, Stroke};
 
 fn stroke(points: &[(f32, f32)]) -> Stroke {
@@ -245,5 +247,42 @@ fn pieces_must_cover_each_stroke_once_in_order() {
         vec![piece(0, 0, n), piece(2, 0, 0)],
     ] {
         assert!(StrokeOrder::from_pieces(&line, wrong).is_none());
+    }
+}
+
+#[test]
+fn marks_written_before_their_letter_follow_it() {
+    // « lit » with the dot written before the word, then the t bar.
+    let line = ink(vec![dot(1.8), body(0.0, 2.5), bar(2.2)]);
+    assert_eq!(early_marks(&line), [Some(1), None, None]);
+    assert_eq!(early_marks_order(&line).strokes(), [1, 0, 2]);
+    // The accent of « été » before its first word, the mark of the next
+    // word before that word.
+    let first = ink(vec![accent(0.3), body(0.0, 1.5), body(1.8, 4.0)]);
+    assert_eq!(early_marks_order(&first).strokes(), [1, 0, 2]);
+    let next = ink(vec![body(0.0, 1.5), accent(2.3), body(2.0, 4.0)]);
+    assert_eq!(early_marks_order(&next).strokes(), [0, 2, 1]);
+}
+
+#[test]
+fn marks_in_place_or_late_are_not_early() {
+    let in_place = ink(vec![body(0.0, 1.5), accent(0.3), body(1.8, 4.0), dot(3.7)]);
+    assert_eq!(early_marks(&in_place), [None; 4]);
+    let late = ink(vec![body(0.0, 2.5), body(3.0, 4.5), dot(1.8), bar(2.2)]);
+    assert!(early_marks_order(&late).is_identity());
+    // Capital bars are written in place, and a host never moves.
+    let e = ink(vec![
+        stroke(&[(0.0, -1.0), (0.0, 1.0)]),
+        stroke(&[(0.0, -1.0), (0.6, -1.0)]),
+        stroke(&[(0.0, 0.0), (0.45, 0.0)]),
+        stroke(&[(0.0, 1.0), (0.6, 1.0)]),
+        body(1.0, 3.0),
+    ]);
+    assert!(early_marks_order(&e).is_identity());
+    // A short body next to the following letter is not a mark of it.
+    let short = ink(vec![body(0.0, 0.5), body(0.6, 3.0)]);
+    assert!(early_marks_order(&short).is_identity());
+    for empty in [ink(vec![]), ink(vec![dot(0.0)])] {
+        assert!(early_marks_order(&empty).is_identity());
     }
 }

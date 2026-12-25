@@ -11,6 +11,7 @@ mod settings;
 use alignment::{layout, Alignment, Layout};
 use geometry::{match_strokes, Paths, X_HEIGHT};
 pub use inkcommons_cursive::FrenchHand;
+use inkcommons_recognizer::marks::{early_marks, early_marks_order, StrokeOrder};
 pub use inkcommons_recognizer::text_align::Thresholds;
 use inkcommons_recognizer::text_align::{self, Method, Rejection};
 use inkcommons_recognizer::{Candidate, CtcRecognizer, Ink, InkRange, Span, SpanKind};
@@ -81,26 +82,58 @@ pub fn compare_text_with(
 ) -> Result<Report, String> {
     let reference = layout(text, hand, seed, settings)?;
     let mut join_frames = 1;
-    if let Some(thresholds) = thresholds.filter(|_| text.chars().count() > 1) {
-        match text_align::align(recognizer, ink, text, thresholds) {
+    // With the line test, align marks written before their letter as if
+    // written after its stroke, then compare in the original order.
+    let line_test = thresholds.filter(|_| text.chars().count() > 1);
+    let (early, order) = match line_test {
+        Some(_) => (early_marks(ink), early_marks_order(ink)),
+        None => (vec![None; ink.strokes.len()], StrokeOrder::identity(ink)),
+    };
+    let reordered = (!order.is_identity()).then(|| order.apply(ink));
+    let aligned_ink = reordered.as_ref().unwrap_or(ink);
+    let restore = |links: &Alignment| restore(links, &order);
+    if let Some(thresholds) = line_test {
+        match text_align::align(recognizer, aligned_ink, text, thresholds) {
             Err(Rejection::LowConfidence) => return Ok(rejected(ink, &reference)?),
             Ok(aligned) if aligned.method == Method::StrokeGaps => {
                 let spans = spans_from_letters(&aligned.letters, text);
-                let source = Alignment::new(ink, text, &spans)?;
-                return Ok(compare_layout(ink, &source, &reference, &[])?);
+                let source = Alignment::new(aligned_ink, text, &spans)?;
+                return Ok(compare_layout(
+                    ink,
+                    &restore(&source),
+                    &reference,
+                    &[],
+                    None,
+                )?);
             }
             Ok(_) => join_frames = CONFIDENT_JOIN_FRAMES,
             // Keep the errors and checks below for an impossible alignment.
             Err(Rejection::Failed) => {}
         }
     }
-    let evidence = evidence::check(ink, recognizer, &reference, join_frames)?;
-    let assess = |links: &Alignment| compare_layout(ink, links, &reference, &evidence.decisions);
+    let evidence = evidence::check(
+        aligned_ink,
+        recognizer,
+        &reference,
+        join_frames,
+        line_test.is_some(),
+    )?;
+    let assess = |links: &Alignment| {
+        compare_layout(
+            ink,
+            &restore(links),
+            &reference,
+            &evidence.decisions,
+            evidence.counted,
+        )
+    };
+    // With the line test, stable stroke structure survives unstable geometry.
+    let structure = line_test.is_some();
     let mut report = assess(&evidence.source)?;
     if evidence.control.ranges != evidence.source.ranges {
         let control = assess(&evidence.control)?;
         for (row, other) in report.characters.iter_mut().zip(control.characters) {
-            row.check_stability(&other);
+            row.check_stability(&other, structure);
         }
     }
     // Test surviving positive findings against a one-frame timing error.
@@ -115,9 +148,21 @@ pub fn compare_text_with(
                 .zip(assess(&shifted)?.characters)
             {
                 if !row.findings.is_empty() {
-                    row.check_stability(&other);
+                    row.check_stability(&other, structure);
                 }
             }
+        }
+    }
+    for row in &mut report.characters {
+        if row
+            .source
+            .iter()
+            .any(|r| early[r.stroke as usize].is_some())
+        {
+            row.stroke_evidence.push(StrokeEvidence::EarlyMark);
+        }
+        if evidence.counted == Some(row.index as usize) {
+            row.stroke_evidence.push(StrokeEvidence::LineStrokeCount);
         }
     }
     Ok(report)
@@ -170,13 +215,42 @@ fn rejected(ink: &Ink, reference: &Layout<'_>) -> Result<Report, &'static str> {
         ranges: vec![vec![]; reference.ranges.len()],
         complete: BTreeSet::new(),
     };
-    let mut report = compare_layout(ink, &none, reference, &[])?;
+    let mut report = compare_layout(ink, &none, reference, &[], None)?;
     for row in &mut report.characters {
         if row.status == Status::Unaligned {
             row.status = Status::RejectedAlignment;
         }
     }
     Ok(report)
+}
+
+/// Links on reordered whole strokes back in the original capture order.
+fn restore(links: &Alignment, order: &StrokeOrder) -> Alignment {
+    if order.is_identity() {
+        return links.clone();
+    }
+    let strokes = order.strokes();
+    let ranges = links
+        .ranges
+        .iter()
+        .map(|letter| {
+            let mut letter: Vec<InkRange> = letter
+                .iter()
+                .map(|r| InkRange {
+                    stroke: strokes[r.stroke as usize],
+                    ..*r
+                })
+                .collect();
+            letter.sort_unstable_by_key(|r| (r.stroke, r.start));
+            letter
+        })
+        .collect();
+    let complete = links
+        .complete
+        .iter()
+        .map(|&s| strokes[s as usize])
+        .collect();
+    Alignment { ranges, complete }
 }
 
 /// v1 character spans from one character index per point.
@@ -218,7 +292,7 @@ pub fn compare(
 ) -> Result<Report, &'static str> {
     let reference = layout(text, hand, seed, settings)?;
     let source = Alignment::new(ink, text, spans)?;
-    compare_layout(ink, &source, &reference, &[])
+    compare_layout(ink, &source, &reference, &[], None)
 }
 
 fn compare_layout(
@@ -226,6 +300,7 @@ fn compare_layout(
     source: &Alignment,
     reference: &Layout<'_>,
     decisions: &[Status],
+    counted: Option<usize>,
 ) -> Result<Report, &'static str> {
     let mut letters = Vec::new();
     let mut anchors = Vec::new();
@@ -266,8 +341,11 @@ fn compare_layout(
             shape_distance: None,
             matches: vec![],
             findings: vec![],
+            stroke_evidence: vec![],
         };
-        if status == Status::Compared {
+        // A letter with a stroke counted in or out of the line keeps out of
+        // the fit: a missing dot shortens it, an extra lift shortens its body.
+        if status == Status::Compared && counted != Some(index) {
             let comparable = row.source.len() == row.model.len();
             if !comparable && expected.height() > 0. && written.height() > 0. {
                 fallback.push(written.height() / expected.height());
@@ -332,17 +410,43 @@ fn median(mut values: Vec<f64>) -> Option<f64> {
 }
 
 impl Character {
-    fn check_stability(&mut self, other: &Self) {
-        if self.status == Status::Compared
-            && (other.status != Status::Compared || self.findings != other.findings)
-        {
-            self.status = Status::BoundarySensitive;
-            self.height_ratio = None;
-            self.slant_delta = None;
-            self.shape_distance = None;
-            self.matches.clear();
-            self.findings.clear();
+    /// With `structure`, a letter whose geometry changes under the alternative
+    /// split keeps the stroke count, order and lift findings found under both
+    /// splits ([Status::StructureOnly]), if any.
+    fn check_stability(&mut self, other: &Self, structure: bool) {
+        let kept = [Status::Compared, Status::StructureOnly];
+        if !kept.contains(&self.status) {
+            return;
         }
+        if self.status == Status::Compared
+            && other.status == Status::Compared
+            && self.findings == other.findings
+        {
+            return;
+        }
+        let structural = |c: &Self| -> Vec<Finding> {
+            c.findings
+                .iter()
+                .filter(|f| f.kind.is_structural())
+                .copied()
+                .collect()
+        };
+        let theirs = structural(other);
+        let stable: Vec<Finding> = structural(self)
+            .into_iter()
+            .filter(|f| theirs.contains(f))
+            .collect();
+        let keep = structure && !stable.is_empty() && kept.contains(&other.status);
+        self.status = if keep {
+            Status::StructureOnly
+        } else {
+            Status::BoundarySensitive
+        };
+        self.height_ratio = None;
+        self.slant_delta = None;
+        self.shape_distance = None;
+        self.matches.clear();
+        self.findings = if keep { stable } else { vec![] };
     }
 
     fn flag(&mut self, kind: Kind, major: bool, stroke: Option<u32>) {
@@ -420,5 +524,58 @@ impl Character {
             self.flag(Kind::Shape, distance > 0.35, None);
         }
         self.matches = matches;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn row(findings: &[Kind]) -> Character {
+        Character {
+            index: 0,
+            character: 'l',
+            status: Status::Compared,
+            source: vec![],
+            model: vec![],
+            height_ratio: Some(1.),
+            slant_delta: Some(0.),
+            shape_distance: Some(0.1),
+            matches: vec![],
+            findings: findings
+                .iter()
+                .map(|&kind| Finding {
+                    kind,
+                    severity: Severity::Major,
+                    stroke: None,
+                })
+                .collect(),
+            stroke_evidence: vec![],
+        }
+    }
+
+    #[test]
+    fn only_structure_found_under_every_split_survives_unstable_geometry() {
+        let mut a = row(&[Kind::StrokeOrder, Kind::Slant]);
+        a.check_stability(&row(&[Kind::StrokeOrder]), true);
+        assert_eq!(a.status, Status::StructureOnly);
+        assert_eq!(a.findings, row(&[Kind::StrokeOrder]).findings);
+        assert_eq!((a.height_ratio, a.shape_distance), (None, None));
+        // A later split keeps the common structural findings only.
+        let mut b = row(&[Kind::StrokeCount]);
+        b.check_stability(&row(&[Kind::StrokeCount, Kind::ExtraLift]), true);
+        assert_eq!(b.status, Status::StructureOnly);
+        b.check_stability(&row(&[Kind::Shape]), true);
+        assert_eq!(b.status, Status::BoundarySensitive);
+        assert!(b.findings.is_empty());
+        // Geometry alone, or without the line test, is withheld as before.
+        for (findings, structure) in [(&[Kind::Slant][..], true), (&[Kind::StrokeOrder], false)] {
+            let mut c = row(&[Kind::StrokeOrder, Kind::Slant]);
+            c.check_stability(&row(findings), structure);
+            assert_eq!(c.status, Status::BoundarySensitive);
+        }
+        let mut same = row(&[Kind::Slant]);
+        same.check_stability(&row(&[Kind::Slant]), true);
+        assert_eq!(same, row(&[Kind::Slant]));
     }
 }
