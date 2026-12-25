@@ -15,7 +15,9 @@ use inkcommons_graphometry::engine::{central, ink_of};
 pub use inkcommons_graphometry::engine::{fit, Fitted};
 use inkcommons_graphometry::fidelity::compare;
 use inkcommons_graphometry::layout::{write_page, LayoutStyle};
+use inkcommons_graphometry::page::{measure_page, split_lines, PageLine};
 use inkcommons_graphometry::style::AlignedLine;
+use inkcommons_graphometry::style::{measure_line, LineStyle};
 use inkcommons_recognizer::CtcRecognizer;
 use inkcommons_recognizer::Ink;
 use serde_json::{json, Value};
@@ -199,11 +201,15 @@ pub fn generate_with(
     profile: Option<&Value>,
     reader: Option<&CtcRecognizer>,
 ) -> Result<Value, String> {
-    render(f, text, seed, width, profile, reader).map(|(preview, _)| preview)
+    render(f, text, seed, width, profile, reader).map(|r| r.0)
 }
 
 /// One generated line before stacking: text, ink and letter index per point.
 type Line = (String, Ink, Vec<Vec<u32>>);
+
+/// A preview, its lines as written and the page they make (ink, a
+/// character index per point, text), with the layout used.
+type Rendered = (Value, Vec<Line>, PageLine, LayoutStyle);
 
 /// [`generate_with`], with every generated line kept as written.
 fn render(
@@ -213,7 +219,7 @@ fn render(
     width: usize,
     profile: Option<&Value>,
     reader: Option<&CtcRecognizer>,
-) -> Result<(Value, Vec<Line>), String> {
+) -> Result<Rendered, String> {
     let measure = |key: &str| profile.and_then(|p| central(&p["measures"][key]));
     let style = profile.map_or_else(LayoutStyle::default, LayoutStyle::from_profile);
     // Engine units are about one x-height: scale so the page's rounding keeps the shapes.
@@ -238,7 +244,7 @@ fn render(
         .iter()
         .map(|(_, line, ink, letters)| (line.clone(), ink.clone(), letters.clone()))
         .collect();
-    let (ink, _, _) = write_page(&page, &style, seed);
+    let (ink, page_letters, page_text) = write_page(&page, &style, seed);
     if ink.strokes.is_empty() {
         return Err("the engine cannot write this text: Empty".into());
     }
@@ -260,7 +266,7 @@ fn render(
         "ink": crate::store::ink_json(&ink), "fitted": fitted, "fallback": fallback,
         "coherence": coherence, "layout": layout_json(&style),
     });
-    Ok((preview, written))
+    Ok((preview, written, (ink, page_letters, page_text), style))
 }
 
 /// The page layout used, in x-heights, each value with whether it is a
@@ -308,7 +314,7 @@ pub fn same_text(
         .max()
         .unwrap_or(0)
         .clamp(MIN_LINE_WIDTH, ENGINE_MAX);
-    let (mut preview, written) = render(f, text, seed, width, profile, reader)?;
+    let (mut preview, written, page, style) = render(f, text, seed, width, profile, reader)?;
     let comparison = match (real_letters, written.as_slice()) {
         (None, _) => json!({ "unavailable": "the sample has no accepted letter alignment" }),
         (Some(_), [_, _, ..]) | (Some(_), []) => {
@@ -340,7 +346,136 @@ pub fn same_text(
         }
     };
     preview["comparison"] = comparison;
+    let real_page = real_letters.map(|l| (real, l, text));
+    preview["comparison"]["multiscale"] =
+        multiscale(real_page, (&page.0, &page.1, &page.2), &style, profile);
     Ok(preview)
+}
+
+/// Line and page measures of a sample, as the comparison shows them.
+#[derive(Default)]
+struct Scales {
+    line: Vec<LineStyle>,
+    spacing: Option<f64>,
+    left_margin: Option<f64>,
+    margin_drift: Option<f64>,
+    size_drift: Option<f64>,
+}
+
+fn scales(ink: &Ink, letters: &[Vec<u32>], text: &str) -> Scales {
+    let lines = split_lines(ink, letters, text);
+    let line: Vec<LineStyle> = lines
+        .iter()
+        .filter_map(|(ink, letters, text)| measure_line(&AlignedLine { ink, letters, text }).ok())
+        .collect();
+    let mut out = Scales {
+        line,
+        ..Scales::default()
+    };
+    if lines.len() >= 2 {
+        if let Ok(p) = measure_page(&lines) {
+            out.spacing = median(p.line_spacing.clone());
+            out.left_margin = median(p.left_margin.clone());
+            out.margin_drift = p.margin_drift;
+            out.size_drift = p.size_drift;
+        }
+    }
+    out
+}
+
+/// Median of a line measure over the lines of a sample.
+fn line(s: &Scales, f: fn(&LineStyle) -> Option<f64>) -> Option<f64> {
+    median(s.line.iter().filter_map(f).collect())
+}
+
+/// The multi-scale comparison: line measures (median over the lines) and
+/// page measures (from two lines; margin drift and size drift from three)
+/// of the sample and of its generated page, with the value the generator
+/// was given and whether it is a default (not measured in the profile).
+fn multiscale(
+    real: Option<(&Ink, &[Vec<u32>], &str)>,
+    generated: (&Ink, &[Vec<u32>], &str),
+    style: &LayoutStyle,
+    profile: Option<&Value>,
+) -> Value {
+    let real = real.map(|(i, l, t)| scales(i, l, t));
+    let generated = scales(generated.0, generated.1, generated.2);
+    let measured = |key: &str| profile.and_then(|p| central(&p["measures"][key]));
+    // (name, line measure or page measure, target, layout key for the default label)
+    type Pick = fn(&Scales) -> Option<f64>;
+    let rows: [(&str, Pick, Option<f64>, Option<&str>); 10] = [
+        (
+            "baseline_angle_deg",
+            |s| line(s, |l| l.baseline_angle),
+            measured("line.baseline_angle"),
+            None,
+        ),
+        (
+            "baseline_sd",
+            |s| line(s, |l| l.baseline_sd),
+            measured("line.baseline_sd"),
+            None,
+        ),
+        (
+            "baseline_bow",
+            |s| line(s, |l| l.baseline_bow),
+            Some(style.baseline_bow),
+            Some("baseline_bow"),
+        ),
+        (
+            "word_gap",
+            |s| line(s, |l| l.word_gap),
+            measured("word.gap"),
+            None,
+        ),
+        (
+            "word_offset_sd",
+            |s| line(s, |l| l.word_offset_sd),
+            Some(style.word_offset_sd),
+            Some("word_offset_sd"),
+        ),
+        (
+            "size_along_line",
+            |s| line(s, |l| l.size_slope),
+            Some(style.size_along_line),
+            Some("size_along_line"),
+        ),
+        (
+            "line_spacing",
+            |s| s.spacing,
+            Some(style.line_spacing),
+            Some("line_spacing"),
+        ),
+        ("left_margin", |s| s.left_margin, None, None),
+        (
+            "margin_drift",
+            |s| s.margin_drift,
+            Some(style.margin_drift),
+            Some("margin_drift"),
+        ),
+        (
+            "size_down_page",
+            |s| s.size_drift,
+            Some(style.size_down_page),
+            Some("size_down_page"),
+        ),
+    ];
+    rows.iter()
+        .map(|(name, pick, target, key)| {
+            json!({
+                "name": name,
+                "real": round3(real.as_ref().and_then(pick)),
+                "generated": round3(pick(&generated)),
+                "profile": round3(*target),
+                // The engine's own value when the profile has no measure;
+                // the left margin has no setting.
+                "default": match key {
+                    Some(k) => style.is_default(k),
+                    None => target.is_none() && *name != "left_margin",
+                },
+            })
+        })
+        .collect()
 }
 
 /// Median of finite values.

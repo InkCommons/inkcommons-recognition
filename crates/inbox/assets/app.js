@@ -112,6 +112,12 @@ const strings = {
     cmp_slant_deg: 'Slant (°)', cmp_ascender_ratio: 'Ascender ratio', cmp_descender_ratio: 'Descender ratio',
     cmp_letter_width: 'Letter width (x-heights)', cmp_word_gap: 'Word gap (x-heights)', cmp_height_cv: 'Letter height CV',
     cmp_connection_rate: 'Connection rate',
+    multiscale: 'Multi-scale layout', cmpProfile: 'Profile', cmpDefault: 'default',
+    ms_baseline_angle_deg: 'Baseline angle (°)', ms_baseline_sd: 'Baseline wander (x-heights)',
+    ms_baseline_bow: 'Baseline curvature (x-heights)', ms_word_gap: 'Word gap (x-heights)',
+    ms_word_offset_sd: 'Word baseline spread (x-heights)', ms_size_along_line: 'Size change along a line (per x-height)',
+    ms_line_spacing: 'Line spacing (x-heights)', ms_left_margin: 'Left margin (x-heights)',
+    ms_margin_drift: 'Margin drift (x-heights per line)', ms_size_down_page: 'x-height drift (per line)',
   },
   fr: {
     other: 'English', title: 'Réception InkCommons', login: 'Connexion',
@@ -222,6 +228,12 @@ const strings = {
     cmp_slant_deg: 'Inclinaison (°)', cmp_ascender_ratio: 'Rapport des hampes', cmp_descender_ratio: 'Rapport des jambages',
     cmp_letter_width: 'Largeur de lettre (hauteurs d’x)', cmp_word_gap: 'Espace entre mots (hauteurs d’x)', cmp_height_cv: 'CV de la hauteur des lettres',
     cmp_connection_rate: 'Taux de liaison',
+    multiscale: 'Mise en page multi-échelle', cmpProfile: 'Profil', cmpDefault: 'par défaut',
+    ms_baseline_angle_deg: 'Angle de la ligne de base (°)', ms_baseline_sd: 'Ondulation de la ligne de base (hauteurs d’x)',
+    ms_baseline_bow: 'Courbure de la ligne de base (hauteurs d’x)', ms_word_gap: 'Espace entre mots (hauteurs d’x)',
+    ms_word_offset_sd: 'Dispersion des lignes de base des mots (hauteurs d’x)', ms_size_along_line: 'Variation de taille le long d’une ligne (par hauteur d’x)',
+    ms_line_spacing: 'Interligne (hauteurs d’x)', ms_left_margin: 'Marge gauche (hauteurs d’x)',
+    ms_margin_drift: 'Dérive de la marge (hauteurs d’x par ligne)', ms_size_down_page: 'Dérive de la hauteur d’x (par ligne)',
   },
 };
 
@@ -623,7 +635,36 @@ let styleSample = 0;
 // distance and the line measures of both.
 function comparisonTable(c) {
   if (!c) return null;
-  if (c.unavailable) return el('p', `${t('cmpUnavailable')}: ${c.unavailable}`, 'muted');
+  const box = el('div');
+  if (c.unavailable) box.append(el('p', `${t('cmpUnavailable')}: ${c.unavailable}`, 'muted'));
+  else box.append(letterTable(c));
+  const ms = multiscaleTable(c.multiscale);
+  if (ms) box.append(el('h4', t('multiscale')), ms);
+  return box;
+}
+
+// Line and page measures of the sample and of its generated page, with the
+// value the generator was given; a value the profile does not measure is
+// labelled as a default.
+function multiscaleTable(rows) {
+  if (!rows || !rows.length) return null;
+  const table = el('table', null, 'stats');
+  const head = table.createTHead().insertRow();
+  for (const h of [t('cmpMeasure'), t('cmpReal'), t('cmpGenerated'), t('cmpProfile')]) head.append(el('th', h));
+  const body = table.createTBody();
+  const shown = (v) => (v === null || v === undefined ? '–' : String(v));
+  for (const r of rows) {
+    const tr = body.insertRow();
+    cell(tr, t(`ms_${r.name}`));
+    cell(tr, shown(r.real));
+    cell(tr, shown(r.generated));
+    cell(tr, r.default ? `${shown(r.profile)} (${t('cmpDefault')})` : shown(r.profile), r.default ? 'muted' : undefined);
+  }
+  return table;
+}
+
+// The letter comparison of a one-line sample.
+function letterTable(c) {
   const table = el('table', null, 'stats');
   const head = table.createTHead().insertRow();
   for (const h of [t('cmpMeasure'), t('cmpReal'), t('cmpGenerated')]) head.append(el('th', h));

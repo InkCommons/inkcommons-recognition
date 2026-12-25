@@ -403,6 +403,90 @@ fn the_same_text_as_a_real_sample_is_compared_with_it() {
     assert!(c["unavailable"].is_string(), "{c}");
 }
 
+/// One row of the multi-scale comparison.
+fn ms<'a>(c: &'a serde_json::Value, name: &str) -> &'a serde_json::Value {
+    c["multiscale"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["name"] == name)
+        .unwrap_or_else(|| panic!("no {name}: {c}"))
+}
+
+#[test]
+fn the_comparison_shows_every_scale_with_defaults_labelled() {
+    use inkcommons_graphometry::layout::{write_page, LayoutStyle};
+    let profile = synthetic_profile();
+    let f = fit(&profile);
+    // One line: line-scale rows on both sides, page rows generated only.
+    let text = "le jardin de la maison est beau";
+    let (ink, letters) = synthetic_line(text, 900);
+    let c =
+        &same_text(&f, &ink, Some(&letters), text, 3, Some(&profile), None).unwrap()["comparison"];
+    assert_eq!(c["multiscale"].as_array().unwrap().len(), 10, "{c}");
+    for name in [
+        "baseline_angle_deg",
+        "baseline_bow",
+        "word_gap",
+        "word_offset_sd",
+        "size_along_line",
+    ] {
+        let r = ms(c, name);
+        assert!(r["real"].is_f64() && r["generated"].is_f64(), "{r}");
+    }
+    // The profile has single lines only: no page measure, the spacing is the default.
+    let spacing = ms(c, "line_spacing");
+    assert!(spacing["real"].is_null(), "{spacing}");
+    assert_eq!(spacing["default"], true);
+    assert_eq!(spacing["profile"], DEFAULT_LINE_SPACING);
+    assert_eq!(ms(c, "baseline_bow")["default"], false);
+    assert_eq!(ms(c, "left_margin")["default"], false);
+    // A three-line sample laid out five x-heights apart, drifting right.
+    let texts = [
+        "le chat boit du lait",
+        "une petite maison",
+        "il fait beau ce matin",
+    ];
+    let parts: Vec<_> = texts
+        .iter()
+        .enumerate()
+        .map(|(k, t)| {
+            let (ink, letters) = synthetic_line(t, 910 + k as u64);
+            (ink, letters, t.to_string())
+        })
+        .collect();
+    let drawn = LayoutStyle {
+        line_spacing: 5.0,
+        margin_drift: 0.6,
+        ..LayoutStyle::default()
+    };
+    let (page, page_letters, page_text) = write_page(&parts, &drawn, 4);
+    let c = &same_text(
+        &f,
+        &page,
+        Some(&page_letters),
+        &page_text,
+        3,
+        Some(&profile),
+        None,
+    )
+    .unwrap()["comparison"];
+    assert!(c["unavailable"].is_string(), "{c}");
+    let spacing = ms(c, "line_spacing");
+    let (real, generated) = (
+        spacing["real"].as_f64().unwrap(),
+        spacing["generated"].as_f64().unwrap(),
+    );
+    assert!((real - 5.0).abs() < 0.2, "{spacing}");
+    assert!((generated - DEFAULT_LINE_SPACING).abs() < 0.2, "{spacing}");
+    let drift = ms(c, "margin_drift");
+    assert!(
+        (drift["real"].as_f64().unwrap() - 0.6).abs() < 0.1,
+        "{drift}"
+    );
+    assert_eq!(drift["default"], true);
+}
+
 #[test]
 fn the_preview_layout_comes_from_the_profile_or_is_labelled_default() {
     let f = neutral();

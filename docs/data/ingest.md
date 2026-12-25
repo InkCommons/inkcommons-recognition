@@ -869,7 +869,13 @@ For an allowed writer, the page offers four actions:
   with the profile's layout (graphometry `layout`: line spacing, margin
   drift, size drift, baseline bow, word baseline offsets). The page shows
   the values used; each one the profile does not measure is a neutral
-  default (four x-heights between flat lines), labelled "default". The
+  default (four x-heights between flat lines), labelled "default". Next
+  to a training sample, a multi-scale table compares the sample and its
+  generated page: baseline angle, wander and curvature, word gap, word
+  baseline spread and size change along a line (median over the lines),
+  and, from two lines, line spacing, left margin, margin drift and x-height
+  drift down the page. A third column gives the value the generator used,
+  "default" when the profile does not measure it. The
   refusal rules run on the whole text first. A synthetic text of 5,000
   characters (85 lines) takes about 0.7 s in a debug build.
 - **Fixed scale.** The preview and the real sample are drawn at the same
