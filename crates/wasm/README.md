@@ -11,8 +11,15 @@ cargo run --quiet --locked -p inkcommons-wasm --example smoke | node crates/wasm
 
 Deploy `recognizer.wasm` and `recognizer.mjs` together. The build also writes
 `recognizer.d.mts` for TypeScript and `build.txt` with versions, input hashes,
-flags and sizes. It runs Binaryen's `wasm-opt -O3 --all-features` when on PATH.
-Otherwise the package uses Cargo's stripped release artifact with LTO.
+flags and sizes. `recognizer.wasm` holds line reading and [page editing](#pages).
+It is built with the `wasm` Cargo profile (opt-level `s`, LTO, one codegen
+unit, abort on panic, stripped) and the `page` feature, then rewritten by
+[`scripts/wasm-opt.sh`](../../scripts/wasm-opt.sh), which runs Binaryen
+version 133 (`wasm-opt -Oz`). Binaryen is a build tool under Apache-2.0;
+none of its code is linked into the module. The script downloads its
+release archive once into `~/.cache/inkcommons` and checks its SHA-256, or
+uses `WASM_OPT`. The build fails when `recognizer.wasm` exceeds the
+1,000,000-byte budget of [ADR 0050](../../docs/adr/0050-page-module-and-edit-latency-budgets.md).
 [ADR 0010](../../docs/adr/0010-wasm-package.md) explains the boundary.
 See the [measurements and reproduction steps](../../eval/reports/m3.3-wasm-budget.md).
 
@@ -96,6 +103,38 @@ the next line. Ink with one line gives one line whose result equals
 `recognize`. `debug` and `onPartial` are not supported. The method and its
 measurements are in the [M5.2b report](../../eval/reports/m5.2b-multiline.md);
 `inkrec recognize … --multiline` prints the same lines natively.
+
+## Pages
+
+`analyzePage` groups a page into text lines, words, drawings and formula
+regions ([ADR 0013](../../docs/adr/0013-page-analysis.md)), without a model.
+Indices are page stroke indices; strokes are point lists as for `recognize`.
+With one host ID per stroke, `overrides` correct the grouping (#324):
+
+```js
+const layout = await reader.analyzePage(strokes, {
+    ruling: { origin: [0, 0], slope: 0, spacing: 2 },  // optional
+    ids, overrides: [{ op: 'merge', a: ids[3], b: ids[4] }],
+});
+// { lines: [{ strokes, words }], drawings, math, unresolved, overflow }
+```
+
+`openPage` starts editing one page per recognizer instance (#325). Each
+edit sends the whole page with stable stroke IDs and a revision number:
+
+```js
+const page = await reader.openPage({ languages: ['fr'] });
+const options = { revision: 7, ids, ruling };
+const quick = await page.preview(strokes, options);  // changed lines partial, greedy
+const final = await page.update(strokes, options);   // changed lines read with beam
+// { layout, results }: one recognition result v1 per layout line
+```
+
+Lines whose IDs and samples did not change keep their last final reading.
+A revision no newer than the last `update` is rejected as stale, so a
+worker host can drop superseded replies ([M5.2 report](../../eval/reports/m5.2-page-edit-latency.md)).
+Finals use the batch defaults without sidecars: `openPage` rejects a
+recognizer loaded with a lexicon or language models.
 
 ## Decoding options
 

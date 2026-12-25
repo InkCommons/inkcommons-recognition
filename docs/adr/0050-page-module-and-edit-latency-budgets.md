@@ -1,6 +1,6 @@
-# 0050 · Page module size and edit latency budgets
+# 0050 · Browser module size and edit latency budgets
 
-- Status: proposed
+- Status: accepted (2026-12-25, maintainer decision)
 - Date: 2026-12-25
 - Task: [M5.2 follow-up · #325](https://github.com/InkCommons/inkcommons-recognition/issues/325)
 
@@ -11,22 +11,37 @@ line package pending a size review. An editor that groups a page needs
 analysis, the [page reader](../architecture.md#page-analysis) and the line
 recogniser in one browser module. The [M3.3 report](../../eval/reports/m3.3-wasm-budget.md)
 proposed 512 KiB raw and 200 KiB gzip for the line module, and 100 ms p95
-for a one-word greedy reading. Editors now need budgets for the page
-module and for the time from an edit to the changed line's preview and
-final reading, so the JS package exposes a page API only when both fit.
-The [replay measurements](../../eval/reports/m5.2-page-edit-latency.md)
-give the current costs.
+for a one-word greedy reading. Editors need budgets for that module and
+for the time from an edit to the changed line's preview and final
+reading, so the JS package exposes a page API only when both fit. The
+[replay measurements](../../eval/reports/m5.2-page-edit-latency.md) give
+the edit costs.
+
+This ADR first proposed a page share of at most 128 KiB raw and 48 KiB
+gzip, and a page module of at most 640 KiB raw and 248 KiB gzip. The
+line module alone was then 889,903 bytes and the page module 1,211,315.
+The [size report](../../eval/reports/m5.2-browser-module-size.md) traces
+the growth since M3.3 to line features the package uses, and reduces the
+module without changing replies. After that reduction the maintainer
+accepted an engine of up to 1 MB.
 
 ## Decision
 
-Measure the page module as the line module built with page analysis and
-the page reader, LTO, stripped symbols and no `wasm-opt`, at the same
-commit as the line module. Count the page share as the difference.
-
-- **Size:** the page share is at most **128 KiB raw and 48 KiB gzip**, and
-  the whole page module at most **640 KiB raw and 248 KiB gzip**, the line
-  budget plus that share. A page editor then downloads at most a quarter
-  more than a line editor.
+- **Size:** the browser module the product loads, `recognizer.wasm` with
+  line reading, test-time augmentation for final readings, page analysis
+  and page editing, is at most **1,000,000 bytes** as built by
+  `scripts/build-wasm.sh`. Its gzip size is recorded in `build.txt` for
+  information, without a budget. The separate share, page module and
+  M3.3 line budgets are dropped: the product loads one module, so one
+  budget covers what it downloads.
+- **Build:** a `wasm` Cargo profile (opt-level `s`, LTO, abort on panic,
+  stripped) with the `page` feature, then `wasm-opt -Oz` from the pinned
+  Binaryen version 133 (Apache-2.0, a build tool whose code is not linked
+  into the module). Native release builds keep opt-level 3. Revisit the
+  opt-level only with the [replay](../../eval/reports/m5.2-page-edit-latency.md)
+  measured on the same host.
+- **Gate:** `scripts/build-wasm.sh` fails above the size budget, so CI
+  fails through `check.sh`.
 - **Edit latency**, in a browser worker on the M3.3 laptop proxy, from
   the request to the parsed reply, with a model of the released line
   model's size, on lines of up to eight words:
@@ -36,22 +51,43 @@ commit as the line module. Count the page share as the difference.
     most **200 ms p50 and 400 ms p95**, the M3.3 beam budget for eight
     words;
   - grouping alone at most **16 ms p95**, one display frame.
-- Expose a page API in the JS package only when the page module meets
-  both the size and the latency budgets. Until then the page reader stays
-  in the optional probe.
+- The JS package exposes page analysis and page editing (`analyzePage`,
+  `openPage`) because the module meets both the size and the latency
+  budgets.
+
+## Measurements
+
+Sizes at `main` `2cd9b58`, with test-time augmentation, Rust 1.100.1;
+details in the [size report](../../eval/reports/m5.2-browser-module-size.md).
+
+| Module | Bytes | gzip -9 bytes |
+| --- | ---: | ---: |
+| Line package on `main` (release, LTO, no `wasm-opt`) | 904,289 | 346,886 |
+| Page module on `main` | 1,258,686 | 453,041 |
+| `recognizer.wasm`: lines, TTA, page analysis and editing | 799,941 | 348,050 |
+| Line module alone, after (information) | 578,594 | 266,593 |
+
+CI built `recognizer.wasm` with Rust 1.101.0 in 798,585 bytes (347,183 gzip).
+
+Latency, at `87caf18` before test-time augmentation (the replay does not
+use it), synthetic M5.2 pages, seeded model of the released shape, best
+of the interleaved rounds on a shared host. Edit to final in Node:
+102.5 / 185.8 ms p50 / p95 before, 106.0 / 178.8 ms after; previews
+20.5 / 32.1 and 23.0 / 33.9 ms. In Chromium 153: 108.6 / 223.0 ms before,
+114.1 / 213.4 ms after; previews 20.9 / 40.7 and 23.0 / 41.1 ms. Both fit
+the latency budgets. Grouping alone measured 2.4 ms p95 in Chromium in the
+[analysis report](../../eval/reports/m5.2-page-analysis.md).
 
 ## Consequences
 
-- Latency fits with room on the synthetic pages; size does not. The
-  page share is about two and a half times the proposed share raw and
-  twice it gzip, and the line module alone is above 640 KiB, so the JS
-  package gets no page API yet. Reducing it needs analysis code that a
-  text page editor can leave out, such as formula region detectors, or
-  a separate decision to raise the budget.
-- The line module itself already exceeds its M3.3 budget. This ADR does
-  not change that budget. It makes the page share measurable on its own.
+- The JS package gets a page API. Hosts must discard replies superseded
+  in transit, as ADR 0013 says. The page reader also rejects revisions
+  older than its last final one, and reads without language resources.
+- Any feature that pushes `recognizer.wasm` above 1,000,000 bytes fails
+  CI. Options recorded in the size report, each needing a decision:
+  NFC on the host (about 125,000 bytes, an ABI change), opt-level `z`
+  (about 80,000 bytes, 9 to 18 % slower readings), a text-only page module
+  (about 5 %).
 - The measurements use a seeded untrained model of the right shape.
   Retest with the released model and sidecars, on physical laptops and
-  phones, before turning the budgets into release gates.
-- Hosts must discard replies superseded in transit, as ADR 0013 says.
-  The page reader also rejects revisions older than its last final one.
+  phones, before treating the latency budgets as release gates.

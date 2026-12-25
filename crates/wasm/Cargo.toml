@@ -69,8 +69,11 @@ math-open-y = ["inkcommons-recognizer/math-open-y"]
 math-open-y-rank = ["inkcommons-recognizer/math-open-y-rank"]
 math-nine-tail = ["inkcommons-recognizer/math-nine-tail"]
 mixed-math = ["inkcommons-recognizer/mixed-math"]
-# Private M5.2 parity and timing probe, excluded from the line package.
-page-probe = []
+# Page analysis and page editing (ADR 0013, ADR 0050), in the packaged
+# recognizer.wasm built by scripts/build-wasm.sh.
+page = []
+# Former name of `page`, kept for the M5.2 reproduction commands.
+page-probe = ["page"]
 
 # Private M7.4 probe, built separately to measure the image runtime alone.
 [[example]]

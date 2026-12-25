@@ -300,8 +300,58 @@ export async function createRecognizer(wasm, { weights, alphabet, lexicon, lm, m
                 },
             };
         },
+        // Page analysis and page editing (ADR 0013, ADR 0050), present when
+        // the module exports them, as the packaged recognizer.wasm does.
+        ...(api.page_open && {
+            async analyzePage(strokes, options = {}) {
+                options.signal?.throwIfAborted();
+                return call(api.analyze_page, 0, pageRequest(strokes, options, false));
+            },
+            async openPage({ languages, maxCandidates } = {}) {
+                if (maxCandidates !== undefined && !(Number.isInteger(maxCandidates) && maxCandidates >= 0)) {
+                    throw new TypeError('maxCandidates must be a nonnegative integer');
+                }
+                call(api.page_open, 0, { languages, maxCandidates });
+                const edit = method => async (strokes, options = {}) => {
+                    options.signal?.throwIfAborted();
+                    const { revision } = options;
+                    if (!Number.isSafeInteger(revision) || revision < 1) {
+                        throw new TypeError('revision must be a positive integer');
+                    }
+                    const reply = call(method, 0, { revision, ...pageRequest(strokes, options, true) });
+                    options.signal?.throwIfAborted();
+                    return reply;
+                };
+                return { preview: edit(api.page_preview), update: edit(api.page_update) };
+            },
+        }),
         get memoryBytes() { return api.memory.buffer.byteLength; },
     };
+}
+
+function strokeIds(ids, count) {
+    if (!Array.isArray(ids) || ids.length !== count ||
+        ids.some(id => !Number.isSafeInteger(id) || id < 0)) {
+        throw new TypeError('expected one nonnegative integer ID per stroke');
+    }
+    return ids;
+}
+
+function pageRequest(strokes, { ids, ruling, overrides = [] }, idsRequired) {
+    const flat = flatten(strokes);
+    const request = { flat: { ...channels(flat), offsets: flat.offsets } };
+    if (ids !== undefined || idsRequired) request.ids = strokeIds(ids, strokes.length);
+    if (ruling != null) {
+        const { origin, slope, spacing } = ruling;
+        if (!Array.isArray(origin) || origin.length !== 2 ||
+            ![...origin, slope, spacing].every(Number.isFinite)) {
+            throw new TypeError('ruling needs a finite origin [x, y], slope and spacing');
+        }
+        request.ruling = { origin, slope, spacing };
+    }
+    if (!Array.isArray(overrides)) throw new TypeError('overrides must be an array');
+    request.overrides = overrides;
+    return request;
 }
 
 /** Schedule a preview after quiet or at the deadline, whichever comes first. */
