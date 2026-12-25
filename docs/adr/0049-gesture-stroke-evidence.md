@@ -1,8 +1,9 @@
 # 0049 · Stroke evidence for text-only gesture comparison
 
-- Status: proposed
+- Status: accepted (2026-12-25, maintainer decision)
 - Date: 2026-12-25
 - Task: [M5.3 follow-up · #319](https://github.com/InkCommons/inkcommons-recognition/issues/319)
+- Implementation: [#380](https://github.com/InkCommons/inkcommons-recognition/pull/380) (on main)
 
 ## Context
 
