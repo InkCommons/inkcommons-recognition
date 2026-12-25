@@ -21,7 +21,7 @@ const PLUCOLL_CREDIT = "PluColl, L. Schomaker et al., NICI/HP 1994, Zenodo 78942
 # corpus drawn with it.
 const ENGINE_LIMITS = Dict(
     "a250a51c3d2514a5a795ee46d71414568ce1aa97" =>
-        "the ink engine commit predates the InkCommons Cursive word-gap fix (InkCommons Cursive issues 56 and 57, commit ef369fc): " *
+        "the ink engine commit predates the word-gap fix of InkCommons Cursive (issues 56 and 57, commit ef369fc): " *
         "in four hands (anglaise, manuscript, anglaise-1900, connected) the ink of some words can " *
         "touch or overlap the next word. The word truth stays exact;")
 
