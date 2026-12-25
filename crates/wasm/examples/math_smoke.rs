@@ -4,7 +4,7 @@ use inkcommons_recognizer::math_parse::Rescoring;
 use inkcommons_recognizer::math_prior::LatexPrior;
 use inkcommons_recognizer::page::{
     recognize_math_page, recognize_math_page_rescored, recognize_math_region,
-    recognize_math_region_rescored, PageOptions,
+    recognize_math_region_rescored, recognize_math_system, PageOptions,
 };
 use inkcommons_recognizer::stroke_graph::{pair_labels, CONTEXT_FEATURES, PAIR_FEATURES};
 use inkcommons_recognizer::symbol_mlp::{StrokeModel, SymbolMlp, SYMBOL_MLP_ARCHITECTURE};
@@ -115,6 +115,32 @@ fn main() {
         Some(&rescoring),
     )
     .unwrap();
+    // A sharp brace and two rows of bars (ADR 0050): the system reader's
+    // reply, or one formula when the seeded model reads no equations.
+    let mut braced: Vec<Vec<[f32; 2]>> = vec![vec![
+        [15., 0.],
+        [7., 10.],
+        [7., 56.],
+        [0., 75.],
+        [7., 94.],
+        [7., 140.],
+        [15., 150.],
+    ]];
+    for y in [20., 95.] {
+        for x in [24., 48., 72., 96.] {
+            braced.push(vec![[x, y], [x, y + 30.]]);
+        }
+    }
+    let braced_ink = Ink {
+        strokes: braced.iter().map(|s| stroke(s)).collect(),
+    };
+    let braced_all: Vec<u32> = (0..braced_ink.strokes.len() as u32).collect();
+    let braced_reply = match recognize_math_system(&stroke_model, &braced_ink, &id, None) {
+        Some(system) => json!(system),
+        None => {
+            json!(recognize_math_region(&stroke_model, &braced_ink, &braced_all, &id, 5).unwrap())
+        }
+    };
     let page_one = page_result(1);
     assert_eq!(page_one.layout.math.len(), 1);
     println!(
@@ -126,6 +152,7 @@ fn main() {
             "page": page, "pageOne": page_one, "pageFive": page_result(5),
             "prior": prior.to_text(), "priorWeight": prior_weight,
             "fivePrior": five_prior, "pagePrior": page_prior,
+            "braced": braced, "bracedReply": braced_reply,
         })
     );
 }

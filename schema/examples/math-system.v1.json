@@ -1,0 +1,167 @@
+{
+  "brace": 0,
+  "kind": "math-system",
+  "latex": "\\begin{cases} x = 1 \\\\ y = 2 \\end{cases}",
+  "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\"><mrow><mo stretchy=\"true\">{</mo><mtable><mtr data-row=\"0\"><mtd><mrow><mi data-symbol=\"0\">x</mi><mo data-symbol=\"1\">=</mo><mn data-symbol=\"2\">1</mn></mrow></mtd></mtr><mtr data-row=\"1\"><mtd><mrow><mi data-symbol=\"0\">y</mi><mo data-symbol=\"1\">=</mo><mn data-symbol=\"2\">2</mn></mrow></mtd></mtr></mtable></mrow></math>",
+  "model": {
+    "id": "inkcommons-math-stroke-model",
+    "version": "m8.16"
+  },
+  "partial": false,
+  "rows": [
+    {
+      "result": {
+        "candidates": [
+          {
+            "latex": "x = 1",
+            "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\"><mi data-symbol=\"0\">x</mi><mo data-symbol=\"1\">=</mo><mn data-symbol=\"2\">1</mn></math>",
+            "relations": [
+              {
+                "child": 1,
+                "parent": 0,
+                "relation": "Right"
+              },
+              {
+                "child": 2,
+                "parent": 1,
+                "relation": "Right"
+              }
+            ],
+            "score": 0.8,
+            "symbols": [
+              {
+                "alternatives": [],
+                "ink": [
+                  {
+                    "end": 2,
+                    "start": 0,
+                    "stroke": 0
+                  }
+                ],
+                "label": "x",
+                "score": 0.9
+              },
+              {
+                "alternatives": [],
+                "ink": [
+                  {
+                    "end": 2,
+                    "start": 0,
+                    "stroke": 1
+                  }
+                ],
+                "label": "=",
+                "score": 0.9
+              },
+              {
+                "alternatives": [],
+                "ink": [
+                  {
+                    "end": 2,
+                    "start": 0,
+                    "stroke": 2
+                  }
+                ],
+                "label": "1",
+                "score": 0.9
+              }
+            ],
+            "unassigned": []
+          }
+        ],
+        "kind": "math",
+        "model": {
+          "id": "inkcommons-math-stroke-model",
+          "version": "m8.16"
+        },
+        "partial": false,
+        "version": 1,
+        "vocabulary": "inkcommons-math/1"
+      },
+      "strokes": [
+        1,
+        2,
+        3,
+        4
+      ]
+    },
+    {
+      "result": {
+        "candidates": [
+          {
+            "latex": "y = 2",
+            "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\"><mi data-symbol=\"0\">y</mi><mo data-symbol=\"1\">=</mo><mn data-symbol=\"2\">2</mn></math>",
+            "relations": [
+              {
+                "child": 1,
+                "parent": 0,
+                "relation": "Right"
+              },
+              {
+                "child": 2,
+                "parent": 1,
+                "relation": "Right"
+              }
+            ],
+            "score": 0.8,
+            "symbols": [
+              {
+                "alternatives": [],
+                "ink": [
+                  {
+                    "end": 2,
+                    "start": 0,
+                    "stroke": 0
+                  }
+                ],
+                "label": "y",
+                "score": 0.9
+              },
+              {
+                "alternatives": [],
+                "ink": [
+                  {
+                    "end": 2,
+                    "start": 0,
+                    "stroke": 1
+                  }
+                ],
+                "label": "=",
+                "score": 0.9
+              },
+              {
+                "alternatives": [],
+                "ink": [
+                  {
+                    "end": 2,
+                    "start": 0,
+                    "stroke": 2
+                  }
+                ],
+                "label": "2",
+                "score": 0.9
+              }
+            ],
+            "unassigned": []
+          }
+        ],
+        "kind": "math",
+        "model": {
+          "id": "inkcommons-math-stroke-model",
+          "version": "m8.16"
+        },
+        "partial": false,
+        "version": 1,
+        "vocabulary": "inkcommons-math/1"
+      },
+      "strokes": [
+        5,
+        6,
+        7,
+        8
+      ]
+    }
+  ],
+  "version": 1,
+  "vocabulary": "inkcommons-math/1"
+}
