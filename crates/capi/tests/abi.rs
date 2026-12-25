@@ -458,3 +458,92 @@ fn gesture_alignment_equals_direct_rust_calls() {
     // SAFETY: released once.
     unsafe { inkcommons_engine_free(engine) };
 }
+
+#[test]
+fn style_profile_equals_the_direct_build() {
+    use inkcommons_cursive::{export_inkml, layout_french_hand, FrenchHand, FrenchStyle};
+    use inkcommons_graphometry::align::{align, Thresholds};
+    use inkcommons_graphometry::profile::{build, InputCounts, Options, Role, Sample, SampleMeta};
+    let files = Files::new("style");
+    let mut request = files.load_request();
+    request.as_object_mut().unwrap().remove("math");
+    let (code, summary, engine) = load(&request);
+    assert_eq!(code, OK, "{summary}");
+    let model = CtcRecognizer::from_bytes(
+        &files.read("model.safetensors"),
+        &files.read("model.alphabet.txt"),
+    )
+    .unwrap();
+    let hand = FrenchHand::Ecole;
+    let texts = ["aé", "éa a", "a é"];
+    let mut docs = Vec::new();
+    let mut inks = Vec::new();
+    for (i, text) in texts.iter().enumerate() {
+        let p =
+            layout_french_hand(text, i as u64, &hand.pen(), &FrenchStyle::default(), hand).unwrap();
+        let xml = export_inkml(text, &p, hand.name(), i as u64, "fr").unwrap();
+        inks.push(inkcommons_inkml::read(&xml).unwrap().ink);
+        docs.push(xml);
+    }
+    let letters: Vec<_> = inks
+        .iter()
+        .zip(texts)
+        .map(|(ink, t)| {
+            align(&model, ink, t, Thresholds::default())
+                .ok()
+                .map(|a| a.letters)
+        })
+        .collect();
+    let samples: Vec<Sample<'_>> = (0..texts.len())
+        .map(|i| Sample {
+            ink: &inks[i],
+            text: Some(texts[i]),
+            letters: letters[i].as_deref(),
+            role: Role::Training,
+            meta: SampleMeta {
+                language: Some("fr".into()),
+                ..SampleMeta::default()
+            },
+        })
+        .collect();
+    let counts = InputCounts {
+        files: 3,
+        forced_alignment: letters.iter().any(Option::is_some),
+        ..InputCounts::default()
+    };
+    let opts = Options {
+        created: "2026-12".into(),
+        ..Options::default()
+    };
+    let expected = build(&samples, &counts, &opts);
+    let request = json!({
+        "version": 1, "created": "2026-12",
+        "samples": docs.iter().zip(texts).map(|(xml, t)| json!({"ink": {"inkml": xml}, "text": t, "language": "fr"})).collect::<Vec<_>>(),
+    });
+    let (code, reply) = invoke(inkcommons_style_profile, engine, &request);
+    assert_eq!(code, OK, "{reply}");
+    assert_eq!(reply["profile"], expected);
+    assert_eq!(reply["profile"]["privacy"]["classification"], "personal");
+    let aligned: u64 = reply["alignment"]
+        .as_object()
+        .unwrap()
+        .values()
+        .map(|v| v.as_u64().unwrap())
+        .sum();
+    assert_eq!(aligned, 3);
+    // A profile needs the text model; refusals carry a status.
+    assert_eq!(
+        invoke(inkcommons_style_profile, null(), &request).0,
+        INVALID_REQUEST
+    );
+    for (key, value) in [("created", json!("26-12")), ("samples", json!([]))] {
+        let mut bad = request.clone();
+        bad[key] = value;
+        assert_eq!(
+            invoke(inkcommons_style_profile, engine, &bad).0,
+            INVALID_REQUEST
+        );
+    }
+    // SAFETY: released once.
+    unsafe { inkcommons_engine_free(engine) };
+}

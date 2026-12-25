@@ -7,11 +7,12 @@
 
 mod engine;
 mod gesture;
+mod graphometry;
 mod ink;
 mod synthesis;
 
 pub use engine::{Engine, MAX_MATH_CANDIDATES, REQUEST_VERSION};
-pub use synthesis::{lines, ENGINE_MAX, LINE_PAUSE_MS, LINE_SPACING, LINE_WIDTH};
+pub use synthesis::{lines, ENGINE_MAX, LINE_PAUSE_MS, LINE_SPACING, LINE_WIDTH, PROFILE_HAND};
 
 /// The reply of [`inkcommons_synthesize`] for a JSON request, without the C
 /// boundary: the native reference of host parity tests.
@@ -25,6 +26,21 @@ pub fn synthesize_json(request: &[u8]) -> Result<Vec<u8>, String> {
 pub fn compare_gesture_json(engine: Option<&Engine>, request: &[u8]) -> Result<Vec<u8>, String> {
     engine::parse(request)
         .and_then(|r| gesture::compare_gesture(engine, r))
+        .map_err(|f| f.message())
+}
+/// The reply of [`inkcommons_style_profile`] for a JSON request, without
+/// the C boundary.
+pub fn style_profile_json(engine: Option<&Engine>, request: &[u8]) -> Result<Vec<u8>, String> {
+    engine::parse(request)
+        .and_then(|r| graphometry::build(engine, r))
+        .map_err(|f| f.message())
+}
+
+/// The reply of [`inkcommons_style_population`] for a JSON request, without
+/// the C boundary.
+pub fn style_population_json(request: &[u8]) -> Result<Vec<u8>, String> {
+    engine::parse(request)
+        .and_then(graphometry::pool)
         .map_err(|f| f.message())
 }
 use engine::{Failure, LoadRequest, MathRequest, PageRequest, TextRequest};
@@ -250,6 +266,45 @@ pub unsafe extern "C" fn inkcommons_compare_gesture(
     unsafe {
         call(request, request_len, reply, reply_len, |bytes| {
             gesture::compare_gesture(engine, engine::parse(bytes)?)
+        })
+    }
+}
+
+/// # Safety
+/// See inkcommons.h. `engine` is null or a live engine; a profile needs its
+/// text model.
+#[no_mangle]
+pub unsafe extern "C" fn inkcommons_style_profile(
+    engine: *const InkcommonsEngine,
+    request: *const u8,
+    request_len: usize,
+    reply: *mut *mut u8,
+    reply_len: *mut usize,
+) -> i32 {
+    // SAFETY: null or a live engine from inkcommons_engine_load.
+    let engine = unsafe { engine.as_ref() }.map(|e| &e.0);
+    // SAFETY: forwarded caller guarantees.
+    unsafe {
+        call(request, request_len, reply, reply_len, |bytes| {
+            graphometry::build(engine, engine::parse(bytes)?)
+        })
+    }
+}
+
+/// # Safety
+/// See inkcommons.h. `engine` is not used and may be null.
+#[no_mangle]
+pub unsafe extern "C" fn inkcommons_style_population(
+    _engine: *const InkcommonsEngine,
+    request: *const u8,
+    request_len: usize,
+    reply: *mut *mut u8,
+    reply_len: *mut usize,
+) -> i32 {
+    // SAFETY: forwarded caller guarantees.
+    unsafe {
+        call(request, request_len, reply, reply_len, |bytes| {
+            graphometry::pool(engine::parse(bytes)?)
         })
     }
 }

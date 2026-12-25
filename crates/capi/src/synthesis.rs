@@ -5,9 +5,17 @@
 //! index`, the lines are stacked downwards, and the whole page is exported
 //! once with the engine's own InkML writer, so every letter keeps its truth
 //! span and the hand's stroke order.
+//!
+//! In place of a hand, a style profile (ADR 0043, 0048) drives the engine
+//! through `inkcommons_graphometry::engine::fit`, as the style preview does.
 use crate::engine::Failure;
 use inkcommons_cursive::{export_inkml, layout_french_hand, FrenchHand, FrenchStyle, PenPoint};
+use inkcommons_graphometry::engine::{central, fit, Fitted};
 use serde::Deserialize;
+use serde_json::Value;
+
+/// The `hand` annotation of ink written from a style profile.
+pub const PROFILE_HAND: &str = "style-profile";
 
 /// Characters per laid-out line by default: about one line of a page.
 pub const LINE_WIDTH: usize = 60;
@@ -27,14 +35,42 @@ pub struct SynthesisRequest {
     version: u32,
     text: String,
     /// Engine name of the hand, such as `ecole` (`FrenchHand::name`).
-    hand: String,
+    hand: Option<String>,
+    /// A style profile v1, in place of `hand`.
+    profile: Option<Value>,
     seed: u64,
     /// BCP 47 tag of the `language` annotation (default `fr`).
     language: Option<String>,
     /// Characters per line (default 60, at most 128).
     line_width: Option<usize>,
-    /// Line pitch in x-heights (default 4, from 1.5 to 12).
+    /// Line pitch in x-heights (default 4, or the profile's line spacing;
+    /// from 1.5 to 12).
     line_spacing: Option<f64>,
+}
+
+/// What writes the lines: a hand of the engine, or a fitted profile.
+enum Writer {
+    Hand(FrenchHand),
+    Profile(Box<Fitted>),
+}
+
+impl Writer {
+    fn write(&self, line: &str, seed: u64) -> Result<Vec<PenPoint>, String> {
+        match self {
+            Self::Hand(hand) => {
+                layout_french_hand(line, seed, &hand.pen(), &FrenchStyle::default(), *hand)
+            }
+            Self::Profile(fitted) => fitted.write(line, seed),
+        }
+        .map_err(|e| format!("{e:?}"))
+    }
+
+    fn name(&self) -> &'static str {
+        match self {
+            Self::Hand(hand) => hand.name(),
+            Self::Profile(_) => PROFILE_HAND,
+        }
+    }
 }
 
 /// The text as page lines: explicit newlines kept, each line wrapped at word
@@ -105,8 +141,24 @@ fn x_height(points: &[PenPoint]) -> Option<f64> {
 /// and the page lines.
 pub fn synthesize(r: SynthesisRequest) -> Result<Vec<u8>, Failure> {
     let request = |m: String| Failure::Request(m);
-    let hand = FrenchHand::from_name(&r.hand)
-        .ok_or_else(|| request(format!("unknown hand {:?}", r.hand)))?;
+    let (writer, profile_spacing) = match (&r.hand, &r.profile) {
+        (Some(name), None) => (
+            Writer::Hand(
+                FrenchHand::from_name(name)
+                    .ok_or_else(|| request(format!("unknown hand {name:?}")))?,
+            ),
+            None,
+        ),
+        (None, Some(p)) => {
+            if p["format"] != "inkcommons-style-profile" || p["version"] != 1 {
+                return Err(request("profile is not a version 1 style profile".into()));
+            }
+            let spacing = central(&p["layout"]["line"]["spacing"])
+                .filter(|s| s.is_finite() && (1.5..=12.0).contains(s));
+            (Writer::Profile(Box::new(fit(p))), spacing)
+        }
+        _ => return Err(request("expected exactly one of hand and profile".into())),
+    };
     if r.text.chars().count() > MAX_TEXT {
         return Err(request(format!("text longer than {MAX_TEXT} characters")));
     }
@@ -116,22 +168,21 @@ pub fn synthesize(r: SynthesisRequest) -> Result<Vec<u8>, Failure> {
             "lineWidth must be between 1 and {ENGINE_MAX}"
         )));
     }
-    let spacing = r.line_spacing.unwrap_or(LINE_SPACING);
+    let spacing = r.line_spacing.or(profile_spacing).unwrap_or(LINE_SPACING);
     if !(spacing.is_finite() && (1.5..=12.0).contains(&spacing)) {
         return Err(request("lineSpacing must be between 1.5 and 12".into()));
     }
     let language = r.language.as_deref().unwrap_or("fr");
     let lines = lines(&r.text, width);
-    let (pen, style) = (hand.pen(), FrenchStyle::default());
     let mut parts = Vec::new();
     for (i, line) in lines.iter().enumerate() {
         if line.is_empty() {
             continue;
         }
         let seed = r.seed.wrapping_add(i as u64);
-        let points = layout_french_hand(line, seed, &pen, &style, hand).map_err(|e| {
-            Failure::Failed(format!("the engine cannot write line {}: {e:?}", i + 1))
-        })?;
+        let points = writer
+            .write(line, seed)
+            .map_err(|e| Failure::Failed(format!("the engine cannot write line {}: {e}", i + 1)))?;
         parts.push((i, points));
     }
     if parts.is_empty() {
@@ -165,7 +216,7 @@ pub fn synthesize(r: SynthesisRequest) -> Result<Vec<u8>, Failure> {
         clock += LINE_PAUSE_MS;
     }
     let truth = lines.join("\n");
-    let inkml = export_inkml(&truth, &points, hand.name(), r.seed, language)
+    let inkml = export_inkml(&truth, &points, writer.name(), r.seed, language)
         .map_err(|e| Failure::Failed(format!("cannot export the ink: {e:?}")))?;
     serde_json::to_vec(&serde_json::json!({
         "version": crate::REQUEST_VERSION,

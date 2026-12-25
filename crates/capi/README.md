@@ -29,8 +29,10 @@ threads may share it.
 | `inkcommons_recognize_text` | `{version, ink, language, maxCandidates, markOrder, outputType, greedy, beamWidth, lmOrder, lmWeight, wordBonus, charBonus}` | [Recognition result v1](../../docs/spec/recognition-result.md) |
 | `inkcommons_recognize_math` | `{version, ink, maxCandidates, prior}` | [Maths result v1](../../docs/spec/math-result.md) |
 | `inkcommons_analyze_page` | `{version, ink, ruling}` | Page layout: `{lines, drawings, math, unresolved, overflow}` |
-| `inkcommons_synthesize` | `{version, text, hand, seed, language, lineWidth, lineSpacing}` | `{version, inkml, lines}`: synthetic ink as one [InkML profile v1](../../docs/spec/inkml-profile.md) document |
+| `inkcommons_synthesize` | `{version, text, hand or profile, seed, language, lineWidth, lineSpacing}` | `{version, inkml, lines}`: synthetic ink as one [InkML profile v1](../../docs/spec/inkml-profile.md) document |
 | `inkcommons_compare_gesture` | `{version, ink, text, hand, seed, spans, settings}` | [Gesture report v4](../../docs/spec/gesture-report.md) |
+| `inkcommons_style_profile` | `{version, samples, created, seed, bootstrap, files}` | `{version, profile, alignment}`: an individual [style profile v1](../../schema/style-profile.v1.json) |
+| `inkcommons_style_population` | `{version, profiles, created, compare}` | `{version, population, writers, export, comparisons}` |
 
 `ink` is either `{"flat": {x, y, t, pressure, offsets}}` (the flat channels
 of the WebAssembly wrapper: `offsets` starts at 0 and ends at the point
@@ -99,6 +101,41 @@ writes the controlled perturbations of its tests as InkML:
 cargo run -p inkcommons-gesture --example perturbations -- target/perturbations
 cargo run -p inkcommons-gesture --features serde --example gesture -- \
   target/perturbations/t-reversed-bar.inkml ecole truth
+```
+
+## Style profiles
+
+The style profiles of `crates/graphometry`
+([ADR 0043](../../docs/adr/0043-graphometry.md)) pass through as JSON, so
+the measures, the population rules and the fit stay in that crate
+([ADR 0048](../../docs/adr/0048-style-profiles-in-the-c-interface.md)).
+Both functions were added to ABI version 1 after the first ones.
+
+- `inkcommons_style_profile` builds one writer's individual profile.
+  `samples` is 1 to 10 000 lines `{ink, text, language}`; each line is
+  aligned to its text with `align::align` and the engine's text model
+  (which must be loaded), then measured by `profile::build`. `created` is
+  the month `YYYY-MM`; `seed` (1) and `bootstrap` (200) are those of the
+  profile options, `files` the input count (the sample count by default).
+  `alignment` counts the outcomes: `ctc`, `stroke-gaps`, `failed`,
+  `low_confidence`. The profile is personal data: hosts keep it local.
+- `inkcommons_style_population` pools individual profiles with
+  `population::pool` (no engine). `writers` counts the writers per
+  element. `export` is the publishable aggregate, or null below 5 writers;
+  elements with fewer writers keep only their status. Each profile of
+  `compare` gets, per measure path, `{value, z, percentile}` against the
+  pooled writers (`z` is null when the spread is zero).
+- `inkcommons_synthesize` takes `profile` (an individual or population
+  profile v1) in place of `hand`: lines are written by the fit of
+  `graphometry::engine`, with the profile's line spacing when it has one.
+  The InkML hand annotation is `style-profile`.
+
+The `style` example is the native reference of host parity tests:
+
+```sh
+cargo run --release -p inkcommons-capi --example style -- profile MODEL_DIR 2026-12 a.inkml b.inkml
+cargo run --release -p inkcommons-capi --example style -- population 2026-12 p1.json p2.json --compare p6.json
+cargo run --release -p inkcommons-capi --example style -- synthesize p1.json 7 "bonjour"
 ```
 
 ## Model files
