@@ -462,7 +462,9 @@ each with its own tests and a synthetic round trip:
    and spread, size drift down the page, baseline bow, word baseline
    offsets, size change along the line). A page drawn from a population
    takes each value from the between-writer distribution, not the mean
-   writer. Values not measured are neutral defaults, named as such. The
+   writer. Values not measured are neutral defaults, named as such.
+   Measured line-scale values are applied net of the engine lines' own
+   jitter (spreads in quadrature, levels as a difference). The
    inkinbox preview uses it; in `crates/synth` it is opt-in
    (`inksynth images --page-layout POPULATION.json`) until a
    pre-registered M2.x evaluation adopts it. Letter spacing per context and
