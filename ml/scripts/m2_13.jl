@@ -6,6 +6,7 @@
 #       SPECIAL SPECIAL29 PLUCOLL SESSIONS NLUK.txt TEXTS.toml CONTROL DOCS \
 #       START_DIR START_SHA_PREFIX OUT SEED ARM [--epochs 6] [--blas 1] [--dry-run | --check]
 #   julia -t1,0 --project=ml ml/scripts/m2_13.jl doclines DOCUMENTS NLUK.txt TEXTS.toml OUT [--dropped FILE]
+#   julia -t1,0 --project=ml ml/scripts/m2_13.jl docview DOCUMENTS valid|test TEXTS.toml OUT [--dropped FILE]
 #
 # `train`: the first eleven paths are the M2.11 inputs (ml/scripts/m2_11.jl).
 # PLUCOLL and SESSIONS need their training ink only: the validation ink is
@@ -407,6 +408,126 @@ function m2_13(synth, robust28, robust29, numeric, numeric29, special, special29
     return dir
 end
 
+# ------------------------------------------------------------ document views --
+# `docview`: one split of an `inksynth documents` corpus as a v1 line corpus
+# that `inkrec batch` reads with the rule's [decoder] (amendment 1): valid,
+# the secondary signal, and test, read once. The truth comes from each
+# document's DocumentTruth v1 (SPLIT/<id>.truth.json, checked against the
+# index), as `inksynth documents --render` uses it: a line's ink is the
+# page strokes of its words and of the crossings-out and underlines on it,
+# in page order, and its reading is its text without the crossed-out
+# words. Lines with an empty reading are left out and counted.
+const DOC_VIEW_FORMAT = "inkcommons-m213-docview"
+
+"The reading of line `i` (from 0) of a DocumentTruth v1: its text without the words a crossing-out targets."
+function truth_reading(truth, i)
+    struck = Set(t[2] for d in truth["drawings"] if d["kind"] == "crossing-out" for t in d["targets"] if t[1] == i)
+    words = split(truth["lines"][i+1]["text"], ' ')
+    return join([w for (k, w) in enumerate(words) if !((k - 1) in struck)], ' ')
+end
+
+"Page stroke indices (from 0) of line `i`: its words', and the crossings-out and underlines on it, sorted."
+function truth_line_strokes(truth, i)
+    strokes = Int[s for w in truth["lines"][i+1]["words"] for s in w]
+    for d in truth["drawings"]
+        d["kind"] in ("crossing-out", "underline") && any(t -> t[1] == i, d["targets"]) && append!(strokes, d["strokes"])
+    end
+    return sort!(strokes)
+end
+
+xml_escape(s) = replace(s, '&' => "&amp;", '<' => "&lt;", '>' => "&gt;")
+
+"A line InkML: the page's trace format, a profile (truth, hand, language) and the selected page traces."
+function line_inkml(context, traces, strokes, reading, hand, language)
+    io = IOBuffer()
+    println(io, """<?xml version="1.0" encoding="UTF-8"?>\n<ink xmlns="http://www.w3.org/2003/InkML">""")
+    println(io, "  ", context)
+    println(io, """  <annotation type="truth">$(xml_escape(reading))</annotation>""")
+    println(io, """  <annotation type="hand">$(xml_escape(hand))</annotation>""")
+    println(io, """  <annotation type="language">$(xml_escape(language))</annotation>""")
+    println(io, """  <annotation type="inkcommons-profile" encoding="application/json">{"version":1,"traceIds":[],"truthSpans":[],"recognition":null}</annotation>""")
+    for s in strokes
+        println(io, "  ", traces[s+1])
+    end
+    print(io, "</ink>\n")
+    return String(take!(io))
+end
+
+function docview(documents, split, texts, out; dropped = nothing)
+    split in ("valid", "test") || error("docview reads valid or test")
+    split == "test" && !isnothing(dropped) && error("the filter never reads the test split: no --dropped")
+    split == "valid" && isnothing(dropped) && error("valid needs --dropped (the filter's dropped-valid.txt)")
+    m = JSON.parsefile(joinpath(documents, "manifest.json"))
+    m["kind"] == "documents" || error("$documents is not an inksynth documents corpus")
+    index = joinpath(documents, split, "index.jsonl")
+    index_sha256 = digest(index)
+    index_sha256 == m["splits"][split]["index_sha256"] || error("$documents: $split index differs from its manifest")
+    drop = isnothing(dropped) ? Set{String}() : Set(filter(!isempty, strip.(readlines(dropped))))
+    ispath(out) && error("$out exists")
+    counts = Dict{String,Int}("lines" => 0, "filter_dropped" => 0, "empty" => 0)
+    groups = Dict{String,Vector{String}}()
+    hands = Dict{String,String}()
+    seen = Set{String}()
+    n = 0
+    for line in eachline(index)
+        doc = JSON.parse(line)
+        id = doc["id"]
+        startswith(id, split * "-") || error("a document of another split in the $split index: $id")
+        for (key, sha) in (("truth", "truth_sha256"), ("inkml", "inkml_sha256"))
+            digest(joinpath(documents, doc[key])) == doc[sha] || error("$(doc[key]) differs from its index")
+        end
+        truth = JSON.parsefile(joinpath(documents, doc["truth"]))
+        truth["version"] == 1 && truth["id"] == id && truth["split"] == split ||
+            error("$(doc["truth"]): not the DocumentTruth v1 of $id")
+        xml = read(joinpath(documents, doc["inkml"]), String)
+        context = match(r"<context>.*?</context>"s, xml)
+        isnothing(context) && error("$(doc["inkml"]): no trace format")
+        traces = [t.match for t in eachmatch(r"<trace\b[^>]*>[^<]*</trace>", xml)]
+        language, hand = truth["language"], doc["hand"]
+        language in ("fr", "en") || error("$id: language $language")
+        get!(hands, hand, split)
+        for i in 0:length(truth["lines"])-1
+            counts["lines"] += 1
+            lid = string(id, "-", lpad(i, 2, '0'))
+            push!(seen, lid)
+            if lid in drop
+                counts["filter_dropped"] += 1
+                continue
+            end
+            reading = truth_reading(truth, i)
+            if isempty(reading)
+                counts["empty"] += 1
+                continue
+            end
+            strokes = truth_line_strokes(truth, i)
+            (isempty(strokes) || last(strokes) >= length(traces)) && error("$lid: strokes outside the page")
+            path = "$split/$language/$lid.inkml"
+            mkpath(joinpath(out, split, language))
+            write(joinpath(out, path), line_inkml(context.match, traces, strokes, reading, hand, language))
+            n += 1
+            push!(get!(groups, language, String[]),
+                  JSON.json((; hand, id = n, path, reference_version = 1, unit = "line", writer = doc["writer"])))
+        end
+    end
+    isempty(setdiff(drop, seen)) || error("--dropped lists lines that are not in the $split split")
+    sort(collect(keys(groups))) == ["en", "fr"] || error("$split: expected French and English lines")
+    for (language, rows) in groups
+        open(joinpath(out, split, language, "index.jsonl"), "w") do io
+            foreach(r -> println(io, r), rows)
+        end
+    end
+    info = (; version = 1, format = DOC_VIEW_FORMAT, split,
+            counts = Dict("$split/$l" => length(r) for (l, r) in groups), hands,
+            # The decoder resources bind to the synthetic training register, as for PluColl.
+            texts_sha256 = digest(texts),
+            documents = abspath(documents), documents_manifest_sha256 = digest(joinpath(documents, "manifest.json")),
+            index_sha256, dropped_sha256 = isnothing(dropped) ? nothing : digest(dropped),
+            left_out = counts, lines = n, script_sha256 = digest(@__FILE__))
+    write(joinpath(out, "manifest.json"), JSON.json(info))
+    println("docview $split: $n lines ($(JSON.json(info.counts))); left out $(JSON.json(counts))")
+    return info
+end
+
 function m2_13_main(args)
     isempty(args) && error("usage: see the header of ml/scripts/m2_13.jl")
     cmd, rest = args[1], args[2:end]
@@ -416,7 +537,13 @@ function m2_13_main(args)
                   nothing
         return doclines(rest[1:4]...; dropped)
     end
-    cmd == "train" || error("commands: train, doclines")
+    if cmd == "docview"
+        length(rest) in (4, 6) || error("docview DOCUMENTS valid|test TEXTS.toml OUT [--dropped FILE]")
+        dropped = length(rest) == 6 ? (rest[5] == "--dropped" ? rest[6] : error("unknown option $(rest[5])")) :
+                  nothing
+        return docview(rest[1:4]...; dropped)
+    end
+    cmd == "train" || error("commands: train, doclines, docview")
     length(rest) >= 18 || error("usage: see the header of ml/scripts/m2_13.jl")
     pos, flags = rest[1:18], rest[19:end]
     opts = Dict{Symbol,Any}()
