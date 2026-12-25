@@ -1,6 +1,7 @@
 //! Reproduce the M5.2 smoke report. All inputs are synthetic and in memory.
 mod fixture;
 mod negatives;
+mod rulings;
 use fixture::{Truth, CASES};
 use inkcommons_eval::{metrics::Variant, page::score_groups};
 use inkcommons_recognizer::page::{
@@ -188,11 +189,25 @@ fn main() {
     if env::args_os().nth(1).is_some_and(|p| p == "--negatives") {
         return negatives_report();
     }
+    if env::args_os().nth(1).is_some_and(|p| p == "--rulings") {
+        return rulings_report();
+    }
     let (ink, truth) = fixture::mixed();
     if probing {
         probe("mixed", &ink, PageOptions::default());
         for neg in negatives::all() {
             probe(&neg.name, &neg.ink, PageOptions::default());
+        }
+        for page in rulings::all() {
+            let ruling = Some(page.ruling);
+            let options = PageOptions {
+                ruling,
+                ..Default::default()
+            };
+            probe(page.name, &page.ink, options);
+        }
+        for (k, (ink, _)) in rulings::scales().iter().enumerate() {
+            probe(&format!("sizes {k}"), ink, PageOptions::default());
         }
     } else {
         score("mixed adjacent", &ink, &truth, &adjacent(&ink));
@@ -359,6 +374,41 @@ fn negatives_report() {
             f(n.precision()),
             f(n.recall()),
             f(n.abstention())
+        );
+    }
+}
+
+// Exact line and word grouping on the ruled pages and the pages whose
+// writing size changes (issue #323), with the ruling and without it.
+fn rulings_report() {
+    use rulings::{analyze, grouping, truth};
+    println!("| Pattern | Hand | With ruling | Without ruling | Same result |");
+    println!("| --- | --- | --- | --- | --- |");
+    let yes = |b: bool| if b { "exact" } else { "not exact" };
+    for (k, page) in rulings::all().iter().enumerate() {
+        let want = truth(&page.lines);
+        let ruled = grouping(&analyze(&page.ink, Some(page.ruling)));
+        let unruled = grouping(&analyze(&page.ink, None));
+        let hand = if k < rulings::all().len() / 2 {
+            "anglaise"
+        } else {
+            "connected"
+        };
+        println!(
+            "| {} | {hand} | {} | {} | {} |",
+            page.name,
+            yes(ruled == want),
+            yes(unruled == want),
+            if ruled == unruled { "yes" } else { "no" }
+        );
+    }
+    for (k, (ink, lines)) in rulings::scales().iter().enumerate() {
+        let exact = grouping(&analyze(ink, None)) == truth(lines);
+        println!(
+            "| sizes {} | {} | - | {} | - |",
+            ["1 1 1 1 1", "1 2 1 2 1", "2 1 1 2 2"][k % 3],
+            ["anglaise", "connected"][k / 3],
+            yes(exact)
         );
     }
 }

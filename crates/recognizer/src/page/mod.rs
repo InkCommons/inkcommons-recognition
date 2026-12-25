@@ -149,15 +149,19 @@ fn regions(ink: &Ink, g: &Graph, page: &mut PageLayout) -> Vec<Kind> {
         .iter()
         .enumerate()
         .map(|(i, &a)| {
+            // The height limit of bodies follows the writing size of the row
+            // (#323). Contours, bars and marks, which belong to drawings, maths
+            // and accents of any size, keep the page height.
+            let (h, page_h) = (g.local[i], g.height);
             if ink.strokes[i].points.is_empty() {
                 return Kind::Other;
             }
-            if a.h() > 1.6 * h && a.w() > 1.6 * h && a.chord < 0.15 * a.w().max(a.h()) {
+            if a.h() > 1.6 * page_h && a.w() > 1.6 * page_h && a.chord < 0.15 * a.w().max(a.h()) {
                 page.drawings.push(vec![i as u32]);
                 Kind::Other
-            } else if a.flat() && a.w() > 0.85 * h {
+            } else if a.flat() && a.w() > 0.85 * page_h {
                 Kind::Bar
-            } else if a.h() < 0.36 * h && a.w() <= 0.85 * h && a.length <= 1.2 * h {
+            } else if a.h() < 0.36 * page_h && a.w() <= 0.85 * page_h && a.length <= 1.2 * page_h {
                 Kind::Mark
             } else if a.h() == 0. || a.h() > 2.7 * h || a.flat() {
                 Kind::Other
@@ -213,7 +217,13 @@ fn regions(ink: &Ink, g: &Graph, page: &mut PageLayout) -> Vec<Kind> {
 // Merge strong edges first. The full spread of each refitted band limits
 // transitive joins through a descender between two otherwise distinct rows.
 fn lines(g: &Graph, kinds: &[Kind], ruling: Option<Ruling>) -> Vec<Vec<usize>> {
-    let h = g.height;
+    // Distances are in the smaller writing size of the two strokes (#323).
+    let size = |i: usize, j: usize| g.local[i].min(g.local[j]);
+    // Band height along the ruled rows: on a turned sheet with its slope
+    // given, a whole line keeps one level (#323).
+    let tilt = ruling.map_or(0., |r| f64::from(r.slope));
+    let tilt = if tilt.abs() <= 0.3 { tilt } else { 0. };
+    let level = |a: Node| a.band() - tilt * a.x();
     let mut edges = Vec::new();
     for (i, &a) in g.nodes.iter().enumerate() {
         if kinds[i] != Kind::Body {
@@ -224,9 +234,13 @@ fn lines(g: &Graph, kinds: &[Kind], ruling: Option<Ruling>) -> Vec<Vec<usize>> {
                 continue;
             }
             let b = g.nodes[j];
+            let h = size(i, j);
             let aligned = ruling.is_some_and(|r| r.aligned(a, b, h));
             let gap = a.gap(b) / h;
-            let residual = (a.band() - b.band()).abs() / h;
+            let mut residual = (a.band() - b.band()).abs() / h;
+            if aligned {
+                residual = residual.min((level(a) - level(b)).abs() / h);
+            }
             let overlap = (a.bottom.min(b.bottom) - a.top.max(b.top)) / a.h().min(b.h());
             if gap > 4.
                 || residual > if aligned { 0.92 } else { 0.72 }
@@ -236,12 +250,14 @@ fn lines(g: &Graph, kinds: &[Kind], ruling: Option<Ruling>) -> Vec<Vec<usize>> {
             }
             let cost = residual + 0.1 * gap - 0.15 * overlap + 0.01 * i.abs_diff(j).min(10) as f64
                 - if aligned { 0.25 } else { 0. };
-            edges.push((cost, i.min(j), i.max(j)));
+            edges.push((cost, i.min(j), i.max(j), aligned));
         }
     }
     edges.sort_unstable_by(|a, b| a.partial_cmp(b).unwrap());
     let mut parent: Vec<_> = (0..g.nodes.len()).collect();
     let mut bounds: Vec<_> = g.nodes.iter().map(|a| (a.band(), a.band())).collect();
+    let mut sizes = g.local.clone();
+    let mut levels: Vec<_> = g.nodes.iter().map(|&a| (level(a), level(a))).collect();
     fn root(parent: &mut [usize], mut i: usize) -> usize {
         while parent[i] != i {
             parent[i] = parent[parent[i]];
@@ -249,16 +265,20 @@ fn lines(g: &Graph, kinds: &[Kind], ruling: Option<Ruling>) -> Vec<Vec<usize>> {
         }
         i
     }
-    for (_, i, j) in edges {
+    for (_, i, j, aligned) in edges {
         let (u, v) = (root(&mut parent, i), root(&mut parent, j));
         if u == v {
             continue;
         }
         let lo = bounds[u].0.min(bounds[v].0);
         let hi = bounds[u].1.max(bounds[v].1);
-        if hi - lo <= 0.95 * h {
+        let h = sizes[u].min(sizes[v]);
+        let (low, high) = (levels[u].0.min(levels[v].0), levels[u].1.max(levels[v].1));
+        if hi - lo <= 0.95 * h || (aligned && high - low <= 0.95 * h) {
             parent[v] = u;
             bounds[u] = (lo, hi);
+            levels[u] = (low, high);
+            sizes[u] = h;
         }
     }
     let mut groups = BTreeMap::<_, Vec<_>>::new();
@@ -283,9 +303,14 @@ fn lines(g: &Graph, kinds: &[Kind], ruling: Option<Ruling>) -> Vec<Vec<usize>> {
 
 fn words(g: &Graph, mut ids: Vec<usize>) -> TextLine {
     let local = median(ids.iter().map(|&i| g.nodes[i].h()).collect()).unwrap();
-    let threshold = 0.25 * local.clamp(0.65 * g.height, 1.25 * g.height);
+    let size = median(ids.iter().map(|&i| g.local[i]).collect()).unwrap();
+    let threshold = 0.25 * local.clamp(0.65 * size, 1.25 * size);
     let script = scripts(g, &ids, local);
     ids.sort_by(|&i, &j| g.nodes[i].left.total_cmp(&g.nodes[j].left));
+    // A turned sheet widens each box along the line by about its height
+    // times the slope, which closes the gaps between words (#323).
+    let slope = slope(g, &ids, local);
+    let widen = |a: Node| 0.5 * slope.abs() * a.h();
     let mut words = Vec::new();
     let mut right = f64::NEG_INFINITY;
     let mut previous = None;
@@ -293,17 +318,34 @@ fn words(g: &Graph, mut ids: Vec<usize>) -> TextLine {
         let a = g.nodes[i];
         // A raised or lowered symbol is a word of its own, so that it is
         // never read as a letter of the word on its baseline.
-        if a.left - right > threshold || previous.is_some_and(|p| p != script(i)) {
+        if a.left + widen(a) - right > threshold || previous.is_some_and(|p| p != script(i)) {
             words.push(Vec::new());
         }
         previous = Some(script(i));
         words.last_mut().unwrap().push(i as u32);
-        right = right.max(a.right);
+        right = right.max(a.right - widen(a));
     }
     TextLine {
         strokes: vec![],
         words,
     }
+}
+
+// Slope of a line from the baselines of its strokes, sorted by `left`: the
+// median over pairs of nearby strokes at least `size` apart, or 0 when the
+// line is within the usual wander of a level sheet.
+fn slope(g: &Graph, ids: &[usize], size: f64) -> f64 {
+    let mut slopes = Vec::new();
+    for (k, &i) in ids.iter().enumerate() {
+        for &j in ids.iter().skip(k + 1).take(8) {
+            let (a, b) = (g.nodes[i], g.nodes[j]);
+            let dx = b.x() - a.x();
+            if dx.abs() >= size {
+                slopes.push((b.baseline - a.baseline) / dx);
+            }
+        }
+    }
+    median(slopes).filter(|s| s.abs() >= 0.03).unwrap_or(0.)
 }
 
 // The baseline under a body: its bottom unless a descender pulls it down.
