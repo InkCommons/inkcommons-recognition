@@ -112,7 +112,7 @@ plucoll_held_out_on_training_host = false
 #   - French and English lines, at most 80 % of either language;
 #   - "docs" (arms D, D-SA, I-D): the lines the filter kept, at least
 #     min_lines (as each M2.12 pool);
-#   - "docs-u" (arm U, ADR 0051 section 3): the same documents unfiltered,
+#   - "docs-u" (arm U, ADR 0051 section 3; not built since amendment 1): the same documents unfiltered,
 #     a superset of docs.
 # The pools' SHA-256, the documents and filter manifests' SHA-256 and the
 # counts are written in the START record and checked by the driver.
@@ -159,6 +159,7 @@ U = "C real words, unfiltered document-line extra share (ADR 0051 section 3: the
 D = "C real words, filtered document-line extra share"
 D-SA = "SA real words, filtered document-line extra share"
 I-D = "from I-SA: SA real words, filtered document-line extra share"
+# Amendment 1 (2026-12-25) drops U: 6 arms x 3 seeds = 18 units run.
 # 7 arms x 3 seeds = 21 training units (3 arms, 9 units without documents).
 # The 18 units of the proposal plus the 3 of U: ADR 0051 (accepted) asks
 # filtered documents to enter training with a control arm on unfiltered
@@ -178,7 +179,7 @@ order = [
 interval = "1 - 0.05 / number of comparisons run"
 # Reported, at the same level, and no condition of [selection]: the filter,
 # D vs U (ADR 0051 section 3).
-reported = ["D vs U (the teacher filter)"]
+reported = ["D vs U (the teacher filter): dropped by amendment 1"]
 
 [statistics]
 draws = 10000
@@ -396,7 +397,30 @@ total_wall_clock = "about 2 h on GEEKR9 and 1 h 15 on VASSIVIERE with documents 
 
 [amendments]
 # Dated amendments after acceptance, each accepted by the maintainer before
-# START. None yet.
+# START.
+#
+# Amendment 1 (2026-12-25, maintainer decision, before any run):
+# - The #388 phase 2 filter has finished: documents-v1 train (3,600
+#   documents, 21,197 lines), 47 lines dropped (dropped-train.txt), 21,150
+#   kept, at least min_lines: the document arms D, D-SA and I-D run.
+# - Arm U is dropped. The filter removes 47 of 21,197 lines (0.2 %), so
+#   the unfiltered-against-filtered control of ADR 0051 section 3 cannot
+#   measure anything: the two pools differ by 0.2 % of their lines. The
+#   useful contrast is C against D, already in [comparisons]. 6 arms x 3
+#   seeds = 18 units; "D vs U" is no longer reported.
+# - The synthetic documents valid lines (447 kept by the filter) are a
+#   secondary signal only, read with [decoder] for base and every
+#   checkpoint and reported beside the dev; no arm is selected or rejected
+#   on them alone, and they enter no condition of [selection].
+# - The documents test split is read at most once, through
+#   eval/readings/synthetic-documents.tsv, at the single test reading.
+[[amendments.list]]
+id = 1
+date = "2026-12-25"
+drops_arms = ["U"]
+documents = "documents-v1 train, 3,600 documents, 21,150 kept lines of 21,197 (47 dropped)"
+secondary = "documents valid lines, [decoder], reported only"
+documents_test_readings = "eval/readings/synthetic-documents.tsv"
 
 [stop]
 # Fail closed on any hash, alphabet, split, sample id, pool, share or count

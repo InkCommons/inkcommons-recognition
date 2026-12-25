@@ -65,7 +65,7 @@ end
 # ml/scripts/m2_11.jl): `v1` holds the control data, `delayed1` the delayed
 # arm's (built only if `delayed`).
 function m29_mix(synth, robust28, robust29, numeric, numeric29, special, special29, real, list, texts,
-                 seed; delayed = true, mode = :strokes)
+                 seed; delayed = true, mode = :strokes, dev_ink = true)
     BLAS.set_num_threads(1)
     threads = Threads.nthreads()
     threads <= 4 || error("use at most four threads")
@@ -103,7 +103,7 @@ function m29_mix(synth, robust28, robust29, numeric, numeric29, special, special
     function build(config, assigned)
         plain = arranger(Dict{Symbol,Dict{Int,Matrix{UInt32}}}(), Dict{Int,Symbol}(), mode)
         load(entries; reorder = plain) = load_samples(entries, config, classes; reorder)
-        ordered, dev, data = adaptation_data(real, config, classes, seed, excluded; reorder = plain)
+        ordered, dev, data = adaptation_data(real, config, classes, seed, excluded; reorder = plain, dev_ink)
         train = load(corpora["tablet"].groups["train"])
         replay = replay_subset(shuffle!(Xoshiro(seed), copy(train)), unit("tablet"),
                                Dict(RETENTION_GRID)["french"])

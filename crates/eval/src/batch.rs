@@ -402,12 +402,16 @@ pub fn run(weights: &Path, corpus: &Path, split: &str, out: &Path, flags: &[&str
 /// Languages of a PluColl corpus written by inkcorpus: NLUK v1 (English, and
 /// Dutch on the test split), its sessions view (M2.11: English train and
 /// valid only, same writers, spellings and upward Y) or the M2.12 views
-/// (English valid and test, `--plucoll-nluk-m212`).
+/// (English valid and test, `--plucoll-nluk-m212`), or the M2.13 views
+/// (English valid and test, `--plucoll-nluk-m213`).
 fn nluk_languages(manifest: &Value, split: &str) -> Result<&'static [&'static str]> {
     let source = &manifest["sources"][0];
     let protocol = source["protocol"]["id"].as_str().unwrap_or_default();
     if source["id"] != "plucoll"
-        || !matches!(protocol, "nluk-v1" | "nluk-v1-sessions" | "nluk-v1-m212")
+        || !matches!(
+            protocol,
+            "nluk-v1" | "nluk-v1-sessions" | "nluk-v1-m212" | "nluk-v1-m213"
+        )
         || manifest["config"]["y_axis"] != "up"
     {
         return Err("expected PluColl NLUK v1 with upward Y".into());
@@ -443,10 +447,9 @@ mod tests {
         );
         assert!(nluk_languages(&manifest("nluk-v1-sessions"), "test").is_err());
         for split in ["valid", "test"] {
-            assert_eq!(
-                nluk_languages(&manifest("nluk-v1-m212"), split).unwrap(),
-                &["en"]
-            );
+            for protocol in ["nluk-v1-m212", "nluk-v1-m213"] {
+                assert_eq!(nluk_languages(&manifest(protocol), split).unwrap(), &["en"]);
+            }
         }
         assert!(nluk_languages(&manifest("other"), "valid").is_err());
         let mut down = manifest("nluk-v1");

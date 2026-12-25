@@ -17,14 +17,18 @@ end
 
 # Check actual labels too. The index hashes bind paths and writers, while
 # the spelling lives inside each InkML file.
-function check_pools(ordered, dev, excluded)
+# `dev_ink = false`: the validation ink was not loaded (M2.13: it stays on the
+# maintainer's machine), so only the adaptation spellings are checked.
+function check_pools(ordered, dev, excluded; dev_ink = true)
     prompts = sort!(collect(excluded); by = w -> bytes2hex(SHA.sha256("1729:$w")))
     Set(s.truth for s in ordered) == Set(prompts[1:70]) &&
-        Set(s.truth for s in dev) == Set(prompts[71:105]) ||
+        (!dev_ink || Set(s.truth for s in dev) == Set(prompts[71:105])) ||
         error("unexpected NLUK adaptation or validation spellings")
 end
 
-function adaptation_data(real, config, classes, seed, excluded; reorder = nothing)
+# `dev_ink = false` keeps the validation split to its pinned index: `dev` is
+# empty and no validation ink is read (M2.13, ml/scripts/m2_13.jl).
+function adaptation_data(real, config, classes, seed, excluded; reorder = nothing, dev_ink = true)
     file = joinpath(real, "manifest.json")
     digest(file) == "2fc12a0cc53e84d23e420e98189da8edf76407abb4e286fc12ba7f61feeecec6" ||
         error("expected frozen NLUK v1 with upward Y")
@@ -34,8 +38,8 @@ function adaptation_data(real, config, classes, seed, excluded; reorder = nothin
         error("unexpected adaptation or validation index")
     load(split) = load_samples(rows[split], config, classes; y_up=true, reorder)
     ordered = balanced_order(load("train"), getfield.(rows["train"], :hand), seed)
-    dev = load("valid")
-    check_pools(ordered, dev, excluded)
+    dev = dev_ink ? load("valid") : Sample[]
+    check_pools(ordered, dev, excluded; dev_ink)
     data = (; real, real_sha256=digest(file), real_indexes=indexes_sha, y_up_real=true)
     return ordered, dev, data
 end

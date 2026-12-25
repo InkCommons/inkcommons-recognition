@@ -227,3 +227,13 @@ with the teacher changes no decision. It only measures the teacher.
   - So do the sampled lines that only the teacher fails.
 - **Default.** Train uses a 10 % audit. A small split, such as valid, may
   be read in full.
+
+## Amendment 2 (2026-12-25, maintainer decision): no unfiltered control in M2.13
+
+For M2.13 ([rule](../../eval/thresholds/m2.13-lines.toml), amendment 1),
+the unfiltered control arm of section 3 is declared non-informative: on
+documents-v1 train the filter drops 47 of 21,197 lines (0.2 %), so the
+filtered and unfiltered pools are nearly the same. The useful contrast is
+the current mix against the filtered document lines (C against D). The
+other conditions of section 3 hold. A later campaign whose filter drops a
+material share of lines keeps the unfiltered control.

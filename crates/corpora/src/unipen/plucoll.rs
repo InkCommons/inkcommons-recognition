@@ -47,6 +47,8 @@ fn select_prompts(set: &mut Set, split: &str) {
         "train" => 0..70,
         "valid" => 70..105,
         "test" => 105..210,
+        // M2.13 test-cross: the training and validation spellings together.
+        "known" => 0..105,
         _ => unreachable!(),
     };
     set.segments = set.segments.drain(ranks).collect();
@@ -271,7 +273,77 @@ fn m212_view(split: &str, session: usize) -> Option<&'static str> {
 /// earlier recording are dropped (see [`fresh_prompts`]); a later session
 /// whose word blocks do not match the list is skipped whole.
 pub fn convert_m212(inputs: &mut Inputs, corpus: &mut Corpus, source: &mut Value) -> Result<()> {
+    let mut protocol = convert_views(inputs, corpus, m212_view)?;
+    // The M2.12 manifest predates the strata: keep it byte for byte.
+    protocol.as_object_mut().unwrap().remove("strata");
+    source["protocol"] = json!({"id":"nluk-v1-m212","list_sha256":NLUK,
+      "prompt_split":"as nluk-v1: SHA-256(1729:word), first 70 train, next 35 valid, last 105 test",
+      "views":"valid: validation writers, training spellings, sessions 1-5; test: test writers, test spellings, sessions 3-5; en; training writers not read"});
+    merge(source, protocol);
+    Ok(())
+}
+
+/// Sessions of a writer split emitted by [`convert_m213`], and the prompts
+/// they keep: the validation writers' 105 test spellings in every session
+/// (valid-new, never emitted by an earlier view), the test writers' 70
+/// training and 35 validation spellings in every session (test-cross,
+/// never emitted: NLUK v1 and the M2.12 test view only kept the test
+/// writers' test spellings).
+fn m213_view(split: &str, _session: usize) -> Option<&'static str> {
+    match split {
+        "valid" => Some("test"),
+        "test" => Some("known"),
+        _ => None,
+    }
+}
+
+/// M2.13 views of NLUK v1 (eval/thresholds/m2.13-lines.toml): `valid/en`
+/// (valid-new), the 7 validation writers writing the 105 test spellings in
+/// sessions 1 to 5, the selection view; `test/en` (test-cross), the 3 test
+/// writers writing the 70 training and 35 validation spellings in sessions
+/// 1 to 5, the decision view. The two views share no spelling. The
+/// manifest lists the training and validation spellings
+/// (`protocol.strata`), so the test can be reported in two strata.
+/// Everything else is as in [`convert_m212`].
+pub fn convert_m213(inputs: &mut Inputs, corpus: &mut Corpus, source: &mut Value) -> Result<()> {
+    let protocol = convert_views(inputs, corpus, m213_view)?;
+    source["protocol"] = json!({"id":"nluk-v1-m213","list_sha256":NLUK,
+      "prompt_split":"as nluk-v1: SHA-256(1729:word), first 70 train, next 35 valid, last 105 test",
+      "views":"valid: validation writers, test spellings, sessions 1-5; test: test writers, training and validation spellings, sessions 1-5; en; training writers not read"});
+    merge(source, protocol);
+    Ok(())
+}
+
+/// Appends the fields of `protocol` after those already in
+/// `source["protocol"]`.
+fn merge(source: &mut Value, protocol: Value) {
+    if let (Some(to), Value::Object(from)) = (source["protocol"].as_object_mut(), protocol) {
+        to.extend(from);
+    }
+}
+
+/// The training and validation spellings of the NLUK list, in prompt-split
+/// order, from a validated session.
+fn spelling_strata(set: &Set) -> Value {
+    let mut labels: Vec<&str> = set
+        .segments
+        .iter()
+        .filter_map(|s| s.truth.as_deref())
+        .collect();
+    labels.sort_by_cached_key(|l| hash(format!("1729:{l}")));
+    json!({"train": labels[..70], "valid": labels[70..105]})
+}
+
+/// Emits the sessions that `view` keeps, from the validation and test
+/// writers, and returns the counts for the manifest's protocol object.
+/// Training writers are skipped without being parsed.
+fn convert_views(
+    inputs: &mut Inputs,
+    corpus: &mut Corpus,
+    view: fn(&str, usize) -> Option<&'static str>,
+) -> Result<Value> {
     let (writers, incomplete) = complete_sessions(inputs)?;
+    let mut strata = Value::Null;
     let mut ink = BTreeSet::new();
     let mut counts = BTreeMap::new();
     // Emitted sessions in emission order, so sample ids map to sessions.
@@ -297,7 +369,10 @@ pub fn convert_m212(inputs: &mut Inputs, corpus: &mut Corpus, source: &mut Value
                 *skipped.entry(split).or_insert(0usize) += 1;
                 continue;
             }
-            let Some(spellings) = m212_view(split, session) else {
+            if strata.is_null() {
+                strata = spelling_strata(set);
+            }
+            let Some(spellings) = view(split, session) else {
                 // Hashed only, so no emitted word repeats it.
                 for s in &set.segments {
                     let (_, strokes) = set.select(&s.range)?;
@@ -321,12 +396,11 @@ pub fn convert_m212(inputs: &mut Inputs, corpus: &mut Corpus, source: &mut Value
             *counts.entry(split).or_insert(0usize) += set.segments.len();
         }
     }
-    source["protocol"] = json!({"id":"nluk-v1-m212","list_sha256":NLUK,"incomplete":incomplete,
-      "prompt_split":"as nluk-v1: SHA-256(1729:word), first 70 train, next 35 valid, last 105 test",
-      "views":"valid: validation writers, training spellings, sessions 1-5; test: test writers, test spellings, sessions 3-5; en; training writers not read",
-      "sessions":sessions,"words":counts,"skipped_sessions":skipped,"repeated_words_dropped":repeated,
-      "session_blocks":blocks});
-    Ok(())
+    Ok(
+        json!({"incomplete":incomplete,"sessions":sessions,"words":counts,
+      "skipped_sessions":skipped,"repeated_words_dropped":repeated,"session_blocks":blocks,
+      "strata":strata}),
+    )
 }
 
 #[cfg(test)]
@@ -430,6 +504,49 @@ mod tests {
         assert_eq!(m212_view("test", 1), None);
         assert_eq!(m212_view("test", 2), Some("test"));
         assert_eq!(m212_view("train", 3), None);
+    }
+
+    #[test]
+    fn m213_views_use_disjoint_unread_spellings() {
+        // Validation writers: the test spellings, every session.
+        for session in 0..5 {
+            assert_eq!(m213_view("valid", session), Some("test"));
+            assert_eq!(m213_view("test", session), Some("known"));
+            assert_eq!(m213_view("train", session), None);
+        }
+        let prompts = |split: &str| {
+            let mut set = Set::default();
+            for i in 0..210 {
+                set.segment(&format!(r#"WORD 0-0 OK "fake{i}""#)).unwrap();
+            }
+            select_prompts(&mut set, split);
+            set.segments
+                .into_iter()
+                .map(|s| s.truth.unwrap())
+                .collect::<BTreeSet<_>>()
+        };
+        let (known, test) = (prompts("known"), prompts("test"));
+        assert_eq!(known.len(), 105);
+        assert!(known.is_disjoint(&test));
+        let mut both = prompts("train");
+        both.extend(prompts("valid"));
+        assert_eq!(known, both);
+        // The strata list the training then validation spellings.
+        let mut set = Set::default();
+        for i in 0..210 {
+            set.segment(&format!(r#"WORD 0-0 OK "fake{i}""#)).unwrap();
+        }
+        let strata = spelling_strata(&set);
+        let listed = |key: &str| {
+            strata[key]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|v| v.as_str().unwrap().to_string())
+                .collect::<BTreeSet<_>>()
+        };
+        assert_eq!(listed("train"), prompts("train"));
+        assert_eq!(listed("valid"), prompts("valid"));
     }
 
     #[test]
