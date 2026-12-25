@@ -12,8 +12,8 @@
 #   pools           the M2.12 control and school pools, with their coherence
 #                   checks, into data/generated/m212 (never copied back);
 #                   their manifests and index hashes to OUT/pools; with staged
-#                   documents, the two document-line pools of [documents]
-#                   (ml/scripts/m2_13.jl doclines), unfiltered and filtered
+#                   documents, the filtered document-line pool of [documents]
+#                   (ml/scripts/m2_13.jl doclines)
 #   dry             seed 27, arms C and I-D (I without documents): one update
 #                   on the 32 longest samples with 1 and with 2 BLAS threads,
 #                   one process at a time; peak RSS to OUT/dry-rss.tsv, the
@@ -60,7 +60,7 @@ inksynth=$PWD/target/release/inksynth
 rule=eval/thresholds/m2.13-lines.toml
 seeds=(7 17 27)
 base_arms=(C SA I)
-doc_arms=(U D D-SA I-D)
+doc_arms=(D D-SA I-D)  # amendment 1: no arm U
 read_model=models/m29/27/delayed
 documents=$g/m213/documents
 dropped=$g/m213/dropped.txt
@@ -178,14 +178,13 @@ pool() {
   note "pool $name: $(json_get "$dir/manifest.json" coherence regenerated) drawn again"
 }
 
-# A document-line pool: NAME (docs: filtered, docs-u: unfiltered).
+# The document-line pool, filtered by the dropped lines of #388 (amendment 1: no unfiltered pool).
 doc_lines() {
-  local name=$1 opt=()
+  local name=$1
   [ -e "$out/status/pool-$name" ] && { note "kept pool $name"; return 0; }
-  [ "$name" = docs ] && opt=(--dropped "$dropped")
   rm -rf "${g:?}/m213/$name"
   julia -t1,0 --project=ml ml/scripts/m2_13.jl doclines "$documents" "$g/m24c/nluk.txt" data/texts.toml \
-    "$g/m213/$name" "${opt[@]}" > "$out/logs/pool-$name.log" 2>&1 ||
+    "$g/m213/$name" --dropped "$dropped" > "$out/logs/pool-$name.log" 2>&1 ||
     { note "FAILED pool $name (log $out/logs/pool-$name.log)"; return 1; }
   cp "$g/m213/$name/doclines.json" "$out/pools/$name.json"
   touch "$out/status/pool-$name"
@@ -194,12 +193,12 @@ doc_lines() {
 
 # One training unit: SEED ARM NAME [FLAGS...]; skipped when finished.
 train() {
-  local seed=$1 arm=$2 name=$3 docs=- docs_u=-
+  local seed=$1 arm=$2 name=$3 docs=-
   shift 3
   [ -e "$out/status/$seed-$name" ] && { note "kept $seed $name"; return 0; }
   rm -rf "${out:?}/runs/$seed/$name" "${out:?}/runs/$seed/$arm-dry"
-  with_documents && docs=$g/m213/docs docs_u=$g/m213/docs-u
-  julia -t1,0 --gcthreads=1 --project=ml ml/scripts/m2_13.jl train "${inputs[@]}" "$g/m212/control" "$docs" "$docs_u" \
+  with_documents && docs=$g/m213/docs
+  julia -t1,0 --gcthreads=1 --project=ml ml/scripts/m2_13.jl train "${inputs[@]}" "$g/m212/control" "$docs" \
     "$(start_dir "$seed" "$arm")" "$(start_sha "$seed" "$arm")" "$out/runs" "$seed" "$arm" "$@" \
     > "$out/logs/$seed-$name.log" 2>&1 ||
     { note "FAILED $seed $name (log $out/logs/$seed-$name.log)"; return 1; }
@@ -273,7 +272,7 @@ case "$step" in
     printf 'pool %s\n' control school | run_jobs 2 0
     if with_documents; then
       [ -f "$dropped" ] || { echo "no $dropped: the filter's dropped lines" >&2; exit 1; }
-      printf 'doc_lines %s\n' docs-u docs | run_jobs 2 0
+      doc_lines docs
     fi
     ;;
   dry)

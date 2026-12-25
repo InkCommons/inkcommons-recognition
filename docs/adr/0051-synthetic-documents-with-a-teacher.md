@@ -195,3 +195,13 @@ This part is design only. It is not run under this ADR.
   and the internal second signal limit this, but they do not remove it.
 - Synthetic results stay labelled as synthetic. They are not real-page
   results, so #326 stays blocked.
+
+## Amendment 1 (2026-12-25, maintainer decision)
+
+For M2.13 ([rule](../../eval/thresholds/m2.13-lines.toml), amendment 1),
+the unfiltered control arm of section 3 is declared non-informative: on
+documents-v1 train the filter drops 47 of 21,197 lines (0.2 %), so the
+filtered and unfiltered pools are nearly the same. The useful contrast is
+the current mix against the filtered document lines (C against D). The
+other conditions of section 3 hold. A later campaign whose filter drops a
+material share of lines keeps the unfiltered control.

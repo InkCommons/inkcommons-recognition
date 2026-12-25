@@ -3,7 +3,7 @@
 # of one seed, single-threaded.
 #
 #   julia -t1,0 --project=ml ml/scripts/m2_13.jl train TABLET ROBUST28 ROBUST29 NUMERIC NUMERIC29 \
-#       SPECIAL SPECIAL29 PLUCOLL SESSIONS NLUK.txt TEXTS.toml CONTROL DOCS DOCS_U \
+#       SPECIAL SPECIAL29 PLUCOLL SESSIONS NLUK.txt TEXTS.toml CONTROL DOCS \
 #       START_DIR START_SHA_PREFIX OUT SEED ARM [--epochs 6] [--blas 1] [--dry-run | --check]
 #   julia -t1,0 --project=ml ml/scripts/m2_13.jl doclines DOCUMENTS NLUK.txt TEXTS.toml OUT [--dropped FILE]
 #
@@ -12,17 +12,14 @@
 # never read (`dev_ink = false`), so it can stay on the maintainer's
 # machine. CONTROL is the M2.12 control pool (data/synth/m212/control.toml,
 # seed 212), checked against the M2.12 rule's [coherence] section, which
-# generated it. DOCS and DOCS_U are document-line pools written by
-# `doclines` (DOCS filtered by the #388 phase 2 manifest, DOCS_U unfiltered,
-# from the same documents); pass `-` for both when no document arm runs.
+# generated it. DOCS is the document-line pool written by `doclines`,
+# filtered by the #388 phase 2 manifest; pass `-` when no document arm runs.
 # START_DIR holds the model.safetensors and model.alphabet.txt to start
 # from, whose SHA-256 must begin with START_SHA_PREFIX (16 hex digits) and
 # with the rule's [start] prefix of ARM and SEED. ARM is one of
 #   C     M2.9 delayed, C real words, control extra share (the current mix)
 #   SA    M2.9 delayed, SA real words, control extra share
 #   I     the M2.12 I-SA checkpoint, SA real words, control extra share
-#   U     M2.9 delayed, C real words, unfiltered document lines (ADR 0051:
-#         the control of the filter)
 #   D     M2.9 delayed, C real words, filtered document lines
 #   D-SA  M2.9 delayed, SA real words, filtered document lines
 #   I-D   the M2.12 I-SA checkpoint, SA real words, filtered document lines
@@ -54,8 +51,9 @@
 # OUT/doclines.json (hashes and counts).
 include("m2_12.jl")
 
-const M213_ARMS = ["C", "SA", "I", "U", "D", "D-SA", "I-D"]
-const M213_DOC_ARMS = ["U", "D", "D-SA", "I-D"]
+# Amendment 1 of the rule (2026-12-25) dropped arm U (unfiltered documents).
+const M213_ARMS = ["C", "SA", "I", "D", "D-SA", "I-D"]
+const M213_DOC_ARMS = ["D", "D-SA", "I-D"]
 const M213_EXTRA = 2310
 const DOC_OFFSET = 9_000_000
 const M213_REAL_EPOCH_OFFSET = 18
@@ -63,9 +61,9 @@ const MIN_DOC_LINES = 18_000
 const MAX_LANGUAGE_SHARE = 0.8
 const M213_RULE = joinpath(ROOT, "eval", "thresholds", "m2.13-lines.toml")
 
-m213_recipe(arm) = arm in ("C", "U", "D") ? "C" : "SA"
+m213_recipe(arm) = arm in ("C", "D") ? "C" : "SA"
 m213_start(arm) = arm in ("I", "I-D") ? "isa" : "m29"
-m213_pool(arm) = arm in ("C", "SA", "I") ? "control" : arm == "U" ? "docs_u" : "docs"
+m213_pool(arm) = arm in ("C", "SA", "I") ? "control" : "docs"
 m213_extra_ids(ids, seed, epoch, pool) = shuffle(Xoshiro(hash((seed, epoch, pool, :m213_extra))), ids)[1:M213_EXTRA]
 
 "First 16 hex digits of the SHA-256 of the start of `arm` and `seed` ([start] of the rule)."
@@ -218,15 +216,6 @@ function doc_pool(dir, list, texts, chars; filtered, dry_run = false)
     return (; dir, info, entries, sha256 = digest(joinpath(dir, "doclines.json")))
 end
 
-"The filtered pool's lines are lines of the unfiltered pool, from the same documents."
-function check_doc_pools(f, u)
-    f.info["documents_manifest_sha256"] == u.info["documents_manifest_sha256"] ||
-        error("the two document pools come from different documents")
-    issubset(Set((e.line, e.truth) for e in f.entries), Set((e.line, e.truth) for e in u.entries)) ||
-        error("a filtered line is not in the unfiltered pool")
-    return true
-end
-
 function doc_samples(entries, classes, plain, config)
     samples = Vector{Sample}(undef, length(entries))
     Threads.@threads for i in eachindex(entries)
@@ -261,12 +250,11 @@ end
 # ------------------------------------------------------------------ training --
 
 function m2_13(synth, robust28, robust29, numeric, numeric29, special, special29, real, sessions, list,
-               texts, control_dir, docs_dir, docs_u_dir, start, start_prefix, out, seed, arm;
+               texts, control_dir, docs_dir, start, start_prefix, out, seed, arm;
                epochs = 6, blas = 1, dry_run = false, check = false, mode = :strokes)
     arm in M213_ARMS || error("arms: $(join(M213_ARMS, ", "))")
     blas in (1, 2) || error("--blas is 1 or 2")
     occursin(r"^[0-9a-f]{16}$", start_prefix) || error("START_SHA_PREFIX: 16 hex digits")
-    (docs_dir == "-") == (docs_u_dir == "-") || error("DOCS and DOCS_U: both pools or neither")
     arm in M213_DOC_ARMS && docs_dir == "-" && error("arm $arm needs the document-line pools")
     mix = m29_mix(synth, robust28, robust29, numeric, numeric29, special, special29, real, list, texts, seed;
                   delayed = true, mode, dev_ink = false)
@@ -307,12 +295,10 @@ function m2_13(synth, robust28, robust29, numeric, numeric29, special, special29
     any(t -> held_out_key(t) in held, truths) && error("a held-out text in the control pool")
     length(ids) >= M213_EXTRA || error("the control pool has fewer than $M213_EXTRA training samples")
     control = (; ids, by_id = Dict(e.id => e for e in c.groups["train"]))
-    # The document-line pools, checked together whatever the arm.
+    # The document-line pool, checked whatever the arm.
     docs = Dict{String,Any}()
     if docs_dir != "-"
         docs["docs"] = doc_pool(docs_dir, list, texts, chars; filtered = true, dry_run)
-        docs["docs_u"] = doc_pool(docs_u_dir, list, texts, chars; filtered = false, dry_run)
-        check_doc_pools(docs["docs"], docs["docs_u"])
         for p in values(docs)
             audit_text((e.truth for e in p.entries), excluded)
             any(e -> held_out_key(e.truth) in held, p.entries) && error("a held-out text in $(p.dir)")
@@ -431,8 +417,8 @@ function m2_13_main(args)
         return doclines(rest[1:4]...; dropped)
     end
     cmd == "train" || error("commands: train, doclines")
-    length(rest) >= 19 || error("usage: see the header of ml/scripts/m2_13.jl")
-    pos, flags = rest[1:19], rest[20:end]
+    length(rest) >= 18 || error("usage: see the header of ml/scripts/m2_13.jl")
+    pos, flags = rest[1:18], rest[19:end]
     opts = Dict{Symbol,Any}()
     i = 1
     while i <= length(flags)
@@ -447,7 +433,7 @@ function m2_13_main(args)
             error("unknown option $f")
         end
     end
-    m2_13(pos[1:17]..., parse(Int, pos[18]), pos[19]; opts...)
+    m2_13(pos[1:16]..., parse(Int, pos[17]), pos[18]; opts...)
 end
 
 if abspath(PROGRAM_FILE) == @__FILE__

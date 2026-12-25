@@ -13,11 +13,13 @@ include("../scripts/m2_13.jl")
     @test t["plucoll_per_epoch"] == M211_REAL && t["extra_per_epoch"] == M213_EXTRA
     @test t["real_epoch_offset"] == M213_REAL_EPOCH_OFFSET
     @test rule["documents"]["min_lines"] == MIN_DOC_LINES && rule["documents"]["max_language_share"] == MAX_LANGUAGE_SHARE
-    @test sort(collect(keys(rule["arms"]))) == sort(["C", "SA", "I", "conditional"])
-    @test sort([["C", "SA", "I"]; collect(keys(rule["arms"]["conditional"]))]) == sort(M213_ARMS)
-    @test [m213_recipe(a) for a in M213_ARMS] == ["C", "SA", "SA", "C", "C", "SA", "SA"]
-    @test [m213_start(a) for a in M213_ARMS] == ["m29", "m29", "isa", "m29", "m29", "m29", "isa"]
-    @test [m213_pool(a) for a in M213_ARMS] == ["control", "control", "control", "docs_u", "docs", "docs", "docs"]
+    # Amendment 1 dropped U: the arms of the rule without it.
+    a1 = only(a for a in rule["amendments"]["list"] if a["id"] == 1)
+    @test a1["drops_arms"] == ["U"]
+    @test sort(setdiff([["C", "SA", "I"]; collect(keys(rule["arms"]["conditional"]))], a1["drops_arms"])) == sort(M213_ARMS)
+    @test [m213_recipe(a) for a in M213_ARMS] == ["C", "SA", "SA", "C", "SA", "SA"]
+    @test [m213_start(a) for a in M213_ARMS] == ["m29", "m29", "isa", "m29", "m29", "isa"]
+    @test [m213_pool(a) for a in M213_ARMS] == ["control", "control", "control", "docs", "docs", "docs"]
     @test m213_rule_start("C", 27) == "a9fca0f86f48871a" && m213_rule_start("I", 7) == "4230559d76b9bf59"
     @test m213_rule_start("I-D", 17) == m213_rule_start("I", 17) != m213_rule_start("D", 17)
     # The same ids for every arm of a pool, fresh per epoch and seed, and not M2.12's draws.
@@ -80,7 +82,7 @@ function rows(labels; worse = Dict{String,Int}())
     end
     return r
 end
-const ALL = ["C", "SA", "I", "U", "D", "D-SA", "I-D"]
+const ALL = ["C", "SA", "I", "D", "D-SA", "I-D"]
 function pick(errs; arms = ALL, worse = Dict{String,Int}(), sch = Dict{String,Int}())
     labels = ["base"; arms]
     school = Dict(l => (20 + get(sch, l, 0)) // 1000 for l in labels)
@@ -109,12 +111,9 @@ errs(base, c; kw...) = merge(Dict("base" => base, (a => c for a in ALL)...), Dic
     # SA and D tie: fewer changes first, SA before D.
     t = pick(errs(30, 20; D = 10, SA = 10, I = 10, var"D-SA" = 10, var"I-D" = 10))
     @test t.winner == "SA"
-    # U is the control of the filter only: never a candidate, D vs U reported.
-    u = pick(errs(30, 20; U = 2, D = 10))
-    @test u.winner == "D" && u.filter_effect.gain == -4
     # Without documents: arms C, SA, I only.
     nd = pick(Dict("base" => 20, "C" => 14, "SA" => 8, "I" => 8); arms = ["C", "SA", "I"])
-    @test nd.winner == "SA" && length(nd.arms) == 2 && isnothing(nd.filter_effect)
+    @test nd.winner == "SA" && length(nd.arms) == 2
     # Guards against base: 0.6 point worse on the six views disqualifies.
     @test pick(errs(20, 14; SA = 8); worse = Dict("SA" => 5)).winner == "SA"
     @test pick(errs(20, 14; SA = 8); worse = Dict("SA" => 6)).winner == "C"

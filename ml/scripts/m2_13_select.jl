@@ -29,12 +29,11 @@ const M213_SEEDS = ["7", "17", "27"]
 const M213_DRAWS = 10_000
 const M213_SEED = 213
 const M213_BASE_ARMS = ["C", "SA", "I"]
-const M213_DOC_ARMS = ["U", "D", "D-SA", "I-D"]
+# Amendment 1 (2026-12-25): arm U dropped.
+const M213_DOC_ARMS = ["D", "D-SA", "I-D"]
 # [comparisons]: arm => its control, in the rule's order. Each qualifying
 # comparison changes one factor.
 const M213_COMPARISONS = ["SA" => "C", "I" => "SA", "D" => "C", "D-SA" => "SA", "I-D" => "I"]
-# ADR 0051 section 3: the filter, filtered against unfiltered lines. Reported.
-const M213_FILTER = "D" => "U"
 const M213_TIE_ORDER = ["C", "SA", "D", "I", "D-SA", "I-D"]
 const M213_MIN_OVER_CONTROL = 1 // 2
 const M213_MIN_OVER_BASE = 1 // 1
@@ -49,7 +48,7 @@ const M213_TEST_GUARDS = (six_views = 3 // 1000, robust_mean = 3 // 1000, tablet
 const M213_IMPROVEMENT = (cer = 3 // 2, writer = 1 // 2, dutch = 3 // 2, session = 0 // 1)
 const M213_RELEASE = (cer = 3 // 1, cer_lo = 1.0, wer = 8 // 1, wer_lo = 2.0)
 
-"Arms that ran: the three base arms, and the four document arms only with documents."
+"Arms that ran: the three base arms, and the three document arms only with documents."
 function m213_arms(runs; seeds = M213_SEEDS)
     ran(a) = all(isfile(joinpath(runs, s, a, "run.json")) for s in seeds)
     all(ran, M213_BASE_ARMS) || error("$runs: the arms C, SA and I did not all run")
@@ -122,12 +121,10 @@ function m213_select(words, rows, cluster, school, arms)
     fb = m213_fallback(words, rows, cluster, school, level)
     ok = [[r.arm for r in results if r.qualifies]; fb.qualifies ? ["C"] : String[]]
     w = m213_winner(words, ok)
-    filter_effect = M213_FILTER.first in arms ?
-             m213_against(words, cluster, M213_FILTER.first, M213_FILTER.second, level) : nothing
     labels = ["base"; arms]
     return (; phase = "select", winner = something(w, "none"),
             candidate_seed = isnothing(w) ? "none" : best_seed(words, w; seeds = M213_SEEDS),
-            arms = results, fallback = fb, filter_effect, level, comparisons = [c.first * " vs " * c.second for c in comparisons],
+            arms = results, fallback = fb, level, comparisons = [c.first * " vs " * c.second for c in comparisons],
             dev_cer = cers(words, labels; seeds = M213_SEEDS),
             school_cer = Dict(l => Float64(100 * school[l]) for l in labels),
             note = isnothing(w) ? "no arm qualifies and C does not beat base: no candidate, the test is not read" :
