@@ -164,6 +164,36 @@ repeated words dropped, one full repeat session) and 945 test words (9
 sessions). Index SHA-256 values: `valid/en` `ae6996ef…`, `test/en`
 `811a6aeb…`. The conversion is byte-for-byte reproducible.
 
+#### M2.13 views
+
+M2.12 read valid-cross for selection and test-late once.
+`--plucoll-nluk-m213`, with the same input and dataset, writes a
+**separate corpus** (for example `data/generated/plucoll-m213`) with two
+views that no experiment has scored
+([rule](../../eval/thresholds/m2.13-lines.toml)):
+
+- `valid/en` (**valid-new**): the 7 validation writers, the 105 **test**
+  spellings, sessions 1 to 5. These are unknown words of unknown writers,
+  as in every test view. This is the selection view of M2.13.
+- `test/en` (**test-cross**): the 3 test writers, the 70 training and 35
+  validation spellings, sessions 1 to 5. Earlier test views only used
+  their test spellings. This is the decision view of M2.13. It shares no
+  spelling with valid-new.
+
+Everything else is as in the M2.12 views: training writers skipped, the
+NLUK v1 prompt and writer splits, repeats of any earlier recording
+dropped, every file labelled `en`, and `protocol.session_blocks`. The
+manifest also lists the training and validation spellings in
+`protocol.strata`, so test-cross can be reported in two strata (known and
+unknown words).
+
+Result on the frozen inventory: 3,360 validation words (32 sessions; 105
+repeated words dropped, one full repeat session) and 1,575 test words (15
+sessions). Index SHA-256 values: `valid/en` `6c85f157…`, `test/en`
+`3754c992…`. The conversion is byte-for-byte reproducible, and the M2.12
+views keep their index hashes. Convert the test view only on the
+maintainer's machine; it never goes to a training host.
+
 ## IAM-OnDB
 
 The [data layout](https://fki.tic.heia-fr.ch/DBs/iamOnDB/data.html),

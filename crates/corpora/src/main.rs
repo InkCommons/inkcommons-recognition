@@ -18,7 +18,7 @@ use std::path::Path;
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 const USAGE: &str =
     "inkcorpus convert --format unipen|iam-ondb|detexify|math-capture|multiline-capture --input DIR --dataset ID --out NEW_DIR
-    [--official-splits] [--language TAG] [--y-axis up|down] [--test-fixtures] [--plucoll-nluk | --plucoll-nluk-sessions | --plucoll-nluk-m212]";
+    [--official-splits] [--language TAG] [--y-axis up|down] [--test-fixtures] [--plucoll-nluk | --plucoll-nluk-sessions | --plucoll-nluk-m212 | --plucoll-nluk-m213]";
 
 fn hash(bytes: impl AsRef<[u8]>) -> String {
     hex::encode(Sha256::digest(bytes))
@@ -58,7 +58,7 @@ fn main() -> Result<()> {
     }
     let (mut format, mut input, mut dataset, mut out) = (None, None, None, None);
     let (mut language, mut axis) = (None, None);
-    let (mut nluk, mut sessions, mut m212) = (false, false, false);
+    let (mut nluk, mut sessions, mut m212, mut m213) = (false, false, false, false);
     let (mut fixtures, mut official) = (false, false);
     while let Some(flag) = args.next() {
         let mut value = || args.next().ok_or(USAGE);
@@ -73,6 +73,7 @@ fn main() -> Result<()> {
             "--plucoll-nluk" => nluk = true,
             "--plucoll-nluk-sessions" => (nluk, sessions) = (true, true),
             "--plucoll-nluk-m212" => (nluk, m212) = (true, true),
+            "--plucoll-nluk-m213" => (nluk, m213) = (true, true),
             "--official-splits" => official = true,
             _ => return Err(USAGE.into()),
         }
@@ -101,7 +102,11 @@ fn main() -> Result<()> {
         return Err(USAGE.into());
     }
     if nluk
-        && (sessions && m212 || id != "plucoll" || axis != "up" || official || language.is_some())
+        && ([sessions, m212, m213].iter().filter(|v| **v).count() > 1
+            || id != "plucoll"
+            || axis != "up"
+            || official
+            || language.is_some())
     {
         return Err(USAGE.into());
     }
@@ -147,6 +152,7 @@ fn main() -> Result<()> {
             unipen::plucoll::convert_sessions(&mut inputs, &mut corpus, &mut source)
         }
         "unipen" if m212 => unipen::plucoll::convert_m212(&mut inputs, &mut corpus, &mut source),
+        "unipen" if m213 => unipen::plucoll::convert_m213(&mut inputs, &mut corpus, &mut source),
         "unipen" if nluk => unipen::plucoll::convert(&mut inputs, &mut corpus, &mut source),
         "unipen" => unipen::convert(&mut inputs, &mut corpus),
         _ => iam::convert(&mut inputs, &mut corpus),
