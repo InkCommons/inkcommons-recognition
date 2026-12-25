@@ -522,16 +522,16 @@ function previewLineWidth() {
 // One line of coherence measures of a preview (graphometry `coherence`).
 function coherenceText(c) {
   if (!c) return '';
-  const num = (v) => (v === null || v === undefined ? '–' : String(v));
-  const ratio = (r) => `${num(r.generated)} (${t('cohProfile')} ${num(r.profile)})`;
+  const shown = (v) => (v === null || v === undefined ? '–' : String(v));
+  const ratio = (r) => `${shown(r.generated)} (${t('cohProfile')} ${shown(r.profile)})`;
   const parts = [
-    `${t('cohOverlap')} ${c.overlap.piled}/${c.overlap.pairs}, ${t('cohWorst')} ${num(c.overlap.worst)}`,
-    `${t('cohXhCv')} ${num(c.x_height_cv)}`,
+    `${t('cohOverlap')} ${c.overlap.piled}/${c.overlap.pairs}, ${t('cohWorst')} ${shown(c.overlap.worst)}`,
+    `${t('cohXhCv')} ${shown(c.x_height_cv)}`,
     `${t('cohAscender')} ${ratio(c.ascender_ratio)}`,
     `${t('cohDescender')} ${ratio(c.descender_ratio)}`,
     `${t('cohArches')} ${c.arches.mismatched}/${c.arches.letters}`,
   ];
-  if (c.read_back) parts.push(`${t('cohReadBack')} ${num(c.read_back.cer)} (${c.read_back.model}, ${c.read_back.lines} ${t('cohLines')})`);
+  if (c.read_back) parts.push(`${t('cohReadBack')} ${shown(c.read_back.cer)} (${c.read_back.model}, ${c.read_back.lines} ${t('cohLines')})`);
   return `${t('coherence')}: ${parts.join(' · ')}`;
 }
 
