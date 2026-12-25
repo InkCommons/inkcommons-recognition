@@ -1,25 +1,37 @@
 # M2.13: word and line recognition, fresh PluColl views, TTA-3 final reading.
 #
-# Status: PROPOSED. Draft for the maintainer's review. Nothing is generated,
-# trained or read under this rule until the maintainer accepts it and gives
-# the START signal. Until then it may change freely (ADR 0041 section 3.4).
+# Status: ACCEPTED (2026-12-25, maintainer decision). Frozen from its merge:
+# any change needs a dated amendment ([amendments] below), accepted by the
+# maintainer before START. Nothing is trained, generated or read under it
+# until the maintainer gives the START signal, after the #388 documents
+# filter has finished ([documents]).
 #
 # Protocol: ADR 0041 (one primary measure, control arm, one factor per arm,
 # three seeds, equal budget, paired resampling, single test reading).
 # Decoding: ADR 0053 (TTA-3 for the final reading, fixed a priori by the
-# maintainer on 2026-12-25). Plan and reasons: eval/reports/m2.13-plan.md.
-# Nothing here was chosen on a test split or on a dev reading of an M2.13
-# arm. The two fresh views of [dev] and [test] have never been scored.
+# maintainer on 2026-12-25). Synthetic documents: ADR 0051 section 3 (a
+# control arm on unfiltered documents, same seeds and size). Plan and
+# reasons: eval/reports/m2.13-plan.md. Nothing here was chosen on a test
+# split or on a dev reading of an M2.13 arm. The two fresh views of [dev]
+# and [test] have never been scored.
 #
 # This file wins over the kits and scripts written for it (scripts/m213/,
-# ml/scripts/m2_13.jl, ml/scripts/m2_13_select.jl, to be written): they
-# follow it, and a difference is a bug in them.
+# ml/scripts/m2_13.jl, ml/scripts/m2_13_select.jl): they follow it, and a
+# difference is a bug in them.
 
 [status]
-state = "proposed"
+state = "accepted"
 drafted = "2026-12-25"
-accepted = ""          # date of the maintainer's acceptance
-start = ""             # date and commit of START
+accepted = "2026-12-25 (maintainer decision)"
+start = ""             # date and commit of START, written in the START record
+# The maintainer's decisions of 2026-12-25 on the proposal:
+decisions = [
+  "dev: valid-new (unseen spellings); the deviation from ADR 0041 section 2.6 is accepted and documented in [dev], since test-cross decides",
+  "test: test-cross decides, read once; test-late and NLUK v1 en are continuity; NLUK v1 nl is the Dutch condition, labelled a consistency check",
+  "grade reference: M2.9 read with TTA-3 ([decoder]); the gain against M2.9 as shipped is reported beside it",
+  "starts: both M2.9 and the M2.12 I-SA checkpoint, as arms",
+  "document arms: wait for #388; dropped only if the pool cannot reach 18,000 lines, by a dated amendment proposed to the maintainer first",
+]
 
 [hypothesis]
 # M2.12 selected I-SA (the SA real-word recipe and the control synthetic
@@ -73,22 +85,37 @@ private_training_share = 0.0
 # The 210 NLUK spellings stay out of every synthetic pool, LM and lexicon
 # (--exclude-nluk-tokens), as since M2.4b. Held-out prompt texts (#310) are
 # removed from every pool.
+# PluColl validation and test ink never leaves the maintainer's machine:
+# the training host gets the PluColl training ink and the pinned indexes
+# only (the driver reads no validation ink, ml/scripts/m2_13.jl), and every
+# PluColl view is read on the maintainer's machine. Synthetic ink of valid
+# splits may be read on the training host.
+plucoll_held_out_on_training_host = false
 
 [documents]
-# Arms D, D-SA and I-D run only if, at START, main holds the merged phase 2
-# output of #388: a frozen filter manifest of synthetic documents (ADR 0051:
-# a line is dropped only when both the teacher and the internal reader fail;
-# the filter never read a test split; flag rates by style group reported).
-# Line pool for training, built from that manifest's TRAIN documents only:
-#   - one sample per kept text line, cut by the truth line partition, its
-#     strokes and spans unchanged;
-#   - lines whose text has a character outside the model alphabet, or an
-#     NLUK spelling, or a held-out prompt, are left out (counted);
+# The document arms U, D, D-SA and I-D WAIT for #388 (maintainer decision of
+# 2026-12-25): START comes only after the documents filter has finished and
+# main holds its merged phase 2 output, a frozen filter manifest of the
+# synthetic documents (ADR 0051: a line is dropped only when both the
+# teacher and the internal reader fail; the filter never read a test split;
+# flag rates by style group reported). They are dropped only if the train
+# pool cannot reach min_lines, and then only by a dated amendment that the
+# maintainer accepts first.
+# Two line pools for training, from the TRAIN documents of that manifest
+# only (ml/scripts/m2_13.jl doclines):
+#   - one sample per text line: the line InkML of the documents (strokes of
+#     its words and of the crossings-out and underlines on it), labelled
+#     with the line's reading (without crossed-out words);
+#   - left out, and counted: an empty reading, a character outside the
+#     model alphabet, an NLUK token, a held-out prompt, a line too short
+#     for its label;
 #   - French and English lines, at most 80 % of either language;
-#   - at least 18,000 lines (as each M2.12 pool), else the D arms are
-#     dropped by a dated amendment before START.
-# The pool's index SHA-256, the manifest SHA-256 and the counts are written
-# in the START record and checked by the driver.
+#   - "docs" (arms D, D-SA, I-D): the lines the filter kept, at least
+#     min_lines (as each M2.12 pool);
+#   - "docs-u" (arm U, ADR 0051 section 3): the same documents unfiltered,
+#     a superset of docs.
+# The pools' SHA-256, the documents and filter manifests' SHA-256 and the
+# counts are written in the START record and checked by the driver.
 manifest = "the merged #388 phase 2 filter manifest (path and SHA-256 at START)"
 min_lines = 18000
 max_language_share = 0.8
@@ -101,9 +128,11 @@ max_language_share = 0.8
 #     recipe (M2.11 [arms.SA]: sessions draw plus fresh augmentation);
 #   - the 4,383 other samples of the M2.9 delayed mix (replay, special,
 #     numeric and robust twins), as M2.11 and M2.12 drew them;
-#   - 2,310 extra synthetic samples: the M2.12 control pool, or document
-#     lines for the D arms. The same pool ids per seed and epoch in every
-#     arm of a pool (seeded by seed and epoch only).
+#   - 2,310 extra synthetic samples: the M2.12 control pool (regenerated
+#     from data/synth/m212/control.toml, seed 212, with the M2.12 coherence
+#     checks), or document lines for the document arms. The same pool ids
+#     per seed and epoch in every arm of a pool (seeded by seed, epoch and
+#     pool only), and other control draws than M2.12's.
 # Real words of every arm are drawn as epochs 19 to 24, so no arm repeats a
 # draw its start model saw (M2.11: 1-6, M2.12: 13-18).
 [training]
@@ -126,14 +155,19 @@ SA = "SA real words, control extra share (M2.12 C-SA recipe)"
 I = "SA real words, control extra share (M2.12 I-SA continued)"
 [arms.conditional]
 # Only with [documents] at START.
-D = "C real words, document-line extra share"
-D-SA = "SA real words, document-line extra share"
-I-D = "from I-SA: SA real words, document-line extra share"
-# 6 arms x 3 seeds = 18 training units (3 arms, 9 units without documents).
+U = "C real words, unfiltered document-line extra share (ADR 0051 section 3: the control of the filter; never a candidate)"
+D = "C real words, filtered document-line extra share"
+D-SA = "SA real words, filtered document-line extra share"
+I-D = "from I-SA: SA real words, filtered document-line extra share"
+# 7 arms x 3 seeds = 21 training units (3 arms, 9 units without documents).
+# The 18 units of the proposal plus the 3 of U: ADR 0051 (accepted) asks
+# filtered documents to enter training with a control arm on unfiltered
+# documents of the same seeds and size.
 
 [comparisons]
 # Fixed order, one factor each. Intervals corrected for the number of
-# comparisons that run (Bonferroni: 1 - 0.05/5, or 1 - 0.05/2 without D).
+# comparisons that run (Bonferroni: 1 - 0.05/5, or 1 - 0.05/2 without
+# documents).
 order = [
   "SA vs C (real-word levers)",
   "I vs SA (start)",
@@ -142,6 +176,9 @@ order = [
   "I-D vs I (documents, from I-SA)",
 ]
 interval = "1 - 0.05 / number of comparisons run"
+# Reported, at the same level, and no condition of [selection]: the filter,
+# D vs U (ADR 0051 section 3).
+reported = ["D vs U (the teacher filter)"]
 
 [statistics]
 draws = 10000
@@ -156,12 +193,24 @@ unit = "writer x spelling"
 # TEST spellings, sessions 1 to 5. Never scored. Its words are in no LM,
 # lexicon, synthetic pool or training set, as in the tests: unknown words
 # of unknown writers. Built by a new opt-in converter view
-# (inkcorpus --plucoll-nluk-m213, prerequisite), with the NLUK v1 writer
-# and prompt splits, repeats dropped, sessions recorded; about 3,600 words
-# (exact count and index SHA-256 in the converter pull request).
-# It shares spellings with the NLUK v1 test and test-late, never writers.
-# [test] therefore decides on a view whose spellings are disjoint from it.
+# (inkcorpus --plucoll-nluk-m213), with the NLUK v1 writer and prompt
+# splits, repeats dropped, sessions recorded: 3,360 words in 32 sessions
+# (105 repeated words dropped), index SHA-256 6c85f157... (prefix below).
+#
+# DEVIATION FROM ADR 0041 SECTION 2.6, accepted by the maintainer on
+# 2026-12-25. Section 2.6 asks for disjoint dev and test prompt halves.
+# Valid-new uses the 105 test spellings, so it shares spellings (never
+# writers) with the NLUK v1 test (en and nl) and test-late. It was chosen
+# because it is the only unscored real view of unknown words: the 35
+# validation spellings are worn, and M2.12 showed that a dev of known words
+# (valid-cross) overstated the test gain (3.25 points on the dev, 0.99 on
+# test-late). The deviation is contained: the decision view of [test],
+# test-cross, uses the 70 training and 35 validation spellings, disjoint
+# from valid-new; the views that share its spellings are continuity (NLUK
+# v1 en, test-late) or the Dutch condition, labelled a consistency check.
 primary = "plucoll-m213 valid/en (valid-new), [decoder]"
+index_sha256_prefix = "6c85f15757c57914"
+words = 3360
 # Readings for selection (ADR 0041 section 2.5, at most 5 per dev view):
 #   valid-new   0 before M2.13, 1 after (4 remain)
 #   valid-cross 1 (M2.12), reported only here (4 remain)
@@ -169,8 +218,11 @@ primary = "plucoll-m213 valid/en (valid-new), [decoder]"
 #   NLUK v1 valid session 1: worn since M2.4b, reported only
 selections_before = { valid-new = 0, valid-cross = 1, valid-rep = 3 }
 reported = ["plucoll-m212 valid/en (valid-cross)", "plucoll-sessions valid/en (valid-rep)", "PluColl NLUK v1 valid (session 1)"]
+# Every PluColl view above is read with [decoder] on the maintainer's
+# machine (scripts/m213/run.sh dev), never on the training host.
 # Synthetic guards, valid splits, pooled over the three seeds, against base
-# with [decoder], points of CER (the M2.11/M2.12 margins):
+# with [decoder] (scripts/m213/guards.sh, on the training host), points of
+# CER (the M2.11/M2.12 margins); the school pool also with [decoder]:
 guard_views = [
   "mean of the six M2.9 views (digits, accents, shapes)",
   "mean of the M2.8 broken, print and mouse sets",
@@ -191,9 +243,10 @@ guard_max_points = { six_views = 0.5, robust_mean = 0.5, tablet = 0.3, numeric =
 #   3. the [comparisons] interval of the pooled gain over K excludes 0;
 #   4. against base: gain >= 1.0 point, every seed better, interval excludes 0;
 #   5. every guard of [dev] holds against base.
-# C qualifies on conditions 4 and 5 alone, as the fallback.
-# Winner: lowest mean valid-new CER among qualifying arms; ties within
-# 0.3 point go to fewer changes from M2.9: C < SA < D < I < D-SA < I-D.
+# C qualifies on conditions 4 and 5 alone, as the fallback. U is never a
+# candidate (the control of the filter).
+# Winner: lowest mean valid-new CER among qualifying arms; arms at most
+# 0.3 point above it go to fewer changes from M2.9: C < SA < D < I < D-SA < I-D.
 # If no arm qualifies, M2.13 has no candidate: the report says so and no
 # test is read.
 min_gain_over_control = 0.5
@@ -210,20 +263,27 @@ tie_order = ["C", "SA", "D", "I", "D-SA", "I-D"]
 #
 # Decision view "test-cross": the 3 PluColl test writers on the 70
 # training and 35 validation spellings, sessions 1 to 5. Never scored; its
-# spellings are disjoint from valid-new; about 1,575 words (exact count and
-# index SHA-256 with the converter). Reported in two strata: training
-# spellings (known words) and validation spellings (unknown words).
+# spellings are disjoint from valid-new; 1,575 words in 15 sessions, index
+# SHA-256 3754c992... (prefix below). Reported in two strata: training
+# spellings (known words) and validation spellings (unknown words), from
+# the converter's protocol.strata. Read ONCE.
 decision = "plucoll-m213 test/en (test-cross), [decoder]"
-# Conditions and continuity, read in the same single session:
-dutch = "PluColl NLUK v1 test/nl (session 2 repetition), [decoder]"
+decision_index_sha256_prefix = "3754c9925e666870"
+decision_words = 1575
+# Read in the same single session:
+# The Dutch condition, labelled a CONSISTENCY CHECK: NLUK v1 nl shares its
+# spellings with valid-new, so it is not an independent reading.
+dutch = "PluColl NLUK v1 test/nl (session 2 repetition), [decoder], a consistency check"
+# Continuity only, never a condition:
 continuity = ["PluColl NLUK v1 test/en", "plucoll-m212 test/en (test-late)"]
 # Models read: the candidate and base seed 27 (the M2.9 preview) with
-# [decoder]; the M2.9 preview also with [decoder] shipped; the M2.12
-# candidate (I-SA seed 27) with [decoder], continuity only.
+# [decoder]; the M2.9 preview also with [decoder] shipped (reported); the
+# M2.12 candidate (I-SA seed 27) with [decoder], continuity only.
 #
 # Readings counter (every reading of a test view by any rule, this one
-# included; the exact list of past readings is checked from git history at
-# START and written in the START record):
+# included): eval/readings/plucoll.tsv. The START record writes it from git
+# history (each past reading with the report that shows it); the test step
+# refuses to run without it or after an M2.13 row, and adds its own rows:
 #   test-cross       0 before, 1 after M2.13
 #   test-late        1 (M2.12), 2 after
 #   NLUK v1 test     read by every PluColl milestone since M2.4 (at least
@@ -244,8 +304,8 @@ readings_before = { test-cross = 0, test-late = 1, nluk-v1 = "at least 7" }
 # Improvement (M2.13 succeeds; a preview, no plugin release):
 #   1. CER gain >= 1.5 points on test-cross and the lower bound > 0;
 #   2. no test writer's CER worse than M2.9's by more than 0.5 point;
-#   3. Dutch condition: CER gain >= 1.5 points on NLUK v1 test/nl
-#      (M2.11's condition, kept);
+#   3. Dutch condition, a consistency check: CER gain >= 1.5 points on
+#      NLUK v1 test/nl (M2.11's condition, kept);
 #   4. repetition: CER gain > 0 in each of sessions 1 to 5 of test-cross;
 #   5. synthetic test views against M2.9: mean of the six views and mean of
 #      broken, print and mouse at most 0.3 point worse, numeric at most 0.3,
@@ -293,32 +353,50 @@ final_tta3_p95_ms = { 1 = 400, 3 = 700, 8 = 1500 }
 # Pull requests before START; no training, no dev or test reading:
 items = [
   "inkcorpus --plucoll-nluk-m213: valid-new and test-cross, byte-reproducible, hashes in docs/datasets/loaders.md (test ink converted and kept on the maintainer's machine only)",
-  "scripts/m213 kit and ml/scripts/m2_13.jl from the M2.12 kit: two starts, real_epoch_offset, the documents pool, TTA-3 scoring",
-  "ml/scripts/m2_13_select.jl: [comparisons], [selection], the readings counter",
-  "conditional: the #388 phase 2 manifest merged and the document-line pool built (else D arms dropped by amendment)",
+  "scripts/m213 kit and ml/scripts/m2_13.jl from the M2.12 kit: two starts, real_epoch_offset, the document-line pools, the training host without PluColl held-out ink, TTA-3 guards",
+  "ml/scripts/m2_13_select.jl: [comparisons], [selection], [acceptance]",
+  "a dry run on the training host (scripts/m213/launch.sh dry), to size concurrency inside the slice",
+  "conditional: the #388 phase 2 filter finished and its manifest merged; the two document-line pools built (pools step)",
 ]
 
 [compute]
-# GEEKR9 under the owner's standing InkCommons share: every process
-#   systemd-run --user --slice=inkcommons.slice --scope -p MemoryMax=9.5G
+# Training host: GEEKR9, under the owner's standing InkCommons share and the
+# coordinator's constraint of 2026-12-25. Every process runs
+#   systemd-run --user --slice=inkcommons.slice --scope -p MemoryMax=<M213_MEMORY>
 #     -p MemorySwapMax=0 taskset -c 8-15 nice -n 19 <cmd>
-# inside the 10 GB slice; a watcher pauses the run while MemAvailable is
-# below 6 GiB; START and DONE announced to the host owners. Public and
-# synthetic data only: no test ink, no private ink. Files only under
-# ~/inkcommons-m213, Julia and Rust from a temporary Nix shell without GC
-# roots. Concurrency: min(3, floor(9.0e9 / dry-run peak RSS)).
+# (scripts/m213/launch.sh). CPUs 8-15 only (another job runs on 0-7).
+# Memory: the inkcommons.slice is 10 GB and its TOTAL stays at or below
+# 9.5 GB, shared with the documents filter (about 3 GB while it runs) and
+# other short jobs; the campaign is not on top of them. The step scope's
+# MemoryMax is therefore 6G while the filter runs (the dry run) and at most
+# 8G after it finished (START comes after it), and concurrency is
+#   min(3, floor(0.9 x MemoryMax / dry-run peak RSS)).
+# A watcher pauses the step while MemAvailable is below 6 GiB. START and
+# DONE are announced to the host owners. Public and synthetic data only:
+# PluColl training ink, synthetic corpora, no PluColl validation or test
+# ink, no private ink. Files only under ~/inkcommons-m213, Julia and Rust
+# from a temporary Nix shell without GC roots.
+# Maintainer's machine (VASSIVIERE): every PluColl reading, at nice 19 with
+# 2 workers, and the idle latency step.
 cpus = "8-15"
 slice = "inkcommons.slice"
-memory_max = "9.5G"
+slice_total_max = "9.5G"
+memory_max_dry = "6G"
+memory_max_train = "8G"
 work_dir = "~/inkcommons-m213"
-dry_run = "first: one update on the 32 longest samples for arms C and I-D (or I without documents), seed 27; peak RSS and update time recorded; 10 min"
+dry_run = "first: arms C and I-D (I without documents), seed 27, updates on the 32 longest samples with 1 and 2 BLAS threads; peak RSS and update time; one plain and one TTA-3 reading of the synthetic tablet valid split, for the scoring estimate"
 estimate = [
-  "document-line pool from the #388 manifest: 20 min (conditional)",
+  "document-line pools from the #388 manifest (conditional): 15 min",
   "dry run: 10 min",
-  "training: 18 units (9 without D) at 64 units, about 8 to 10 min each, 3 at a time: 1 h (30 min)",
-  "scoring with TTA-3 (about 3x a plain reading): 18 checkpoints and 3 base on valid-new, valid-cross, valid-rep and the guards, 4 workers: about 2 h 30 (1 h 30)",
+  "training: 21 units (9 without documents), about 5 to 6 min each at M2.12's rate, 2 or 3 at a time: 45 min to 1 h (20 to 30 min)",
+  "synthetic guards and school pool with TTA-3 on the training host, 4 workers: about 1 h (30 min)",
+  "PluColl dev views with TTA-3 on the maintainer's machine, 2 workers: about 1 h 15 (35 min)",
 ]
-total_wall_clock = "about 4 h of GEEKR9 with documents, 2 h 30 without; the idle latency step (VASSIVIERE or CI) about 1 h"
+total_wall_clock = "about 2 h on GEEKR9 and 1 h 15 on VASSIVIERE with documents (1 h and 35 min without); then the idle latency step, about 1 h; the dry run's measures replace these estimates in the START record"
+
+[amendments]
+# Dated amendments after acceptance, each accepted by the maintainer before
+# START. None yet.
 
 [stop]
 # Fail closed on any hash, alphabet, split, sample id, pool, share or count
