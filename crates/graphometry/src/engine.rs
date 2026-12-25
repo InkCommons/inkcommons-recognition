@@ -19,7 +19,8 @@ use inkcommons_cursive::{
 use inkcommons_recognizer::{Ink, Point, Stroke};
 use serde_json::Value;
 
-use crate::profile::class_of;
+use crate::fidelity::dtw;
+use crate::profile::{build, class_of, InputCounts, Options, Role, Sample, SampleMeta};
 use crate::style::{measure_line, AlignedLine, LineStyle};
 
 /// Instances an allograph needs to be drawn in its own structure.
@@ -354,6 +355,87 @@ impl Parts {
     };
 }
 
+/// Lines that hold every lowercase letter of French and English several
+/// times, for the school model's own letter shapes.
+const SCHOOL_FORMS: [&str; 4] = [
+    "the quick brown fox jumps over a lazy dog",
+    "portez ce vieux whisky au juge blond qui fume",
+    "voyez le brick geant que jexamine pres du wharf",
+    "un pingouin chevauche le zebu avec sa jolie fourche",
+];
+const SCHOOL_FORM_SEEDS: [u64; 3] = [5, 17, 29];
+
+/// Mean DTW distance, in x-heights, under which a template is the school
+/// letter written by this pen: the school form is drawn instead.
+pub const NEAR_SCHOOL: f64 = 0.05;
+
+/// The templates that differ from the school model's own letters.
+///
+/// A writer's template is a mean of aligned instances: when the writer's
+/// letter is the school letter, the engine's glyph (with the fitted pen) is
+/// the cleaner drawing of it. The school letters are profiled the same way
+/// as the writer's (the engine writes [SCHOOL_FORMS] with the fitted pen and
+/// no template), and a template whose most frequent allograph is within
+/// [NEAR_SCHOOL] of the school allograph with the same strokes is dropped.
+fn near_school(
+    templates: BTreeMap<char, Vec<Allograph>>,
+    pen: &CursiveOptions,
+    features: &SchoolFeatures,
+    style: &StyleProfile,
+) -> BTreeMap<char, Vec<Allograph>> {
+    if templates.is_empty() {
+        return templates;
+    }
+    let mut owned = Vec::new();
+    for text in SCHOOL_FORMS {
+        for seed in SCHOOL_FORM_SEEDS {
+            if let Ok(points) = write(pen, features, style, text, seed) {
+                let (ink, letters) = ink_of(&points, 30.0);
+                owned.push((text, ink, letters));
+            }
+        }
+    }
+    let samples: Vec<Sample> = owned
+        .iter()
+        .map(|(text, ink, letters)| Sample {
+            ink,
+            text: Some(text),
+            letters: Some(letters),
+            role: Role::Training,
+            meta: SampleMeta::default(),
+        })
+        .collect();
+    let options = Options {
+        bootstrap: 0,
+        ..Options::default()
+    };
+    let school = letters(&build(&samples, &InputCounts::default(), &options));
+    let path = |a: &Allograph| -> Vec<(f64, f64)> {
+        a.strokes
+            .iter()
+            .flat_map(|s| s.mean.iter().copied())
+            .collect()
+    };
+    templates
+        .into_iter()
+        .filter(|(c, own)| {
+            let Some(main) = own
+                .iter()
+                .max_by(|a, b| a.frequency.total_cmp(&b.frequency))
+            else {
+                return false;
+            };
+            let near = school.get(c).is_some_and(|forms| {
+                forms
+                    .iter()
+                    .filter(|f| f.strokes.len() == main.strokes.len())
+                    .any(|f| dtw(&path(main), &path(f)) < NEAR_SCHOOL)
+            });
+            !near
+        })
+        .collect()
+}
+
 /// Fit the engine to a profile with every part. Missing measures keep the
 /// hand's defaults.
 pub fn fit(profile: &Value) -> Fitted {
@@ -503,7 +585,7 @@ pub fn fit_with(profile: &Value, parts: Parts) -> Fitted {
             }
         }
     }
-    style.letters = templates;
+    style.letters = near_school(templates, &pen, &features, &style);
     // Pressure level: shift the pressure range, keeping its width.
     if let Some(t) = central(&profile["pressure"]["level"]) {
         let (lo, hi) = (pen.pressure_min, pen.pressure_max);

@@ -15,10 +15,14 @@
 use inkcommons_recognizer::Ink;
 
 /// Definition version of every measurement in [`LineStyle`].
-pub const STYLE_VERSION: u32 = 2;
+pub const STYLE_VERSION: u32 = 3;
 
-/// Letters without ascender, descender or mark, used for the x-height.
+/// Letters without ascender, descender or mark.
 const BODY: &str = "acemnorsuvwxz";
+/// Body letters whose top is the x-height: the points of r and s, and the
+/// tail of a cursive z, reach past it. The x-height falls back to [BODY]
+/// when a line has none of them.
+const X_HEIGHT_LETTERS: &str = "acemnouvwx";
 /// Ascender letters without marks: their extent gives the ascender ratio.
 const ASCENDERS: &str = "bhkl";
 /// Descender letters without marks: their extent gives the descender ratio.
@@ -37,7 +41,8 @@ pub struct AlignedLine<'a> {
 /// Measurements of one line. See ADR 0043 for the catalogue.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct LineStyle {
-    /// Median vertical extent of body letters, in source units.
+    /// Median vertical extent of the body letters that end at the x-height
+    /// (all body letters when the line has none of them), in source units.
     pub x_height: Option<f64>,
     /// Shear of downstrokes (positive leans right), in the baseline frame, from the length-weighted
     /// median of dx/dy over descending segments within 45° of vertical.
@@ -50,7 +55,7 @@ pub struct LineStyle {
     pub letter_width: Option<f64>,
     /// Gap between de-slanted boxes of consecutive words, over the x-height (median).
     pub word_gap: Option<f64>,
-    /// Robust coefficient of variation of body-letter heights (MAD over median).
+    /// Robust coefficient of variation of the heights of those letters (MAD over median).
     pub height_cv: Option<f64>,
     /// Standard deviation of body-letter bottoms around a fitted baseline, over the x-height.
     pub baseline_sd: Option<f64>,
@@ -202,11 +207,15 @@ pub fn measure_line(line: &AlignedLine<'_>) -> Result<LineStyle, StyleError> {
             .collect()
     };
     let mut body = extent(BODY);
-    let Some(xh) = median(&mut body.clone()).filter(|h| *h > 0.0) else {
+    let mut level = extent(X_HEIGHT_LETTERS);
+    if level.is_empty() {
+        level.clone_from(&body);
+    }
+    let Some(xh) = median(&mut level).filter(|h| *h > 0.0) else {
         return Ok(out);
     };
     out.x_height = Some(xh);
-    let mut deviations: Vec<f64> = body.iter().map(|h| (h - xh).abs()).collect();
+    let mut deviations: Vec<f64> = level.iter().map(|h| (h - xh).abs()).collect();
     out.height_cv = median(&mut deviations).map(|mad| mad / xh);
     out.ascender_ratio = median(&mut extent(ASCENDERS)).map(|h| h / xh);
     out.descender_ratio = median(&mut extent(DESCENDERS)).map(|h| h / xh - 1.0);

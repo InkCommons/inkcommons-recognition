@@ -97,7 +97,7 @@ it today (section 4).
 
 | Measurement | Definition (v1) | Needs | Engine |
 | --- | --- | --- | --- |
-| x-height | Median vertical extent of body letters (a c e i m n o r s u v w x z) | A | yes (size) |
+| x-height | Median vertical extent of the body letters that end at it (a c e m n o u v w x; all body letters a c e m n o r s u v w x z when a line has none of them: r, s and a cursive z reach past it; definitions version 3) | A | yes (size) |
 | Ascender ratio | Median extent of b h k l over the x-height | A | yes (school proportions) |
 | Descender ratio | (Median extent of g j p q y − x-height) over the x-height | A | yes (school proportions) |
 | t and d heights | Extent of t and d over the x-height | A | yes (school proportions) |

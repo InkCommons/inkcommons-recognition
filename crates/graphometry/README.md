@@ -151,16 +151,37 @@ Letter shapes are robust to the alignment's boundary noise:
 
 - each boundary between two letters of a stroke moves to the join, a tenth
   of an x-height up the exit from the join valley, which is searched between
-  the middles of the two aligned runs (not after a high exit: b o v w);
+  the middles of the two aligned runs (not after a high exit: b o v w). A
+  join valley lies between 0.3 x-height below the baseline and 0.45 above:
+  the bottom of a descender is not a join;
+- a letter with an ascender (b d h k l) or a descender (g j p q y) that has
+  no point beyond 1.4 x-heights up or 0.5 down takes back the stem or loop
+  the alignment gave to a neighbour, in the same stroke up to the next
+  join, or as a whole stroke (a d whose stem is a second stroke). Instances
+  that still lack it are left out;
+- each sample is scaled so that the median top of its body letters (a c e
+  m n o u v w x), once cut, is one x-height;
 - the instances are warped onto their DTW barycentre (DBA) before the mean
-  and the modes, so arches, cusps and turns keep their height instead of
-  averaging out.
+  and the modes, so arches, cusps and turns line up instead of averaging
+  out. At the barycentre's tops and bottoms each instance gives its extreme
+  matched point, not their mean, so a cusp (the top of an i) keeps its
+  height.
 
 On synthetic cursive with boundaries moved by up to 0.9 x-height of arc
-length, the mean n, m, u and e stay within 0.023 x-height (DTW) of the clean
-mean and keep their 2 (n) or 3 (m) arches at the x-height
-(`tests/letter_shapes.rs`). Without the move and the warp, the arches of n
-fall to 0.8 x-height at 0.6 x-height of noise.
+length, the mean n, m, u and e stay within 0.035 x-height (DTW) of the clean
+mean and keep their 2 (n) or 3 (m) arches at the x-height; i and u peak
+within 0.1 of the x-height after any letter; p, g, q and j keep their loop
+depth and bowl height; a d stem given to the next letter and an l stem
+given to the previous one come back (`tests/letter_shapes.rs`).
+
+The line measures take the x-height from a c e m n o u v w x (all body
+letters when a line has none): the points of r and s and the tail of a
+cursive z reach past it.
+
+The fit draws the school glyph instead of a template that is within 0.05
+x-height (DTW) of the school letter written by the same pen and profiled
+the same way (`engine::NEAR_SCHOOL`): when the writer writes the school
+letter, the engine's glyph is the cleaner drawing of it.
 
 `coherence::measure` checks a line of ink on its own:
 

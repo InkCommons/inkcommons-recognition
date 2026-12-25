@@ -179,3 +179,159 @@ fn mean_n_and_m_keep_their_arches_at_the_x_height() {
         }
     }
 }
+
+/// Height of a point in x-heights above the engine baseline.
+fn height(p: &inkcommons_recognizer::Point) -> f64 {
+    -f64::from(p.y) / XH
+}
+
+/// Give the stem of every `letter` to its neighbour in the same stroke, as
+/// an alignment that cuts too early (`to_next`: a d cut after its bowl) or
+/// too late (the l's stem counted with the letter before) does.
+fn give_stems(lines: &mut [(String, Ink, Vec<Vec<u32>>)], letter: char, to_next: bool) {
+    for (text, ink, letters) in lines.iter_mut() {
+        let chars: Vec<char> = text.chars().collect();
+        for (stroke, l) in ink.strokes.iter().zip(letters.iter_mut()) {
+            let n = l.len();
+            for k in 0..n {
+                if chars[l[k] as usize] != letter {
+                    continue;
+                }
+                let me = l[k];
+                let first = k == 0 || l[k - 1] != me;
+                if !first {
+                    continue;
+                }
+                let end = (k..n).find(|&j| l[j] != me).unwrap_or(n);
+                if to_next && end < n {
+                    // From the start of the stem (the first point above the
+                    // body) on, the points go to the next letter.
+                    if let Some(at) = (k..end).find(|&j| height(&stroke.points[j]) > 1.1) {
+                        let next = l[end];
+                        (at..end).for_each(|j| l[j] = next);
+                    }
+                } else if !to_next && k > 0 {
+                    // Up to the end of the stem, the points go to the letter before.
+                    if let Some(at) = (k..end).rev().find(|&j| height(&stroke.points[j]) > 1.1) {
+                        let prev = l[k - 1];
+                        (k..=at).for_each(|j| l[j] = prev);
+                    }
+                }
+            }
+        }
+    }
+}
+
+const STEMS: [&str; 6] = [
+    "le dindon garde une salade",
+    "du pain de seigle au melon",
+    "il dit adieu au soldat",
+    "un bidon plein de cidre",
+    "le malade demande du lait",
+    "la ville aide le pays",
+];
+
+fn top(path: &[P]) -> f64 {
+    path.iter().map(|p| p.1).fold(f64::NEG_INFINITY, f64::max)
+}
+
+#[test]
+fn a_stem_given_to_a_neighbour_comes_back_to_its_letter() {
+    let clean = profile(&lines(&STEMS, 3, 0.0));
+    for (letter, to_next) in [('d', true), ('l', false)] {
+        let mut broken = lines(&STEMS, 3, 0.3);
+        give_stems(&mut broken, letter, to_next);
+        let p = profile(&broken);
+        let (want, got) = (mean(&clean, letter), mean(&p, letter));
+        let d = dtw(&want, &got);
+        eprintln!(
+            "{letter}: top {:.2} (clean {:.2}), DTW to clean {d:.3}",
+            top(&got),
+            top(&want)
+        );
+        assert!(
+            top(&got) > 0.9 * top(&want),
+            "{letter}: top {:.2}",
+            top(&got)
+        );
+        // The l's entry is cut a little up from the previous join.
+        assert!(d < 0.08, "{letter}: DTW to clean {d:.3}");
+    }
+}
+
+/// Lines where i and u follow descenders and ascenders.
+const AFTER_LOOPS: [&str; 6] = [
+    "une pipe pique la jupe",
+    "le gui du pays qui fuit",
+    "une figue juste cuite",
+    "il y a du riz au pigeon",
+    "le guide lui dit oui",
+    "jupiter suit le quai",
+];
+
+#[test]
+fn i_and_u_peak_at_the_x_height_after_any_letter() {
+    for jitter in [0.0, 0.6] {
+        let p = profile(&lines(&AFTER_LOOPS, 3, jitter));
+        for c in ['i', 'u'] {
+            let peaks = arches(&mean(&p, c));
+            eprintln!("{c} jitter {jitter}: peaks {peaks:.2?}");
+            assert!(!peaks.is_empty(), "{c}: no peak");
+            for h in peaks {
+                assert!(
+                    (h - 1.0).abs() < 0.1,
+                    "{c} jitter {jitter}: peak {h:.2} x-heights"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn descender_letters_keep_their_loops_and_bowls() {
+    let clean = profile(&lines(&AFTER_LOOPS, 3, 0.0));
+    let noisy = profile(&lines(&AFTER_LOOPS, 3, 0.6));
+    for c in ['p', 'g', 'q', 'j'] {
+        let (want, got) = (mean(&clean, c), mean(&noisy, c));
+        let low = |v: &[P]| v.iter().map(|p| p.1).fold(f64::INFINITY, f64::min);
+        let d = dtw(&want, &got);
+        eprintln!(
+            "{c}: bottom {:.2} (clean {:.2}), top {:.2} (clean {:.2}), DTW {d:.3}",
+            low(&got),
+            low(&want),
+            top(&got),
+            top(&want)
+        );
+        assert!(
+            (low(&got) - low(&want)).abs() < 0.15,
+            "{c}: bottom {:.2}",
+            low(&got)
+        );
+        assert!(
+            (top(&got) - top(&want)).abs() < 0.1,
+            "{c}: top {:.2}",
+            top(&got)
+        );
+        assert!(d < 0.05, "{c}: DTW to clean {d:.3}");
+    }
+}
+
+#[test]
+fn templates_of_school_letters_give_way_to_the_school_glyph() {
+    use inkcommons_graphometry::engine::{fit, letters};
+    let texts: Vec<&str> = STEMS
+        .iter()
+        .chain(&AFTER_LOOPS)
+        .chain(&JOINED)
+        .copied()
+        .collect();
+    let p = profile(&lines(&texts, 2, 0.3));
+    let templates = letters(&p);
+    // The writer writes the school letters: the fit draws most of them with
+    // the engine's own glyphs.
+    let f = fit(&p);
+    let kept: Vec<char> = f.style.letters.keys().copied().collect();
+    eprintln!("{} templates, kept {kept:?}", templates.len());
+    assert!(templates.len() >= 15, "{} templates", templates.len());
+    assert!(kept.len() * 2 < templates.len(), "kept {kept:?}");
+}
