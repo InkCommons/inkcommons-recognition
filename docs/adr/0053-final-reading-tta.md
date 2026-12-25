@@ -1,6 +1,6 @@
 # 0053 · Test-time augmentation of the final reading
 
-- Status: proposed
+- Status: accepted (2026-12-25, maintainer decision)
 - Date: 2026-12-25
 - Task: M2.11 recommendation 3, prerequisite p5 ([M2.11 report](../../eval/reports/m2.11-plucoll.md#recommendations-for-m212))
 
@@ -51,7 +51,7 @@ at 200 ms p50 and 400 ms p95.
   with the evaluation kit's call computed natively, and, in
   `scripts/check.sh`, the best texts of `inkrec batch --tta 3|5` with the
   Wasm option on synthetic lines.
-- **Final-reading budget (proposed).** In a browser on the M3.3 laptop
+- **Final-reading budget.** In a browser on the M3.3 laptop
   proxy, with the released model and the shipped LM decoder, the final
   reading with TTA at most **400 / 700 / 1,500 ms p95** for lines of
   1 / 3 / 8 words, the figures of the [M2.11 plan](../../eval/reports/m2.11-plan.md#browser-budget).
@@ -60,17 +60,23 @@ at 200 ms p50 and 400 ms p95.
   worker when the line is committed or idle, and replaces the text when it
   arrives, unless the line was edited since. ADR 0050's edit budget does
   not apply to the TTA reading.
-- **Default number of variants (proposed): 3** for a product that turns TTA
-  on, 5 for evaluation only when the latency budget holds on the target
-  devices. See the [measurements](../../eval/reports/m2.11-p5-tta.md).
+- **Latency validation.** The budget holds provisionally. Its official
+  validation is measured on an idle machine as the last step of the next
+  word and line campaign (M2.11 recommendation 7), with the M3.3 harness
+  and that campaign's candidate. The shared-host run of the
+  [p5 report](../../eval/reports/m2.11-p5-tta.md) is not a budget check.
+- **Default:** off. A product that turns TTA on uses **3 variants**. The
+  next campaign fixes TTA-3 a priori and selects nothing between plain,
+  TTA-3 and TTA-5 on any dev; TTA-5 stays an evaluation option.
 
 ## Consequences
 
-- A pre-registered campaign may list TTA-3 or TTA-5 as decoding arms: the
-  module exposes exactly what `inkrec batch --tta 3|5` measures. The
-  campaign rule still has to state which arm may be chosen, on which dev,
-  and the latency check, before START.
-- The line module grows by about 16.7 kB raw and 5.2 kB gzip. A campaign
+- A pre-registered campaign may decode with TTA-3 or TTA-5: the module
+  exposes exactly what `inkrec batch --tta 3|5` measures. The rule states
+  the decoding before START; the next campaign uses TTA-3, fixed.
+- The line module grows by about 16.7 kB raw (+1.88 %) and 5.2 kB gzip.
+  The maintainer accepted this size: it stays under the 1,000,000-byte raw
+  budget of the browser module (ADR 0050 as amended in #396). A campaign
   whose rule caps the module at "main at START + 1 %" starts from a main
   that already includes this code.
 - TTA multiplies the reading cost by about the number of readings. The
