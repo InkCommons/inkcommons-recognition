@@ -7,6 +7,14 @@ SPDX-License-Identifier: MIT
 
 ## Unreleased
 
+### Fixed
+
+- `schema/style-profile.v1.json` lists the `n_of` units of the page and
+  line layout measures (definitions version 4): `line_pairs` (line
+  spacing) and `pages` (margin and size drift down a page). Profiles built
+  since then failed the schema; a test now checks every `n_of` and
+  `status` of a built profile against the schema.
+
 ### Changed
 
 - Style definitions version 6. Letter shapes keep only tops and bottoms that
