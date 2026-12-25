@@ -129,6 +129,15 @@ whose ordered IDs or samples changed are read again, with the same result
 as `recognize_layout` on the overridden layout. `apply_overrides` gives
 the same layout without a recogniser.
 
+While the writer edits, `preview(revision, &ink, &ids, page_options)`
+returns the same layout with cached finals for unchanged lines and the
+model's partial `Recognizer::preview` (greedy for CTC models) for the
+others, without touching the cache. Call `update` with the same revision
+for the finals. Both reject revisions older than the last `update`.
+[ADR 0050](adr/0050-page-module-and-edit-latency-budgets.md) proposes the
+page module and edit latency budgets; the [edit latency report](../eval/reports/m5.2-page-edit-latency.md)
+explains why the JS package has no page API yet.
+
 ## Line preprocessing
 
 Rust callers use `inkcommons_recognizer::preprocess::preprocess(&ink, config)`.

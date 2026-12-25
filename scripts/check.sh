@@ -43,6 +43,13 @@ cargo run --quiet --locked -p inkcommons-wasm --example math_smoke | node crates
 cargo build --quiet --locked --target wasm32-unknown-unknown -p inkcommons-wasm --features page-probe
 cargo run --quiet --locked -p inkcommons-wasm --example page_smoke |
   node crates/wasm/js/page-smoke.mjs target/wasm32-unknown-unknown/debug/inkcommons_wasm.wasm
+# Page edits (#325): asynchronous host with stale replies, and the latency
+# replay harness, on one synthetic page with a small seeded model.
+page_fixture=$(mktemp)
+cargo run --quiet --locked -p inkcommons-synth --example page_replay -- emit small "$page_fixture" 1
+node crates/wasm/js/page-host-test.mjs target/wasm32-unknown-unknown/debug/inkcommons_wasm.wasm "$page_fixture"
+node crates/wasm/js/page-replay.mjs target/wasm32-unknown-unknown/debug/inkcommons_wasm.wasm "$page_fixture" 1
+rm -f -- "$page_fixture"
 # Graphometry measurements: same JSON from the native example and the Wasm module.
 cargo build --quiet --locked -p inkcommons-graphometry --example measure
 node crates/graphometry/js/wasm-parity.mjs \
