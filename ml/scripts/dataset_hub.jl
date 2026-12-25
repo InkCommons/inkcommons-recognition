@@ -391,7 +391,10 @@ end
 function upload(out, repo, go = "")
     go == "--maintainer-go" || error("upload needs --maintainer-go: the maintainer approves the datasheet, repository name, layout and licence first")
     verify(out)
-    run(`hf upload-large-folder $repo $out --repo-type dataset`)
+    # A public dataset repository; large folders are split into several
+    # commits, and an interrupted upload resumes when run again.
+    version = only(filter(d -> startswith(d, "documents-v"), readdir(out)))
+    run(`hf upload $repo $out . --repo-type dataset --no-private --commit-message "Upload $version, verified against its manifest"`)
 end
 
 if abspath(PROGRAM_FILE) == @__FILE__
