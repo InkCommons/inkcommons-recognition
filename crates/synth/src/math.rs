@@ -568,6 +568,17 @@ fn line(row: &Row, seed: u64, options: &FormulaOptions, forms: Forms) -> Result<
     })
 }
 
+/// One formula line for `inksynth pages`: the pen points, each with its graph
+/// symbol in `letter`, and the canonical LaTeX.
+pub(crate) fn formula_line(
+    row: &Row,
+    seed: u64,
+    options: &FormulaOptions,
+) -> Result<(Vec<PenPoint>, String)> {
+    let l = line(row, seed, options, Forms::default())?;
+    Ok((l.points, l.latex))
+}
+
 /// Move the letters of each written-out function name towards its last
 /// letter, so that they read as one word: each gap between letters becomes
 /// 5 to 25 % of the name's height (drawn once per line), if it was wider.
