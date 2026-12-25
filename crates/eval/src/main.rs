@@ -19,7 +19,7 @@
 //! inkrec line-prompts data/prompts/line-heldout-v1.toml out.js
 //! inkrec path-prompts data/prompts/path-v1.toml out.js
 //! inkrec math-regions pairs_dir context_dir corpus split [--truth-lines] [--out summary.json] [--misses misses.tsv]
-//! inkrec page-score corpus dev|test [--out FILE.json] [--layouts FILE.jsonl] [--allow-test --milestone ID --readings FILE]
+//! inkrec page-score corpus dev|train|valid|test [--out FILE.json] [--layouts FILE.jsonl] [--allow-test --milestone ID --readings FILE]
 //! inkrec batch model.safetensors corpus valid out [--mark-order off|strokes|split] [--compare-bowls] [--school-order | --letter-order] [--output-type TYPE] [--numeric-log-prob LOGP] [--symbol-lm prose:DIR|FILE ORDER WEIGHT WORD_BONUS CHAR_BONUS class|plain] [--tta default|5|3|stretch:F,shear:F,... [--tta-pool N]] [--open-lexicon DIR PENALTY] [--beam WIDTH [--lm DIR ORDER WEIGHT WORD_BONUS [CHAR_BONUS] | --lexicon DIR COST]]
 //! inkrec score references.tsv hypotheses.tsv [--per-sample]
 //! inkrec score-marks references.tsv hypotheses.tsv
@@ -306,7 +306,7 @@ fn main() -> ExitCode {
         }
         _ => Err("usage: inkrec check-datasets <file>\n\
              inkrec check-models <file>\n\
-             inkrec page-score <corpus> dev|test [--out FILE.json] [--layouts FILE.jsonl] [--allow-test --milestone ID --readings FILE]\n\
+             inkrec page-score <corpus> dev|train|valid|test [--out FILE.json] [--layouts FILE.jsonl] [--allow-test --milestone ID --readings FILE]\n\
              inkrec formula-extract <kind> <input> <out.txt>\n\
              inkrec formula-corpus <out.txt> [--repeats] <candidates.txt>... --held-out <list.toml>...\n\
              inkrec latex-prior <out.tsv> <order> <min-count> <corpus.txt>...\n\

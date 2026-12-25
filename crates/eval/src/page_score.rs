@@ -1,12 +1,15 @@
 //! `inkrec page-score`: run page analysis on a split of the synthetic page
-//! corpus written by `inksynth pages`, and score it against the saved truth
-//! by language, ruling, template and hand.
+//! corpus written by `inksynth pages`, or of the synthetic document corpus
+//! written by `inksynth documents` (through its page projection), and score
+//! it against the saved truth by language, ruling, template and hand.
 //!
-//! The development split can be read at will. The test split is fixed and
+//! The development split (`dev`, or `train` and `valid` of documents) can be
+//! read at will. The test split is fixed and
 //! read once per milestone: it needs `--allow-test`, a `--milestone` and a
 //! `--readings` file. A milestone already recorded there for the same test
 //! split is refused; a new reading is appended after scoring.
 use crate::{sha256, CliResult as Result};
+use inkcommons_eval::document_corpus::DocumentTruth;
 use inkcommons_eval::page_corpus::{
     keys, markdown, Breakdown, Class, PageTruth, Proposal, Tally, CLASSES,
 };
@@ -15,7 +18,7 @@ use serde_json::{json, Value};
 use std::fs;
 use std::path::Path;
 
-const USAGE: &str = "inkrec page-score <corpus> dev|test [--out FILE.json] [--layouts FILE.jsonl] [--allow-test --milestone ID --readings FILE]";
+const USAGE: &str = "inkrec page-score <corpus> dev|train|valid|test [--out FILE.json] [--layouts FILE.jsonl] [--allow-test --milestone ID --readings FILE]";
 
 /// Civil date (UTC) of a count of days since 1970-01-01.
 fn civil(days: i64) -> String {
@@ -112,16 +115,20 @@ pub fn run(corpus: &Path, split: &str, flags: &[&str]) -> Result<()> {
         }
     }
     let manifest: Value = serde_json::from_str(&fs::read_to_string(corpus.join("manifest.json"))?)?;
-    if manifest["kind"] != "pages" || manifest["synthetic"] != true {
-        return Err("not a synthetic page corpus written by inksynth pages".into());
+    let documents = manifest["kind"] == "documents";
+    if !(manifest["kind"] == "pages" || documents) || manifest["synthetic"] != true {
+        return Err(
+            "not a synthetic corpus written by inksynth pages or inksynth documents".into(),
+        );
     }
+    let open = if documents { &["train", "valid"][..] } else { &["dev"][..] };
     let index_text = fs::read_to_string(corpus.join(split).join("index.jsonl"))?;
     let index_sha = sha256(index_text.as_bytes());
     if manifest["splits"][split]["index_sha256"] != index_sha.as_str() {
         return Err(format!("{split}/index.jsonl differs from the manifest").into());
     }
     let reading = match split {
-        "dev" => None,
+        s if open.contains(&s) => None,
         "test" => {
             let (true, Some(m), Some(r)) = (allow_test, milestone, readings) else {
                 return Err("the test split is read once per milestone: add --allow-test --milestone ID --readings FILE".into());
@@ -145,7 +152,13 @@ pub fn run(corpus: &Path, split: &str, flags: &[&str]) -> Result<()> {
         {
             return Err(format!("{}: file differs from the index", row["id"]).into());
         }
-        let truth: PageTruth = serde_json::from_str(&truth_text)?;
+        let truth: PageTruth = if documents {
+            let doc: DocumentTruth = serde_json::from_str(&truth_text)?;
+            doc.validate()?;
+            doc.page()
+        } else {
+            serde_json::from_str(&truth_text)?
+        };
         truth.validate()?;
         let ink = inkcommons_inkml::read(&inkml)?.ink;
         let options = PageOptions {
@@ -177,7 +190,8 @@ pub fn run(corpus: &Path, split: &str, flags: &[&str]) -> Result<()> {
         }
     }
     println!(
-        "Synthetic pages, {split} split of {}. No real ink.\n",
+        "Synthetic {}, {split} split of {}. No real ink.\n",
+        if documents { "documents" } else { "pages" },
         corpus.display()
     );
     println!(

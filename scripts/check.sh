@@ -124,6 +124,14 @@ if cargo run --quiet --locked -p inkcommons-eval -- page-score "$synth_dir/pages
   echo "page-score read the test split without --allow-test" >&2
   exit 1
 fi
+# Document corpus: written with images, scored on train, and the test split
+# refused without a reading.
+cargo run --quiet --locked -p inkcommons-synth -- documents --out "$synth_dir/documents" --train 12 --valid 4 --test 4 --render train
+cargo run --quiet --locked -p inkcommons-eval -- page-score "$synth_dir/documents" train >/dev/null
+if cargo run --quiet --locked -p inkcommons-eval -- page-score "$synth_dir/documents" test >/dev/null 2>&1; then
+  echo "page-score read the document test split without --allow-test" >&2
+  exit 1
+fi
 cargo run --quiet --locked -p inkcommons-eval -- math-symbols "$synth_dir/math" "$synth_dir/math-symbols"
 # No formula of a real prompt list in the synthetic maths pool, and the
 # language models built without any held-out text.

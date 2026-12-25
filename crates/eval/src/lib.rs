@@ -3,6 +3,7 @@
 pub mod bowl_comparison;
 pub mod capture_times;
 pub mod decimals;
+pub mod document_corpus;
 pub mod formulas;
 pub mod heldout;
 pub mod line_prompts;
