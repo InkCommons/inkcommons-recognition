@@ -423,3 +423,38 @@ fn load_errors_leave_no_engine() {
     // SAFETY: released once.
     unsafe { inkcommons_engine_free(engine) };
 }
+
+#[test]
+fn gesture_alignment_equals_direct_rust_calls() {
+    use inkcommons_cursive::{export_inkml, layout_french_hand, FrenchStyle};
+    use inkcommons_gesture::{compare_text, FrenchHand, Settings};
+    let files = Files::new("gesture");
+    let mut request = files.load_request();
+    request.as_object_mut().unwrap().remove("math");
+    let (code, summary, engine) = load(&request);
+    assert_eq!(code, OK, "{summary}");
+    let model = CtcRecognizer::from_bytes(
+        &files.read("model.safetensors"),
+        &files.read("model.alphabet.txt"),
+    )
+    .unwrap();
+    let hand = FrenchHand::Ecole;
+    let points = layout_french_hand("aé", 7, &hand.pen(), &FrenchStyle::default(), hand).unwrap();
+    let xml = export_inkml("aé", &points, hand.name(), 7, "fr").unwrap();
+    let ink = inkcommons_inkml::read(&xml).unwrap().ink;
+    let expected = serde_json::to_value(
+        compare_text(&ink, "aé", &model, hand, 7, &Settings::default()).unwrap(),
+    )
+    .unwrap();
+    let request =
+        json!({"version": 1, "ink": {"inkml": xml}, "text": "aé", "hand": "ecole", "seed": 7});
+    let (code, report) = invoke(inkcommons_compare_gesture, engine, &request);
+    assert_eq!(code, OK, "{report}");
+    assert_eq!(report, expected);
+    // Text alignment needs the text model.
+    let (code, reply) = invoke(inkcommons_compare_gesture, null(), &request);
+    assert_eq!(code, INVALID_REQUEST, "{reply}");
+    assert!(reply["error"].as_str().unwrap().contains("text model"));
+    // SAFETY: released once.
+    unsafe { inkcommons_engine_free(engine) };
+}

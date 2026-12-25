@@ -30,6 +30,7 @@ threads may share it.
 | `inkcommons_recognize_math` | `{version, ink, maxCandidates, prior}` | [Maths result v1](../../docs/spec/math-result.md) |
 | `inkcommons_analyze_page` | `{version, ink, ruling}` | Page layout: `{lines, drawings, math, unresolved, overflow}` |
 | `inkcommons_synthesize` | `{version, text, hand, seed, language, lineWidth, lineSpacing}` | `{version, inkml, lines}`: synthetic ink as one [InkML profile v1](../../docs/spec/inkml-profile.md) document |
+| `inkcommons_compare_gesture` | `{version, ink, text, hand, seed, spans, settings}` | [Gesture report v4](../../docs/spec/gesture-report.md) |
 
 `ink` is either `{"flat": {x, y, t, pressure, offsets}}` (the flat channels
 of the WebAssembly wrapper: `offsets` starts at 0 and ends at the point
@@ -66,6 +67,38 @@ own `export_inkml` output.
 
 ```sh
 cargo run -p inkcommons-capi --example synthesize -- "Bonjour" ecole 7 fr
+```
+
+## Gesture comparison
+
+`inkcommons_compare_gesture` compares one line of ink with the seeded
+layout of a Cursive hand and returns the per-letter
+[gesture report v4](../../docs/spec/gesture-report.md) of `crates/gesture`
+(ADR 0014): stroke count, order and direction, pen lifts, proportions,
+slant and shape distance, with findings, severities and abstentions.
+`text`, `hand` (engine name) and `seed` (of the reference layout) are
+required; `settings` takes the writer and mark settings of the report
+(`{"marks": {...}, "writer": {...}}`, omitted fields resolved for the
+hand).
+
+- With `spans` (v1 spans, such as the truth spans of an InkML profile), the
+  links are trusted after the structural checks, as `compare` does. The
+  engine may be null.
+- Without `spans`, the text is aligned to the ink with the shared
+  `text_align` of the recogniser and the engine's text model, then checked
+  for weak emissions, unconfirmed marks and unstable boundaries, as
+  `compare_text` does. The engine must have a text model.
+
+The function was added to ABI version 1 after the first ones, so hosts
+look its symbol up before use ([ADR 0047](../../docs/adr/0047-gesture-comparison-in-the-c-interface.md)).
+The report equals the `gesture` example of `crates/gesture` (`truth` and
+`align MODEL_DIR TEXT` modes), its native reference; `perturbations`
+writes the controlled perturbations of its tests as InkML:
+
+```sh
+cargo run -p inkcommons-gesture --example perturbations -- target/perturbations
+cargo run -p inkcommons-gesture --features serde --example gesture -- \
+  target/perturbations/t-reversed-bar.inkml ecole truth
 ```
 
 ## Model files

@@ -353,6 +353,11 @@ impl Engine {
         })
     }
 
+    /// The text recogniser, if a text model is loaded.
+    pub(crate) fn text_model(&self) -> Option<&CtcRecognizer> {
+        self.text.as_ref().map(|t| &t.model)
+    }
+
     /// `{"version", "text", "math"}`: which readers are loaded.
     pub fn summary(&self) -> serde_json::Value {
         serde_json::json!({

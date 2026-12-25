@@ -1,6 +1,6 @@
 [package]
 name = "inkcommons-capi"
-description = "C interface to InkCommons line, word and maths recognition for native hosts"
+description = "C interface to InkCommons recognition, synthesis and gesture comparison for native hosts"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -16,6 +16,7 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 inkcommons-cursive.workspace = true
+inkcommons-gesture = { path = "../gesture", features = ["serde"] }
 inkcommons-inkml = { path = "../inkml" }
 inkcommons-recognizer = { path = "../recognizer", features = ["serde"] }
 serde = { version = "1", features = ["derive"] }
