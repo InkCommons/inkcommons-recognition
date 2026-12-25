@@ -92,7 +92,7 @@ fn slope(points: &[(f64, f64)]) -> Option<f64> {
     );
     let sxx: f64 = points.iter().map(|p| (p.0 - mx).powi(2)).sum();
     let sxy: f64 = points.iter().map(|p| (p.0 - mx) * (p.1 - my)).sum();
-    (sxx > 0.0).then(|| sxy / sxx)
+    (sxx > 0.0).then_some(sxy / sxx)
 }
 
 fn median(mut v: Vec<f64>) -> Option<f64> {
