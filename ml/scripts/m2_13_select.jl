@@ -11,12 +11,15 @@
 #                                                             valid session 1, reported only
 #   guards/      scripts/m213/guards.sh valid output ([decoder]), models "<label>/<seed>"
 #   school/<label>/<seed>/{fr,en}/{refs,hyps}.tsv             school pool valid split, [decoder]
+#   docs-valid/<label>/<seed>/{fr,en}/                            the 447 synthetic documents valid
+#                                                             lines (amendment 1), reported only
 # and, written at the single test reading:
 #   test-cross/{writers,sessions,strata}.tsv, test-cross/<label>/en/   the decision view
 #   nluk/writers-{en,nl}.tsv, nluk/<label>/{en,nl}/                    NLUK v1 test: nl is the
 #                                                                      Dutch condition, en continuity
 #   test-late/writers.tsv, test-late/<label>/en/                       continuity
 #   test-guards/ (models "<label>/test") and test-school/<label>/{fr,en}/
+#   docs-test/<label>/{fr,en}/   the synthetic documents test lines (amendment 1), reported only
 # Labels: "base" is the M2.9 delayed checkpoint of each seed, the reference
 # of every comparison and guard; the arms are those of [arms]; at the test,
 # "candidate", "m2.9" (base seed 27, the reference, [decoder]),
@@ -137,6 +140,12 @@ function reported(scores, sub, labels)
     return cers(readings(scores, sub, labels, M213_SEEDS)[2], labels; seeds = M213_SEEDS)
 end
 
+"Line CER (points) per label of a documents view, French and English pooled over `seeds`, or nothing when not read."
+function documents_cer(dir, labels, seeds)
+    isdir(dir) || return nothing
+    return Dict(l => Float64(100 * school_cer(dir, l, seeds)) for l in labels if isdir(joinpath(dir, l)))
+end
+
 function m213_select(scores, runs)
     arms = m213_arms(runs)
     labels = ["base"; arms]
@@ -147,7 +156,9 @@ function m213_select(scores, runs)
     school = Dict(l => school_cer(joinpath(scores, "school"), l, M213_SEEDS) for l in labels)
     result = m213_select(words, rows, cluster, school, arms)
     return (; result..., valid_cross_cer = reported(scores, "cross", labels),
-            valid_rep_cer = reported(scores, "rep", labels), nluk_valid_cer = reported(scores, "nluk-valid", labels))
+            valid_rep_cer = reported(scores, "rep", labels), nluk_valid_cer = reported(scores, "nluk-valid", labels),
+            # Amendment 1: a secondary signal only, in no condition.
+            documents_valid_cer = documents_cer(joinpath(scores, "docs-valid"), labels, M213_SEEDS))
 end
 
 # ------------------------------------------------------------------ test --
@@ -206,7 +217,9 @@ function m213_test(scores, budget)
     return (; phase = "test", grade, reference = "m2.9 with [decoder]", improvement, release, against_m29 = t,
             against_m29_shipped = shipped, dutch_condition = nl, guards = g,
             test_late_cer = continuity(joinpath(scores, "test-late"), ("en",)),
-            nluk_v1_cer = continuity(joinpath(scores, "nluk"), ("en", "nl")))
+            nluk_v1_cer = continuity(joinpath(scores, "nluk"), ("en", "nl")),
+            # Amendment 1: reported only, read once.
+            documents_test_cer = documents_cer(joinpath(scores, "docs-test"), ["candidate", "m2.9", "m2.12"], [""]))
 end
 
 # ------------------------------------------------------------------ main --

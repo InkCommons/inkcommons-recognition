@@ -52,6 +52,73 @@ end
     @test ink.xy == Float32[1 3 5; 2 4 6] && ink.offsets == UInt32[0, 2, 3]
     @test_throws ErrorException line_ink("<ink></ink>")
 end
+
+# A three-document split (fr, en, en), four strokes per page: line 0 has
+# words of strokes [0] and [1, 2]; stroke 3 crosses out its second word on
+# the French page and underlines its first on the English ones; line 1 is
+# empty.
+function documents_fixture(root)
+    manifest = Dict{String,Any}("kind" => "documents", "splits" => Dict{String,Any}())
+    for split in ("valid", "test")
+        rows = String[]
+        for (k, language) in enumerate(("fr", "en", "en"))
+            id = "$split-0000$k"
+            traces = join(("<trace xml:id=\"t$s\">$s 0 $(10s) 0.5, $s.5 1 $(10s+5) 0.5</trace>" for s in 0:3), "\n")
+            ink = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<ink xmlns=\"http://www.w3.org/2003/InkML\"><context><traceFormat><channel name=\"X\" type=\"decimal\"/><channel name=\"Y\" type=\"decimal\"/><channel name=\"T\" type=\"decimal\" units=\"ms\"/><channel name=\"F\" type=\"decimal\"/></traceFormat></context>\n$traces\n</ink>\n"
+            drawings = language == "fr" ? [Dict("kind" => "crossing-out", "targets" => [[0, 1]], "strokes" => [3])] :
+                       [Dict("kind" => "underline", "targets" => [[0, 0]], "strokes" => [3])]
+            truth = Dict("version" => 1, "id" => id, "split" => split, "language" => language, "drawings" => drawings,
+                         "lines" => [Dict("text" => "un &a", "words" => [[0], [1, 2]]),
+                                     Dict("text" => "", "words" => [])])
+            mkpath(joinpath(root, split))
+            write(joinpath(root, split, "$id.inkml"), ink)
+            write(joinpath(root, split, "$id.truth.json"), JSON.json(truth))
+            push!(rows, JSON.json(Dict("id" => id, "hand" => "h-$split", "writer" => "w$k", "language" => language,
+                                       "inkml" => "$split/$id.inkml", "inkml_sha256" => digest(joinpath(root, split, "$id.inkml")),
+                                       "truth" => "$split/$id.truth.json",
+                                       "truth_sha256" => digest(joinpath(root, split, "$id.truth.json")))))
+        end
+        write(joinpath(root, split, "index.jsonl"), join(rows .* "\n"))
+        manifest["splits"][split] = Dict("index_sha256" => digest(joinpath(root, split, "index.jsonl")))
+    end
+    write(joinpath(root, "manifest.json"), JSON.json(manifest))
+    return root
+end
+
+@testset "M2.13 documents views (amendment 1)" begin
+    mktempdir() do dir
+        docs = documents_fixture(joinpath(dir, "docs"))
+        fr = JSON.parsefile(joinpath(docs, "valid", "valid-00001.truth.json"))
+        en = JSON.parsefile(joinpath(docs, "valid", "valid-00002.truth.json"))
+        # The reading drops the crossed-out word; the ink keeps its strokes and the mark's.
+        @test truth_reading(fr, 0) == "un" && truth_reading(en, 0) == "un &a"
+        @test truth_line_strokes(fr, 0) == [0, 1, 2, 3] && truth_line_strokes(en, 0) == [0, 1, 2, 3]
+        @test truth_line_strokes(fr, 1) == Int[]
+        texts = joinpath(ROOT, "data", "texts.toml")
+        dropped = joinpath(dir, "dropped.txt")
+        write(dropped, "valid-00003-00\n")
+        v = joinpath(dir, "v")
+        info = docview(docs, "valid", texts, v; dropped)
+        @test info.lines == 2 && info.counts == Dict("valid/fr" => 1, "valid/en" => 1)
+        @test info.left_out == Dict("lines" => 6, "filter_dropped" => 1, "empty" => 3)
+        @test info.hands == Dict("h-valid" => "valid") && info.texts_sha256 == digest(texts)
+        rows = [JSON.parse(l) for l in eachline(joinpath(v, "valid", "en", "index.jsonl"))]
+        @test only(rows)["path"] == "valid/en/valid-00002-00.inkml" && only(rows)["unit"] == "line"
+        xml = read(joinpath(v, "valid", "fr", "valid-00001-00.inkml"), String)
+        @test occursin("<annotation type=\"truth\">un</annotation>", xml) && length(line_ink(xml).offsets) == 5
+        @test occursin("un &amp;a", read(joinpath(v, "valid", "en", "valid-00002-00.inkml"), String))
+        @test JSON.parsefile(joinpath(v, "manifest.json"))["counts"]["valid/fr"] == 1
+        # Test: every line, never filtered; valid: only with the filter's dropped lines.
+        @test docview(docs, "test", texts, joinpath(dir, "t")).lines == 3
+        @test_throws ErrorException docview(docs, "test", texts, joinpath(dir, "t2"); dropped)
+        @test_throws ErrorException docview(docs, "valid", texts, joinpath(dir, "v2"))
+        @test_throws ErrorException docview(docs, "valid", texts, v; dropped)
+        write(dropped, "valid-00009-00\n")
+        @test_throws ErrorException docview(docs, "valid", texts, joinpath(dir, "v3"); dropped)
+        write(joinpath(docs, "valid", "valid-00001.truth.json"), "{}")
+        @test_throws ErrorException docview(docs, "valid", texts, joinpath(dir, "v4"); dropped)
+    end
+end
 end
 
 module M213SelectTests
@@ -152,5 +219,17 @@ end
         @test t.stratum_gain["valid"] == 0 && t.stratum_gain["train"] == 10
     end
     @test M213_IMPROVEMENT.cer == 3 // 2 && M213_IMPROVEMENT.dutch == 3 // 2
+end
+
+@testset "M2.13 documents CER (amendment 1, reported only)" begin
+    mktempdir() do dir
+        for (label, hyp) in (("base", "abcx"), ("D", "abcd")), lang in ("fr", "en")
+            d = mkpath(joinpath(dir, label, "7", lang))
+            write(joinpath(d, "refs.tsv"), "1\tabcd\n")
+            write(joinpath(d, "hyps.tsv"), "1\t$hyp\n")
+        end
+        @test documents_cer(dir, ["base", "D", "SA"], ["7"]) == Dict("base" => 25.0, "D" => 0.0)
+        @test isnothing(documents_cer(joinpath(dir, "none"), ["base"], ["7"]))
+    end
 end
 end

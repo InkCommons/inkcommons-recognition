@@ -27,8 +27,9 @@
 #                   checkpoint, with [decoder], 4 workers
 # On the maintainer's machine, from a checkout holding the PluColl views
 # (never staged on the training host), with the host's OUT copied back:
-#   dev             valid-new, valid-cross, valid-rep and NLUK v1 valid
-#                   session 1 of base and every checkpoint, with [decoder],
+#   dev             valid-new, valid-cross, valid-rep, NLUK v1 valid session 1
+#                   and the 447 synthetic documents valid lines (amendment 1,
+#                   secondary) of base and every checkpoint, with [decoder],
 #                   M213_JOBS workers (default 2), then the selection,
 #                   OUT/scores/choice.json
 #   test CANDIDATE_DIR M212_DIR M29_DIR
@@ -36,8 +37,13 @@
 #                   after scripts/m213/budget.sh passed: test-cross, NLUK v1
 #                   test (en, nl) and test-late with the candidate, M2.9 and
 #                   the M2.12 candidate ([decoder]) and M2.9 with the shipped
-#                   decoder; the synthetic test views; then it adds the
-#                   readings to eval/readings/plucoll.tsv
+#                   decoder; the synthetic test views; the documents test
+#                   lines (amendment 1, refused when M2.13 already read them);
+#                   then it adds the readings to eval/readings/plucoll.tsv and
+#                   eval/readings/synthetic-documents.tsv
+# dev and test need M213_DOCUMENTS (the documents corpus of the training
+# pool, its valid and test splits) and, for dev, M213_DROPPED_VALID (the
+# filter's dropped-valid.txt).
 #
 # Every step is resumable (OUT/status), logs to OUT/logs and OUT/progress.log,
 # and ends by rewriting OUT/outputs.sha256 over every output file. "base" is
@@ -45,7 +51,7 @@
 # and I-D start from the M2.12 I-SA checkpoint (models/m213-start-isa/SEED).
 # Hashes: start.tsv.
 set -euo pipefail
-[ $# -ge 2 ] || { sed -n 2,44p "$0" >&2; exit 2; }
+[ $# -ge 2 ] || { sed -n 2,52p "$0" >&2; exit 2; }
 out=$1 step=$2
 shift 2
 cd "$(dirname "$0")/../.."
@@ -248,6 +254,28 @@ pairs() {
   done
 }
 
+# The documents views of amendment 1, built locally from M213_DOCUMENTS (a
+# copy of the training pool's documents corpus, its valid and test splits):
+# valid, the 447 lines the filter kept (M213_DROPPED_VALID, the filter's
+# dropped-valid.txt), a secondary signal; test, every line, read once.
+docs_view() {
+  local split=$1 v=$g/m213/docs-$1 opt=() want
+  [ -n "${M213_DOCUMENTS:-}" ] || { echo "set M213_DOCUMENTS to the documents corpus (valid and test)" >&2; exit 1; }
+  want=$(json_get "$out/pools/docs.json" documents_manifest_sha256)
+  [ "$(sha256sum < "$M213_DOCUMENTS/manifest.json" | cut -d' ' -f1)" = "$want" ] ||
+    { echo "$M213_DOCUMENTS is not the documents corpus of the training pool" >&2; exit 1; }
+  if [ "$split" = valid ]; then
+    [ -n "${M213_DROPPED_VALID:-}" ] || { echo "set M213_DROPPED_VALID to the filter's dropped-valid.txt" >&2; exit 1; }
+    opt=(--dropped "$M213_DROPPED_VALID")
+  fi
+  [ -e "$v/manifest.json" ] ||
+    julia -t1,0 --project=ml ml/scripts/m2_13.jl docview "$M213_DOCUMENTS" "$split" data/texts.toml "$v" "${opt[@]}" |
+      tee -a "$out/progress.log"
+  [ "$split" = test ] || [ "$(json_get "$v/manifest.json" lines)" = 447 ] ||
+    { echo "$v: not the 447 kept valid lines of amendment 1" >&2; exit 1; }
+}
+
+
 guard_decoder=${decoder#--mark-order strokes }
 
 case "$step" in
@@ -352,6 +380,11 @@ case "$step" in
         echo "batch ${p#*=} $g/${v#*:} valid $dir/${v%%:*}/${p%%=*} decoder"
       done
     done | run_jobs "${M213_JOBS:-2}" 0
+    # Amendment 1: the synthetic documents valid lines, a secondary signal only.
+    docs_view valid
+    for p in "${ps[@]}"; do
+      echo "batch ${p#*=} $g/m213/docs-valid valid $dir/docs-valid/${p%%=*} decoder"
+    done | run_jobs "${M213_JOBS:-2}" 0
     julia -t1,0 --project=ml ml/scripts/m2_13_select.jl select "$dir" "$dir/choice.json" --runs "$out/runs" |
       tee -a "$out/progress.log"
     ;;
@@ -366,6 +399,16 @@ case "$step" in
     [ -f "$readings" ] || { echo "no $readings: the START record writes it from git history" >&2; exit 1; }
     ! grep -q $'\tM2.13\t' "$readings" || { echo "M2.13 already read the test ($readings)" >&2; exit 1; }
     [ -e "$out/scores/test-cross" ] && { echo "the test was already read: $out/scores/test-cross" >&2; exit 1; }
+    # Amendment 1: the documents test, read once (the inkrec page-score counter and columns).
+    doc_readings=eval/readings/synthetic-documents.tsv
+    [ -f "$doc_readings" ] || { echo "no $doc_readings" >&2; exit 1; }
+    [ -n "${M213_DOCUMENTS:-}" ] || { echo "set M213_DOCUMENTS to the documents corpus (valid and test)" >&2; exit 1; }
+    doc_test_index=$(sha256sum < "$M213_DOCUMENTS/test/index.jsonl" | cut -d' ' -f1)
+    [ "$doc_test_index" = "$(json_get "$M213_DOCUMENTS/manifest.json" splits test index_sha256)" ] ||
+      { echo "$M213_DOCUMENTS/test differs from its manifest" >&2; exit 1; }
+    ! awk -F'\t' -v i="$doc_test_index" '$2 == "M2.13" && $4 == i { found = 1 } END { exit !found }' "$doc_readings" ||
+      { echo "M2.13 already read the documents test ($doc_readings): it is read once" >&2; exit 1; }
+    [ ! -e "$out/scores/docs-test" ] || { echo "the documents test was already read: $out/scores/docs-test" >&2; exit 1; }
     [ -s "$out/budget/budget.json" ] || { echo "run scripts/m213/budget.sh first (the last step before the test)" >&2; exit 1; }
     sha256sum "$g/plucoll-m213/test/en/index.jsonl" | grep -q '^3754c9925e666870' ||
       { echo "$g/plucoll-m213/test/en is not the rule's test-cross view" >&2; exit 1; }
@@ -406,6 +449,10 @@ case "$step" in
     for l in candidate=$1 m2.9=$3; do
       echo "batch ${l#*=}/model.safetensors $g/m212/school test $dir/test-school/${l%%=*} decoder"
     done | run_jobs 2 0
+    docs_view test
+    for m in "candidate=$1" "m2.9=$3" "m2.12=$2"; do
+      echo "batch ${m#*=}/model.safetensors $g/m213/docs-test test $dir/docs-test/${m%%=*} decoder"
+    done | run_jobs "${M213_JOBS:-2}" 0
     scripts/m213/guards.sh test "$dir/test-guards" "${M213_JOBS:-2}" "$guard_decoder" "$g/m24c/tablet" "$g/m26b/special" \
       "$g/m28/numeric-eval" "$g/m28" "$g/m29" "m2.9/test=$3/model.safetensors" "m2.12/test=$2/model.safetensors" \
       "candidate/test=$1/model.safetensors" > "$out/logs/guards-test.log" 2>&1
@@ -419,7 +466,9 @@ case "$step" in
           "$(sha256sum < "$g/$corpus/test/$s/index.jsonl" | cut -d' ' -f1)" "$commit" >> "$readings"
       done
     done
-    note "test read; readings added to $readings; run ml/scripts/m2_13_select.jl test $dir OUT.json --budget $out/budget/budget.json"
+    printf '%s\tM2.13\t%s\t%s\t%s\n' "$(date -u +%F)" "$(basename "$M213_DOCUMENTS")/test (M2.13 docs-test line view)" \
+      "$doc_test_index" "$commit" >> "$doc_readings"
+    note "test read; readings added to $readings and $doc_readings; run ml/scripts/m2_13_select.jl test $dir OUT.json --budget $out/budget/budget.json"
     ;;
   *) echo "unknown step $step" >&2; exit 2 ;;
 esac
