@@ -426,18 +426,32 @@ pub extern "C" fn session_dispose(id: u32) -> u32 {
 #[cfg(feature = "page-probe")]
 #[no_mangle]
 pub extern "C" fn analyze_page() -> u32 {
-    use inkcommons_recognizer::page::{self, PageOptions, Ruling};
+    use inkcommons_recognizer::page::{self, Override, PageOptions, Ruling};
     #[derive(Deserialize)]
+    #[serde(deny_unknown_fields)]
     struct Page {
         flat: Flat,
         ruling: Option<Ruling>,
+        // Host stroke IDs and overrides (#324), applied after analysis.
+        ids: Option<Vec<u64>>,
+        #[serde(default)]
+        overrides: Vec<Override>,
     }
     reply(read_request::<Page>().and_then(|input| {
         let options = PageOptions {
             ruling: input.ruling,
             ..Default::default()
         };
-        let layout = page::analyze_page(&input.flat.ink()?, options).map_err(|e| e.to_string())?;
+        let ink = input.flat.ink()?;
+        let mut layout = page::analyze_page(&ink, options).map_err(|e| e.to_string())?;
+        if let Some(ids) = input.ids {
+            if ids.len() != ink.strokes.len() {
+                return Err("expected one ID per stroke".into());
+            }
+            page::apply_overrides(&mut layout, &ink, &ids, &input.overrides);
+        } else if !input.overrides.is_empty() {
+            return Err("overrides need stroke IDs".into());
+        }
         serde_json::to_vec(&layout).map_err(|e| e.to_string())
     }))
 }

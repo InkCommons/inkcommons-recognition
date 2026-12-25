@@ -115,6 +115,20 @@ revision. Discard stale replies. Start a new reader when the model or options
 change. The [page decision](adr/0013-page-analysis.md) describes the cache
 and why these readings stay separate from the saved profile.
 
+Writer corrections of the grouping are host overrides keyed by the same
+stroke IDs: `apply(Override::ToLine { stroke, anchor })` and `ToWord`
+move a stroke into the line or word of another, `Merge { a, b }` joins two
+words, `Split { strokes }` detaches strokes into a new word and
+`Class { stroke, class }` makes a stroke a drawing or a text line of its
+own. `apply` returns a handle for `remove`, which undoes it. Both take
+effect at the next `update`, which analyses the page afresh and then
+applies the active overrides in order, so the partition depends only on
+the ink, its IDs and the override list. An override naming a missing or
+empty stroke waits without effect until the stroke exists. Only lines
+whose ordered IDs or samples changed are read again, with the same result
+as `recognize_layout` on the overridden layout. `apply_overrides` gives
+the same layout without a recogniser.
+
 ## Line preprocessing
 
 Rust callers use `inkcommons_recognizer::preprocess::preprocess(&ink, config)`.

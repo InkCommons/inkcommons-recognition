@@ -5,6 +5,7 @@
 mod alternatives;
 #[cfg(feature = "math-braced-rows")]
 mod braced_rows;
+mod edit;
 mod formula;
 mod graph;
 #[cfg(feature = "math-late-comma")]
@@ -49,13 +50,14 @@ mod upper_bowl;
 pub mod view_probe;
 
 use crate::{Error, Ink};
+pub use edit::{apply_overrides, Override, StrokeClass};
 use graph::{median, Graph, Node};
 pub use math::{
     recognize_math_page, recognize_math_page_rescored, recognize_math_region,
     recognize_math_region_rescored, region_ink, MathPage,
 };
 pub(crate) use read::project;
-pub use read::{recognize_page, PageRecognition, PageRecognizer};
+pub use read::{recognize_layout, recognize_page, OverrideId, PageRecognition, PageRecognizer};
 use std::collections::BTreeMap;
 
 /// Main baselines in ink units, y increasing downwards. Give the vertical
