@@ -344,12 +344,8 @@ mod tests {
             "page height {}",
             graph.height
         );
-        for i in large..graph.nodes.len() {
-            assert!(
-                (graph.local[i] - 3.).abs() < 1e-6,
-                "stroke {i}: local {}",
-                graph.local[i]
-            );
+        for (i, &h) in graph.local.iter().enumerate().skip(large) {
+            assert!((h - 3.).abs() < 1e-6, "stroke {i}: local {h}");
         }
         // The page-size rows keep the page height.
         assert!(graph.local[..large].iter().all(|&h| (h - 1.).abs() < 1e-6));
