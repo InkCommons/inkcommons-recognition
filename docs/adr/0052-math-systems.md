@@ -1,6 +1,6 @@
 # 0052 · Systems of equations: a maths system result
 
-- Status: proposed
+- Status: accepted (2026-12-25, maintainer decision)
 - Date: 2026-12-25
 - Task: maths systems of equations, a follow-up of inkcommons.github.io
   PR #168

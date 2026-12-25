@@ -54,7 +54,7 @@ struct Request {
     /// Rescore with the loaded LaTeX prior (default true when one is loaded).
     prior: Option<bool>,
     /// `recognize` only: a braced system of equations gives a maths system
-    /// result (ADR 0052, proposed) instead of one formula.
+    /// result (ADR 0052) instead of one formula.
     systems: Option<bool>,
 }
 
