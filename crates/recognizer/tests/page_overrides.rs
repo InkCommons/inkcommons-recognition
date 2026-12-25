@@ -377,3 +377,45 @@ fn overrides_survive_edits_and_only_changed_lines_are_read_again() {
     assert_eq!(without.layout, same.layout);
     assert_eq!(editor.page.overrides().count(), 1);
 }
+
+#[test]
+fn preview_reads_changed_lines_partially_and_keeps_the_cache() {
+    let model = Reader::default();
+    let mut editor = PageRecognizer::new(&model, &Options::default());
+    let (mut ink, mut ids) = page();
+    let first = editor
+        .update(1, &ink, &ids, PageOptions::default())
+        .unwrap();
+    assert_eq!(model.calls.get(), 2);
+    ink.strokes.push(body(0., 60.));
+    ids.push(106);
+    let preview = editor
+        .preview(2, &ink, &ids, PageOptions::default())
+        .unwrap();
+    assert_eq!(model.calls.get(), 3);
+    assert_eq!(preview.results[..2], first.results[..]);
+    assert!(preview.results[2].partial);
+    // A preview does not end the revision, and reads again when repeated.
+    editor
+        .preview(2, &ink, &ids, PageOptions::default())
+        .unwrap();
+    assert_eq!(model.calls.get(), 4);
+    let last = editor
+        .update(2, &ink, &ids, PageOptions::default())
+        .unwrap();
+    assert_eq!(model.calls.get(), 5);
+    assert_eq!(last.layout, preview.layout);
+    assert!(!last.results[2].partial);
+    let mut partial = last.results[2].clone();
+    partial.partial = true;
+    assert_eq!(preview.results[2], partial);
+    // Replies older than the last final revision are rejected.
+    for stale in [1, 2] {
+        assert!(editor
+            .preview(stale, &ink, &ids, PageOptions::default())
+            .is_err());
+        assert!(editor
+            .update(stale, &ink, &ids, PageOptions::default())
+            .is_err());
+    }
+}

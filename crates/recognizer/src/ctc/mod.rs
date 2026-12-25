@@ -72,6 +72,13 @@ impl Recognizer for CtcRecognizer {
     fn recognize(&self, ink: &Ink, options: &Options) -> Result<Recognition, Error> {
         self.recognize_with_beam(ink, options, BeamOptions::default())
     }
+
+    /// The greedy width-one preview of an incremental line (ADR 0011).
+    fn preview(&self, ink: &Ink, options: &Options) -> Result<Recognition, Error> {
+        let mut result = self.recognize_greedy(ink, options)?;
+        result.partial = true;
+        Ok(result)
+    }
 }
 
 impl CtcRecognizer {
