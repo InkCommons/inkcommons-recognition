@@ -51,8 +51,8 @@ if ls target/wasm | grep -i graphometry; then
 fi
 cargo run --quiet --locked -p inkcommons-wasm --example smoke | node crates/wasm/js/smoke.mjs target/wasm
 cargo run --quiet --locked -p inkcommons-wasm --example math_smoke | node crates/wasm/js/math-smoke.mjs target/wasm
-# Page analysis with host overrides (#324): the optional probe, never in the package.
-cargo build --quiet --locked --target wasm32-unknown-unknown -p inkcommons-wasm --features page-probe
+# Page analysis with host overrides (#324), debug build of the page exports.
+cargo build --quiet --locked --target wasm32-unknown-unknown -p inkcommons-wasm --features page
 cargo run --quiet --locked -p inkcommons-wasm --example page_smoke |
   node crates/wasm/js/page-smoke.mjs target/wasm32-unknown-unknown/debug/inkcommons_wasm.wasm
 # Page analysis: the same layouts natively and in WebAssembly on the M5.2
@@ -67,6 +67,8 @@ page_fixture=$(mktemp)
 cargo run --quiet --locked -p inkcommons-synth --example page_replay -- emit small "$page_fixture" 1
 node crates/wasm/js/page-host-test.mjs target/wasm32-unknown-unknown/debug/inkcommons_wasm.wasm "$page_fixture"
 node crates/wasm/js/page-replay.mjs target/wasm32-unknown-unknown/debug/inkcommons_wasm.wasm "$page_fixture" 1
+# The packaged page API (ADR 0050) on the same page.
+node crates/wasm/js/page-api-test.mjs target/wasm "$page_fixture"
 rm -f -- "$page_fixture"
 # Graphometry measurements: same JSON from the native example and the Wasm module.
 cargo build --quiet --locked -p inkcommons-graphometry --example measure

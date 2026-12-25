@@ -21,6 +21,11 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 24
+      # Pinned Binaryen for scripts/wasm-opt.sh (ADR 0050).
+      - uses: actions/cache@v6
+        with:
+          path: ~/.cache/inkcommons/binaryen-version_133-x86_64-linux
+          key: binaryen-version_133-x86_64-linux
       - run: ./scripts/check.sh --no-julia
 
   julia:
