@@ -1,0 +1,93 @@
+# M8.18 (proposal): the letter t in maths rows, and an opening parenthesis
+# before it.
+#
+# Status: PROPOSED, not accepted. Nothing in this file has started: no
+# corpus generated, no model trained, no dev or test reading. A maintainer
+# decision accepts, changes or drops it (ADR 0041 rules for real sets).
+#
+# Context: the system reader issue (systems of three rows, a row with a
+# fraction, rows written in any order, brace drawn last). Once the rows
+# are grouped correctly, two real parametric systems of the maintainer
+# still read with wrong symbols in some rows: the letter t read as another
+# symbol (a Greek letter or a digit), and an opening parenthesis with the
+# t after it read as one capital letter. The row with a fraction reads
+# correctly in both. The real ink stays private; only these counts are
+# public: 2 systems, 6 rows, 3 rows exact, 3 rows with one error each.
+#
+# Engine fact behind the hypothesis: InkCommons Cursive at ef369fc always
+# lifts the pen before a t bar ("A t bar is a separate stroke",
+# src/handwriting.rs), so no synthetic t has its bar joined to its stem.
+
+[hypothesis]
+# H1 (engine coverage): adding seeded t forms with the bar joined to the
+# stem (stem down, back up, bar to the right; and bar first, then stem) to
+# the engine, off by default, and fine-tuning the current maths model
+# (m8.17b-math-preview, arm b1 seed 8) on formulas that contain t, reads t
+# better without reading other formulas worse.
+# H2 (context): "(t" read as one letter is a segmentation error of the
+# context model on a parenthesis followed by a narrow letter; H1's
+# supplement, with many "v(t)" rows, may fix it as well. If H1 does not,
+# H2 is reported and not retried in this milestone.
+primary_measure = "t kept as t in a synthetic t probe (validation and test hands)"
+decision = "guards, then selection on dev; non-inferiority on the M8.17 test list, read once"
+
+[prerequisites]
+# 1. An InkCommons Cursive change (its own pull request and review): a
+#    seeded joined-bar t, off by default; the default output of the engine
+#    is unchanged. Recognition then pins that commit.
+# 2. A seeded `t_joined` share in the maths formula options of
+#    crates/synth (like `x_as_z`, M8.17): no draw when zero, so every
+#    existing corpus config is unchanged.
+# 3. A synthetic probe written before any training: parametric rows
+#    `v(t) = …` and `v(s) = …` in the validation and test hands, half with
+#    the joined t, read by m8.17b-math-preview as the baseline.
+engine = "InkCommons Cursive: joined-bar t, seeded, off by default"
+
+[synthetic]
+# t0: data/synth/math-m812-c1.toml at the new engine pin, unchanged
+# (the corpus of M8.17b with only the engine changed).
+# t1 supplement: the same config with 2,000 pages, seed 8181, the
+# parametric template weight raised and t_joined = 0.5.
+# Every grammar leaves out the formulas of every real prompt list
+# (heldout::FORMULA_FILTER).
+t0_config = "data/synth/math-m812-c1.toml"
+t1_config = "data/synth/math-m818-t1.toml (to be written with prerequisite 2)"
+
+[init]
+# From m8.17b-math-preview (arm b1, seed 8) for the published arm, and the
+# M8.17b b1 checkpoints of seeds 7 and 9 for the other two seeds. Seeds
+# are never dropped.
+seeds = [7, 8, 9]
+
+[arms]
+# Same budget as M8.17b: 5 epochs, the M8.12 c1 settings, the same real
+# training share (training role only, staged then deleted on the training
+# host).
+#   control  m8.17b-math-preview, not retrained.
+#   t0       features of t0.
+#   t1       features of t0 plus the t1 supplement (--extra-train).
+t0 = { features = ["t0"] }
+t1 = { features = ["t0", "t1"] }
+
+[guards]
+# Every guard on dev data, per seed, before any selection:
+# - expression rate on the synthetic valid split of math.toml (V1n) not
+#   below control by more than 0.5 point;
+# - the open z probe of M8.17 and the crossed x probe of M8.17b kept
+#   within 1 point of control;
+# - the synthetic systems of tests/systems.rs and the parametric systems
+#   read by the model (examples/system_count.rs) not worse than control.
+
+[selection]
+# The arm and seed with the best t probe on dev among those passing every
+# guard; ties go to the smaller supplement (t0 before t1), then to seed 8.
+
+[test]
+# The M8.17 test list (maths list 6), read once on the maintainer's signal,
+# non-inferior to control within 1 expression. The two private systems of
+# the issue are a single-writer check, reported as counts only, never as
+# a selection criterion.
+
+[compute]
+# Training only on a host the maintainer approves at START (never
+# VASSIVIERE). START and DONE are recorded as for M8.17.
