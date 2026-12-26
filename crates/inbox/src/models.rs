@@ -163,9 +163,36 @@ pub const PINNED: &[Pinned] = &[
             ),
         ],
     },
+    // M8.17b, arm b1, seed 8 (eval/reports/m8.17b-xcross.md), tag
+    // m8.17b-math-preview: the open-hook z read as z, the crossed x kept as x
+    // (docs/models/m8.17b-math-preview.md). Same alphabets as
+    // m8.11-math-preview.
+    Pinned {
+        tag: "m8.17b-math-preview",
+        revision: "56804514768d5feb3caf48ef6794565599086eb6",
+        family: Family::Math,
+        files: &[
+            (
+                "math/pairs.safetensors",
+                "31b73ab5d33b2b3c1d23a02c3bd396bc56e9f58e28411df89945ec5f701ce257",
+            ),
+            (
+                "math/pairs.alphabet.txt",
+                "548ed5d1cd284e9f3a1cc9ce0e83b2026a62e307a8e77ea069587d5cc4af6fa1",
+            ),
+            (
+                "math/context.safetensors",
+                "7ee3564db9e4b963fd14c2f403efb5c487a3498e1a11d2d389405f716bfcb004",
+            ),
+            (
+                "math/context.alphabet.txt",
+                "446ad6989706cd0ecbbc0d47a9ec737f2c126b1a075790f787d323490e905dd2",
+            ),
+        ],
+    },
     // M8.11c LaTeX token prior (eval/thresholds/m8.11c-rescoring.toml), built by
     // `inkrec math-prior` from the synthetic math-v1 train split; Hub tag
-    // m8.11c-math-prior. Used with m8.11-math-preview and m8.11d-math-preview.
+    // m8.11c-math-prior. Used with every maths model above.
     Pinned {
         tag: "m8.11c-math-prior",
         revision: "07f9c01ca7fc053c8cab7d34a27f258d58683a3c",
@@ -358,6 +385,37 @@ pub fn import(cache: &Path, tag: &str, sources: &[PathBuf]) -> Result<usize, Str
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn default_maths_model_is_the_published_m817b_preview() {
+        let s = crate::analysis::Settings::default();
+        assert_eq!(s.math_model, "m8.17b-math-preview");
+        let p = pinned(&s.math_model).unwrap();
+        assert_eq!(p.family, Family::Math);
+        assert_eq!(p.revision, "56804514768d5feb3caf48ef6794565599086eb6");
+        let sum = |f: &str| p.files.iter().find(|(n, _)| *n == f).unwrap().1;
+        assert_eq!(
+            sum("math/pairs.safetensors"),
+            "31b73ab5d33b2b3c1d23a02c3bd396bc56e9f58e28411df89945ec5f701ce257"
+        );
+        assert_eq!(
+            sum("math/context.safetensors"),
+            "7ee3564db9e4b963fd14c2f403efb5c487a3498e1a11d2d389405f716bfcb004"
+        );
+        // Same alphabets as every earlier maths bundle: the readers load it.
+        let old = pinned("m8.11d-math-preview").unwrap();
+        for f in ["math/pairs.alphabet.txt", "math/context.alphabet.txt"] {
+            assert_eq!(sum(f), old.files.iter().find(|(n, _)| *n == f).unwrap().1);
+        }
+        // The prior stays, and maths captures still read with it.
+        assert_eq!(
+            s.tags(crate::capture::Kind::Math),
+            vec![
+                "m8.17b-math-preview".to_string(),
+                "m8.11c-math-prior".to_string()
+            ]
+        );
+    }
 
     #[test]
     fn pins_are_complete_and_well_formed() {
