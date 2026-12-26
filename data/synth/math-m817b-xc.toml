@@ -1,0 +1,69 @@
+# inksynth math, M8.17b supplement xc (eval/thresholds/m8.17b-xcross.toml):
+# the config of data/synth/math-m812-c1.toml (writers, augmentation, realism,
+# pages layout, split and grammar 1) with 2,000 pages, seed 8172 and
+# formula.crossed_x = 1.0: a page other than physics redraws every x as a
+# crossed x, so that a reader keeps it apart from X and \times. Added as
+# extra training data to the z0 corpus. Frozen before any training.
+samples = 2000
+shard_size = 250
+seed = 8172
+writers_per_hand = 8
+# Hands: shuffle FrenchHand::ALL, first 8 train, ninth valid, last test, as for
+# text. Pages: split by a hash of the canonical LaTeX of their lines. Keep this fixed.
+split_seed = 1729
+
+[formula]
+max_depth = 4          # per line: nesting of scripts, fractions and roots
+max_symbols = 48       # per line, including fraction bars and root signs
+script_scale = [0.55, 0.9]
+grammar = "inksynth-math-1"
+function_letters = 0.5
+crossed_x = 1.0       # M8.17b: a page other than physics redraws every x as a crossed x
+# template_weights of math-m812 do not apply: grammar 1 draws its 20
+# templates uniformly.
+# Lines are written one under the other, from the left margin.
+[page]
+line_gap = [0.25, 0.6]   # space between lines, in writer sizes
+indent = 0.6             # largest left indent, in writer sizes
+pause_ms = [400.0, 1500.0] # before each new line
+# Share of maths pages with ornate capitals. Physics pages use plain ones.
+ornate_capitals = 0.1
+# Non-breaking space between a value and its unit, in writer sizes.
+unit_space = [0.25, 0.45]
+
+# Independent uniform [low, high) draws, equal bounds give a constant.
+# Draw once per synthetic writer, relative to the engine hand preset.
+[writer]
+slant = [-0.12, 0.12]
+size = [0.8, 1.25]
+speed = [0.75, 1.3]
+pressure = [0.7, 1.1]
+jitter = [0.6, 1.4]   # engine variation: size, offsets, spacing and baseline
+
+# Independent uniforms per page, applied to each line after layout.
+[augmentation]
+rotation_deg = [-3.0, 3.0] # baseline drift of each line
+shear = [-0.08, 0.08]
+scale = [0.92, 1.08]
+point_jitter = [0.0, 0.008]
+rate_hz = [75.0, 180.0]
+time_warp = [-0.3, 0.3]
+drop_probability = [0.0, 0.05]
+
+# Per line, after layout and before the page augmentation. Lengths are in
+# median symbol sizes (longer box side) of the line.
+[realism]
+probability = 0.8               # the other lines keep the engine's layout
+stroke_gap = [0.0, 0.35]        # later strokes of a symbol move away from earlier ones
+stroke_shift = 0.12             # random offset of each stroke of a multi-stroke symbol
+symbol_shift = [0.06, 0.12]     # random offset of each symbol, x then y
+baseline_slope = 0.6            # height change across the line
+baseline_curve = 0.4            # bow at the middle of the line
+script_scale = [0.75, 1.3]      # extra scale of scripts and limits about their base side
+script_shift = 0.15             # scripts move towards or away from their base
+symbol_scale = 0.15             # per-symbol affine noise
+symbol_shear = 0.2
+symbol_rotation_deg = 8.0
+stroke_scale = 0.12             # per-stroke affine noise
+stroke_rotation_deg = 8.0
+elastic = 0.06                  # smooth displacement field per symbol

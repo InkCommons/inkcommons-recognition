@@ -370,3 +370,43 @@ fn the_order_corpus_is_math_m812_in_another_order() {
     assert!(reordered > 0);
     fs::remove_dir_all(&dir).unwrap();
 }
+
+/// M8.17b: the xc supplement redraws every x of a non-physics page as a
+/// crossed x of two strokes, and its pages are reproducible.
+#[test]
+fn the_xc_supplement_writes_every_x_as_two_strokes() {
+    let base = Path::new("../../data/generated");
+    fs::create_dir_all(base).unwrap();
+    let dir = base.join(format!("test-math-xc-{}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    let config = dir.join("xc.toml");
+    fs::write(
+        &config,
+        include_str!("../../../data/synth/math-m817b-xc.toml"),
+    )
+    .unwrap();
+    let (a, b) = (dir.join("a"), dir.join("b"));
+    assert!(run(&a, &config, "3") && run(&b, &config, "3"));
+    let pages = files(&a);
+    assert_eq!(pages, files(&b));
+    let manifest: Value = serde_json::from_str(&pages["manifest.json"]).unwrap();
+    assert_eq!(manifest["config"]["formula"]["crossed_x"], 1.0);
+    let mut crossed = 0;
+    for (f, text) in pages.iter().filter(|(f, _)| f.ends_with(".inkml")) {
+        let (doc, truth) = math::read(text).unwrap();
+        let source: Value = serde_json::from_str(doc.annotation("source").unwrap()).unwrap();
+        if source["template"] == "physics" {
+            continue;
+        }
+        for region in truth.unwrap().regions {
+            for s in &region.truth.unwrap().symbols {
+                if s.label == "x" {
+                    assert_eq!(s.ink.len(), 2, "{f}");
+                    crossed += 1;
+                }
+            }
+        }
+    }
+    assert!(crossed > 10, "{crossed}");
+    fs::remove_dir_all(&dir).unwrap();
+}

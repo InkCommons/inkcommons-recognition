@@ -1,0 +1,131 @@
+# M8.17b: keep the crossed lowercase x while teaching the open z (#404, #334).
+#
+# Status: accepted (maintainer's decision of 2026-12-26), before any corpus
+# of this run is generated, any model trained and any reading.
+#
+# Context (eval/reports/m8.17-z.md): M8.17 arms z0 and z1 passed every
+# registered guard and taught the open z (0.948 and 0.984 kept against 0 for
+# M8.16), but the crossed-x probe (x_case_probe --straight, 1,540 lines,
+# 10 seeds) got worse, with no registered threshold: x read as X 473 for
+# M8.16 against means of 562 (z0) and 614 (z1); exact 818 against 611 and
+# 587. The c1 models of seeds 7 and 8 read 584 and 537 (exact 656, 788):
+# M8.16 is the best of three seeds, and the seed spread (standard deviation
+# 56 lines on x as X, 86 on exact) is the noise used below. Per seed, from
+# the same c1 model: z0 +27, -6, +72; z1 +92, +53, +104 lines read X.
+#
+# Diagnosis (synthetic data and features only, no test):
+#   - Real share: not the cause. Its training rows hold 2,700 x and no X.
+#   - Label balance of the regenerated corpus: unchanged. z0 and the old c1
+#     features (b6978a4d, engine 7a5a3e9) both hold 4.0 % x and 494 X; no
+#     crossed lowercase x in either (engine 03b8a40 writes x only as two
+#     back-to-back arcs), while X and \times are crossed.
+#   - z1's x-to-z renaming: makes it worse. The supplement's x/X ratio is 24
+#     against 45 in z0, and the z1 pair models are byte-identical to z0's
+#     (--extra-train is context only), so the extra drift of z1 is in the
+#     context model alone.
+#   - Main suspect: 5 more epochs on synthetic ink where every crossed shape
+#     is X or \times continue the drift that M8.16 started (M8.11d: no
+#     crossed x read as X). Whether the new engine adds to it is tested by
+#     arm d0 below.
+#   - Pairs against context for z0: swap probe (M8.16 pairs with z0 context
+#     and back), seconds per reader, run first once the workstation is idle.
+
+[hypothesis]
+primary_measure = "open z kept (z probe, validation and test hands) with the crossed-x probe no worse than M8.16 beyond noise"
+decision = "guards (including the new crossed-x guard), then selection on dev; list 6 stays unread"
+
+[engine]
+min_cursive_commit = "ef369fc07bb054d8f04d607023f3e6406fcda47a"
+
+[synthetic]
+# z0, z1: the M8.17 corpora and features, reused byte for byte (manifests
+# recorded in eval/reports/m8.17-z.md); not regenerated.
+# xc (new): data/synth/math-m817b-xc.toml, the c1 config with 2,000 pages,
+# seed 8172 and formula.crossed_x = 1.0: on a page other than physics,
+# every x is redrawn as a crossed x, two diagonals over the box of the round
+# x (one form per symbol on a page). Each diagonal bows by 3 to 8 % of its
+# length to a random side, its ends move by up to 5 % of the box, and either
+# may come first, so the supplement is not the straight cross of the probe.
+# A new seeded option of crates/synth, off by default (0 draws the pages of
+# today), with tests; the engine keeps the round x. Held-out filter as in
+# M8.17 (inkcommons-held-out-formulas-2).
+xc_config = "data/synth/math-m817b-xc.toml"
+# M8.17 inputs reused (SHA-256 prefixes of the manifests as the trainer
+# recorded them, and of the z0 pair models per seed):
+z0_features_manifest = "c62e8503"
+z1_features_manifest = "a01203d6"
+v1n_corpus_manifest = "4ba6bf52"
+c1_old_features_manifest = "b6978a4d"
+z0_pairs = { 7 = "9bee0263100effaa", 8 = "31b73ab5d33b2b3c", 9 = "49050e99d0acd43b" }
+
+[init]
+# c1 of the seed, as in M8.17 (same SHA-256 prefixes).
+seeds = [7, 8, 9]
+
+[real]
+mix_manifest_sha256_prefix = "799666ef"
+real_share = 0.05
+
+[arms]
+# Context models only for b0 and b1: their pair models would be trained on
+# the z0 features alone, the same job as the M8.17 z0 pair models, which
+# are reused (SHA-256 recorded per seed).
+#   control  M8.16; reference c1 seeds 7, 8, 9 (the noise).
+#   b0       context on z0, --extra-train xc.
+#   b1       context on z0, --extra-train z1 and xc.
+#   d0       diagnostic, not a candidate: pairs and context on the old c1
+#            features (b6978a4d, engine 7a5a3e9), same recipe. d0 against
+#            z0 separates the engine change from the extra epochs.
+b0 = { features = ["z0"], extra_train = ["xc"], pairs = "m8.17 z0" }
+b1 = { features = ["z0"], extra_train = ["z1", "xc"], pairs = "m8.17 z0" }
+d0 = { features = ["c1-old"], candidate = false }
+
+[training]
+# M8.17 recipe; 3 seeds x (b0 context, b1 context, d0 pairs, d0 context)
+# = 12 models.
+pairs = { epochs = 5, batch_size = 1024, rate = 0.0002, hidden = 256 }
+context = { epochs = 5, batch_size = 256, rate = 0.0002, hidden = 256 }
+
+[compute]
+# Synthetic xc corpus and features: the synthetic-only build host share,
+# 8 threads, nice 19, about 15 seconds. Training: a maintainer laptop, at
+# most 4 threads, nice 19, 6 GB, one job at a time, about 35 minutes; real
+# training features staged for the run only and deleted after. Readings:
+# the maintainer's workstation, nice 19, one at a time, when it is idle.
+
+[dev]
+# As M8.17 (z probe 16 seeds, split seed 1729; math-case on V1n; real dev
+# halves of lists 4 and 5, manifests as in m8.17-z.toml, prior 0.25, 5
+# candidates), plus, as guards, the crossed-x probe (x_case_probe
+# --straight --seeds 10, prior 0.25, 1,540 lines: x read as X and exact
+# lines) and the \times kept rate on V1n (\times symbols of the V1n
+# references read as \times, from the per-file readings). Diagnostic, no
+# threshold: the swap probe, the crossed-x probe with M8.16 pairs and each
+# arm's context model and the reverse, for z0, z1, b0, b1 and d0.
+
+[guards]
+# Thresholds are fractions: 0.01 is one percentage point.
+# Every guard must hold for an arm (mean over seeds 7, 8, 9):
+open_z_kept_min = 0.90
+cursive_z_kept_min = 0.97
+x_as_X_max_increase = 0.01        # V1n, against M8.16
+v1n_exact_max_drop = 0.01         # against M8.16
+dev_within2_max_drop = 1          # formulas, against M8.16
+dev_s_max_drop = 0.01             # against M8.16
+# New: crossed-x probe (1,540 lines), no worse than M8.16 beyond the c1
+# seed spread (one standard deviation over seeds 7, 8, 9):
+crossed_x_as_X_rate_max = 0.343   # M8.16 0.307 + 0.036
+crossed_x_exact_rate_min = 0.475  # M8.16 0.531 - 0.056
+times_kept_max_drop = 0.01        # \times read as \times on V1n, against M8.16
+
+[selection]
+# Among arms that pass every guard: the higher open-z kept rate; within
+# 0.02, the lower crossed-x as X rate; then b0. If none passes, M8.16 stays.
+# Release seed: the selected arm's seed with the best real dev S (ties: 9).
+tie_margin = 0.02
+
+[test]
+# List 6 stays unread: it is kept for the final model, on the maintainer's
+# signal (decision of 2026-12-26).
+list = 6
+read = false
