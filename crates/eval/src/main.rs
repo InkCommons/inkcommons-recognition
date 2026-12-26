@@ -32,7 +32,7 @@
 //! inkrec recognize model.safetensors line.inkml LANGUAGE [--lm FILE WEIGHT WORD_BONUS CHAR_BONUS] [--mark-order off|strokes|split] [--order LIST]
 //!     [--output-type TYPE] [--beam WIDTH] [--symbol-lm FILE ORDER WEIGHT WORD_BONUS CHAR_BONUS class|plain]
 //! inkrec score-math reference_dir hypothesis_dir [--per-file]
-//! inkrec math-case latex.tsv...   (letter case confusions of maths readings, aggregates only)
+//! inkrec math-case latex.tsv...   (letter case confusions and \times kept, of maths readings, aggregates only)
 //! inkrec fuse online.safetensors offline.safetensors corpus split|refs.tsv out --n N --lm DIR [--letter-order] [--language LANG] [--limit K] [--png K]
 //! inkrec fuse-score out [--lambda L] [--lm-weight W] [--word-bonus B] [--char-bonus C] [--hyps DIR]
 //! inkrec fuse-grid DIR:GROUP=WEIGHT... --lambdas L,... --lm-weights W,...

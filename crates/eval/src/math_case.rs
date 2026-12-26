@@ -15,6 +15,8 @@ use std::collections::BTreeMap;
 
 /// Letters whose lowercase and uppercase forms differ mostly by size.
 pub const LOOK_ALIKE: [char; 11] = ['c', 'k', 'o', 'p', 's', 'u', 'v', 'w', 'x', 'y', 'z'];
+/// M8.17b: also counted, as `same` when read as `\times` (the times sign).
+pub const TIMES: &str = "\\times";
 
 /// How a reference letter was read.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -230,7 +232,9 @@ impl CaseTally {
         }
         let outcomes = align(&r, &h);
         for ((tok, ctx), o) in r.iter().zip(contexts(&r)).zip(outcomes) {
-            if let (true, Some((place, near))) = (is_look_alike(tok), ctx) {
+            // M8.17b: `\times` too, whose crossed shape a crossed x can take.
+            let counted = is_look_alike(tok) || *tok == TIMES;
+            if let (true, Some((place, near))) = (counted, ctx) {
                 self.letters
                     .entry((tok.to_string(), place, near))
                     .or_default()
@@ -294,6 +298,7 @@ impl CaseTally {
                 row("all", &letter, self.sum(|l, _, _| l == letter));
             }
         }
+        row("all", TIMES, self.sum(|l, _, _| l == TIMES));
         let lower = self.sum(|l, _, _| l.chars().all(|c| c.is_ascii_lowercase()));
         let upper = self.sum(|l, _, _| l.chars().all(|c| c.is_ascii_uppercase()));
         row("all", "lowercase", lower);
@@ -326,6 +331,25 @@ mod tests {
         assert_eq!((t.formulas, t.exact, t.case_only, t.x_only), (4, 1, 2, 2));
         let report = t.report();
         assert!(report.contains("all\tx\t4\t1\t2\t0\t1\n"), "{report}");
+    }
+
+    /// M8.17b: `\times` is counted (kept, or read as another symbol) and
+    /// does not change the case-only counts.
+    #[test]
+    fn times_signs_are_counted_without_changing_case_counts() {
+        let mut t = CaseTally::default();
+        t.add("2 \\times 3 = 6", "2 \\times 3 = 6");
+        t.add("a \\times b = c", "a x b = c");
+        t.add("x \\times y", "X \\times y");
+        assert_eq!((t.formulas, t.exact, t.case_only, t.x_only), (3, 1, 1, 1));
+        let times = t.sum(|l, _, _| l == TIMES);
+        assert_eq!((times.total(), times.same, times.other), (3, 2, 1));
+        let report = t.report();
+        assert!(report.contains("all\t\\times\t3\t2\t0\t1\t0\n"), "{report}");
+        assert!(
+            report.contains("all\tlowercase\t3\t2\t1\t0\t0\n"),
+            "{report}"
+        );
     }
 
     #[test]

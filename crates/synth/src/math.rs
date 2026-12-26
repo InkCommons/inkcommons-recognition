@@ -84,6 +84,13 @@ pub struct FormulaConfig {
     /// draws nothing, so earlier corpora are unchanged.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub x_as_z: f64,
+    /// M8.17b: probability that a page other than a physics page redraws
+    /// every letter `x` as a crossed x, two slightly bowed diagonals over the
+    /// box of the engine's round x (one form per symbol on a page), so that a
+    /// reader keeps a crossed x apart from `X` and `\times`. 0 (the default)
+    /// draws nothing, so earlier corpora are unchanged.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub crossed_x: f64,
 }
 
 impl FormulaConfig {
@@ -174,6 +181,9 @@ impl MathConfig {
         }
         if !(0.0..=1.0).contains(&f.x_as_z) {
             return Err("x_as_z must be within [0, 1]".into());
+        }
+        if !(0.0..=1.0).contains(&f.crossed_x) {
+            return Err("crossed_x must be within [0, 1]".into());
         }
         if let Some(w) = &f.template_weights {
             if let Some(name) = w
@@ -448,6 +458,78 @@ pub struct Sample {
     pub strokes: usize,
 }
 
+/// M8.17b: redraw every letter `x` of a line as a crossed x, two slightly
+/// bowed diagonals over the box of the round x, in its time span, at its
+/// mean pressure. Each diagonal bows by 3 to 8 % of the box diagonal to a
+/// random side, its ends move by up to 5 % of the box, and either diagonal
+/// may come first. A symbol whose points are not contiguous is left as is.
+fn cross_every_x(points: &mut Vec<PenPoint>, graph: &LabelGraph, rng: &mut Rng) {
+    const N: usize = 12;
+    let targets: Vec<u32> = graph
+        .symbols
+        .iter()
+        .enumerate()
+        .filter(|(_, s)| s.symbol.latex() == "x")
+        .map(|(k, _)| k as u32)
+        .collect();
+    for k in targets {
+        let Some(start) = points.iter().position(|p| p.letter == k) else {
+            continue;
+        };
+        let end = start + points[start..].iter().take_while(|p| p.letter == k).count();
+        if points[end..].iter().any(|p| p.letter == k) {
+            continue;
+        }
+        let own = &points[start..end];
+        let (x0, x1, y0, y1) = own.iter().fold(
+            (f64::MAX, f64::MIN, f64::MAX, f64::MIN),
+            |(a, b, c, d), p| (a.min(p.x), b.max(p.x), c.min(p.y), d.max(p.y)),
+        );
+        let (w, h) = (x1 - x0, y1 - y0);
+        if w <= 0. || h <= 0. {
+            continue;
+        }
+        let (t0, t1) = (own[0].time_ms, own[own.len() - 1].time_ms);
+        let pressure = own.iter().map(|p| p.pressure).sum::<f64>() / own.len() as f64;
+        let mut jitter = |v: f64, size: f64| v + (rng.f64() - 0.5) * 0.1 * size;
+        let falling = [
+            (jitter(x0, w), jitter(y0, h)),
+            (jitter(x1, w), jitter(y1, h)),
+        ];
+        let rising = [
+            (jitter(x1, w), jitter(y0, h)),
+            (jitter(x0, w), jitter(y1, h)),
+        ];
+        let mut order = [falling, rising];
+        if rng.bool() {
+            order.swap(0, 1);
+        }
+        let span = (t1 - t0).max(1.);
+        let mut new = Vec::with_capacity(2 * N);
+        for (i, [a, b]) in order.into_iter().enumerate() {
+            let (dx, dy) = (b.0 - a.0, b.1 - a.1);
+            let len = dx.hypot(dy);
+            let bow = (0.03 + 0.05 * rng.f64()) * len * if rng.bool() { 1. } else { -1. };
+            let (nx, ny) = (-dy / len, dx / len);
+            for j in 0..N {
+                let t = j as f64 / (N - 1) as f64;
+                let lift = bow * 4. * t * (1. - t);
+                new.push(PenPoint {
+                    x: a.0 + dx * t + nx * lift,
+                    y: a.1 + dy * t + ny * lift,
+                    pressure,
+                    // The first diagonal over the first 45 % of the span,
+                    // the second over the last 45 %, a lift in between.
+                    time_ms: t0 + span * (0.55 * i as f64 + 0.45 * t),
+                    letter: k,
+                    pen_down: u8::from(j > 0),
+                });
+            }
+        }
+        points.splice(start..end, new);
+    }
+}
+
 /// One written line: its points and its graph.
 struct Line {
     points: Vec<PenPoint>,
@@ -706,6 +788,12 @@ pub fn sample(
         varepsilon: variant > 0. && rng.f64() < variant,
         varphi: variant > 0. && rng.f64() < variant,
     };
+    // M8.17b: drawn only when the config asks for it, from a stream of its
+    // own, so that other corpora draw as before.
+    let mut crossed = (cfg.formula.crossed_x > 0.
+        && page.template != "physics"
+        && rng.f64() < cfg.formula.crossed_x)
+        .then(|| Rng::with_seed(rng.u64(..)));
     let options = FormulaOptions {
         pen: writer.pen(hand),
         hand,
@@ -741,6 +829,10 @@ pub fn sample(
             lines.push(text_line(text, &s.language, rng.u64(..), &options)?);
         } else {
             lines.push(consistent(row, &options, forms, &mut habits, rng)?);
+            if let Some(crossed) = crossed.as_mut() {
+                let line = lines.last_mut().expect("a line");
+                cross_every_x(&mut line.points, &line.graph, crossed);
+            }
             // A non-breaking space, as between a value and its unit, moves the
             // symbols after it to the right. Symbols are numbered in reading
             // order, so they are those from the first symbol of the node on.
@@ -1022,6 +1114,71 @@ mod tests {
                     .all(|p| (p.letter as usize) < line.graph.symbols.len()));
             }
         }
+    }
+
+    /// M8.17b: every x of a line becomes two diagonals of 12 points over the
+    /// box of the round x, in its time span; the other symbols keep their
+    /// points; times still increase and strokes stay within one symbol.
+    #[test]
+    fn crossed_x_redraws_every_x_as_two_diagonals_and_nothing_else() {
+        let options = FormulaOptions::default();
+        let row = latex::parse(r"x ^ { 2 } + 2 x y = \frac { x } { 3 }").unwrap();
+        let line = line(&row, 7, &options, Forms::default()).unwrap();
+        let xs: Vec<u32> = (0..line.graph.symbols.len() as u32)
+            .filter(|&k| line.graph.symbols[k as usize].symbol.latex() == "x")
+            .collect();
+        assert_eq!(xs.len(), 3);
+        let mut points = line.points.clone();
+        cross_every_x(&mut points, &line.graph, &mut Rng::with_seed(5));
+        let of = |pts: &[PenPoint], k: u32| -> Vec<PenPoint> {
+            pts.iter().filter(|p| p.letter == k).cloned().collect()
+        };
+        for k in 0..line.graph.symbols.len() as u32 {
+            let (old, new) = (of(&line.points, k), of(&points, k));
+            if !xs.contains(&k) {
+                assert_eq!(old, new, "symbol {k} changed");
+                continue;
+            }
+            assert_eq!(new.len(), 24);
+            assert_eq!(new.iter().filter(|p| p.pen_down == 0).count(), 2);
+            let bbox = |pts: &[PenPoint]| {
+                pts.iter()
+                    .fold((f64::MAX, f64::MIN, f64::MAX, f64::MIN), |b, p| {
+                        (b.0.min(p.x), b.1.max(p.x), b.2.min(p.y), b.3.max(p.y))
+                    })
+            };
+            let (a, b) = (bbox(&old), bbox(&new));
+            let (w, h) = (a.1 - a.0, a.3 - a.2);
+            // Corners move by at most 5 % of the box, bows add at most 8 % of
+            // the diagonal: the cross stays near the box of the round x.
+            let slack = 0.05 * w.max(h) + 0.08 * w.hypot(h);
+            assert!((a.0 - b.0).abs() <= slack && (a.1 - b.1).abs() <= slack);
+            assert!((a.2 - b.2).abs() <= slack && (a.3 - b.3).abs() <= slack);
+            assert!(new[0].time_ms >= old[0].time_ms);
+            assert!(new[23].time_ms <= old[old.len() - 1].time_ms.max(old[0].time_ms + 1.));
+        }
+        assert!(points.windows(2).all(|w| w[0].time_ms <= w[1].time_ms));
+        let mut lines = vec![line];
+        lines[0].points = points;
+        strokes(&lines).expect("no stroke spans two symbols");
+    }
+
+    /// M8.17b: crossed_x 0 is the default and draws the pages of before; it
+    /// must lie within [0, 1].
+    #[test]
+    fn crossed_x_defaults_to_zero_and_is_bounded() {
+        let base = include_str!("../../../data/synth/math-m812-c1.toml");
+        let cfg: MathConfig = toml::from_str(base).unwrap();
+        assert_eq!(cfg.formula.crossed_x, 0.);
+        for bad in ["-0.1", "1.5"] {
+            let text = base.replace("[formula]", &format!("[formula]\ncrossed_x = {bad}"));
+            let cfg: MathConfig = toml::from_str(&text).unwrap();
+            assert!(cfg.validate().is_err(), "{bad}");
+        }
+        let xc: MathConfig =
+            toml::from_str(include_str!("../../../data/synth/math-m817b-xc.toml")).unwrap();
+        xc.validate().unwrap();
+        assert_eq!(xc.formula.crossed_x, 1.);
     }
 
     /// The families of amendment 1 and the quantified sentences that now use
