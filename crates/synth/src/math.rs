@@ -91,6 +91,12 @@ pub struct FormulaConfig {
     /// draws nothing, so earlier corpora are unchanged.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub crossed_x: f64,
+    /// M8.18: probability that a page writes every `t` with a joined bar,
+    /// the stem and bar in one stroke, a common school form (the engine's
+    /// `joined_t`; one form per symbol on a page). 0 (the default) draws
+    /// nothing, so earlier corpora are unchanged.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub t_joined: f64,
 }
 
 impl FormulaConfig {
@@ -184,6 +190,9 @@ impl MathConfig {
         }
         if !(0.0..=1.0).contains(&f.crossed_x) {
             return Err("crossed_x must be within [0, 1]".into());
+        }
+        if !(0.0..=1.0).contains(&f.t_joined) {
+            return Err("t_joined must be within [0, 1]".into());
         }
         if let Some(w) = &f.template_weights {
             if let Some(name) = w
@@ -794,12 +803,16 @@ pub fn sample(
         && page.template != "physics"
         && rng.f64() < cfg.formula.crossed_x)
         .then(|| Rng::with_seed(rng.u64(..)));
+    // M8.18: drawn only when the config asks for it, so that other corpora
+    // draw as before.
+    let joined_t = cfg.formula.t_joined > 0. && rng.f64() < cfg.formula.t_joined;
     let options = FormulaOptions {
         pen: writer.pen(hand),
         hand,
         ductus: Ductus::Seeded,
         script_scale,
         ornate_capitals,
+        joined_t: f64::from(u8::from(joined_t)),
     };
     // One writer, one sitting: the same distortion on every line.
     let aug_seed = rng.u64(..);
@@ -1179,6 +1192,75 @@ mod tests {
             toml::from_str(include_str!("../../../data/synth/math-m817b-xc.toml")).unwrap();
         xc.validate().unwrap();
         assert_eq!(xc.formula.crossed_x, 1.);
+    }
+
+    /// M8.18: t_joined 0 is the default; it must lie within [0, 1]; the
+    /// supplement config asks for it on every page.
+    #[test]
+    fn t_joined_defaults_to_zero_and_is_bounded() {
+        let base = include_str!("../../../data/synth/math-m812-c1.toml");
+        let cfg: MathConfig = toml::from_str(base).unwrap();
+        assert_eq!(cfg.formula.t_joined, 0.);
+        for bad in ["-0.1", "1.5"] {
+            let text = base.replace("[formula]", &format!("[formula]\nt_joined = {bad}"));
+            let cfg: MathConfig = toml::from_str(&text).unwrap();
+            assert!(cfg.validate().is_err(), "{bad}");
+        }
+        let t1: MathConfig =
+            toml::from_str(include_str!("../../../data/synth/math-m818-t1.toml")).unwrap();
+        t1.validate().unwrap();
+        assert_eq!(t1.formula.t_joined, 0.5);
+    }
+
+    /// M8.18: with the engine's joined t, every t of a page is one stroke,
+    /// in one form for the whole page, and the truth still reads `t`.
+    #[test]
+    fn joined_t_writes_every_t_of_a_page_in_one_stroke_and_one_form() {
+        let rows = [
+            r"x ( t ) = 2 t + 1",
+            r"y ( t ) = t ^ { 2 } - 3",
+            r"t = \frac { 1 } { 2 }",
+        ];
+        for (joined_t, strokes) in [(0., 2), (1., 1)] {
+            let options = FormulaOptions {
+                joined_t,
+                ..FormulaOptions::default()
+            };
+            for seed in 0..8 {
+                let mut rng = Rng::with_seed(seed);
+                let mut habits = HashMap::new();
+                let mut forms = Vec::new();
+                for source in rows {
+                    let row = latex::parse(source).unwrap();
+                    let line = consistent(&row, &options, Forms::default(), &mut habits, &mut rng)
+                        .unwrap();
+                    assert_eq!(line.latex, latex::canonical(&row));
+                    for k in 0..line.graph.symbols.len() as u32 {
+                        if line.graph.symbols[k as usize].symbol.latex() != "t" {
+                            continue;
+                        }
+                        let starts = line
+                            .points
+                            .iter()
+                            .filter(|p| p.letter == k && p.pen_down == 0)
+                            .count();
+                        assert_eq!(starts, strokes, "seed {seed}, {source}");
+                    }
+                    forms.extend(
+                        line.habits
+                            .iter()
+                            .zip(&line.variants)
+                            .filter(|(key, _)| key.as_str() == "t")
+                            .map(|(_, &v)| v),
+                    );
+                }
+                assert!(!forms.is_empty());
+                assert!(
+                    forms.iter().all(|&v| v == forms[0]),
+                    "seed {seed}: {forms:?}"
+                );
+            }
+        }
     }
 
     /// The families of amendment 1 and the quantified sentences that now use

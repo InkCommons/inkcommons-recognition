@@ -259,6 +259,7 @@ impl Hand {
             ductus: Ductus::Seeded,
             script_scale: 0.6 + 0.2 * rng.f64(),
             ornate_capitals: false,
+            joined_t: 0.,
         }
     }
 }
