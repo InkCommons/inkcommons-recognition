@@ -18,7 +18,10 @@
 # baseline is measured with it (eval/reports/m8.18-t-probe-baseline.md), a
 # parametric page share feeds t1, the s of the validation hand is set
 # aside as its own milestone, and the test plan no longer reads maths list
-# 6, which M8.17b read once (m8.17b-xcross.toml, addendum 1).
+# 6, which M8.17b read once (m8.17b-xcross.toml, addendum 1). Two
+# maintainer decisions: no real test list, so a candidate is at most a
+# preview; training on a synthetic-only host, so both arms use no real
+# training share.
 
 [hypothesis]
 # H1 (engine coverage): fine-tuning the current maths context model
@@ -79,17 +82,21 @@ t_joined_share = 0.5
 seeds = [7, 8, 9]
 
 [arms]
-# Context models only, 5 epochs, the M8.17b b1 recipe and the same real
-# training share (training role only, staged then deleted on the training
-# host):
+# Context models only, 5 epochs, the M8.17b b1 recipe, synthetic data only
+# (maintainer decision, amendment 1): the training host takes synthetic
+# or public data only, so no real training-role ink is staged there and
+# private_training_share = 0 for both arms. t0 gets the same
+# synthetic-only budget as t1, so t1 against t0 stays a fair comparison;
+# t1 against control also includes the change to no real share, and is
+# reported as such.
 #   control  m8.17b-math-preview and its seeds 7 and 9, not retrained.
 #   t0       context on z0, --extra-train z1 and xc: the same data as b1,
 #            5 more epochs (the epochs control, as d0 in M8.17b).
 #   t1       context on z0, --extra-train z1, xc and t1.
 # t1 against t0 isolates the supplement; t1 against control gives the
 # shipped change.
-t0 = { features = ["z0"], extra_train = ["z1", "xc"], pairs = "m8.17b" }
-t1 = { features = ["z0"], extra_train = ["z1", "xc", "t1"], pairs = "m8.17b" }
+t0 = { features = ["z0"], extra_train = ["z1", "xc"], pairs = "m8.17b", private_training_share = 0 }
+t1 = { features = ["z0"], extra_train = ["z1", "xc", "t1"], pairs = "m8.17b", private_training_share = 0 }
 
 [guards]
 # On dev data, per seed, before any selection. A guard on a probe share
@@ -134,23 +141,29 @@ joined_gain_min = 0.20
 decision = "guard in M8.18; separate milestone M8.19"
 
 [test]
-# Maths list 6 was read once for M8.17b and is not read again. M8.18 has no
-# real test list unless the maintainer freezes a new one before training;
-# its acceptance is the synthetic one above. The two private systems of the
-# issue are a single-writer check, reported as counts only, never a
-# selection criterion.
-real_list = "none (list 6 read; a new list only by maintainer decision before training)"
+# Maintainer decision (amendment 1): no real test list. Maths list 6 was
+# read once for M8.17b and is not read again, and no new list is frozen.
+# The decision rests on the synthetic probe, the guards and the real dev
+# halves only. A candidate can therefore be published at most as a
+# "preview", and its report and model card say so. The two private
+# systems of the issue are a single-writer check, reported as counts only,
+# never a selection criterion.
+real_list = "none (maintainer decision)"
+grade_max = "preview"
 
 [compute]
-# Training host: decided by the maintainer at START, the laptop on the
-# tailnet (at most 4 threads, nice, only ~/inkcommons-* paths) or the
-# synthetic-and-training share of the build host (threads 8 to 15, at most
-# 10 GB); never VASSIVIERE. START and DONE are recorded as for M8.17.
-# Estimates, from M8.17b (12 models, about 35 minutes on the laptop with 4
-# threads and 6 GB): t1 corpus and features under a minute; 6 context
-# models (2 arms x 3 seeds), about 20 minutes; peak about 6 GB. A dry run
-# on the chosen host measures them before START, not run yet: generate t1,
-# build its features, train one epoch of t1 seed 8, all under
-# /usr/bin/time; then stop. Readings of the probe: VASSIVIERE, nice 19,
-# about 30 seconds per model (baseline: 27 s, 761 pages).
+# Training host (maintainer decision, amendment 1): the InkCommons share of
+# the synthetic-only build host, under its standing terms: threads 8 to 15,
+# nice 19, in the InkCommons resource slice, at most 10 GB in total, files
+# only under the M8.18 work directory, START and DONE sent to the host's
+# owner, paused while free memory is under 6 GiB. Synthetic or public data
+# only: no private file goes there. The real dev halves are read on the
+# maintainer's workstation only, like the probe (nice 19, one process,
+# about 30 seconds per model; baseline 27 s for 761 pages).
+# Estimates, from M8.17b (12 models in about 35 minutes with 4 threads and
+# 6 GB): t1 corpus and features under a minute; 6 context models (2 arms x
+# 3 seeds), about 20 minutes; peak about 6 GB. A dry run on that host
+# measures them before START, not run yet: generate t1, build its
+# features, train one epoch of t1 seed 8, all under /usr/bin/time; then
+# stop.
 dry_run = "not run"
