@@ -79,6 +79,11 @@ pub struct FormulaConfig {
     /// way. 0 (the default) draws nothing, so earlier corpora are unchanged.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub variant_forms: f64,
+    /// M8.17: probability that a page other than a physics page writes every
+    /// letter `x` as `z`, so that z is not too rare to learn. 0 (the default)
+    /// draws nothing, so earlier corpora are unchanged.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub x_as_z: f64,
 }
 
 impl FormulaConfig {
@@ -166,6 +171,9 @@ impl MathConfig {
         }
         if !(0.0..=1.0).contains(&f.function_letters) {
             return Err("function_letters must be within [0, 1]".into());
+        }
+        if !(0.0..=1.0).contains(&f.x_as_z) {
+            return Err("x_as_z must be within [0, 1]".into());
         }
         if let Some(w) = &f.template_weights {
             if let Some(name) = w
@@ -670,7 +678,13 @@ pub fn sample(
         max_symbols: cfg.formula.max_symbols,
     };
     let grammar = cfg.formula.grammar();
-    let page = formula::sample(rng, limits, cfg.formula.weights().as_deref(), grammar);
+    let page = formula::sample_with(
+        rng,
+        limits,
+        cfg.formula.weights().as_deref(),
+        grammar,
+        cfg.formula.x_as_z,
+    );
     let texts: Vec<String> = page.lines.iter().map(latex::canonical).collect();
     let split = split_of(&texts.join("\n"), cfg.split_seed);
     let hand = hands[split][rng.usize(..hands[split].len())];

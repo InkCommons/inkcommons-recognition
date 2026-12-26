@@ -32,6 +32,11 @@ pub const LIST_V4: &str = include_str!("../../../data/prompts/math-v4.toml");
 /// list. Each prompt has its own split, as in version 4.
 pub const LIST_V5: &str = include_str!("../../../data/prompts/math-v5.toml");
 
+/// List version 6, the M8.17 test list: general formulas in vocabulary v1,
+/// a few with z. None of them is in versions 1 to 5 or the Evaluate list.
+/// Every prompt is a test prompt, read once; tagged as in version 5.
+pub const LIST_V6: &str = include_str!("../../../data/prompts/math-v6.toml");
+
 /// The Evaluate page's list, version 1: formulas writers see while testing
 /// the maths reader, so never a test or dev list. None of them is in lists 1
 /// to 3.
@@ -52,6 +57,7 @@ pub fn source(version: u32) -> Option<&'static str> {
         3 => Some(LIST_V3),
         4 => Some(LIST_V4),
         5 => Some(LIST_V5),
+        6 => Some(LIST_V6),
         _ => None,
     }
 }
@@ -62,8 +68,9 @@ pub fn source(version: u32) -> Option<&'static str> {
 /// share the `test` split; readers choose one with [`version_of`] (for
 /// example `inkrec math-recognize --list 3`). Version 4 has a split per
 /// prompt ([`Prompt::split`]); its value here, `test`, is the split of a
-/// capture with any test prompt, as for multi-line captures. Version 5 is
-/// split per prompt in the same way.
+/// capture with any test prompt, as for multi-line captures. Versions 5 and
+/// 6 are split per prompt in the same way (every prompt of version 6 is
+/// `test`).
 pub fn split(version: u32) -> Option<&'static str> {
     match version {
         1 => Some("test"),
@@ -71,6 +78,7 @@ pub fn split(version: u32) -> Option<&'static str> {
         3 => Some("test"),
         4 => Some("test"),
         5 => Some("test"),
+        6 => Some("test"),
         _ => None,
     }
 }
@@ -119,21 +127,23 @@ const CC0: &str = "CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/)"
 
 /// The maths vocabulary a list version was written for. Its formulas are
 /// normalised under that version (ADR 0039): the capture lists math-v1 to
-/// math-v4 and the Evaluate page's list are vocabulary v1, later lists v2.
+/// math-v4, the M8.17 test list math-v6 and the Evaluate page's list are
+/// vocabulary v1; list 5 is v2.
 pub fn vocabulary_in(list: &str, version: u32) -> Version {
     match (list, version) {
-        (LIST_ID, 1..=4) | (EVAL_LIST_ID, 1) => Version::V1,
+        (LIST_ID, 1..=4 | 6) | (EVAL_LIST_ID, 1) => Version::V1,
         _ => Version::V2,
     }
 }
 
 /// Every list of this repository, as `(identifier, version)`.
-pub const LISTS: [(&str, u32); 6] = [
+pub const LISTS: [(&str, u32); 7] = [
     (LIST_ID, 1),
     (LIST_ID, 2),
     (LIST_ID, 3),
     (LIST_ID, 4),
     (LIST_ID, 5),
+    (LIST_ID, 6),
     (EVAL_LIST_ID, 1),
 ];
 
@@ -166,13 +176,14 @@ fn prefix(version: u32) -> Option<char> {
         3 => Some('t'),
         4 => Some('u'),
         5 => Some('g'),
+        6 => Some('h'),
         _ => None,
     }
 }
 
 /// The list version of a prompt identifier, from its prefix.
 pub fn version_of(id: &str) -> Option<u32> {
-    (1..=5).find(|&v| prefix(v).is_some_and(|c| id.starts_with(c)))
+    (1..=6).find(|&v| prefix(v).is_some_and(|c| id.starts_with(c)))
 }
 
 /// Identifier of the list in capture manifests.
@@ -492,7 +503,11 @@ mod tests {
                 "{list} {version}"
             );
             // Their canonical forms are the same under v2: none has a prime
-            // superscript, the only canonical change of v2.
+            // superscript, the only canonical change of v2. List 6 has one
+            // (g'(x)) and is read with v1 readers only.
+            if (list, version) == (LIST_ID, 6) {
+                continue;
+            }
             for p in list_in(list, version).unwrap().prompts {
                 assert_eq!(latex::normalize(&p.latex).unwrap(), p.canonical, "{}", p.id);
             }
@@ -520,10 +535,19 @@ mod tests {
             );
         }
         assert_eq!(
-            (split(1), split(2), split(3), split(4), split(5), split(6)),
+            (
+                split(1),
+                split(2),
+                split(3),
+                split(4),
+                split(5),
+                split(6),
+                split(7)
+            ),
             (
                 Some("test"),
                 Some("valid"),
+                Some("test"),
                 Some("test"),
                 Some("test"),
                 Some("test"),
@@ -651,6 +675,60 @@ mod tests {
         assert!(module.contains(r#""split":"dev""#) && module.contains(r#""split":"test""#));
         assert!(module.contains(r#""category":"logic""#) && module.contains(r#""step":7"#));
         assert!(module.contains(r#""vocabulary":"v2""#));
+    }
+
+    #[test]
+    fn list_six_is_the_tagged_m8_17_test_list() {
+        let six = parse(LIST_V6).unwrap_or_else(|e| panic!("{}", e.join("\n")));
+        assert_eq!((six.list, six.version), (LIST_ID, 6));
+        assert_eq!(six.prompts.len(), 40);
+        assert_eq!(vocabulary_in(LIST_ID, 6), Version::V1);
+        for (i, p) in six.prompts.iter().enumerate() {
+            assert_eq!(p.id, format!("h{:02}", i + 1));
+            // Every prompt is a test prompt, in vocabulary v1, outside
+            // logic and vectors-sets.
+            assert_eq!(p.split, "test", "{}", p.id);
+            let d = p.diagnostic.clone().expect("tagged");
+            assert_eq!(d.vocabulary, "v1", "{}", p.id);
+            assert!(d.step <= 6, "{}", p.id);
+        }
+        // z is a minority: 7 formulas of 40, h01 to h07.
+        let z: Vec<&str> = six
+            .prompts
+            .iter()
+            .filter(|p| p.canonical.split(' ').any(|t| t == "z"))
+            .map(|p| p.id.as_str())
+            .collect();
+        assert_eq!(z, ["h01", "h02", "h03", "h04", "h05", "h06", "h07"]);
+        let control = six
+            .prompts
+            .iter()
+            .filter(|p| p.diagnostic.as_ref().unwrap().category == "control")
+            .count();
+        assert!(control * 100 <= 6 * six.prompts.len());
+        // No formula of list 6 is in any other list of this repository,
+        // under either vocabulary's canonical form.
+        let mut repeats = Vec::new();
+        for (list, version) in LISTS.into_iter().filter(|&l| l != (LIST_ID, 6)) {
+            let other = list_in(list, version).unwrap();
+            for p in &six.prompts {
+                let v2 = latex::normalize(&p.latex).unwrap();
+                if let Some(q) = other.prompts.iter().find(|q| {
+                    q.canonical == p.canonical
+                        || q.canonical == v2
+                        || latex::normalize(&q.latex).ok().as_deref() == Some(v2.as_str())
+                }) {
+                    repeats.push(format!("{} = {}", p.id, q.id));
+                }
+            }
+        }
+        assert!(repeats.is_empty(), "repeated formulas: {repeats:?}");
+        assert_eq!(licence_in(LIST_ID, 6), Some(CC0));
+        assert_eq!(name_in(LIST_ID, 6).as_deref(), Some("math-v6"));
+        assert_eq!(list_of("h17"), Some((LIST_ID, 6)));
+        assert_eq!(version_of("h01"), Some(6));
+        let module = site_module(LIST_V6, "abc").unwrap();
+        assert!(module.contains(r#""split":"test""#) && !module.contains(r#""split":"dev""#));
     }
 
     #[test]

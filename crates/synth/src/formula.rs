@@ -204,6 +204,20 @@ pub fn diagnostic_held_out() -> &'static BTreeSet<String> {
 /// left empty. Before this filter, grammar 1 left out none and grammars 2
 /// and 3 only lists 1 to 4 (and 5).
 pub fn sample(rng: &mut Rng, limits: Limits, weights: Option<&[f64]>, grammar: Grammar) -> Page {
+    sample_with(rng, limits, weights, grammar, 0.)
+}
+
+/// [`sample`], where a page other than a physics page writes every letter
+/// `x` as `z` with probability `x_as_z` (M8.17), before the held-out filter.
+/// The draw is made only when `x_as_z` is positive, so that a zero gives
+/// exactly the pages of [`sample`].
+pub fn sample_with(
+    rng: &mut Rng,
+    limits: Limits,
+    weights: Option<&[f64]>,
+    grammar: Grammar,
+    x_as_z: f64,
+) -> Page {
     let templates = grammar.templates();
     loop {
         let index = match weights {
@@ -212,6 +226,9 @@ pub fn sample(rng: &mut Rng, limits: Limits, weights: Option<&[f64]>, grammar: G
         };
         let (template, make) = templates[index];
         let mut texts = make(rng);
+        if x_as_z > 0. && template != "physics" && rng.f64() < x_as_z {
+            texts = texts.iter().map(|t| x_to_z(t)).collect();
+        }
         let mut lines: Vec<Row> = texts
             .iter()
             .map(|line| latex::parse(line).unwrap_or_else(|e| panic!("{template}: {line}: {e}")))
@@ -248,6 +265,22 @@ pub fn sample(rng: &mut Rng, limits: Limits, weights: Option<&[f64]>, grammar: G
             };
         }
     }
+}
+
+/// A template line with every letter `x` written as `z`. Command names
+/// (`\exp`, `\max`…) keep their letters.
+fn x_to_z(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut command = false;
+    for c in text.chars() {
+        command = if c == '\\' {
+            true
+        } else {
+            command && c.is_ascii_alphabetic()
+        };
+        out.push(if c == 'x' && !command { 'z' } else { c });
+    }
+    out
 }
 
 /// Index drawn in proportion to `weights` (non-negative, positive sum).
@@ -1481,6 +1514,69 @@ mod tests {
             .filter(|l| !seen.contains(l))
             .collect();
         assert!(missing.is_empty(), "never sampled: {missing:?}");
+    }
+
+    #[test]
+    fn no_grammar_writes_a_formula_of_list_six() {
+        use inkcommons_eval::math_prompts;
+        let six: BTreeSet<String> = math_prompts::list_in(math_prompts::LIST_ID, 6)
+            .expect("known list")
+            .prompts
+            .iter()
+            .flat_map(|p| {
+                [
+                    inkcommons_eval::heldout::key(&p.canonical),
+                    inkcommons_eval::heldout::canonical(&p.latex).unwrap_or_default(),
+                ]
+            })
+            .collect();
+        assert!(six.len() >= 40);
+        for grammar in [Grammar::One, Grammar::Two, Grammar::Three] {
+            for x_as_z in [0., 0.5] {
+                let mut rng = Rng::with_seed(17);
+                for _ in 0..3000 {
+                    let page = sample_with(&mut rng, LIMITS, None, grammar, x_as_z);
+                    for row in &page.lines {
+                        let key = inkcommons_eval::heldout::key(&latex::canonical(row));
+                        assert!(!six.contains(&key), "{grammar:?}: {key}");
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn x_to_z_renames_the_letter_and_keeps_command_names() {
+        assert_eq!(x_to_z("2 x + 1 = 0"), "2 z + 1 = 0");
+        assert_eq!(x_to_z("\\exp(x) + \\max(x, 1)"), "\\exp(z) + \\max(z, 1)");
+        assert_eq!(x_to_z("x^{2} - xy"), "z^{2} - zy");
+        assert_eq!(x_to_z("\\frac{x}{2}"), "\\frac{z}{2}");
+    }
+
+    #[test]
+    fn x_as_z_zero_draws_the_pages_of_sample_and_one_leaves_no_x() {
+        let (mut a, mut b) = (Rng::with_seed(5), Rng::with_seed(5));
+        for _ in 0..300 {
+            let p = sample(&mut a, LIMITS, None, Grammar::One);
+            let q = sample_with(&mut b, LIMITS, None, Grammar::One, 0.);
+            assert_eq!(p.template, q.template);
+            assert_eq!(p.lines, q.lines);
+        }
+        let held = inkcommons_eval::heldout::math_formulas();
+        let mut rng = Rng::with_seed(6);
+        let mut z = 0;
+        for _ in 0..2000 {
+            let page = sample_with(&mut rng, LIMITS, None, Grammar::One, 1.);
+            for row in &page.lines {
+                let text = latex::canonical(row);
+                assert!(!held.contains(&inkcommons_eval::heldout::key(&text)));
+                if page.template != "physics" {
+                    assert!(!text.split(' ').any(|t| t == "x"), "{text}");
+                }
+                z += text.split(' ').filter(|t| *t == "z").count();
+            }
+        }
+        assert!(z > 2000, "{z}");
     }
 
     #[test]
