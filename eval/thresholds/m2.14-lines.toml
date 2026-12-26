@@ -1,0 +1,349 @@
+# M2.14: the I-SA start as is, a short run from it with a special-words
+# share, and the six-epoch run as control.
+#
+# Status: DRAFT (2026-12-26), proposed to the maintainer as an open pull
+# request. Not accepted, not frozen: nothing is generated, trained or read
+# under it. On acceptance it is frozen from its merge, and any change needs
+# a dated amendment ([amendments]) accepted by the maintainer before START.
+#
+# Protocol: ADR 0041 (one primary measure, control arm, three seeds, equal
+# budget within a comparison, paired resampling, single test reading).
+# Decoding: ADR 0053 (TTA-3 for the final reading). Plan and reasons:
+# eval/reports/m2.14-plan.md.
+#
+# Unlike M2.13, this rule is NOT blind to a test reading. Its arms and its
+# special-words conditions follow the M2.13 test reading
+# (eval/reports/m2.13-lines.md): the special words en test guard failed
+# twice (M2.12, M2.13), and on test-cross the M2.12 candidate, with no
+# further training, read as well as the M2.13 candidate. The views that
+# decide (valid-new for selection, test-cross for the grade) were read once
+# each by M2.13, and their reading budgets below count that.
+#
+# This file wins over the kits and scripts written for it (scripts/m214/,
+# ml/scripts/m2_14*.jl): they follow it, and a difference is a bug in them.
+
+[status]
+state = "draft"
+drafted = "2026-12-26"
+accepted = ""
+start = ""             # date and commit of START, written in the START record
+# The maintainer's direction of 2026-12-26 for this draft:
+direction = [
+  "arms: S0 (the M2.12 I-SA checkpoint as is), S2 (2 epochs from I-SA with a special-words synthetic share), I (6 epochs from I-SA, the M2.13 recipe) as control",
+  "a capitals and special-words guard as a selection condition on valid",
+  "the special-words test guard evaluated with a paired interval",
+  "explicit reading budgets for test-cross and test-late; test-late kept for continuity",
+  "latency for the candidate on an idle machine or in CI, as the last step",
+  "no document arms",
+  "special words from the synthetic engine only (public or synthetic data); models stay general",
+]
+
+[hypothesis]
+# M2.13 found two things (eval/reports/m2.13-lines.md):
+#   1. The start matters more than the mix: from the M2.12 I-SA checkpoint,
+#      the SA recipe gained 1.36 points over the same recipe from M2.9 on
+#      valid-new; on test-cross, the M2.12 candidate (I-SA seed 27, no
+#      M2.13 training) read 6.74 % against 6.94 % for the M2.13 candidate.
+#      So the six more epochs may add little. The I-SA start itself was
+#      never read on valid-new.
+#   2. The special words en test guard failed twice (M2.12 +1.08, M2.13
+#      +0.61 points, limit 0.5). In M2.13 the loss is in words written all
+#      in capitals on the held-out connected hand (81 -> 106 character
+#      errors out of 713): word ends read as lowercase letters or symbols.
+#      PluColl training words have no capitals, and the SA recipe gives them
+#      about a quarter of every epoch, so the model drifts toward lowercase.
+#      The same guard improves on the valid hand.
+# M2.14 tests, under the M2.13 decoder:
+#   S0  the I-SA checkpoint, no training: is any more training needed?
+#   S2  2 epochs from I-SA, a third of the extra share replaced by
+#       synthetic special words (capitals, all capitals, accented capitals,
+#       œ/æ, ç): does a short run with capitals help and stop the loss?
+#   I   6 epochs from I-SA, the M2.13 recipe: the M2.13 control, read again.
+primary_measure = "strict CER on plucoll-m213 valid/en (valid-new), [decoder]"
+secondary_measures = ["strict WER", "words read exactly", "per-writer CER", "capitals CER on the special words valid split (reported per language)", "valid-cross and valid-rep CER (reported)"]
+
+[start]
+# Every arm starts from the M2.12 I-SA checkpoint of its seed (64 units).
+isa = "M2.12 out/runs/<seed>/I-SA/model.safetensors (the M2.12 candidate's arm, public and synthetic data only)"
+isa_sha256_prefix = { 7 = "4230559d76b9bf59", 17 = "8a02afbe49ba8480", 27 = "81f8c191bacb78b5" }
+# Arm I is the M2.13 arm I, not trained again: its checkpoints are the M2.13
+# outputs, checked by hash. The recipe and draws are those of the M2.13
+# rule (eval/thresholds/m2.13-lines.toml, arm I).
+m213_i_sha256_prefix = { 7 = "5a005634337c5e40", 17 = "3be7384afa9b08af", 27 = "4d17750f0621299f" }
+# "base" below is the M2.9 delayed checkpoint of the seed, the reference of
+# every guard. The shipped model, the M2.9 preview, is base seed 27.
+m29 = "models/m29/<seed>/delayed"
+m29_sha256_prefix = { 7 = "de0643d3a2098e76", 17 = "a5fa4e068bb22aa5", 27 = "a9fca0f86f48871a" }
+
+[decoder]
+# Unchanged from M2.13 (ADR 0053): TTA-3, lm06, for every arm, base and
+# guards. No decoding is selected on any dev.
+flags = "--mark-order strokes --tta 3 --beam 4 --lm models/m24c/lm 4 0.6 1.5 1.0"
+shipped = "--mark-order strokes --beam 4 --lm models/m24c/lm 4 0.35 1.5 1.0"
+
+[data]
+# Commercial use allowed for every source (data/datasets.toml, approved).
+synthetic = "inkcommons-synthetic (MIT): the M2.9 mix and its twins, the M2.12 control pool, and the special-words pool of [special] (inksynth, from data/texts-special.toml)"
+real = "plucoll (CC BY 4.0, Zenodo 7894283, approved 2026-12-17): the 33 NLUK v1 training writers only (session 1 and the sessions view train/en)"
+# No private ink anywhere: no maintainer capture, no maintainer profile, no
+# individual's profile, nothing from ~/inkcommons-private. A private arm
+# needs a separate, dated maintainer go and a new rule.
+private_training_share = 0.0
+# The 210 NLUK spellings stay out of every synthetic pool, LM and lexicon;
+# held-out prompt texts (#310) are removed from every pool. PluColl
+# validation and test ink never leaves the maintainer's machine.
+plucoll_held_out_on_training_host = false
+
+[special]
+# The special-words share of S2: a new pool generated by the synthetic
+# engine, never by hand and from no real ink.
+#   - texts: the TRAIN split of data/texts-special.toml (inksynth
+#     build-special, seed 2606): respelled words of the main register with
+#     a capital first letter, all capitals, accented capitals, œ/æ and ç;
+#     NLUK spellings and close forms of validation and test words already
+#     removed by the register;
+#   - hands: the training hands of the M2.9 tablet corpus only, never the
+#     valid hand (anglaise) or the test hand (connected) of the special
+#     guard;
+#   - words only, French and English in equal numbers, the tablet and
+#     augmentation settings of data/generated/m26b/special;
+#   - a new seed (214), so its samples differ from the m26b special
+#     corpus already in the M2.9 mix;
+#   - with the M2.12 coherence checks (read back by the M2.9 delayed model
+#     seed 27, as the control pool).
+# Generated by data/synth/m214/special.toml (a prerequisite); its manifest
+# and index hashes are written in the START record.
+texts = "data/texts-special.toml, train split"
+seed = 214
+samples = 8000
+# Models stay general: this share is 770 of the 9,003 samples of an
+# epoch (8.6 %), in S2 only.
+
+# --------------------------------------------------------------- training
+# S2, per seed, from I-SA: 2 epochs, Adam 0.001, batch 32, clip 5, last
+# epoch kept, `strokes` mark order, one Julia thread. Per epoch 9,003
+# samples, as M2.12 and M2.13:
+#   - 2,310 PluColl words, the SA recipe (sessions draw plus fresh
+#     augmentation), drawn as epochs 25 and 26 (M2.11 1-6, M2.12 13-18,
+#     M2.13 19-24), so S2 repeats no draw its start or the M2.13 run saw;
+#   - the 4,383 other samples of the M2.9 delayed mix;
+#   - 2,310 extra synthetic samples: 1,540 from the M2.12 control pool and
+#     770 from the [special] pool, the same ids per seed and epoch.
+# S0 is not trained. I is the M2.13 arm I (6 epochs), not trained again.
+[training]
+seeds = [7, 17, 27]
+s2_epochs = 2
+samples_per_epoch = 9003
+plucoll_per_epoch = 2310
+extra_per_epoch = 2310
+extra_control = 1540
+extra_special = 770
+real_epoch_offset = 24
+rate = 0.001
+batch_size = 32
+clip = 5.0
+blas_threads = 1
+
+[arms]
+S0 = "the M2.12 I-SA checkpoint as is (no training)"
+S2 = "from I-SA: 2 epochs, SA real words, extra share 1,540 control + 770 special words"
+I = "from I-SA: 6 epochs, SA real words, control extra share (the M2.13 arm I, its checkpoints)"
+# 3 arms x 3 seeds; 3 training units (S2 only).
+
+[comparisons]
+# Fixed order. Intervals corrected for the two comparisons (Bonferroni:
+# 1 - 0.05/2).
+order = [
+  "S2 vs S0 (a short run with special words, against no run)",
+  "I vs S0 (six epochs of the M2.13 recipe, against no run)",
+]
+interval = "1 - 0.05 / 2"
+# Reported at the same level, no condition of [selection]: S2 against I.
+# It changes two factors (epochs and the special share), so it cannot say
+# which one helps; it tells whether the short run loses anything against
+# the long one.
+reported = ["S2 vs I (2 epochs with special words, against 6 epochs without)"]
+
+[statistics]
+draws = 10000
+seed = 214
+unit = "writer x spelling"
+
+[dev]
+# Selection view: valid-new, as M2.13 (the deviation from ADR 0041 section
+# 2.6 accepted for M2.13 stays: test-cross, which decides, has spellings
+# disjoint from it).
+primary = "plucoll-m213 valid/en (valid-new), [decoder]"
+index_sha256_prefix = "6c85f15757c57914"
+words = 3360
+# Readings for selection (ADR 0041 section 2.5, at most 5 per dev view):
+#   valid-new    1 (M2.13) before, 2 after M2.14 (3 remain)
+#   valid-cross  1 (M2.12), reported only, as in M2.13 (4 remain)
+#   valid-rep    3 (M2.11), reported only, as in M2.13 (2 remain)
+selections_before = { valid-new = 1, valid-cross = 1, valid-rep = 3 }
+reported = ["plucoll-m212 valid/en (valid-cross)", "plucoll-sessions valid/en (valid-rep)"]
+# Synthetic guards, valid splits, pooled over the three seeds, against base
+# with [decoder], points of CER (the M2.13 margins):
+guard_views = [
+  "mean of the six M2.9 views (digits, accents, shapes)",
+  "mean of the M2.8 broken, print and mouse sets",
+  "tablet native fr", "tablet native en",
+  "numeric",
+  "special words fr", "special words en",
+  "school hands (M2.12 school pool, valid)",
+]
+guard_max_points = { six_views = 0.5, robust_mean = 0.5, tablet = 0.3, numeric = 0.3, special = 0.5, school = 0.5 }
+# The capitals guard, NEW and a selection condition ([selection] 5): on the
+# m26b special words valid split (anglaise hand), per language, the CER of
+# the words that hold a capital (a capital first letter or all capitals,
+# accented capitals included), pooled over the three seeds:
+#   - at most 0.3 point worse than base, and
+#   - at most 0.3 point worse than the arm's control of [comparisons].
+# The word classes are those of the M2.13 report (a word is "all capitals"
+# when it has two or more letters, all uppercase).
+capitals_guard = "m26b special valid, words with a capital, per language, [decoder]"
+capitals_max_points = { against_base = 0.3, against_control = 0.3 }
+
+[selection]
+# On valid-new with [decoder]. For S2 and I, with control S0:
+#   gain(X) = mean over seeds of CER(S0, seed) - CER(X, seed).
+# X qualifies if:
+#   1. gain(X) >= 0.5 point over S0;
+#   2. every seed of X is better than S0 of the same seed;
+#   3. the [comparisons] interval of the pooled gain over S0 excludes 0;
+#   4. against base: gain >= 1.0 point, every seed better, interval
+#      excludes 0;
+#   5. every guard of [dev] holds against base, the capitals guard
+#      included (against base and against S0).
+# S0 qualifies on conditions 4 and 5 alone, as the fallback: no training
+# beats no training otherwise.
+# Winner: the lowest mean valid-new CER among qualifying arms; arms at most
+# 0.3 point above it go to the cheaper one: S0 < S2 < I.
+# If no arm qualifies, M2.14 has no candidate: the report says so and no
+# test is read.
+min_gain_over_control = 0.5
+min_gain_over_base = 1.0
+tie_points = 0.3
+tie_order = ["S0", "S2", "I"]
+# The candidate is the winner's seed with the lowest valid-new CER.
+
+# ------------------------------------------------------------------ test
+
+[test]
+# Read exactly once, after the candidate is frozen and on the maintainer's
+# signal, on the maintainer's machine.
+decision = "plucoll-m213 test/en (test-cross), [decoder]"
+decision_index_sha256_prefix = "3754c9925e666870"
+decision_words = 1575
+dutch = "PluColl NLUK v1 test/nl (session 2 repetition), [decoder], a consistency check"
+continuity = ["PluColl NLUK v1 test/en", "plucoll-m212 test/en (test-late)"]
+# Models read: the candidate, base seed 27 (the M2.9 preview) with
+# [decoder] and with [decoder] shipped (reported); the M2.12 candidate
+# (I-SA seed 27) and the M2.13 candidate (I seed 7), continuity only.
+#
+# Reading budgets (eval/readings/plucoll.tsv; a view read by 3 rules or
+# more decides nothing again without a new view):
+#   test-cross   1 (M2.13) before, 2 after M2.14: it decides here, and
+#                may decide ONCE more after M2.14, then needs a new view;
+#   test-late    2 (M2.12, M2.13) before, 3 after: CONTINUITY only, never a
+#                condition from M2.14 on;
+#   NLUK v1 test at least 9 before (M2.4 to M2.13): en continuity, nl the
+#                Dutch condition while the maintainer keeps it.
+# The test step refuses to run without the counter or after an M2.14 row,
+# and adds its rows after the reading.
+readings_before = { test-cross = 1, test-late = 2, nluk-v1 = "at least 9" }
+test_cross_decisions_left_after = 1
+
+[acceptance]
+# Gains: reference minus candidate, paired resampling of test-cross by
+# writer x spelling, 10,000 draws, seed 214, 95 %. The reference is base
+# seed 27 (M2.9) with the SAME [decoder]; the gain against M2.9 as shipped
+# is reported.
+#
+# Improvement (M2.14 succeeds; a preview, no plugin release):
+#   1. CER gain >= 1.5 points on test-cross and the lower bound > 0;
+#   2. no test writer's CER worse than M2.9's by more than 0.5 point;
+#   3. Dutch condition, a consistency check: CER gain >= 1.5 points on
+#      NLUK v1 test/nl;
+#   4. repetition: CER gain > 0 in each of sessions 1 to 5 of test-cross;
+#   5. synthetic test views against M2.9: mean of the six views and mean of
+#      broken, print and mouse at most 0.3 point worse, numeric at most
+#      0.3, school pool at most 0.5; special words per language: the guard
+#      FAILS only when the CER increase is at least 0.5 point AND the lower
+#      bound of its 95 % paired interval is above 0 (resampling the
+#      special test words, 10,000 draws, seed 214);
+#   6. [budget] holds, the idle latency included. Until the budget is read,
+#      a reading that meets 1 to 5 is "latency pending" and states no grade
+#      or shipping decision (the M2.13 kit, #415).
+improvement_cer_gain_points = 1.5
+writer_max_regression_points = 0.5
+dutch_cer_gain_points = 1.5
+session_min_gain_points = 0.0
+test_guard_max_points = { six_views = 0.3, robust_mean = 0.3, numeric = 0.3, special = 0.5, school = 0.5 }
+special_test_guard = "fails if increase >= 0.5 point and the 95 % paired lower bound of the increase > 0"
+# Release grade (the plugin may ship it, with the maintainer's go): the
+# improvement, and against M2.9 with the same decoder a CER gain >= 3.0
+# points with lower bound >= 1.0 and a WER gain >= 8.0 points with lower
+# bound >= 2.0 (unchanged since M2.11).
+release_cer_gain_points = 3.0
+release_cer_gain_lower_bound = 1.0
+release_wer_gain_points = 8.0
+release_wer_gain_lower_bound = 2.0
+# Capitals on the test hand, reported per language for the candidate,
+# M2.9, M2.12 and M2.13: the CER of the special test words that hold a
+# capital, and of those in all capitals.
+
+[budget]
+# Every arm keeps 64 units and the start's tensor shapes. Checked at the
+# end:
+#   - raw recognizer.wasm built from main at START at most 1,000,000 bytes
+#     (ADR 0050);
+#   - weights at most 4 MiB;
+#   - THE LAST STEP, after the test reading: the idle latency of the
+#     candidate and the M2.9 preview in the same session (crates/wasm/js/
+#     bench.mjs --split valid --lm models/m24c/lm --native-time --repeats 8,
+#     Node and headless Chromium) on the maintainer's machine when idle
+#     (1-minute load below 2 at three checks) or in CI, never on the
+#     training host. The run is void, and repeated, if the M2.9 baseline
+#     misses the live budget. Latency enters no selection.
+#   - Chromium p95 for 1 / 3 / 8 words: live (beam with LM) 125 / 200 / 400
+#     ms, final reading with TTA-3 400 / 700 / 1,500 ms.
+wasm_raw_max_bytes = 1000000
+weights_max_bytes = 4194304
+live_p95_ms = { 1 = 125, 3 = 200, 8 = 400 }
+final_tta3_p95_ms = { 1 = 400, 3 = 700, 8 = 1500 }
+
+[prerequisites]
+# Pull requests before START; no training, no dev or test reading:
+items = [
+  "data/synth/m214/special.toml and its pool step: the [special] pool from the training hands, seed 214, with the coherence checks",
+  "scripts/m214 and ml/scripts/m2_14.jl from the M2.13 kit: S0 and I read from their checkpoints (hash-checked), S2 trained with the mixed extra share",
+  "ml/scripts/m2_14_select.jl: [comparisons], [selection] with the capitals guard, [acceptance] with the paired special-words test guard",
+  "the readings counter checked: eval/readings/plucoll.tsv holds the M2.13 rows",
+  "a dry run on the training host (S2, seed 27), to size concurrency inside the slice",
+]
+
+[compute]
+# Training host: GEEKR9 under the owner's standing InkCommons share
+# (threads 8-15, nice 19, inkcommons.slice, MemoryMax at most 8G, the
+# 6 GiB MemAvailable floor), START and DONE to the host owners. Only S2 is
+# trained: 3 units of 2 epochs (about 9 min each at the M2.13 rate),
+# 2 at a time. The special pool, the dry run, S2 and the synthetic guards
+# run there; every PluColl reading and the idle latency on the
+# maintainer's machine.
+cpus = "8-15"
+slice = "inkcommons.slice"
+memory_max_train = "8G"
+work_dir = "~/inkcommons-m214"
+estimate = [
+  "special pool with coherence checks: 15 min",
+  "dry run: 10 min",
+  "training: 3 units of 2 epochs, 2 at a time: about 20 min",
+  "synthetic guards and school pool of 9 models plus base with TTA-3 on the training host: about 30 min",
+  "PluColl dev views of 9 models plus base with TTA-3 on the maintainer's machine, 2 workers: about 45 min",
+]
+total_wall_clock = "about 1 h 15 on GEEKR9 and 45 min on VASSIVIERE before the test; then the test reading (about 50 min) and the idle latency step"
+
+[amendments]
+# Dated amendments after acceptance, each accepted by the maintainer before
+# START. None yet.
