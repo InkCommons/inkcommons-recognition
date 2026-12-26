@@ -218,14 +218,33 @@ pub fn sample_with(
     grammar: Grammar,
     x_as_z: f64,
 ) -> Page {
+    sample_parametric(rng, limits, weights, grammar, x_as_z, 0.)
+}
+
+/// [`sample_with`], where a page is a page of [`parametric`] rows with
+/// probability `parametric` (M8.18), in place of a template of the grammar.
+/// The draw is made only when `parametric` is positive, so that a zero gives
+/// exactly the pages of [`sample_with`].
+pub fn sample_parametric(
+    rng: &mut Rng,
+    limits: Limits,
+    weights: Option<&[f64]>,
+    grammar: Grammar,
+    x_as_z: f64,
+    parametric: f64,
+) -> Page {
     let templates = grammar.templates();
     loop {
-        let index = match weights {
-            None => rng.usize(..templates.len()),
-            Some(w) => weighted(rng, w),
+        let (template, mut texts) = if parametric > 0. && rng.f64() < parametric {
+            (PARAMETRIC, parametric_rows(rng))
+        } else {
+            let index = match weights {
+                None => rng.usize(..templates.len()),
+                Some(w) => weighted(rng, w),
+            };
+            let (template, make) = templates[index];
+            (template, make(rng))
         };
-        let (template, make) = templates[index];
-        let mut texts = make(rng);
         if x_as_z > 0. && template != "physics" && rng.f64() < x_as_z {
             texts = texts.iter().map(|t| x_to_z(t)).collect();
         }
@@ -445,6 +464,35 @@ fn nonzero(rng: &mut Rng, range: std::ops::RangeInclusive<i64>) -> i64 {
 }
 
 // Templates.
+
+/// Name of the page of [`parametric_rows`], drawn by its own share and not
+/// by the template list, so that no grammar changes.
+pub const PARAMETRIC: &str = "parametric";
+
+/// M8.18: two or three rows `v(p) = …` of one parameter `p`, `t` or `s`,
+/// one of them a fraction, as a parametric curve or a braced system writes
+/// them: `x ( t ) = 2 t + 1`, `y ( t ) = \frac { t - 3 } { 2 }`.
+fn parametric_rows(rng: &mut Rng) -> Vec<String> {
+    let p = pick(rng, &["t", "s"]);
+    let names = [["x", "y", "z"], ["u", "v", "w"]][rng.usize(..2)];
+    let n = 2 + usize::from(rng.f64() < 0.5);
+    let fraction = rng.usize(..n);
+    names[..n]
+        .iter()
+        .enumerate()
+        .map(|(k, v)| {
+            let a = nonzero(rng, -9..=9);
+            let b = rng.i64(-9..=9);
+            let right = polynomial(&[a, b], p);
+            let right = if k == fraction {
+                format!("\\frac {{ {right} }} {{ {} }}", rng.i64(2..=9))
+            } else {
+                right
+            };
+            format!("{v} ( {p} ) = {right}")
+        })
+        .collect()
+}
 
 /// `a x + b = c x + d`, solved.
 fn linear_equation(rng: &mut Rng) -> Vec<String> {
@@ -1543,6 +1591,52 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// M8.18: a zero parametric share draws the pages of `sample_with`; a
+    /// share of one gives only parametric pages: two or three rows
+    /// `v ( p ) = …` of one parameter, t or s, exactly one a fraction, none a
+    /// held-out formula.
+    #[test]
+    fn parametric_zero_draws_the_pages_of_before_and_one_only_parametric_rows() {
+        for grammar in [Grammar::One, Grammar::Two, Grammar::Three] {
+            let (mut a, mut b) = (Rng::with_seed(5), Rng::with_seed(5));
+            for _ in 0..300 {
+                let p = sample_with(&mut a, LIMITS, None, grammar, 0.);
+                let q = sample_parametric(&mut b, LIMITS, None, grammar, 0., 0.);
+                assert_eq!(p.template, q.template);
+                assert_eq!(p.lines, q.lines);
+            }
+        }
+        let held = inkcommons_eval::heldout::math_formulas();
+        let mut rng = Rng::with_seed(6);
+        let mut parameters = BTreeSet::new();
+        let mut sizes = BTreeSet::new();
+        for _ in 0..2000 {
+            let page = sample_parametric(&mut rng, LIMITS, None, Grammar::One, 0., 1.);
+            assert_eq!(page.template, PARAMETRIC);
+            let texts: Vec<String> = page.lines.iter().map(latex::canonical).collect();
+            for text in &texts {
+                assert!(
+                    !held.contains(&inkcommons_eval::heldout::key(text)),
+                    "{text}"
+                );
+            }
+            let p = texts[0].split(' ').nth(2).unwrap().to_string();
+            assert!(p == "t" || p == "s", "{texts:?}");
+            for text in &texts {
+                let words: Vec<&str> = text.split(' ').collect();
+                assert_eq!(&words[1..5], &["(", p.as_str(), ")", "="], "{text}");
+            }
+            if texts.len() == page.lines.len() && texts.len() >= 2 {
+                let fractions = texts.iter().filter(|t| t.contains("\\frac")).count();
+                assert!(fractions <= 1, "{texts:?}");
+            }
+            parameters.insert(p);
+            sizes.insert(texts.len());
+        }
+        assert_eq!(parameters.len(), 2);
+        assert!(sizes.contains(&2) && sizes.contains(&3), "{sizes:?}");
     }
 
     #[test]
