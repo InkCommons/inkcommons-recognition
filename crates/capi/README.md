@@ -163,7 +163,7 @@ cargo run --release -p inkcommons-capi --example style -- synthesize p1.json 7 "
     "context": "math/context.safetensors",
     "contextAlphabet": "math/context.alphabet.txt",
     "id": "inkcommons-math-stroke-model",
-    "modelVersion": "m8.16-2026-12-24",
+    "modelVersion": "m8.17b-2026-12-26",
     "prior": "math/latex-prior.tsv",
     "priorWeight": 0.25
   }
@@ -184,5 +184,5 @@ commands:
 ```sh
 inkrec recognize model.safetensors word.inkml fr --lm lm/fr-4.lm 0.35 1.5 1.0
 inkrec math-read math math formula.inkml --candidates 5 --prior math/latex-prior.tsv 0.25 \
-    --model inkcommons-math-stroke-model m8.16-2026-12-24
+    --model inkcommons-math-stroke-model m8.17b-2026-12-26
 ```
