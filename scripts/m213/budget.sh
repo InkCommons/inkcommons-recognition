@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# M2.13 budget, the LAST step before the test reading ([budget] of
-# eval/thresholds/m2.13-lines.toml, ADR 0053): module and weight sizes and
+# M2.13 budget, the LAST step, on an idle machine ([budget] of
+# eval/thresholds/m2.13-lines.toml, ADR 0053; it may follow the test
+# reading, and the grade waits for it): module and weight sizes and
 # the idle latency of the candidate next to M2.9, in the same session, with
 # the M3.3 harness (crates/wasm/js/bench.mjs). Run from the repository root
 # on the maintainer's machine when idle, or in CI; never on the training
@@ -17,7 +18,7 @@
 # itself misses the live budget, so the measurement is void (repeat it); 4:
 # the machine is not idle.
 set -euo pipefail
-[ $# = 6 ] || { sed -n 2,19p "$0" >&2; exit 2; }
+[ $# = 6 ] || { sed -n 2,20p "$0" >&2; exit 2; }
 pkg=$1 corpus=$2 out=$3 base=$4 candidate=$5 playwright=$6
 mkdir "$out"
 for i in 1 2 3; do

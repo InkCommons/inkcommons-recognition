@@ -3,7 +3,11 @@
 # aggregates only (no truth or reading text).
 #
 #   julia --project=ml ml/scripts/m2_13_select.jl select SCORES OUT.json --runs RUNS
-#   julia --project=ml ml/scripts/m2_13_select.jl test SCORES OUT.json --budget BUDGET.json
+#   julia --project=ml ml/scripts/m2_13_select.jl test SCORES OUT.json [--budget BUDGET.json]
+#
+# Without --budget (the idle latency, measured last), a test reading that
+# meets conditions 1-5 is graded "latency pending": no grade or shipping
+# decision is stated until the budget is read.
 #
 # SCORES layout, every PluColl reading with the rule's [decoder]:
 #   dev/writers.tsv, dev/<label>/<seed>/en/{refs,hyps}.tsv    valid-new (plucoll-m213 valid/en)
@@ -195,8 +199,21 @@ function dutch(dir; ref = "m2.9", cand = "candidate")
     return (; words = length(ids), cer_gain = points(r.ce, r.cn) - points(c.ce, c.cn))
 end
 
+"""
+The grade of [acceptance]. Conditions 1-5 come from the test reading; the
+latency budget (condition 6, `budget_ok`) is measured on an idle machine as
+the last step and may come later: while it is `nothing`, a reading that meets
+1-5 is graded "latency pending" and states no grade or shipping decision.
+"""
+function m213_grade(conditions, release, budget_ok)
+    all(values(conditions)) || return "none"
+    isnothing(budget_ok) && return "latency pending"
+    budget_ok || return "none"
+    return all(values(release)) ? "release" : "improvement"
+end
+
 function m213_test(scores, budget)
-    bud = read_budget(budget)
+    bud = isnothing(budget) ? nothing : read_budget(budget)
     t = test_cross(joinpath(scores, "test-cross"))
     shipped = test_cross(joinpath(scores, "test-cross"); ref = "m2.9-shipped")
     nl = dutch(joinpath(scores, "nluk"))
@@ -204,17 +221,20 @@ function m213_test(scores, budget)
     g = guards(rows, "candidate", "m2.9", ["test"], M213_TEST_GUARDS)
     sr = joinpath(scores, "test-school")
     g["school"] = school_cer(sr, "candidate", [""]) <= school_cer(sr, "m2.9", [""]) + M213_SCHOOL_MAX
-    improvement = Dict("1_cer" => t.cer_gain >= M213_IMPROVEMENT.cer && t.cer_interval[1] > 0,
+    improvement = Dict{String,Any}("1_cer" => t.cer_gain >= M213_IMPROVEMENT.cer && t.cer_interval[1] > 0,
                        "2_writers" => all(<=(M213_IMPROVEMENT.writer), values(t.writer_delta)),
                        "3_dutch" => nl.cer_gain >= M213_IMPROVEMENT.dutch,
                        "4_sessions" => all(>(M213_IMPROVEMENT.session), values(t.session_gain)),
-                       "5_guards" => all(values(g)),
-                       "6_budget" => bud["ok"])
+                       "5_guards" => all(values(g)))
     release = Dict("cer" => t.cer_gain >= M213_RELEASE.cer && t.cer_interval[1] >= M213_RELEASE.cer_lo,
                    "wer" => t.wer_gain >= M213_RELEASE.wer && t.wer_interval[1] >= M213_RELEASE.wer_lo)
-    improved = all(values(improvement))
-    grade = improved && all(values(release)) ? "release" : improved ? "improvement" : "none"
-    return (; phase = "test", grade, reference = "m2.9 with [decoder]", improvement, release, against_m29 = t,
+    budget_ok = isnothing(bud) ? nothing : bud["ok"]
+    grade = m213_grade(improvement, release, budget_ok)
+    # What 1-5 and the release margins give if the budget holds.
+    provisional = m213_grade(improvement, release, true)
+    improvement["6_budget"] = something(budget_ok, "pending")
+    return (; phase = "test", grade, provisional_grade = provisional, latency = isnothing(bud) ? "pending" : "measured",
+            reference = "m2.9 with [decoder]", improvement, release, against_m29 = t,
             against_m29_shipped = shipped, dutch_condition = nl, guards = g,
             test_late_cer = continuity(joinpath(scores, "test-late"), ("en",)),
             nluk_v1_cer = continuity(joinpath(scores, "nluk"), ("en", "nl")),
@@ -231,7 +251,7 @@ function m2_13_select(args)
     opts = Dict(args[i] => args[i+1] for i in 4:2:length(args)-1)
     issubset(keys(opts), ("--budget", "--runs")) || error("unknown option")
     result = mode == "select" ? m213_select(scores, opts["--runs"]) :
-             mode == "test" ? m213_test(scores, opts["--budget"]) :
+             mode == "test" ? m213_test(scores, get(opts, "--budget", nothing)) :
              error("unknown mode $mode")
     files = [joinpath(r, f) for (r, _, fs) in walkdir(scores) for f in fs]
     inputs = Dict(relpath(f, scores) => bytes2hex(open(sha256, f)) for f in sort(files))
