@@ -14,6 +14,9 @@
 # scores z at zero for a cursive descending z whose lower bowl stays open
 # below the baseline; the engine drew only the closed form until
 # InkCommons Cursive #58 (ef369fc).
+#
+# Addendum 1 (2026-12-26), before START: the list 6 capture and its test
+# corpus are pinned by hash, see [addendum1]. No rule changes.
 
 [hypothesis]
 # Fine-tuning M8.16 on synthetic formulas whose z may be drawn open (and,
@@ -133,6 +136,26 @@ prompts_sha256 = "c6c83afb4e6a55e456e87e58bbdbb7936de423745431126589b46160352e8b
 # (one writer).
 margin = 0.05
 alpha = 0.05
+
+[addendum1]
+# Addendum 1 (2026-12-26), written and merged before START, before any
+# corpus of this run is generated, any model trained and any reading. The
+# maintainer's list 6 capture, filed by inkinbox as a test list, is
+# pinned by hash. Nothing was read: no sample, no ink, no model. Counts
+# from the capture manifest only: 40 samples, one per prompt h01-h40, none
+# missing, none outside the list. The test corpus is the whole capture
+# (every list 6 prompt is a test prompt), converted with `inkcorpus convert
+# --format math-capture --dataset inkcommons-volunteer-math` at recognition
+# 2441e10 into a single `test` split of 40 rows; a second conversion gives
+# the same manifest. It stays private on the maintainer's workstation,
+# never in the repository, on the Hub or on a build or training host.
+capture = "2026-12-26-math-v6"
+zip_sha256 = "7411cdcd61e381bb800526b5496c203e78a478a72588c69eb2dcc5f18002592a"   # inkcommons-math-capture-set6-test.zip, from the capture's SHA256SUMS
+corpus_manifest_sha256 = "32e6a480f031e772b414963ce0951b561c3e52dbc1a7a503839d21677b234084"   # manifest.json of the converted test corpus
+converter_commit = "2441e10"
+samples = 40
+prompts_present = 40
+prompts_missing = 0
 
 [grade]
 # Preview grade (the site may ship it with the maintainer's go) if guards,
