@@ -1,83 +1,156 @@
 # M8.18 (proposal): the letter t in maths rows.
 #
 # Status: PROPOSED, not accepted. Nothing in this file has started: no
-# corpus generated, no model trained, no dev or test reading. A maintainer
-# decision accepts, changes or drops it (ADR 0041 rules for real sets).
+# training corpus generated, no model trained, no dev or test reading of a
+# candidate. A maintainer decision accepts, changes or drops it (ADR 0041
+# rules for real sets).
 #
 # Context: the system reader issue (#423). Two private captures of one
 # writer, a three-row braced system; once the rows are grouped, 3 of the 6
 # rows read exactly and the remaining errors involve the letter t. The
 # real ink stays private; nothing else about it is public.
 #
-# Motivation, engine coverage: no synthetic t has a joined bar, a common
-# school form. InkCommons Cursive at ef369fc always lifts the pen before a
-# t bar ("A t bar is a separate stroke", src/handwriting.rs).
+# Motivation, engine coverage: no synthetic t had a joined bar, a common
+# school form. InkCommons Cursive #59 (6b48f05) adds two seeded joined-bar
+# forms behind `joined_t`, off by default, and recognition pins it (#428).
+#
+# Amendment 1 (before any training): the probe now varies by writer, the
+# baseline is measured with it (eval/reports/m8.18-t-probe-baseline.md), a
+# parametric page share feeds t1, the s of the validation hand is set
+# aside as its own milestone, and the test plan no longer reads maths list
+# 6, which M8.17b read once (m8.17b-xcross.toml, addendum 1).
 
 [hypothesis]
-# H1 (engine coverage): adding joined-bar t forms to the engine, seeded and
-# off by default, and fine-tuning the current maths model
-# (m8.17b-math-preview, arm b1 seed 8) on formulas that contain t, reads t
-# better without reading other formulas worse.
-primary_measure = "t kept as t in a synthetic t probe (validation and test hands)"
-decision = "guards, then selection on dev; non-inferiority on the M8.17 test list, read once"
+# H1 (engine coverage): fine-tuning the current maths context model
+# (m8.17b-math-preview, arm b1) with a supplement of joined-bar t on
+# parametric rows (t1) keeps joined-bar t as t more often than the same
+# fine-tuning without it (t0), without reading other symbols worse.
+primary_measure = "joined-bar t kept as t in the t probe (corpus data/synth/math-m818-probe.toml, 64 writers per hand)"
+decision = "paired gain of t1 over t0 and over the control on the probe's test hand, 95 % writer-resampled interval; guards first; selection on the validation hand"
+
+[probe]
+# crates/synth/examples/t_probe.rs --corpus: the valid and test splits of
+# an `inksynth math` corpus of data/synth/math-m818-probe.toml (4,000 pages,
+# seed 8189; 395 valid pages in the validation hand, 366 test pages in the
+# test hand; 64 writers per hand; the writer draws, augmentation and
+# realism of training; every page is 2 or 3 parametric rows in t or s, half
+# the pages with the joined t). Never training data. For each t and s of
+# the truth: the label the first reading gives to its first stroke.
+# Readings: prior 0.25 (M8.11c), 5 candidates. Intervals: writers drawn
+# with replacement, the same writers for both readings of a pair, 10,000
+# draws, seed 818, 95 %.
+config = "data/synth/math-m818-probe.toml"
+draws = 10000
+seed = 818
+# Baseline (m8.17b-math-preview, 2,000 draws; report above):
+#   validation hand  engine t 464/464; joined t 75/494 = 0.152 [0.109, 0.206]
+#   test hand        engine t 420/420; joined t 186/390 = 0.477 [0.374, 0.574]
+# Joined t is read mostly as l, 1, 6, 0 or h; the bar-first form is never
+# kept (0/246 and 0/176).
+baseline_joined_kept = { valid = 0.152, test = 0.477 }
 
 [prerequisites]
-# 1. An InkCommons Cursive change (its own pull request and review):
-#    joined-bar t forms behind a share, off by default; the default output
-#    of the engine is unchanged. Recognition then pins that commit.
-# 2. A seeded `t_joined` share in the maths formula options of
-#    crates/synth (like `x_as_z`, M8.17): no draw when zero, so every
-#    existing corpus config is unchanged.
-# 3. A synthetic probe written before any training: parametric rows
-#    `v(t) = …` and `v(s) = …` in the validation and test hands, half with
-#    the joined t, read by m8.17b-math-preview as the baseline.
-engine = "InkCommons Cursive: joined-bar t, seeded, off by default"
+# Done: InkCommons Cursive #59 (joined_t), recognition #428 (t_joined,
+# t1 config, t probe). This amendment adds:
+# 1. `formula.parametric` (crates/synth/src/formula.rs, math.rs): the
+#    probability that a page is 2 or 3 rows v(p) = ..., p in {t, s}, one
+#    row a fraction, in place of a template of the grammar. A share and not
+#    a template_weights entry, so that the uniform template draw of grammar
+#    1 is unchanged; 0 by default and no draw at 0, so every existing
+#    corpus config is unchanged. Pages record the template `parametric`.
+# 2. The t_joined draw of a page is recorded in its source (`t_joined`)
+#    when the config asks for it.
+# 3. The probe's corpus mode and its paired table.
+engine = "InkCommons Cursive 6b48f05 (default output unchanged from ef369fc)"
 
 [synthetic]
-# t0: data/synth/math-m812-c1.toml at the new engine pin, unchanged
-# (the corpus of M8.17b with only the engine changed).
-# t1 supplement: the same config with 2,000 pages, seed 8181, the
-# parametric template weight raised and t_joined = 0.5.
-# Every grammar leaves out the formulas of every real prompt list
+# t1 supplement: data/synth/math-m818-t1.toml, the M8.17b xc config with
+# 2,000 pages, seed 8181, parametric = 0.5 and t_joined = 0.5. Every
+# grammar leaves out the formulas of every real prompt list
 # (heldout::FORMULA_FILTER).
-t0_config = "data/synth/math-m812-c1.toml"
-t1_config = "data/synth/math-m818-t1.toml (to be written with prerequisite 2)"
+t1_config = "data/synth/math-m818-t1.toml"
+parametric_share = 0.5
+t_joined_share = 0.5
 
 [init]
-# From m8.17b-math-preview (arm b1, seed 8) for the published arm, and the
-# M8.17b b1 checkpoints of seeds 7 and 9 for the other two seeds. Seeds
-# are never dropped.
+# From the M8.17b b1 context checkpoints, seeds 7, 8 and 9 (seed 8 is
+# m8.17b-math-preview). The pair models of m8.17b are reused unchanged
+# (SHA-256 recorded per seed). Seeds are never dropped.
 seeds = [7, 8, 9]
 
 [arms]
-# Same budget as M8.17b: 5 epochs, the M8.12 c1 settings, the same real
+# Context models only, 5 epochs, the M8.17b b1 recipe and the same real
 # training share (training role only, staged then deleted on the training
-# host).
-#   control  m8.17b-math-preview, not retrained.
-#   t0       features of t0.
-#   t1       features of t0 plus the t1 supplement (--extra-train).
-t0 = { features = ["t0"] }
-t1 = { features = ["t0", "t1"] }
+# host):
+#   control  m8.17b-math-preview and its seeds 7 and 9, not retrained.
+#   t0       context on z0, --extra-train z1 and xc: the same data as b1,
+#            5 more epochs (the epochs control, as d0 in M8.17b).
+#   t1       context on z0, --extra-train z1, xc and t1.
+# t1 against t0 isolates the supplement; t1 against control gives the
+# shipped change.
+t0 = { features = ["z0"], extra_train = ["z1", "xc"], pairs = "m8.17b" }
+t1 = { features = ["z0"], extra_train = ["z1", "xc", "t1"], pairs = "m8.17b" }
 
 [guards]
-# Every guard on dev data, per seed, before any selection:
-# - expression rate on the synthetic valid split of math.toml (V1n) not
-#   below control by more than 0.5 point;
-# - the open z probe of M8.17 and the crossed x probe of M8.17b kept
-#   within 1 point of control;
-# - the synthetic systems of tests/systems.rs and the parametric systems
-#   read by the model (examples/system_count.rs) not worse than control.
+# On dev data, per seed, before any selection. A guard on a probe share
+# fails when the drop reaches its limit AND the lower bound of the 95 %
+# paired interval of the drop is above 0 (the M2.14 rule); the other
+# guards are as in M8.17b, against control, mean over seeds 7, 8, 9.
+probe_engine_t_max_drop = 0.01   # engine t kept, each hand
+probe_s_max_drop = 0.02          # s kept, each hand (the s controls)
+v1n_exact_max_drop = 0.01        # V1n: data/synth/math.toml, valid split
+x_as_X_max_increase = 0.01       # V1n, math-case
+open_z_kept_min = 0.90           # z probe, as M8.17
+crossed_x_as_X_rate_max = 0.343  # crossed-x probe, as M8.17b
+crossed_x_exact_rate_min = 0.475
+times_kept_max_drop = 0.01       # \times kept on V1n
+dev_within2_max_drop = 1         # real dev halves of lists 4 and 5, as M8.17b
+dev_s_max_drop = 0.01
+# The synthetic systems of tests/systems.rs pass and the parametric systems
+# of examples/system_count.rs read no fewer rows exactly than control.
 
 [selection]
-# The arm and seed with the best t probe on dev among those passing every
-# guard; ties go to the smaller supplement (t0 before t1), then to seed 8.
+# Among the seeds of t1 that pass every guard: the highest joined t kept on
+# the probe's validation hand; ties within 0.02 go to seed 8. If no t1
+# seed passes, control stays.
+
+[acceptance]
+# On the probe's test hand, with the selected t1 seed and the same seed of
+# t0 and control:
+#   1. joined t kept: gain over control >= 0.20 and the lower bound of its
+#      95 % paired interval > 0;
+#   2. joined t kept: the lower bound of the paired gain over t0 > 0 (the
+#      gain comes from the supplement, not from the epochs);
+#   3. the guards hold on the test hand too (engine t, s).
+joined_gain_min = 0.20
+
+[s_validation_hand]
+# In the validation hand the s is almost never read as s (probe: 5 of 988;
+# training hands 0.55 to 0.95; V1n valid: 0 of 23, too few to measure). The
+# formula engine has one s per hand, its cursive s, so this is a gap of one
+# unseen hand, not of the engine's forms. Decision: a guard here (the s of
+# each hand no worse, above) and its own milestone (M8.19, not drafted),
+# so that M8.18 keeps one hypothesis.
+decision = "guard in M8.18; separate milestone M8.19"
 
 [test]
-# The M8.17 test list (maths list 6), read once on the maintainer's signal,
-# non-inferior to control within 1 expression. The two private systems of
-# the issue are a single-writer check, reported as counts only, never as
-# a selection criterion.
+# Maths list 6 was read once for M8.17b and is not read again. M8.18 has no
+# real test list unless the maintainer freezes a new one before training;
+# its acceptance is the synthetic one above. The two private systems of the
+# issue are a single-writer check, reported as counts only, never a
+# selection criterion.
+real_list = "none (list 6 read; a new list only by maintainer decision before training)"
 
 [compute]
-# Training only on a host the maintainer approves at START (never
-# VASSIVIERE). START and DONE are recorded as for M8.17.
+# Training host: decided by the maintainer at START, the laptop on the
+# tailnet (at most 4 threads, nice, only ~/inkcommons-* paths) or the
+# synthetic-and-training share of the build host (threads 8 to 15, at most
+# 10 GB); never VASSIVIERE. START and DONE are recorded as for M8.17.
+# Estimates, from M8.17b (12 models, about 35 minutes on the laptop with 4
+# threads and 6 GB): t1 corpus and features under a minute; 6 context
+# models (2 arms x 3 seeds), about 20 minutes; peak about 6 GB. A dry run
+# on the chosen host measures them before START, not run yet: generate t1,
+# build its features, train one epoch of t1 seed 8, all under
+# /usr/bin/time; then stop. Readings of the probe: VASSIVIERE, nice 19,
+# about 30 seconds per model (baseline: 27 s, 761 pages).
+dry_run = "not run"

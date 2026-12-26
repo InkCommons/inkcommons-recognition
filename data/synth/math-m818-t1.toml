@@ -1,9 +1,10 @@
 # inksynth math, M8.18 supplement t1 (eval/thresholds/m8.18-t-forms.toml,
 # PROPOSED): the config of data/synth/math-m812-c1.toml (writers,
 # augmentation, realism, pages layout, split and grammar 1) with 2,000
-# pages, seed 8181 and formula.t_joined = 0.5: half the pages write every t
-# with its bar joined to the stem, in one stroke. Not generated: the
-# proposal is not accepted.
+# pages, seed 8181, formula.parametric = 0.5 (half the pages are parametric
+# rows v(p) = ..., p in {t, s}, one row a fraction) and formula.t_joined =
+# 0.5 (half the pages write every t with its bar joined to the stem, in one
+# stroke). Not generated: the proposal is not accepted.
 samples = 2000
 shard_size = 250
 seed = 8181
@@ -19,6 +20,7 @@ script_scale = [0.55, 0.9]
 grammar = "inksynth-math-1"
 function_letters = 0.5
 t_joined = 0.5       # M8.18: half the pages write every t with a joined bar
+parametric = 0.5     # M8.18: half the pages are parametric rows in t or s
 # template_weights of math-m812 do not apply: grammar 1 draws its 20
 # templates uniformly.
 # Lines are written one under the other, from the left margin.

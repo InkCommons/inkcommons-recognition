@@ -97,6 +97,14 @@ pub struct FormulaConfig {
     /// nothing, so earlier corpora are unchanged.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub t_joined: f64,
+    /// M8.18: probability that a page is a page of parametric rows
+    /// `v(p) = …` (`p` is t or s, one row a fraction) in place of a template
+    /// of the grammar; such a page records the template `parametric`. A
+    /// share, not a `template_weights` entry, so that the template draw of
+    /// every grammar is unchanged. 0 (the default) draws nothing, so earlier
+    /// corpora are unchanged.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub parametric: f64,
 }
 
 impl FormulaConfig {
@@ -193,6 +201,9 @@ impl MathConfig {
         }
         if !(0.0..=1.0).contains(&f.t_joined) {
             return Err("t_joined must be within [0, 1]".into());
+        }
+        if !(0.0..=1.0).contains(&f.parametric) {
+            return Err("parametric must be within [0, 1]".into());
         }
         if let Some(w) = &f.template_weights {
             if let Some(name) = w
@@ -769,12 +780,13 @@ pub fn sample(
         max_symbols: cfg.formula.max_symbols,
     };
     let grammar = cfg.formula.grammar();
-    let page = formula::sample_with(
+    let page = formula::sample_parametric(
         rng,
         limits,
         cfg.formula.weights().as_deref(),
         grammar,
         cfg.formula.x_as_z,
+        cfg.formula.parametric,
     );
     let texts: Vec<String> = page.lines.iter().map(latex::canonical).collect();
     let split = split_of(&texts.join("\n"), cfg.split_seed);
@@ -941,6 +953,9 @@ pub fn sample(
     }
     if cfg.formula.function_letters > 0. {
         source["function_letters"] = json!(letters);
+    }
+    if cfg.formula.t_joined > 0. {
+        source["t_joined"] = json!(joined_t);
     }
     if cfg.formula.variant_forms > 0. {
         source["varepsilon"] = json!(forms.varepsilon);
@@ -1210,6 +1225,20 @@ mod tests {
             toml::from_str(include_str!("../../../data/synth/math-m818-t1.toml")).unwrap();
         t1.validate().unwrap();
         assert_eq!(t1.formula.t_joined, 0.5);
+        assert_eq!(t1.formula.parametric, 0.5);
+        assert_eq!(cfg.formula.parametric, 0.);
+        for bad in ["-0.1", "1.5"] {
+            let text = base.replace("[formula]", &format!("[formula]\nparametric = {bad}"));
+            let cfg: MathConfig = toml::from_str(&text).unwrap();
+            assert!(cfg.validate().is_err(), "{bad}");
+        }
+        let probe: MathConfig =
+            toml::from_str(include_str!("../../../data/synth/math-m818-probe.toml")).unwrap();
+        probe.validate().unwrap();
+        assert_eq!(
+            (probe.formula.t_joined, probe.formula.parametric),
+            (0.5, 1.)
+        );
     }
 
     /// M8.18: with the engine's joined t, every t of a page is one stroke,
