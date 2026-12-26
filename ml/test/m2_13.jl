@@ -232,4 +232,14 @@ end
         @test isnothing(documents_cer(joinpath(dir, "none"), ["base"], ["7"]))
     end
 end
+
+@testset "M2.13 grade waits for the latency budget" begin
+    ok = Dict("1_cer" => true, "2_writers" => true, "3_dutch" => true, "4_sessions" => true, "5_guards" => true)
+    rel = Dict("cer" => true, "wer" => false)
+    @test m213_grade(ok, rel, nothing) == "latency pending"
+    @test m213_grade(ok, rel, true) == "improvement" && m213_grade(ok, rel, false) == "none"
+    @test m213_grade(ok, Dict("cer" => true, "wer" => true), true) == "release"
+    # A reading that misses a condition is "none" whatever the budget.
+    @test m213_grade(merge(ok, Dict("3_dutch" => false)), rel, nothing) == "none"
+end
 end

@@ -1,0 +1,21 @@
+# PluColl test readings (eval/thresholds/m2.13-lines.toml [test]). Rows before M2.13 come from git
+# history: the date and commit that added the report showing the reading; their index is the
+# view as converted today (inkcorpus, pinned conversion). The M2.13 test step adds its own rows.
+date	milestone	view	corpus	test_index_sha256	commit
+2026-12-17	M2.4	nluk-v1	data/generated/plucoll/test/en	556220764c6a1ed93e3eba56454666d10c1aa9ac425593367f5f4dee2459ba6a	3f02acb (eval/reports/m2.4-plucoll.md)
+2026-12-17	M2.4	nluk-v1	data/generated/plucoll/test/nl	b608585afe73fccf5081e949b42d151f49f8cce85fe0feb93b9b164449c52f64	3f02acb (eval/reports/m2.4-plucoll.md)
+2026-12-17	M2.4b	nluk-v1	data/generated/plucoll/test/en	556220764c6a1ed93e3eba56454666d10c1aa9ac425593367f5f4dee2459ba6a	9a9068a (eval/reports/m2.4b-gap.md)
+2026-12-17	M2.4b	nluk-v1	data/generated/plucoll/test/nl	b608585afe73fccf5081e949b42d151f49f8cce85fe0feb93b9b164449c52f64	9a9068a (eval/reports/m2.4b-gap.md)
+2026-12-18	M2.6b	nluk-v1	data/generated/plucoll/test/en	556220764c6a1ed93e3eba56454666d10c1aa9ac425593367f5f4dee2459ba6a	58bb4c0 (eval/reports/m2.6b-retrain.md)
+2026-12-18	M2.6b	nluk-v1	data/generated/plucoll/test/nl	b608585afe73fccf5081e949b42d151f49f8cce85fe0feb93b9b164449c52f64	58bb4c0 (eval/reports/m2.6b-retrain.md)
+2026-12-18	M2.8	nluk-v1	data/generated/plucoll/test/en	556220764c6a1ed93e3eba56454666d10c1aa9ac425593367f5f4dee2459ba6a	7545157 (eval/reports/m2.8-robustness.md)
+2026-12-18	M2.8	nluk-v1	data/generated/plucoll/test/nl	b608585afe73fccf5081e949b42d151f49f8cce85fe0feb93b9b164449c52f64	7545157 (eval/reports/m2.8-robustness.md)
+2026-12-18	M7.7	nluk-v1	data/generated/plucoll/test/en	556220764c6a1ed93e3eba56454666d10c1aa9ac425593367f5f4dee2459ba6a	74a95d1 (eval/reports/m7.7-online-offline-fusion.md)
+2026-12-18	M7.7	nluk-v1	data/generated/plucoll/test/nl	b608585afe73fccf5081e949b42d151f49f8cce85fe0feb93b9b164449c52f64	74a95d1 (eval/reports/m7.7-online-offline-fusion.md)
+2026-12-19	M2.9	nluk-v1	data/generated/plucoll/test/en	556220764c6a1ed93e3eba56454666d10c1aa9ac425593367f5f4dee2459ba6a	5650a51 (eval/reports/m2.9-real-delayed-marks.md)
+2026-12-19	M2.9	nluk-v1	data/generated/plucoll/test/nl	b608585afe73fccf5081e949b42d151f49f8cce85fe0feb93b9b164449c52f64	5650a51 (eval/reports/m2.9-real-delayed-marks.md)
+2026-12-24	M2.11	nluk-v1	data/generated/plucoll/test/en	556220764c6a1ed93e3eba56454666d10c1aa9ac425593367f5f4dee2459ba6a	c7daade (eval/reports/m2.11-plucoll.md)
+2026-12-24	M2.11	nluk-v1	data/generated/plucoll/test/nl	b608585afe73fccf5081e949b42d151f49f8cce85fe0feb93b9b164449c52f64	c7daade (eval/reports/m2.11-plucoll.md)
+2026-12-24	M2.12	nluk-v1	data/generated/plucoll/test/en	556220764c6a1ed93e3eba56454666d10c1aa9ac425593367f5f4dee2459ba6a	bd37a8a (eval/reports/m2.12-styles.md)
+2026-12-24	M2.12	nluk-v1	data/generated/plucoll/test/nl	b608585afe73fccf5081e949b42d151f49f8cce85fe0feb93b9b164449c52f64	bd37a8a (eval/reports/m2.12-styles.md)
+2026-12-24	M2.12	test-late	data/generated/plucoll-m212/test/en	811a6aeb12c21bac7f4982132b411c3c5a83a27ee393eec62d2e0042dd10c4dd	bd37a8a (eval/reports/m2.12-styles.md)

@@ -33,8 +33,9 @@
 #                   M213_JOBS workers (default 2), then the selection,
 #                   OUT/scores/choice.json
 #   test CANDIDATE_DIR M212_DIR M29_DIR
-#                   the single test reading, on the maintainer's signal only,
-#                   after scripts/m213/budget.sh passed: test-cross, NLUK v1
+#                   the single test reading, on the maintainer's signal only
+#                   (the idle latency, scripts/m213/budget.sh, may come after
+#                   it, as the last step: the grade waits for it): test-cross, NLUK v1
 #                   test (en, nl) and test-late with the candidate, M2.9 and
 #                   the M2.12 candidate ([decoder]) and M2.9 with the shipped
 #                   decoder; the synthetic test views; the documents test
@@ -51,7 +52,7 @@
 # and I-D start from the M2.12 I-SA checkpoint (models/m213-start-isa/SEED).
 # Hashes: start.tsv.
 set -euo pipefail
-[ $# -ge 2 ] || { sed -n 2,52p "$0" >&2; exit 2; }
+[ $# -ge 2 ] || { sed -n 2,53p "$0" >&2; exit 2; }
 out=$1 step=$2
 shift 2
 cd "$(dirname "$0")/../.."
@@ -409,7 +410,6 @@ case "$step" in
     ! awk -F'\t' -v i="$doc_test_index" '$2 == "M2.13" && $4 == i { found = 1 } END { exit !found }' "$doc_readings" ||
       { echo "M2.13 already read the documents test ($doc_readings): it is read once" >&2; exit 1; }
     [ ! -e "$out/scores/docs-test" ] || { echo "the documents test was already read: $out/scores/docs-test" >&2; exit 1; }
-    [ -s "$out/budget/budget.json" ] || { echo "run scripts/m213/budget.sh first (the last step before the test)" >&2; exit 1; }
     sha256sum "$g/plucoll-m213/test/en/index.jsonl" | grep -q '^3754c9925e666870' ||
       { echo "$g/plucoll-m213/test/en is not the rule's test-cross view" >&2; exit 1; }
     sha256sum "$g/plucoll-m212/test/en/index.jsonl" | grep -q '^811a6aeb12c21bac' ||
@@ -468,7 +468,7 @@ case "$step" in
     done
     printf '%s\tM2.13\t%s\t%s\t%s\n' "$(date -u +%F)" "$(basename "$M213_DOCUMENTS")/test (M2.13 docs-test line view)" \
       "$doc_test_index" "$commit" >> "$doc_readings"
-    note "test read; readings added to $readings and $doc_readings; run ml/scripts/m2_13_select.jl test $dir OUT.json --budget $out/budget/budget.json"
+    note "test read; readings added to $readings and $doc_readings; run ml/scripts/m2_13_select.jl test $dir OUT.json [--budget $out/budget/budget.json] (without it: latency pending)"
     ;;
   *) echo "unknown step $step" >&2; exit 2 ;;
 esac
