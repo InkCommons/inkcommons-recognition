@@ -1,40 +1,30 @@
-# M8.18 (proposal): the letter t in maths rows, and an opening parenthesis
-# before it.
+# M8.18 (proposal): the letter t in maths rows.
 #
 # Status: PROPOSED, not accepted. Nothing in this file has started: no
 # corpus generated, no model trained, no dev or test reading. A maintainer
 # decision accepts, changes or drops it (ADR 0041 rules for real sets).
 #
-# Context: the system reader issue (systems of three rows, a row with a
-# fraction, rows written in any order, brace drawn last). Once the rows
-# are grouped correctly, two real parametric systems of the maintainer
-# still read with wrong symbols in some rows: the letter t read as another
-# symbol (a Greek letter or a digit), and an opening parenthesis with the
-# t after it read as one capital letter. The row with a fraction reads
-# correctly in both. The real ink stays private; only these counts are
-# public: 2 systems, 6 rows, 3 rows exact, 3 rows with one error each.
+# Context: the system reader issue (#423). Two private captures of one
+# writer, a three-row braced system; once the rows are grouped, 3 of the 6
+# rows read exactly and the remaining errors involve the letter t. The
+# real ink stays private; nothing else about it is public.
 #
-# Engine fact behind the hypothesis: InkCommons Cursive at ef369fc always
-# lifts the pen before a t bar ("A t bar is a separate stroke",
-# src/handwriting.rs), so no synthetic t has its bar joined to its stem.
+# Motivation, engine coverage: no synthetic t has a joined bar, a common
+# school form. InkCommons Cursive at ef369fc always lifts the pen before a
+# t bar ("A t bar is a separate stroke", src/handwriting.rs).
 
 [hypothesis]
-# H1 (engine coverage): adding seeded t forms with the bar joined to the
-# stem (stem down, back up, bar to the right; and bar first, then stem) to
-# the engine, off by default, and fine-tuning the current maths model
+# H1 (engine coverage): adding joined-bar t forms to the engine, seeded and
+# off by default, and fine-tuning the current maths model
 # (m8.17b-math-preview, arm b1 seed 8) on formulas that contain t, reads t
 # better without reading other formulas worse.
-# H2 (context): "(t" read as one letter is a segmentation error of the
-# context model on a parenthesis followed by a narrow letter; H1's
-# supplement, with many "v(t)" rows, may fix it as well. If H1 does not,
-# H2 is reported and not retried in this milestone.
 primary_measure = "t kept as t in a synthetic t probe (validation and test hands)"
 decision = "guards, then selection on dev; non-inferiority on the M8.17 test list, read once"
 
 [prerequisites]
-# 1. An InkCommons Cursive change (its own pull request and review): a
-#    seeded joined-bar t, off by default; the default output of the engine
-#    is unchanged. Recognition then pins that commit.
+# 1. An InkCommons Cursive change (its own pull request and review):
+#    joined-bar t forms behind a share, off by default; the default output
+#    of the engine is unchanged. Recognition then pins that commit.
 # 2. A seeded `t_joined` share in the maths formula options of
 #    crates/synth (like `x_as_z`, M8.17): no draw when zero, so every
 #    existing corpus config is unchanged.
