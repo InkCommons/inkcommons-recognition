@@ -1,0 +1,381 @@
+# Maths prompts for volunteer contributions, list version 6: the test list
+# of M8.17 (eval/thresholds/m8.17-z.toml), written in one session
+# (`?set=6` on the capture page) and read once, for the final report.
+#
+# Each prompt carries, as in list 5:
+# - `split`: every prompt is `test` (40 prompts); the dev sets of M8.17 are
+#   the dev halves of lists 4 and 5;
+# - `category`, `step` and `vocabulary` (see math-v5.toml); every formula
+#   is in vocabulary v1, the vocabulary of the M8.16 reader.
+#
+# General formulas of every category, with 7 of 40 holding the letter z in
+# varied places (a function name, an unknown, subscripts, a power, a
+# modulus, a fraction, a third unknown), so that z stays a minority.
+# Reference = canonical form of `latex`. No formula repeats one of lists 1
+# to 5 or the Evaluate list, and the synthetic grammars never write one
+# (tests). Identifiers start with `h`.
+#
+# Written by the InkCommons project and dedicated to the public domain under
+# CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/).
+
+version = 6
+
+[[prompt]]
+id = "h01"
+split = "test"
+category = "lookalikes"
+step = 5
+vocabulary = "v1"
+topic = "function"
+latex = "z(t) = 3t + 2"
+
+[[prompt]]
+id = "h02"
+split = "test"
+category = "lookalikes"
+step = 5
+vocabulary = "v1"
+topic = "equation"
+latex = "z = 4 - 3i"
+
+[[prompt]]
+id = "h03"
+split = "test"
+category = "exponents"
+step = 5
+vocabulary = "v1"
+topic = "equation"
+latex = "z_{1} + z_{2} = 5"
+
+[[prompt]]
+id = "h04"
+split = "test"
+category = "exponents"
+step = 5
+vocabulary = "v1"
+topic = "power"
+latex = "z^{2} + 4 = 0"
+
+[[prompt]]
+id = "h05"
+split = "test"
+category = "fractions-roots"
+step = 6
+vocabulary = "v1"
+topic = "root"
+latex = "|z| = \\sqrt{a^{2} + b^{2}}"
+
+[[prompt]]
+id = "h06"
+split = "test"
+category = "fractions-roots"
+step = 6
+vocabulary = "v1"
+topic = "fraction"
+latex = "\\frac{z - 1}{z + 1} = 2"
+
+[[prompt]]
+id = "h07"
+split = "test"
+category = "relations"
+step = 5
+vocabulary = "v1"
+topic = "equation"
+latex = "x + 2y - z = 7"
+
+[[prompt]]
+id = "h08"
+split = "test"
+category = "lookalikes"
+step = 5
+vocabulary = "v1"
+topic = "equation"
+latex = "3x + 5 = 20"
+
+[[prompt]]
+id = "h09"
+split = "test"
+category = "lookalikes"
+step = 5
+vocabulary = "v1"
+topic = "equation"
+latex = "7 \\times 8 = 56"
+
+[[prompt]]
+id = "h10"
+split = "test"
+category = "lookalikes"
+step = 5
+vocabulary = "v1"
+topic = "equation"
+latex = "5! = 120"
+
+[[prompt]]
+id = "h11"
+split = "test"
+category = "lookalikes"
+step = 5
+vocabulary = "v1"
+topic = "equation"
+latex = "12 \\div 4 = 3"
+
+[[prompt]]
+id = "h12"
+split = "test"
+category = "exponents"
+step = 5
+vocabulary = "v1"
+topic = "power"
+latex = "4^{3} = 64"
+
+[[prompt]]
+id = "h13"
+split = "test"
+category = "exponents"
+step = 5
+vocabulary = "v1"
+topic = "power"
+latex = "x^{3} = 27"
+
+[[prompt]]
+id = "h14"
+split = "test"
+category = "exponents"
+step = 5
+vocabulary = "v1"
+topic = "equation"
+latex = "u_{n+1} = 2u_{n} + 1"
+
+[[prompt]]
+id = "h15"
+split = "test"
+category = "functions"
+step = 5
+vocabulary = "v1"
+topic = "function"
+latex = "y = 4x^{2} - 3x + 1"
+
+[[prompt]]
+id = "h16"
+split = "test"
+category = "functions"
+step = 5
+vocabulary = "v1"
+topic = "function"
+latex = "f(x) = \\frac{2x + 1}{x - 3}"
+
+[[prompt]]
+id = "h17"
+split = "test"
+category = "functions"
+step = 5
+vocabulary = "v1"
+topic = "function"
+latex = "g'(x) = 6x - 2"
+
+[[prompt]]
+id = "h18"
+split = "test"
+category = "functions"
+step = 5
+vocabulary = "v1"
+topic = "function"
+latex = "\\sin(2x) = 2 \\sin x \\cos x"
+
+[[prompt]]
+id = "h19"
+split = "test"
+category = "functions"
+step = 5
+vocabulary = "v1"
+topic = "function"
+latex = "\\ln(e^{3}) = 3"
+
+[[prompt]]
+id = "h20"
+split = "test"
+category = "functions"
+step = 5
+vocabulary = "v1"
+topic = "function"
+latex = "\\log(100) = 2"
+
+[[prompt]]
+id = "h21"
+split = "test"
+category = "relations"
+step = 5
+vocabulary = "v1"
+topic = "equation"
+latex = "x \\geq -1"
+
+[[prompt]]
+id = "h22"
+split = "test"
+category = "relations"
+step = 5
+vocabulary = "v1"
+topic = "equation"
+latex = "|x - 2| < 3"
+
+[[prompt]]
+id = "h23"
+split = "test"
+category = "relations"
+step = 5
+vocabulary = "v1"
+topic = "equation"
+latex = "a \\neq 0"
+
+[[prompt]]
+id = "h24"
+split = "test"
+category = "relations"
+step = 5
+vocabulary = "v1"
+topic = "greek"
+latex = "3.14 < \\pi < 3.15"
+
+[[prompt]]
+id = "h25"
+split = "test"
+category = "relations"
+step = 5
+vocabulary = "v1"
+topic = "fraction"
+latex = "\\frac{\\pi}{6} \\approx 0.52"
+
+[[prompt]]
+id = "h26"
+split = "test"
+category = "fractions-roots"
+step = 6
+vocabulary = "v1"
+topic = "root"
+latex = "\\sqrt{49} = 7"
+
+[[prompt]]
+id = "h27"
+split = "test"
+category = "fractions-roots"
+step = 6
+vocabulary = "v1"
+topic = "fraction"
+latex = "\\frac{3}{4} + \\frac{1}{6} = \\frac{11}{12}"
+
+[[prompt]]
+id = "h28"
+split = "test"
+category = "fractions-roots"
+step = 6
+vocabulary = "v1"
+topic = "root"
+latex = "\\sqrt{x + 1} = 3"
+
+[[prompt]]
+id = "h29"
+split = "test"
+category = "fractions-roots"
+step = 6
+vocabulary = "v1"
+topic = "power"
+latex = "(x - 3)^{2} = x^{2} - 6x + 9"
+
+[[prompt]]
+id = "h30"
+split = "test"
+category = "big-operators"
+step = 6
+vocabulary = "v1"
+topic = "sum"
+latex = "\\sum_{k=1}^{4} k^{2} = 30"
+
+[[prompt]]
+id = "h31"
+split = "test"
+category = "big-operators"
+step = 6
+vocabulary = "v1"
+topic = "integral"
+latex = "\\int_{1}^{2} 3x^{2} \\, dx = 7"
+
+[[prompt]]
+id = "h32"
+split = "test"
+category = "big-operators"
+step = 6
+vocabulary = "v1"
+topic = "sum"
+latex = "\\prod_{i=1}^{3} i = 6"
+
+[[prompt]]
+id = "h33"
+split = "test"
+category = "big-operators"
+step = 6
+vocabulary = "v1"
+topic = "limit"
+latex = "\\lim_{n \\to \\infty} \\frac{1}{n} = 0"
+
+[[prompt]]
+id = "h34"
+split = "test"
+category = "physics"
+step = 5
+vocabulary = "v1"
+topic = "physics"
+latex = "R = \\frac{U}{I}"
+
+[[prompt]]
+id = "h35"
+split = "test"
+category = "physics"
+step = 5
+vocabulary = "v1"
+topic = "physics"
+latex = "T = \\frac{2 \\pi}{\\omega}"
+
+[[prompt]]
+id = "h36"
+split = "test"
+category = "physics"
+step = 5
+vocabulary = "v1"
+topic = "physics"
+latex = "W = F d"
+
+[[prompt]]
+id = "h37"
+split = "test"
+category = "physics"
+step = 5
+vocabulary = "v1"
+topic = "greek"
+latex = "\\alpha + \\beta = \\pi"
+
+[[prompt]]
+id = "h38"
+split = "test"
+category = "control"
+step = 6
+vocabulary = "v1"
+topic = "physics"
+latex = "H(p) = \\frac{K}{1 + \\tau p}"
+
+[[prompt]]
+id = "h39"
+split = "test"
+category = "control"
+step = 6
+vocabulary = "v1"
+topic = "physics"
+latex = "y(t) = K(1 - e^{-t / \\tau})"
+
+[[prompt]]
+id = "h40"
+split = "test"
+category = "lookalikes"
+step = 5
+vocabulary = "v1"
+topic = "equation"
+latex = "9 - 6 = 3"

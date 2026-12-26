@@ -39,6 +39,8 @@ cargo run --locked -p inkcommons-eval -- math-prompts data/prompts/math-v4.toml 
   ../inkcommons.github.io/recognition/capture/math-prompts-v4.js
 cargo run --locked -p inkcommons-eval -- math-prompts data/prompts/math-v5.toml \
   ../inkcommons.github.io/recognition/capture/math-prompts-v5.js
+cargo run --locked -p inkcommons-eval -- math-prompts data/prompts/math-v6.toml \
+  ../inkcommons.github.io/recognition/capture/math-prompts-v6.js
 ```
 
 The module records the SHA-256 of the TOML source. Regenerate and commit it
@@ -107,6 +109,19 @@ aggregates). Its test samples are never read there; they stay read once,
 for a final report. Grammar 2 (M8.11e) and its LaTeX prior are left as
 registered; later grammars leave the list 5 formulas out
 (`diagnostic_held_out` in `crates/synth`).
+
+**List 6, the M8.17 test list.**
+[`math-v6.toml`](../../data/prompts/math-v6.toml) (CC0) holds 40 formulas,
+`h01` to `h40`, written in one session ("Set 6" on the capture page,
+`?set=6`). Every prompt is a `test` prompt, read once for the final report
+of M8.17 ([rule](../../eval/thresholds/m8.17-z.toml)); the list has no dev
+half. The formulas are general, in vocabulary v1 and tagged as in list 5;
+7 of them hold the letter z in varied places (`h01` to `h07`). References
+are canonical in vocabulary v1, the vocabulary of the readers it tests. The
+tests check that no canonical form is shared with lists 1 to 5 or the
+Evaluate list, and that no synthetic grammar writes one (the held-out
+formula filter `inkcommons-held-out-formulas-2`). The intake files a list 6
+capture as test data, read once only, never analysed from the page.
 
 **The Evaluate page's list, never test or dev.**
 [`math-eval-v1.toml`](../../data/prompts/math-eval-v1.toml) (CC0) holds 40

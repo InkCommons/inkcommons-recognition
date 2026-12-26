@@ -438,7 +438,7 @@ fn allowed(l: &Loaded) -> Value {
 
 /// Why a final test list is never analysed from the page.
 const TEST_LIST_BLOCKED: &str =
-    "final test list (math-v1, math-v3, math-v4 or math-v5 test prompts, or multi-line test prompts): it is read once only, \
+    "final test list (math-v1, math-v3, or math-v4, math-v5 or math-v6 test prompts, or multi-line test prompts): it is read once only, \
      for the final report, by the training agent; it is never analysed from this page";
 
 /// A final test list, never analysed from the page. The diagnostic list is

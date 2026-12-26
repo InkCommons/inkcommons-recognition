@@ -308,7 +308,8 @@ pub fn sealed(s: &crate::capture::Sample) -> Option<&'static str> {
 }
 
 /// Whether a capture's samples carry their prompt's split: multi-line
-/// captures and maths lists 4 and 5 (`math-v4`, `math-v5`: dev and test prompts in one list).
+/// captures and maths lists 4 to 6 (`math-v4`, `math-v5`: dev and test prompts in one list;
+/// `math-v6`: test prompts only).
 fn per_sample(c: &crate::capture::Capture) -> bool {
     c.kind == Kind::Multiline || c.samples.iter().any(|s| s.split.is_some())
 }
@@ -323,7 +324,7 @@ fn sample_split(s: &crate::capture::Sample) -> Option<&'static str> {
     }
 }
 
-/// A maths capture on a final test list (`math-v1`, `math-v3`), a `math-v4` or `math-v5`
+/// A maths capture on a final test list (`math-v1`, `math-v3`, `math-v6`), a `math-v4` or `math-v5`
 /// capture or a multi-line capture with any sample on a test prompt: read once only, by
 /// the training agent's final report, never analysed from the page.
 pub fn test_list(c: &crate::capture::Capture) -> bool {

@@ -1,0 +1,141 @@
+# M8.17: retrain the maths reader with the open-hook descending z (#404).
+#
+# Status: accepted (maintainer's decision of 2026-12-25), before any corpus
+# of this run is generated, any model trained and any dev or test reading.
+#
+# Rules, committed and accepted before any corpus is generated for this run,
+# any model is trained and any dev reading. Every choice is made on dev
+# data only; the test (maths list 6) is read once, on the maintainer's
+# signal. Single writer: every real set below was written by the
+# maintainer, who also wrote the real training ink; every result carries
+# that mention (ADR 0041, decision 1).
+#
+# Diagnosis: eval/reports/m8.16-z-descender.md. The M8.16 context model
+# scores z at zero for a cursive descending z whose lower bowl stays open
+# below the baseline; the engine drew only the closed form until
+# InkCommons Cursive #58 (ef369fc).
+
+[hypothesis]
+# Fine-tuning M8.16 on synthetic formulas whose z may be drawn open (and,
+# for z1, with more z), with the same recipe as M8.12 c1, teaches the open
+# z without reading other formulas worse.
+primary_measure = "open z kept in the synthetic z probe (validation and test hands)"
+decision = "guards, then selection on dev; non-inferiority on the list 6 test, read once"
+
+[engine]
+# The recognition pin of InkCommons Cursive at ef369fc or later (pull
+# request #403), recorded in every corpus manifest. Every engine change
+# since 7a5a3e9 (the engine of M8.16's data) is listed in the report.
+min_cursive_commit = "ef369fc07bb054d8f04d607023f3e6406fcda47a"
+
+[synthetic]
+# z0: data/synth/math-m812-c1.toml at the new pin (grammar 1, vocabulary
+# v1, 20,000 pages, seed 8120, split seed 1729), the corpus of M8.16 with
+# only the engine changed.
+# z1 supplement: data/synth/math-m817-z1.toml, the same config with
+# 2,000 pages, seed 8171 and formula.x_as_z = 0.5 (a page other than a
+# physics page writes every x as z with probability 0.5).
+# V1n: data/synth/math.toml at the new pin, valid split only.
+# Every grammar leaves out the formulas of every real prompt list, list 6
+# included (heldout::FORMULA_FILTER).
+z0_config = "data/synth/math-m812-c1.toml"
+z1_config = "data/synth/math-m817-z1.toml"
+v1n_config = "data/synth/math.toml"
+
+[init]
+# M8.16 is the M8.12 arm c1. Every arm starts from c1 of the same seed
+# (model SHA-256 prefixes; seed 9 is the published M8.16):
+seeds = [7, 8, 9]
+c1_pairs = { 7 = "77d2c636eb4de9de", 8 = "245a20a180ab006a", 9 = "b4857e250dde0890" }
+c1_context = { 7 = "01ed5e3e0bec65c5", 8 = "7e7729b424f3d2eb", 9 = "32692c4d862c67e3" }
+# Fallback, only if a c1 checkpoint of seed 7 or 8 is missing or does not
+# hash as above: retrain it first from M8.11d r05 of the same seed with the
+# M8.12 c1 recipe ([training], the M8.12 c1 features, manifest b6978a4d…)
+# and record its hash. Seeds are never dropped.
+
+[real]
+# The M8.12 real share: the maintainer's two consented math-eval-v1
+# sessions, aligned and augmented (features manifest 799666ef… as staged by
+# M8.12), 5 % of the steps. Training role only: no dev or test half of any
+# list. Private: never in the repository, on the Hub or on the synthetic
+# generation host; staged only on the training host for this run, then
+# deleted and the deletion checked.
+mix_manifest_sha256_prefix = "799666ef"
+real_share = 0.05
+
+[arms]
+# Same budget for every trained arm: 5 epochs from c1 of the seed, the
+# M8.12 c1 settings, real share 0.05.
+#   control  M8.16 (c1), not retrained.
+#   z0       features of z0.
+#   z1       features of z0, plus the z1 supplement as extra training data
+#            (`--extra-train`), so it sees more z for the same epochs.
+z0 = { features = ["z0"] }
+z1 = { features = ["z0", "z1"] }
+
+[training]
+# ml/scripts/stroke_model.jl with --init (c1 of the seed), --mix (real,
+# 0.05), --keep last. 2 arms x 3 seeds x (pairs, context) = 12 models.
+pairs = { epochs = 5, batch_size = 1024, rate = 0.0002, hidden = 256 }
+context = { epochs = 5, batch_size = 256, rate = 0.0002, hidden = 256 }
+
+[compute]
+# Synthetic corpora and pair features: an InkCommons share of a
+# synthetic-only build host (8 threads, nice 19, 10 GB shared memory
+# limit); no private file there. Dry run (z0 and V1n, 2026-12-25): about
+# 3 minutes, under 3 GB of memory, 1.5 GB of disk.
+# Training: a maintainer laptop, at most 4 threads, nice 19, 6 GB of
+# memory, one seed at a time, outputs fetched per seed; the real features
+# are staged there for this run only and deleted after. About a minute per
+# model (M8.16: 40 to 50 s with 3 threads).
+
+[dev]
+# Synthetic: the z probe (crates/synth/examples/z_probe.rs, 16 seeds) on
+# the validation and test hands of the split (anglaise, connected) at the
+# new pin; x_case_probe (crossed x) and `inkrec math-case` on V1n.
+# Real: the dev halves of lists 4 and 5 (41 formulas), manifests as in
+# eval/thresholds/m8.11f-m816.toml, read once per arm and seed with the
+# M8.11c prior at 0.25 and 5 candidates; aggregates only.
+list4_manifest_sha256 = "71adbf20a31697470c875341b703f38692c9ad3745a33ea989436ac8199119e4"
+list5_manifest_sha256 = "8d45aba3ce2eb469833f5a64aacca5fd01a318d2e931cadd78ba6a7b72dd2814"
+
+[guards]
+# Every guard must hold for an arm (mean over seeds 7, 8, 9), against the
+# control read the same way:
+open_z_kept_min = 0.90          # open z forms (variants 1 and 2) kept as z
+cursive_z_kept_min = 0.97       # the hands' cursive z (variant 0)
+x_as_X_max_increase = 0.01      # x read as X on V1n (math-case), points
+v1n_exact_max_drop = 0.01       # V1n exact formulas, points
+dev_within2_max_drop = 1        # real dev, formulas within 2 errors
+dev_s_max_drop = 0.01           # real dev S (mean of within-2 rate, symbol and relation class recall)
+
+[selection]
+# Among arms that pass every guard: the higher open-z kept rate; within
+# 0.02 of each other, z0 (no grammar change). If none passes, M8.16 stays
+# and the result is recorded. The release seed is the selected arm's seed
+# with the best real dev S (ties: 9).
+tie_margin = 0.02
+
+[test]
+# Maths list 6 (data/prompts/math-v6.toml, 40 test prompts, 7 with z),
+# written by the maintainer before START, its corpus manifest hashed here
+# before any training. Read once, on the maintainer's signal, after
+# selection: the selected arm's release seed and M8.16, prior 0.25,
+# 5 candidates. Test captures stay on the maintainer's workstation.
+list = 6
+prompts_sha256 = "c6c83afb4e6a55e456e87e58bbdbb7936de423745431126589b46160352e8bd4"   # data/prompts/math-v6.toml
+# The SHA-256 of the list 6 corpus manifest is recorded in an addendum
+# before START, without reading any sample; the corpus stays on the
+# maintainer's workstation.
+# Non-inferiority of the within-2 rate on all 40 formulas, paired by
+# formula (exact one-sided sign test on discordant pairs), margin 5
+# points, alpha 0.05. z kept on the 7 z formulas: reported, no threshold
+# (one writer).
+margin = 0.05
+alpha = 0.05
+
+[grade]
+# Preview grade (the site may ship it with the maintainer's go) if guards,
+# selection and test hold. Otherwise no grade: M8.16 stays. If shipped:
+# model card, Hub tag, site pins; an inkinbox redeploy by the maintainer if
+# its reader changes.

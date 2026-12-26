@@ -1012,6 +1012,29 @@ fn diagnostic_list_captures_route_per_prompt_and_read_dev_samples_only() {
 }
 
 #[test]
+fn list_six_captures_are_test_read_once_and_never_on_the_page() {
+    // Every prompt of list 6 (M8.17) is a test prompt.
+    let ctx = context("math-v6");
+    let r = ingest_bytes(
+        &ctx,
+        &math_list_zip(6, ["h01", "h17", "h40"]),
+        "set6.zip",
+        "alice",
+    );
+    assert_eq!(r["status"], "accepted", "{r}");
+    assert_eq!(r["list"], "math-v6");
+    assert_eq!(r["split"], "test");
+    let id = r["destination"]
+        .as_str()
+        .unwrap()
+        .trim_start_matches("captures/");
+    let l = inkcommons_inbox::store::open(&ctx, id).unwrap();
+    assert!(inkcommons_inbox::registry::test_list(&l.capture));
+    assert!(!inkcommons_inbox::registry::diagnostic(&l.capture));
+    assert!(l.capture.samples.iter().all(|s| s.split == Some("test")));
+}
+
+#[test]
 fn session_zips_file_each_run_as_its_own_capture_linked_by_the_session() {
     let ctx = context("session");
     let r = ingest_bytes(&ctx, &session_zip(), "inkcommons-session.zip", "alice");
