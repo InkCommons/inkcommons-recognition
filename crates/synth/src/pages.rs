@@ -328,6 +328,7 @@ impl Page<'_> {
                 ductus: Ductus::Seeded,
                 script_scale: 0.6 + 0.2 * self.rng.f64(),
                 ornate_capitals: false,
+                joined_t: 0.,
             };
             let Ok((points, latex)) = formula_line(row, self.rng.u64(..), &options) else {
                 continue;

@@ -70,7 +70,7 @@ fn seeded_shards_are_identical_and_disjoint_by_base_hand() {
     assert_eq!(manifest["hands"].as_object().unwrap().len(), 10);
     assert_eq!(
         manifest["engine_commit"],
-        "ef369fc07bb054d8f04d607023f3e6406fcda47a"
+        "6b48f05fc43c672c1d51ee37fd64167b35ae7b97"
     );
 
     let mut ids = BTreeSet::new();
