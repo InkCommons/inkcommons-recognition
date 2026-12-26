@@ -48,7 +48,7 @@ use sha2::{Digest, Sha256};
 use std::fs;
 use std::path::{Path, PathBuf};
 
-const USAGE: &str = "inksynth documents --out data/generated/<name> [--seed N] [--train N] [--valid N] [--test N] [--population FILE] [--page-layout FILE] [--render SPLIT,...] [--jobs N] [--source-commit SHA]";
+const USAGE: &str = "inksynth documents --out data/generated/<name> [--seed N] [--train N] [--valid N] [--test N] [--population FILE] [--page-layout FILE] [--render SPLIT,...] [--jobs N] [--source-commit SHA] [--rich-systems]";
 
 /// Version of the generator rules. Bump it when a document changes.
 pub const VERSION: u32 = 1;
@@ -314,6 +314,8 @@ fn bbox<'a>(points: impl IntoIterator<Item = &'a Point>) -> [f64; 4] {
 
 struct Doc<'a> {
     rng: Rng,
+    /// See `Options::rich_systems`.
+    rich_systems: bool,
     hand: Hand,
     body: f64,
     pool: &'a [String],
@@ -704,6 +706,11 @@ impl Doc<'_> {
 
     /// A braced system of 2 or 3 linear equations. Rows that are formulas
     /// of a real prompt list, or a whole such system, are drawn again.
+    ///
+    /// With `rich_systems`, half the systems are parametric (`x(t) = 3t`,
+    /// one row a fraction `\frac{2t - 1}{3}`), rows are spaced by their
+    /// height, the brace is drawn first or last and the rows top-down or
+    /// bottom-up. Without it, no extra random draw is made.
     fn system(
         &mut self,
         left: f64,
@@ -719,10 +726,39 @@ impl Doc<'_> {
             (!held.contains(&inkcommons_eval::heldout::key(&c))).then_some((row, c))
         };
         'draw: for _ in 0..32 {
-            let n = 2 + usize::from(self.rng.f64() < 0.35);
+            let parametric = self.rich_systems && self.rng.f64() < 0.5;
+            let n = 2 + usize::from(self.rng.f64() < if parametric { 0.6 } else { 0.35 });
             let vars = [["x", "y", "z"], ["a", "b", "c"], ["u", "v", "w"]][self.rng.usize(..3)];
             let mut rows = Vec::new();
-            for _ in 0..n {
+            if parametric {
+                let p = ["t", "s"][self.rng.usize(..2)];
+                let fraction = self.rng.usize(..n);
+                for (k, v) in vars.iter().take(n).enumerate() {
+                    let a = self.rng.i32(1..=9);
+                    let b = self.rng.i32(-9..=9);
+                    let a = if a == 1 { String::new() } else { a.to_string() };
+                    let b = match b {
+                        0 => String::new(),
+                        b if b < 0 => format!("-{}", -b),
+                        b => format!("+{b}"),
+                    };
+                    let line = if self.rng.f64() < 0.3 && b.is_empty() {
+                        format!("{}-{p}", self.rng.i32(1..=9))
+                    } else {
+                        format!("{a}{p}{b}")
+                    };
+                    let right = if k == fraction {
+                        format!("\\frac{{{line}}}{{{}}}", self.rng.i32(2..=9))
+                    } else {
+                        line
+                    };
+                    let Some(r) = canonical(&format!("{v}({p})={right}")) else {
+                        continue 'draw;
+                    };
+                    rows.push(r);
+                }
+            }
+            for _ in 0..if parametric { 0 } else { n } {
                 let mut s = String::new();
                 for (k, v) in vars.iter().take(n).enumerate() {
                     let c = self.rng.i32(-9..=9);
@@ -771,10 +807,37 @@ impl Doc<'_> {
                 };
                 written.push(points);
             }
-            // The brace first, then the rows, top to bottom.
+            // The brace first, then the rows, top to bottom (rich: varied).
+            let (brace_last, bottom_up) = if self.rich_systems {
+                (self.rng.f64() < 0.5, self.rng.f64() < 0.5)
+            } else {
+                (false, false)
+            };
+            // Rich: the next baseline leaves room for both rows' heights.
+            let heights: Vec<f64> = written
+                .iter()
+                .map(|points| {
+                    let (lo, hi) = points
+                        .iter()
+                        .fold((f64::MAX, f64::MIN), |a, p| (a.0.min(p.y), a.1.max(p.y)));
+                    hi - lo
+                })
+                .collect();
+            let mut baselines: Vec<f64> = (0..n).map(|k| top_baseline + k as f64 * pitch).collect();
+            if self.rich_systems {
+                for k in 1..n {
+                    let step = pitch.max(0.5 * (heights[k - 1] + heights[k]) + 0.4 * self.body);
+                    baselines[k] = baselines[k - 1] + step;
+                }
+            }
             let rows_left = left + 0.9 * self.body;
-            let top = top_baseline - 1.6 * self.body;
-            let bottom = top_baseline + (n as f64 - 1.) * pitch + 0.6 * self.body;
+            let mut top = top_baseline - 1.6 * self.body;
+            let mut bottom = baselines[n - 1] + 0.6 * self.body;
+            if self.rich_systems {
+                let centre = |k: usize| baselines[k] - 0.5 * self.body;
+                top = top.min(centre(0) - 0.5 * heights[0]);
+                bottom = bottom.max(centre(n - 1) + 0.5 * heights[n - 1]);
+            }
             let (w, mid) = (0.6 * self.body, (top + bottom) / 2.);
             let brace: Vec<(f64, f64)> = [
                 (1.0, 0.),
@@ -795,21 +858,32 @@ impl Doc<'_> {
                 )
             })
             .collect();
-            self.clock += 300. + 400. * self.rng.f64();
-            let brace_id = self.polyline(&brace, "brace", Class::Maths, 200.);
-            let mut ids = vec![brace_id];
+            let mut ids = Vec::new();
+            if !brace_last {
+                self.clock += 300. + 400. * self.rng.f64();
+                ids.push(self.polyline(&brace, "brace", Class::Maths, 200.));
+            }
             let mut b_bottom = bottom;
-            for (k, points) in written.iter().enumerate() {
-                let baseline = top_baseline + k as f64 * pitch;
+            let order: Vec<usize> = if bottom_up {
+                (0..n).rev().collect()
+            } else {
+                (0..n).collect()
+            };
+            for k in order {
                 let (s, b) = self.formula_ink(
-                    points,
+                    &written[k],
                     rows_left,
-                    baseline - 0.5 * self.body,
+                    baselines[k] - 0.5 * self.body,
                     slope,
                     "maths",
                 );
                 ids.extend(s);
                 b_bottom = b_bottom.max(b[3]);
+            }
+            if brace_last {
+                self.clock += 300. + 400. * self.rng.f64();
+                ids.push(self.polyline(&brace, "brace", Class::Maths, 200.));
+                ids.sort_unstable();
             }
             let m = self.math.len();
             self.math.push(DocumentMath {
@@ -933,6 +1007,7 @@ pub struct Inputs {
     layout: Value,
     pools: Pools,
     words: Pools,
+    rich_systems: bool,
 }
 
 pub struct Generated {
@@ -1028,6 +1103,7 @@ pub fn document(split: usize, index: usize, seed: u64, inputs: &Inputs) -> Resul
     });
     let mut d = Doc {
         rng,
+        rich_systems: inputs.rich_systems,
         hand,
         body,
         pool: &inputs.pools[split][language],
@@ -1540,6 +1616,11 @@ pub struct Options {
     pub jobs: usize,
     /// Commit of this repository that holds the generator, for the manifest.
     pub source_commit: Option<String>,
+    /// Opt in: some systems are parametric, with a fraction in a row and
+    /// rows spaced by their height, and their brace and rows are written
+    /// in varied orders (brace last, rows from the bottom up). Off, the
+    /// documents are those of the published corpus.
+    pub rich_systems: bool,
 }
 
 impl Default for Options {
@@ -1552,6 +1633,7 @@ impl Default for Options {
             render: Vec::new(),
             jobs: std::thread::available_parallelism().map_or(1, |n| n.get()),
             source_commit: None,
+            rich_systems: false,
         }
     }
 }
@@ -1577,6 +1659,7 @@ pub fn main(mut args: impl Iterator<Item = String>) -> Result<()> {
                 }
                 o.source_commit = Some(c.to_ascii_lowercase());
             }
+            "--rich-systems" => o.rich_systems = true,
             "--help" | "-h" => {
                 println!("{USAGE}");
                 return Ok(());
@@ -1665,6 +1748,7 @@ pub fn generate(out: &Path, o: &Options) -> Result<[usize; 3]> {
         layout,
         pools,
         words,
+        rich_systems: o.rich_systems,
     };
     if let Some(parent) = out.parent() {
         fs::create_dir_all(parent)?;
@@ -1790,6 +1874,13 @@ pub fn generate(out: &Path, o: &Options) -> Result<[usize; 3]> {
             {"id": "inksynth-math-grammar", "licence": "MIT", "note": "Formulas from crates/synth/src/formula.rs; systems of linear equations drawn here"},
         ],
     });
+    let mut manifest = manifest;
+    if o.rich_systems {
+        // Only when on, so the published corpus keeps its manifest.
+        manifest["inputs"]["rich_systems"] = json!(
+            "parametric systems with a fraction in a row; brace first or last; rows top-down or bottom-up"
+        );
+    }
     fs::write(
         out.join("manifest.json"),
         serde_json::to_string_pretty(&manifest)? + "\n",
@@ -2011,5 +2102,58 @@ mod tests {
         );
         fs::remove_dir_all(a).unwrap();
         fs::remove_dir_all(b).unwrap();
+    }
+
+    #[test]
+    fn rich_systems_have_fractions_and_varied_orders() {
+        let out = tmp("rich");
+        let o = Options {
+            rich_systems: true,
+            ..opts(11, [60, 0, 0], None, &[], 2)
+        };
+        generate(&out, &o).unwrap();
+        let manifest: Value =
+            serde_json::from_str(&fs::read_to_string(out.join("manifest.json")).unwrap()).unwrap();
+        assert!(manifest["inputs"]["rich_systems"].is_string());
+        let index = fs::read_to_string(out.join("train").join("index.jsonl")).unwrap();
+        let (mut fraction, mut three, mut brace_last, mut bottom_up, mut systems) = (0, 0, 0, 0, 0);
+        for row in index.lines() {
+            let row: Value = serde_json::from_str(row).unwrap();
+            let truth: DocumentTruth = serde_json::from_str(
+                &fs::read_to_string(out.join(row["truth"].as_str().unwrap())).unwrap(),
+            )
+            .unwrap();
+            truth.validate().unwrap();
+            for m in truth.math.iter().filter(|m| m.kind == "system") {
+                systems += 1;
+                let rows = m.latex.matches("\\\\").count() + 1;
+                three += usize::from(rows == 3);
+                fraction += usize::from(m.latex.contains("\\frac"));
+                let brace = *m
+                    .strokes
+                    .iter()
+                    .find(|&&s| truth.kinds[s as usize] == "brace")
+                    .unwrap();
+                brace_last += usize::from(m.strokes.iter().all(|&s| s <= brace));
+                // Bottom up: the first row stroke is lower than the last one.
+                let doc = inkcommons_inkml::read(
+                    &fs::read_to_string(out.join(row["inkml"].as_str().unwrap())).unwrap(),
+                )
+                .unwrap();
+                let y = |s: u32| doc.ink.strokes[s as usize].points[0].y;
+                let ink: Vec<u32> = m.strokes.iter().copied().filter(|&s| s != brace).collect();
+                bottom_up += usize::from(y(ink[0]) > y(*ink.last().unwrap()));
+            }
+        }
+        assert!(systems >= 8, "{systems} systems");
+        for (what, n) in [
+            ("fraction", fraction),
+            ("three rows", three),
+            ("brace last", brace_last),
+            ("bottom up", bottom_up),
+        ] {
+            assert!(n > 0 && n < systems, "{what}: {n} of {systems}");
+        }
+        fs::remove_dir_all(out).unwrap();
     }
 }
