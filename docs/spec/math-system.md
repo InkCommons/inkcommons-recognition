@@ -61,16 +61,23 @@ A system is reported only when:
   brace: at least 7 points, a width between 6 % and 28 % of its height,
   and either a sharp left cusp at mid height with two shoulders whose arms
   bow towards their stems, or a slightly S-shaped brace (a sharp tip, both
-  ends on the right, a hook then a shoulder); a rounded brace with curled
-  ends is accepted for two rows only;
+  ends on the right, a hook then a shoulder), or a rounded brace with
+  curled ends (at most 60 other strokes);
 - the other strokes form two to six rows: three to six bands of white
-  space, at the most compact of nine page slopes that agree on the rows;
-  or two rows from page analysis, or else split at the brace's middle in
-  the empty band of stroke centres;
+  space between the central halves of the strokes' heights, so that a
+  descender reaching into the next row stays in its own row, at the most
+  compact of nine page slopes that agree on the rows; a band under or over
+  a fraction bar, within its width, is that fraction's denominator or
+  numerator and joins the bar's row, as does a small band of bars only;
+  rows can differ in height (a row with a fraction is taller); or two rows
+  from page analysis, or else split at the brace's middle in the empty
+  band of stroke centres;
 - every row reads as one complete equation, with no unassigned ink.
 
-The brace may be drawn first, between the rows or last. The original
-points and their pen order are never changed.
+The brace may be drawn first, between the rows or last, and the rows in
+any order (from the bottom row up, for example): rows are found on the
+page, then each is read in pen order. The original points and their pen
+order are never changed.
 
 ## Requests
 

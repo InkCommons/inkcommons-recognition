@@ -1,7 +1,8 @@
 //! Systems of equations on synthetic ink written by the Cursive formula
 //! layout in several hands, without a model: a reader that knows each
 //! row's ink answers its LaTeX, and misreads any other grouping as another
-//! complete equation. The page layout is the real one. A system is read
+//! complete equation, or as two equalities when it holds two whole rows.
+//! The page layout is the real one. A system is read
 //! only if the brace is found and the rows are grouped exactly.
 #[path = "support/systems.rs"]
 mod support;
@@ -10,7 +11,7 @@ use inkcommons_cursive::FrenchHand;
 use inkcommons_recognizer::math::{MathCandidate, MathRecognition, MathRegion, MathSymbol};
 use inkcommons_recognizer::page::{analyze_page, read_system, MathPage, SystemReader};
 use inkcommons_recognizer::{Error, Ink, InkRange, Model, Stroke};
-use support::{page, row, Case, Mark, Order, SYSTEMS, TALL};
+use support::{page, page_in, row, stacked, Case, Mark, Order, PARAMETRIC, SYSTEMS, TALL};
 
 struct Truth<'a> {
     rows: Vec<(&'a [Stroke], &'a str)>,
@@ -55,11 +56,34 @@ fn reading(latex: &str, ink: &Ink) -> MathRecognition {
 
 impl SystemReader for Truth<'_> {
     fn recognize(&self, ink: &Ink, _: usize) -> Result<MathRecognition, Error> {
+        // Two whole rows read as one hold both equalities, as a real
+        // reader's would: no single equation.
+        // A row read after the page's slope is taken out keeps its x and
+        // times: match on those.
+        let same = |a: &Stroke, b: &Stroke| {
+            a.points.len() == b.points.len()
+                && a.points
+                    .iter()
+                    .zip(&b.points)
+                    .all(|(p, q)| p.x == q.x && p.t == q.t)
+        };
+        let whole = self
+            .rows
+            .iter()
+            .filter(|(strokes, _)| {
+                strokes
+                    .iter()
+                    .all(|s| ink.strokes.iter().any(|i| same(s, i)))
+            })
+            .count();
         let latex = self
             .rows
             .iter()
-            .find(|(strokes, _)| *strokes == ink.strokes.as_slice())
-            .map_or("z = 0", |r| r.1);
+            .find(|(strokes, _)| {
+                strokes.len() == ink.strokes.len()
+                    && strokes.iter().zip(&ink.strokes).all(|(a, b)| same(a, b))
+            })
+            .map_or(if whole >= 2 { "z = 0 = 1" } else { "z = 0" }, |r| r.1);
         Ok(reading(latex, ink))
     }
 
@@ -134,6 +158,93 @@ fn braces_group_two_and_three_rows_in_any_pen_order() {
         }
     }
     assert_eq!(read_ok, HANDS.len() * SYSTEMS.len() * 2 * 3);
+}
+
+/// Rows of a parametric system as a writer stacks them, in `hand`.
+fn parametric(hand: FrenchHand, s: usize) -> Vec<support::Row> {
+    let rows: Vec<_> = PARAMETRIC[s]
+        .iter()
+        .enumerate()
+        .map(|(i, latex)| row(latex, hand, 11 + s as u64 + i as u64, i))
+        .collect();
+    stacked(&rows, 0.15)
+}
+
+#[test]
+fn parametric_rows_overlap_and_differ_in_height() {
+    // The case the next test covers: in every hand, a descender of the
+    // y row reaches below the top of the next row, and the row with the
+    // fraction is the tallest.
+    let extent = |r: &support::Row| {
+        r.strokes
+            .iter()
+            .flat_map(|s| &s.points)
+            .fold((f32::INFINITY, f32::NEG_INFINITY), |(t, b), p| {
+                (t.min(p.y), b.max(p.y))
+            })
+    };
+    for hand in HANDS {
+        let rows = parametric(hand, 0);
+        let (y, x, z) = (extent(&rows[0]), extent(&rows[1]), extent(&rows[2]));
+        assert!(y.1 > x.0, "{}: the descender stays in its row", hand.name());
+        assert!(z.1 - z.0 > x.1 - x.0, "{}", hand.name());
+    }
+}
+
+#[test]
+fn three_row_parametric_systems_in_any_row_and_brace_order() {
+    let mut read_ok = 0;
+    for hand in HANDS {
+        for (s, system) in PARAMETRIC.iter().enumerate() {
+            let rows = parametric(hand, s);
+            for mark in [Mark::SBrace, Mark::PlainBrace, Mark::CurledBrace] {
+                for order in Order::ALL {
+                    for bottom_up in [false, true] {
+                        let case = page_in(&rows, Some((mark, order)), bottom_up);
+                        let what = format!(
+                            "{} {:?}, {} {order:?}, bottom up {bottom_up}",
+                            hand.name(),
+                            system,
+                            mark.name()
+                        );
+                        let (brace, ids, latex) = read(&case).unwrap_or_else(|| panic!("{what}"));
+                        assert_eq!(Some(brace), case.mark, "{what}");
+                        assert_eq!(ids, case.rows, "{what}");
+                        assert_eq!(latex, case.latex, "{what}");
+                        read_ok += 1;
+                    }
+                }
+            }
+            for mark in [Mark::Parenthesis, Mark::Angle] {
+                for bottom_up in [false, true] {
+                    let case = page_in(&rows, Some((mark, Order::Last)), bottom_up);
+                    assert_eq!(read(&case), None, "{} {}", hand.name(), mark.name());
+                }
+            }
+        }
+    }
+    assert_eq!(read_ok, HANDS.len() * PARAMETRIC.len() * 3 * 3 * 2);
+}
+
+#[test]
+fn a_curled_brace_reads_three_row_school_systems() {
+    for hand in HANDS {
+        // Three rows: the two-row reader of a curled brace is unchanged.
+        for (s, system) in SYSTEMS.iter().enumerate().filter(|(_, s)| s.len() == 3) {
+            let rows: Vec<_> = system
+                .iter()
+                .enumerate()
+                .map(|(i, latex)| row(latex, hand, 7 + s as u64 + i as u64, i))
+                .collect();
+            for order in Order::ALL {
+                let case = page(&rows, Some((Mark::CurledBrace, order)));
+                let what = format!("{} {system:?}, {order:?}", hand.name());
+                let (_, ids, latex) = read(&case).unwrap_or_else(|| panic!("{what}"));
+                assert_eq!(ids, case.rows, "{what}");
+                assert_eq!(latex, case.latex, "{what}");
+            }
+        }
+    }
 }
 
 #[test]

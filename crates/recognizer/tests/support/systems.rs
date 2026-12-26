@@ -23,9 +23,13 @@ pub enum Mark {
     Parenthesis,
     /// An angle bracket.
     Angle,
+    /// A rounded brace: both ends curl left past its middle indentation.
+    CurledBrace,
 }
 
 impl Mark {
+    /// The marks of the first two- and three-row checks. The curled brace
+    /// is tested on its own, so these counts stay as they were.
     pub const ALL: [Mark; 4] = [
         Mark::SBrace,
         Mark::PlainBrace,
@@ -39,11 +43,12 @@ impl Mark {
             Mark::PlainBrace => "plain brace",
             Mark::Parenthesis => "parenthesis",
             Mark::Angle => "angle bracket",
+            Mark::CurledBrace => "curled brace",
         }
     }
 
     pub fn is_brace(self) -> bool {
-        matches!(self, Mark::SBrace | Mark::PlainBrace)
+        matches!(self, Mark::SBrace | Mark::PlainBrace | Mark::CurledBrace)
     }
 
     /// Outline in a unit box, x right and y down, top to bottom.
@@ -90,6 +95,29 @@ impl Mark {
                 })
                 .collect(),
             Mark::Angle => vec![(1., 0.), (0., 0.5), (1., 1.)],
+            Mark::CurledBrace => vec![
+                (1., 0.),
+                (0.6, 0.01),
+                (0.25, 0.04),
+                (0.05, 0.09),
+                (0., 0.15),
+                (0.15, 0.21),
+                (0.45, 0.27),
+                (0.65, 0.33),
+                (0.6, 0.4),
+                (0.4, 0.46),
+                (0.3, 0.5),
+                (0.4, 0.54),
+                (0.6, 0.6),
+                (0.65, 0.67),
+                (0.45, 0.73),
+                (0.15, 0.79),
+                (0., 0.85),
+                (0.05, 0.91),
+                (0.25, 0.96),
+                (0.6, 0.99),
+                (1., 1.),
+            ],
         }
     }
 }
@@ -111,7 +139,13 @@ impl Order {
 pub struct Row {
     pub strokes: Vec<Stroke>,
     pub latex: String,
+    /// Lowest ink of the row without its descenders (y, g, j, p, q, f, z),
+    /// in ink units: where a writer starts the next row.
+    pub body_bottom: f64,
 }
+
+/// Letters whose descender can reach into the next row.
+const DESCENDERS: [&str; 7] = ["y", "g", "j", "p", "q", "f", "z"];
 
 /// Ink of a page and what each row should read.
 pub struct Case {
@@ -133,7 +167,15 @@ pub fn row(latex: &str, hand: FrenchHand, seed: u64, row: usize) -> Row {
         .unwrap_or_else(|e| panic!("{latex} in {}: {e:?}", hand.name()));
     let mut strokes: Vec<Stroke> = Vec::new();
     let mut owner = None;
+    let mut body_bottom = f64::NEG_INFINITY;
     for (k, p) in gesture.points.iter().enumerate() {
+        let label = gesture
+            .symbols
+            .get(p.letter as usize)
+            .map(|s| s.label.as_str());
+        if !label.is_some_and(|l| DESCENDERS.contains(&l)) {
+            body_bottom = body_bottom.max(60. + (p.y + PITCH * row as f64) * UNIT);
+        }
         if p.pen_down == 0 || k == 0 || owner != Some(p.letter) {
             strokes.push(Stroke::default());
             owner = Some(p.letter);
@@ -151,7 +193,33 @@ pub fn row(latex: &str, hand: FrenchHand, seed: u64, row: usize) -> Row {
     Row {
         strokes,
         latex: canonical,
+        body_bottom,
     }
+}
+
+/// Rows as a writer stacks them: each row starts `gap` formula units below
+/// the previous row's ink, descenders aside, so a descender can reach into
+/// the next row and a row with a fraction takes more room.
+pub fn stacked(rows: &[Row], gap: f64) -> Vec<Row> {
+    let mut out: Vec<Row> = Vec::with_capacity(rows.len());
+    for r in rows {
+        let mut r = r.clone();
+        if let Some(previous) = out.last() {
+            let top = r
+                .strokes
+                .iter()
+                .flat_map(|s| &s.points)
+                .map(|p| p.y as f64)
+                .fold(f64::INFINITY, f64::min);
+            let shift = previous.body_bottom + gap * UNIT - top;
+            for p in r.strokes.iter_mut().flat_map(|s| &mut s.points) {
+                p.y = (p.y as f64 + shift) as f32;
+            }
+            r.body_bottom += shift;
+        }
+        out.push(r);
+    }
+    out
 }
 
 /// The mark over the rows' full height, as in a capture: it starts a
@@ -193,8 +261,19 @@ fn mark_stroke(mark: Mark, rows: &[Row]) -> Stroke {
 
 /// A page of `rows` with `mark` drawn in `order`, or the rows alone.
 pub fn page(rows: &[Row], mark: Option<(Mark, Order)>) -> Case {
+    page_in(rows, mark, false)
+}
+
+/// As [`page`], with the rows written from the bottom row up when
+/// `bottom_up`. Times follow the writing order.
+pub fn page_in(rows: &[Row], mark: Option<(Mark, Order)>, bottom_up: bool) -> Case {
+    let order: Vec<usize> = if bottom_up {
+        (0..rows.len()).rev().collect()
+    } else {
+        (0..rows.len()).collect()
+    };
     let mut ink = Ink::default();
-    let mut ids = Vec::new();
+    let mut ids = vec![Vec::new(); rows.len()];
     let mut at = None;
     let insert_after = match mark.map(|m| m.1) {
         Some(Order::First) => Some(0),
@@ -202,14 +281,26 @@ pub fn page(rows: &[Row], mark: Option<(Mark, Order)>) -> Case {
         Some(Order::Last) => Some(rows.len()),
         None => None,
     };
-    for (i, r) in rows.iter().enumerate() {
-        if insert_after == Some(i) {
+    for (w, &i) in order.iter().enumerate() {
+        if insert_after == Some(w) {
             at = Some(ink.strokes.len() as u32);
             ink.strokes.push(mark_stroke(mark.unwrap().0, rows));
         }
         let start = ink.strokes.len() as u32;
-        ink.strokes.extend(r.strokes.iter().cloned());
-        ids.push((start..ink.strokes.len() as u32).collect());
+        let shift = 4000. * (w as f32 - i as f32);
+        ink.strokes.extend(rows[i].strokes.iter().map(|s| {
+            Stroke {
+                points: s
+                    .points
+                    .iter()
+                    .map(|p| Point {
+                        t: p.t.map(|t| t + shift),
+                        ..*p
+                    })
+                    .collect(),
+            }
+        }));
+        ids[i] = (start..ink.strokes.len() as u32).collect();
     }
     if insert_after == Some(rows.len()) {
         at = Some(ink.strokes.len() as u32);
@@ -229,6 +320,14 @@ pub const SYSTEMS: [&[&str]; 4] = [
     &["x + 2y = 5", "3x - y = 1"],
     &["x + y + z = 6", "x - y = 0", "2x + z = 5"],
     &["a + b = 3", "a - b = 1", "2a + c = 4"],
+];
+
+/// Parametric systems of three rows: a descender in a variable, a row
+/// with a fraction (last or in the middle), in the order the rows are read.
+pub const PARAMETRIC: [&[&str]; 3] = [
+    &["y(t) = 3 - t", "x(t) = 3t", "z(t) = \\frac{2t - 1}{3}"],
+    &["x(t) = 3t", "y(t) = 3 - t", "z(t) = \\frac{2t - 1}{3}"],
+    &["x(t) = 3t", "z(t) = \\frac{2t - 1}{3}", "y(t) = 3 - t"],
 ];
 
 /// Single equations whose first symbol is tall.

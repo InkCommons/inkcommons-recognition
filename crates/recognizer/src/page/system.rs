@@ -7,9 +7,12 @@
 //! - the brace is found by its shape and position only, so it can be drawn
 //!   first, between the rows or last; a sharp central cusp, a slightly
 //!   S-shaped brace (a sharp tip, both ends on the right, a hook then a
-//!   shoulder) and, for two rows only, a rounded brace with curled ends;
-//! - three to six rows are separated by white space, at the most compact of
-//!   a few page slopes that all agree on the rows;
+//!   shoulder) or a rounded brace with curled ends;
+//! - three to six rows are separated by white space between the central
+//!   halves of the strokes, so a descender may reach into the next row, at
+//!   the most compact of a few page slopes that all agree on the rows; a
+//!   fraction's numerator and denominator join the row of its bar, and a
+//!   row with a fraction may be taller than the others;
 //! - two rows come from the page reader, or else from a geometric split in
 //!   the empty band of stroke centres around the brace's middle;
 //! - every row must read as one complete equation `a = b` with no
@@ -467,70 +470,159 @@ fn has_curled_ends(path: &[(f64, f64)], left: f64, top: f64, w: f64, h: f64) -> 
     upper.min(lower) >= 0.15 || (upper.min(lower) >= 0.05 && upper.max(lower) >= 0.3)
 }
 
+/// The central half of a stroke's height. A descender or an ascender can
+/// reach into the next row; its middle stays in its own row.
+fn core(b: &Bounds) -> (f64, f64) {
+    let trim = 0.25 * (b.bottom - b.top);
+    (b.top + trim, b.bottom - trim)
+}
+
+/// How [`separate_rows`] separates bands.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Bands {
+    /// White space between whole strokes, rows of about equal height: the
+    /// site's first rule, tried first.
+    Boxes,
+    /// White space between stroke cores, with fractions joined to their
+    /// row and rows of different heights: tried only when `Boxes` finds
+    /// no system.
+    Cores,
+}
+
+/// A horizontal bar: a fraction bar, a minus sign or a bar of `=`.
+fn flat(b: &Bounds) -> bool {
+    b.bottom - b.top <= 0.25 * (b.right - b.left)
+}
+
 /// Rows of three to six equations separated by white space, in page order,
 /// each with its strokes in pen order. `None`: fewer than three bands, for
 /// the two-equation reader. `Some(empty)`: not a system.
-fn separate_rows(bounds: &[Bounds], brace: usize) -> Option<Vec<Vec<u32>>> {
+///
+/// With [`Bands::Cores`], bands are separated on the stroke cores, so a
+/// descender that reaches into the next row does not join the two rows. A
+/// band under or over a fraction bar, within its width, is that fraction's
+/// denominator or numerator and joins the bar's row, as does a small band
+/// of bars only. Rows can differ in height, as a row with a fraction is
+/// taller.
+fn separate_rows(bounds: &[Bounds], brace: usize, mode: Bands) -> Option<Vec<Vec<u32>>> {
     let frame = bounds[brace];
     let height = frame.bottom - frame.top;
+    let cores = mode == Bands::Cores;
+    let core = |b: &Bounds| if cores { core(b) } else { (b.top, b.bottom) };
     let mut ids: Vec<usize> = (0..bounds.len()).filter(|&i| i != brace).collect();
-    ids.sort_by(|&a, &b| {
-        bounds[a]
-            .top
-            .partial_cmp(&bounds[b].top)
-            .unwrap_or(std::cmp::Ordering::Equal)
-    });
+    ids.sort_by(|&a, &b| core(&bounds[a]).0.total_cmp(&core(&bounds[b]).0));
     struct Band {
         top: f64,
         bottom: f64,
-        left: f64,
+        /// The lowest core bottom but one: on cores, a single stroke that
+        /// reaches lower (a long descender) does not join the next row.
+        second: f64,
         ids: Vec<u32>,
     }
-    let mut rows: Vec<Band> = Vec::new();
+    let mut bands: Vec<Band> = Vec::new();
     for id in ids {
-        let Bounds {
-            top, bottom, left, ..
-        } = bounds[id];
-        match rows.last_mut() {
-            Some(last) if top - last.bottom <= height * 0.025 => {
+        let (top, bottom) = core(&bounds[id]);
+        match bands.last_mut() {
+            Some(last)
+                if top
+                    - if cores && last.ids.len() >= 3 {
+                        last.second
+                    } else {
+                        last.bottom
+                    }
+                    <= height * 0.025 =>
+            {
                 last.ids.push(id as u32);
+                last.second = last.second.max(bottom.min(last.bottom));
                 last.bottom = last.bottom.max(bottom);
-                last.left = last.left.min(left);
             }
-            _ => rows.push(Band {
+            _ => bands.push(Band {
                 top,
                 bottom,
-                left,
+                second: f64::NEG_INFINITY,
                 ids: vec![id as u32],
             }),
         }
     }
-    if rows.len() < 3 {
+    let extent = |ids: &[u32]| {
+        let b = |i: &u32| bounds[*i as usize];
+        Bounds {
+            left: min(ids.iter().map(|i| b(i).left)),
+            right: max(ids.iter().map(|i| b(i).right)),
+            top: min(ids.iter().map(|i| b(i).top)),
+            bottom: max(ids.iter().map(|i| b(i).bottom)),
+        }
+    };
+    // Does band `part` belong to the adjacent band `row`?
+    let belongs = |part: &[u32], row: &[u32], below: bool| {
+        let p = extent(part);
+        let fraction = row.iter().any(|&s| {
+            let bar = bounds[s as usize];
+            let (w, slack) = (bar.right - bar.left, 0.15 * (bar.right - bar.left));
+            let gap = if below {
+                p.top - bar.bottom
+            } else {
+                bar.top - p.bottom
+            };
+            flat(&bar)
+                && w >= 0.04 * height
+                && p.left >= bar.left - slack
+                && p.right <= bar.right + slack
+                && (-0.02 * height..=0.15 * height).contains(&gap)
+        });
+        let bars = part.len() < 4 && part.iter().all(|&s| flat(&bounds[s as usize])) && {
+            let r = extent(row);
+            p.left < r.right && r.left < p.right
+        };
+        fraction || bars
+    };
+    'merge: loop {
+        for k in (0..bands.len()).filter(|_| cores) {
+            // Above first, then below.
+            for n in [k.wrapping_sub(1), k + 1] {
+                if n >= bands.len() || !belongs(&bands[k].ids, &bands[n].ids, n < k) {
+                    continue;
+                }
+                let part = bands.remove(k);
+                let n = if n > k { n - 1 } else { n };
+                let row = &mut bands[n];
+                row.ids.extend(part.ids);
+                row.top = row.top.min(part.top);
+                row.bottom = row.bottom.max(part.bottom);
+                continue 'merge;
+            }
+        }
+        break;
+    }
+    if bands.len() < 3 {
         return None; // The two-equation reader.
     }
     // Never turn fragments of a larger system into a pair.
-    if rows.len() > 6 {
+    if bands.len() > 6 {
         return Some(Vec::new());
     }
-    let pitch = height / rows.len() as f64;
-    for (i, row) in rows.iter().enumerate() {
+    let pitch = height / bands.len() as f64;
+    let (tallest, off) = if cores { (1.5, 0.6) } else { (1.1, 0.4) };
+    for (i, band) in bands.iter().enumerate() {
+        let row = extent(&band.ids);
         let middle = frame.top + (i as f64 + 0.5) * pitch;
         let h = row.bottom - row.top;
-        if row.ids.len() < 4
-            || row.ids.len() > 30
+        if band.ids.len() < 4
+            || band.ids.len() > 30
             || h < 0.25 * pitch
-            || h > 1.1 * pitch
-            || ((row.top + row.bottom) / 2. - middle).abs() > 0.4 * pitch
+            || h > tallest * pitch
+            || ((row.top + row.bottom) / 2. - middle).abs() > off * pitch
             || row.left - frame.right > pitch
         {
             return Some(Vec::new());
         }
     }
     Some(
-        rows.into_iter()
-            .map(|mut row| {
-                row.ids.sort_unstable();
-                row.ids
+        bands
+            .into_iter()
+            .map(|mut band| {
+                band.ids.sort_unstable();
+                band.ids
             })
             .collect(),
     )
@@ -722,7 +814,7 @@ fn read_rows(
 
 // Accept a slope only if all plausible projections agree on exactly
 // which strokes form each row. Prefer the most compact such projection.
-fn projected_rows(ink: &Ink, frame: &Frame) -> Option<(f64, Vec<Vec<u32>>)> {
+fn projected_rows(ink: &Ink, frame: &Frame, mode: Bands) -> Option<(f64, Vec<Vec<u32>>)> {
     let mut best: Option<(f64, f64, Vec<Vec<u32>>)> = None;
     for slope in [-0.16, -0.12, -0.08, -0.04, 0., 0.04, 0.08, 0.12, 0.16] {
         let projected;
@@ -732,7 +824,7 @@ fn projected_rows(ink: &Ink, frame: &Frame) -> Option<(f64, Vec<Vec<u32>>)> {
             projected = stroke_bounds(ink, slope);
             &projected
         };
-        let Some(rows) = separate_rows(boxes, frame.index).filter(|r| !r.is_empty()) else {
+        let Some(rows) = separate_rows(boxes, frame.index, mode).filter(|r| !r.is_empty()) else {
             continue;
         };
         if best.as_ref().is_some_and(|b| b.2 != rows) {
@@ -1222,10 +1314,54 @@ pub fn read_system(reader: &dyn SystemReader, ink: &Ink) -> Result<Option<MathSy
                 .collect(),
         })
     };
-    let rows = separate_rows(&frame.bounds, frame.index);
+    if let Some(rows) = by_boxes(reader, ink, &frame)? {
+        return Ok(system(Some(rows)));
+    }
+    // Only when the first rule finds no system: rows on stroke cores, for
+    // a descender reaching into the next row, a fraction in a row or rows
+    // of different heights, with any brace.
+    if ink.strokes.len() < 13 {
+        return Ok(None);
+    }
+    // The page as written first, then the most compact slope.
+    let rows = match separate_rows(&frame.bounds, frame.index, Bands::Cores) {
+        Some(rows) if !rows.is_empty() => read_rows(reader, ink, &rows)?,
+        _ => match projected_rows(ink, &frame, Bands::Cores) {
+            Some((slope, rows)) if slope != 0. => read_rows(reader, &project(ink, slope), &rows)?,
+            _ => None,
+        },
+    };
+    Ok(system(rows))
+}
+
+/// The page with `slope` taken out of every point's height, for reading
+/// rows found at that slope. The input ink is not changed.
+fn project(ink: &Ink, slope: f64) -> Ink {
+    Ink {
+        strokes: ink
+            .strokes
+            .iter()
+            .map(|s| Stroke {
+                points: s
+                    .points
+                    .iter()
+                    .map(|p| Point {
+                        y: (p.y as f64 - slope * p.x as f64) as f32,
+                        ..*p
+                    })
+                    .collect(),
+            })
+            .collect(),
+    }
+}
+
+/// The first rule: rows separated by white space between whole strokes,
+/// two rows from the page reader or a geometric split.
+fn by_boxes(reader: &dyn SystemReader, ink: &Ink, frame: &Frame) -> Result<Option<Rows>, Error> {
+    let rows = separate_rows(&frame.bounds, frame.index, Bands::Boxes);
     if frame.pair_only {
         return Ok(if rows.is_none() {
-            system(read_pair(reader, ink, &frame, None)?)
+            read_pair(reader, ink, frame, None)?
         } else {
             None
         });
@@ -1234,13 +1370,13 @@ pub fn read_system(reader: &dyn SystemReader, ink: &Ink) -> Result<Option<MathSy
     match &rows {
         Some(rows) if !rows.is_empty() => {
             if let Some(equations) = read_rows(reader, ink, rows)? {
-                return Ok(system(Some(equations)));
+                return Ok(Some(equations));
             }
         }
         None if ink.strokes.len() <= 61 => {
             let read = reader.recognize_page(ink, ROW_CANDIDATES)?;
-            if let Some(pair) = read_pair(reader, ink, &frame, Some(&read))? {
-                return Ok(system(Some(pair)));
+            if let Some(pair) = read_pair(reader, ink, frame, Some(&read))? {
+                return Ok(Some(pair));
             }
             page = Some(read);
         }
@@ -1252,26 +1388,10 @@ pub fn read_system(reader: &dyn SystemReader, ink: &Ink) -> Result<Option<MathSy
     let retry = if ink.strokes.len() < 13 {
         None
     } else {
-        projected_rows(ink, &frame)
+        projected_rows(ink, frame, Bands::Boxes)
     };
     if let Some((slope, rows)) = retry.as_ref().filter(|(slope, _)| *slope != 0.) {
-        let projected = Ink {
-            strokes: ink
-                .strokes
-                .iter()
-                .map(|s| Stroke {
-                    points: s
-                        .points
-                        .iter()
-                        .map(|p| Point {
-                            y: (p.y as f64 - slope * p.x as f64) as f32,
-                            ..*p
-                        })
-                        .collect(),
-                })
-                .collect(),
-        };
-        return Ok(system(read_rows(reader, &projected, rows)?));
+        return read_rows(reader, &project(ink, *slope), rows);
     }
     // The page can split a row at a wide operator, depending on the pen
     // order. If it did not find two regions, a sharp brace over at most
@@ -1291,13 +1411,7 @@ pub fn read_system(reader: &dyn SystemReader, ink: &Ink) -> Result<Option<MathSy
     {
         return Ok(None);
     }
-    Ok(system(recover_pair(
-        reader,
-        ink,
-        frame.index,
-        &frame.bounds,
-        None,
-    )?))
+    recover_pair(reader, ink, frame.index, &frame.bounds, None)
 }
 
 #[cfg(test)]
