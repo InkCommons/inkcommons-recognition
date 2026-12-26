@@ -161,26 +161,70 @@ fn separates_three_to_six_rows() {
     .map(|&t| if t < 0. { frame } else { path(t) })
     .collect();
     assert_eq!(
-        separate_rows(&all, 3),
+        separate_rows(&all, 3, Bands::Boxes),
         Some(vec![
             vec![1, 4, 7, 10],
             vec![2, 5, 8, 11],
             vec![0, 6, 9, 12]
         ])
     );
-    assert_eq!(separate_rows(&all[..all.len() - 1], 3), Some(vec![]));
+    assert_eq!(
+        separate_rows(&all[..all.len() - 1], 3, Bands::Boxes),
+        Some(vec![])
+    );
     let mut extra = all.clone();
     extra.push(path(175.));
-    assert_eq!(separate_rows(&extra, 3), Some(vec![]));
+    assert_eq!(separate_rows(&extra, 3, Bands::Boxes), Some(vec![]));
     let two: Vec<Bounds> = all.iter().copied().filter(|b| b.top != 110.).collect();
-    assert_eq!(separate_rows(&two, 3), None);
+    assert_eq!(separate_rows(&two, 3, Bands::Boxes), None);
     let stack = |n: usize| {
         let mut b = vec![bounds(0., n as f64 * 50., 0., 12.)];
         b.extend((0..n * 4).map(|i| path(10. + (i / 4) as f64 * 50.)));
         b
     };
-    assert_eq!(separate_rows(&stack(6), 0).unwrap().len(), 6);
-    assert_eq!(separate_rows(&stack(7), 0), Some(vec![]));
+    assert_eq!(separate_rows(&stack(6), 0, Bands::Boxes).unwrap().len(), 6);
+    assert_eq!(separate_rows(&stack(7), 0, Bands::Boxes), Some(vec![]));
+}
+
+#[test]
+fn separates_rows_on_cores_with_descenders_and_fractions() {
+    // A 300-high brace; rows at 0-60, 100-160 and a taller fraction row at
+    // 200-300. Row 0 has a descender down to 115, into row 1. Row 2 has two
+    // symbols at the bar's height (210-250), a numerator (200-235), a bar
+    // (245-249, x 100-180) and a denominator (262-300, x 120-150).
+    let frame = bounds(0., 300., 0., 12.);
+    let glyph = |top: f64, x: f64| bounds(top, top + 60., x, x + 20.);
+    let mut all = vec![frame];
+    all.extend([24., 48., 72.].map(|x| glyph(0., x)));
+    all.push(bounds(10., 115., 96., 116.)); // descender
+    all.extend([24., 48., 72., 96.].map(|x| glyph(100., x)));
+    all.extend([24., 48.].map(|x| bounds(210., 250., x, x + 18.)));
+    all.extend([100., 130., 160.].map(|x| bounds(200., 235., x, x + 18.)));
+    all.push(bounds(245., 249., 100., 180.)); // fraction bar
+    all.push(bounds(262., 300., 120., 150.)); // denominator
+    let rows = Some(vec![
+        vec![1, 2, 3, 4],
+        vec![5, 6, 7, 8],
+        vec![9, 10, 11, 12, 13, 14, 15],
+    ]);
+    assert_eq!(separate_rows(&all, 0, Bands::Cores), rows);
+    // The first rule joins rows 0 and 1 at the descender and leaves the
+    // denominator alone: no system.
+    assert_eq!(separate_rows(&all, 0, Bands::Boxes), Some(vec![]));
+    // A band wider than the bar is a row of its own, not a denominator.
+    let mut wide = all.clone();
+    wide[15] = bounds(262., 316., 40., 220.);
+    assert_ne!(separate_rows(&wide, 0, Bands::Cores), rows);
+    // The same refusals as the first rule: a short row, a row past the brace.
+    let short: Vec<Bounds> = all
+        .iter()
+        .copied()
+        .filter(|b| b.left != 72. || b.top != 100.)
+        .collect();
+    assert_eq!(separate_rows(&short, 0, Bands::Cores), Some(vec![]));
+    let mut extra = all.clone();
+    extra.extend([24., 48., 72., 96.].map(|x| glyph(420., x)));
+    assert_eq!(separate_rows(&extra, 0, Bands::Cores), Some(vec![]));
 }
 
 #[test]
