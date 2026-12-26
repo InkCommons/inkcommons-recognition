@@ -343,7 +343,7 @@ logout_url = ""              # optional sign-out link of the proxy, see below
 model_cache = "/path/to/model-cache"   # pinned model bundles; unset: no analysis
 threads = 2                  # default; 1 or 2, more is refused
 line_models = ["m2.9-preview", "m2.10-preview"]   # default, words captures
-math_model = "m8.11d-math-preview"               # default, maths captures
+math_model = "m8.17b-math-preview"               # default, maths captures
 math_prior = "m8.11c-math-prior"                 # default; "" for none
 math_prior_weight = 0.25                         # default, the M8.11c choice
 ```
@@ -706,11 +706,11 @@ the page: no reading of them is sent to it, stored or not.
   the language's character LM for `auto` and `text`, the maths LM for
   `inline-math` and `alphanumeric`, beam 16 for `number`, marks in stroke
   order, four candidates;
-- **maths captures**: `math_model` (M8.11d) on confirmed formulas, five
+- **maths captures**: `math_model` (M8.17b) on confirmed formulas, five
   candidates, compared on canonical LaTeX tokens. With `math_prior` (the
   M8.11c LaTeX token prior), every formula is read twice: without the prior,
   and with n-best rescoring at `math_prior_weight` (reported as
-  `m8.11d-math-preview+prior-0.25`). A braced system of equations (a tall
+  `m8.17b-math-preview+prior-0.25`). A braced system of equations (a tall
   left brace and two to six equations) reads as one candidate,
   `\begin{cases} … \\ … \end{cases}`, from the best reading of each row
   and scored by its weakest row ([ADR 0052](../adr/0052-math-systems.md),
@@ -738,6 +738,12 @@ the models' pinned hashes; the page flags results made with other models
 or bytes. One analysis per capture runs at a time. A capture that is, or
 holds samples routed to, a test split needs an explicit confirmation,
 because a test split is read once only.
+Changing a model (for example the default maths model, M8.11d to M8.17b on
+2026-12-26) only flags earlier results as made with other models: nothing
+is analysed again until someone presses Analyse, final test lists stay
+refused, and a capture holding test-routed samples still needs the
+confirmation. Routing does not depend on the models. Fetch the new bundle
+with `inkinbox models fetch` before analysing.
 
 **Models.** The bundles are pinned in `crates/inbox/src/models.rs`: Hub
 repository `InkCommons/inkcommons-recognition-preview`, a revision (the
