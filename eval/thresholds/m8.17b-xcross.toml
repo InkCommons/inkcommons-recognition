@@ -129,3 +129,13 @@ tie_margin = 0.02
 # signal (decision of 2026-12-26).
 list = 6
 read = false
+
+[addendum1]
+# Addendum 1 (2026-12-26), after the dev selection and on the maintainer's
+# go: list 6 is read once, as frozen in m8.17-z.toml [test], with b1
+# seed 8 (the selected arm's release seed) and M8.16. It is not read again:
+# a read-once marker in the private test corpus records the reading. Result:
+# eval/reports/m8.17b-xcross.md. No rule changes.
+test_read = "2026-12-26T15:42:31Z"
+test_corpus_manifest = "32e6a480f031e772b414963ce0951b561c3e52dbc1a7a503839d21677b234084"
+reader = { pairs = "31b73ab5d33b2b3c", context = "7ee3564db9e4b963" }
