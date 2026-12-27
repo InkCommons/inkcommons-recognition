@@ -14,6 +14,7 @@ usage:
   inkinbox show-token [--config FILE]         print the upload token
   inkinbox analyse [--config FILE] [--read-test-once] ID   read a filed capture with the current models (run by the page at nice 19);
       a final maths test list (math-v1, math-v3, or math-v4, math-v5 or math-v6 with test prompts) or a multi-line capture with test prompts needs --read-test-once: its one reading, for the final report
+      the M8.18d dev list (math-v7) needs it too: its one reading, after training
   inkinbox read-lines [--config FILE] [--read-test-once] ID OUT NAME=DIR...   read a one-line capture with local line models
       (model.safetensors, model.alphabet.txt, lm/ with fr.lex and en.lex), site decoder, each sample's output type,
       decoding arms plain, lexicon, tta and lexicon_tta (M2.10); one private JSON line per reading in OUT (new, mode 600)
@@ -427,6 +428,13 @@ fn main_inner() -> Result<ExitCode, String> {
                 return Err(format!(
                     "{id} is a final test list (math-v1, math-v3, or math-v4, math-v5 or math-v6 test prompts, or multi-line test prompts), read once only for the \
                      final report: pass --read-test-once to make that one reading"
+                ));
+            }
+            // The M8.18d dev list: one reading, after training, with the same flag.
+            if registry::read_once_dev(&l.capture) && !args.read_test_once {
+                return Err(format!(
+                    "{id} is the M8.18d dev list (math-v7), read once only after training: \
+                     pass --read-test-once to make that one reading"
                 ));
             }
             let results = inkcommons_inbox::analysis::run(&ctx, &settings, &id)?;

@@ -83,6 +83,8 @@ const strings = {
     latexCode: 'LaTeX code', tokens: 'tokens', notRendered: 'not rendered: shown as code',
     testListBlocked: 'Final test list (math-v1, math-v3, or multi-line test prompts): read once only, for the final report, by the training ' +
       'agent. Never analysed from this page; only the ink and the references are shown.',
+    readOnceDevBlocked: 'M8.18d dev list (math-v7): read once only, after training, by the training agent. Never analysed from this ' +
+      'page; only the ink and the references are shown.',
     capturedAt: 'Captured', receivedAt: 'Received', decisionAt: 'Decision', analysedAt: 'Analysed',
     reservedTest: 'reserved for the test', assumedUtc: 'stored without offset, read as UTC',
     capturedRun: 'end of the Evaluate run', capturedFile: 'export time in the file name',
@@ -200,6 +202,8 @@ const strings = {
     latexCode: 'Code LaTeX', tokens: 'jetons', notRendered: 'non rendue : affichée en code',
     testListBlocked: 'Liste de test finale (math-v1, math-v3, ou consignes multi-lignes de test) : lue une seule fois, pour le rapport final, par ' +
       'l’agent d’entraînement. Jamais analysée depuis cette page ; seules l’encre et les références s’affichent.',
+    readOnceDevBlocked: 'Liste dev de M8.18d (math-v7) : lue une seule fois, après l’entraînement, par l’agent d’entraînement. ' +
+      'Jamais analysée depuis cette page ; seules l’encre et les références s’affichent.',
     capturedAt: 'Capturé le', receivedAt: 'Reçu le', decisionAt: 'Décision', analysedAt: 'Analysé le',
     reservedTest: 'réservé au test', assumedUtc: 'stocké sans décalage horaire, lu comme UTC',
     capturedRun: 'fin de la session Évaluer', capturedFile: 'heure d’export dans le nom du fichier',
@@ -1918,7 +1922,8 @@ function renderAnalysis(a, data) {
   const status = a.status?.state || 'none';
   const busy = status === 'queued' || status === 'running';
   button.disabled = busy || !a.ready || !a.enabled;
-  button.title = a.blocked ? t('testListBlocked') : '';
+  const blockedText = a.read_once_dev ? t('readOnceDevBlocked') : t('testListBlocked');
+  button.title = a.blocked ? blockedText : '';
   const progress = $('progress');
   progress.hidden = !busy;
   if (busy) {
@@ -1927,7 +1932,7 @@ function renderAnalysis(a, data) {
   }
   const parts = [];
   if (a.blocked) {
-    state.textContent = t('testListBlocked');
+    state.textContent = blockedText;
     state.className = 'blocked';
     $('aggregates').hidden = true;
     $('progress').hidden = true;

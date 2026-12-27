@@ -41,6 +41,8 @@ cargo run --locked -p inkcommons-eval -- math-prompts data/prompts/math-v5.toml 
   ../inkcommons.github.io/recognition/capture/math-prompts-v5.js
 cargo run --locked -p inkcommons-eval -- math-prompts data/prompts/math-v6.toml \
   ../inkcommons.github.io/recognition/capture/math-prompts-v6.js
+cargo run --locked -p inkcommons-eval -- math-prompts data/prompts/math-v7.toml \
+  ../inkcommons.github.io/recognition/capture/math-prompts-v7.js
 ```
 
 The module records the SHA-256 of the TOML source. Regenerate and commit it
@@ -122,6 +124,24 @@ tests check that no canonical form is shared with lists 1 to 5 or the
 Evaluate list, and that no synthetic grammar writes one (the held-out
 formula filter `inkcommons-held-out-formulas-2`). The intake files a list 6
 capture as test data, read once only, never analysed from the page.
+
+**List 7, the M8.18d dev list.**
+[`math-v7.toml`](../../data/prompts/math-v7.toml) (CC0) holds 300 formulas,
+`i001` to `i300`, written in six parts of 50 ("Set 7" on the capture page,
+`?set=7&part=1` to `?set=7&part=6`; part *k* holds `i(50k-49)` to
+`i(50k)`). Every prompt is a `dev` prompt: the list is the real dev set of
+M8.18d, large enough for its guard on the dev S drop (the pre-registration
+is published once the list is captured, before any training), and is read
+once, after training, for the selection. The formulas are general school and college formulas in
+vocabulary v1, tagged as in list 5: look-alikes and arithmetic 48,
+exponents 36, relations 36, functions 48, physics with units 30, fractions
+and roots 48, big operators 42 and control engineering 12; each part holds
+a sixth of every category, step 5 first. The tests check that no canonical
+form is shared with lists 1 to 6 or the Evaluate list, and that no
+synthetic grammar writes one (the held-out formula filter
+`inkcommons-held-out-formulas-3`). The intake files a list 7 capture as dev
+data (`valid`); it is never analysed from the page, and `inkinbox analyse`
+needs `--read-test-once` for its one reading.
 
 **The Evaluate page's list, never test or dev.**
 [`math-eval-v1.toml`](../../data/prompts/math-eval-v1.toml) (CC0) holds 40

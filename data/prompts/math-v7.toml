@@ -1,0 +1,2742 @@
+# Maths prompts for volunteer contributions, list version 7: the real dev
+# list of M8.18d, written in six parts of 50 formulas (`?set=7&part=1` to
+# `6` on the capture page) and read once, after training, for the M8.18d
+# selection. Its pre-registration is published once the list is captured,
+# before any training.
+#
+# Each prompt carries, as in list 5:
+# - `split`: every prompt is `dev` (300 prompts, to the dev split `valid`);
+#   the list has no test half;
+# - `category`, `step` and `vocabulary` (see math-v5.toml); every formula
+#   is in vocabulary v1, the vocabulary of the M8.16 to M8.18 readers.
+#
+# General school and college formulas: look-alikes and arithmetic (48),
+# exponents (36), relations (36), functions (48), physics with units (30),
+# fractions and roots (48), sums, products, integrals and limits (42), and
+# control engineering (12, 4 %). Each part holds a sixth of every
+# category, step 5 first, then step 6. French school writing: \leqslant,
+# \geqslant, +\infty. One form per symbol: \times only between numbers
+# (products of letters are implicit), e^{…} for the exponential. Units are
+# one-letter units after a number, written `\,\mathrm{s}` (upright, after a
+# thin space). Reference = canonical form of `latex` in vocabulary v1
+# (\leqslant reads as \leq). No formula repeats one of lists 1 to 6 or the
+# Evaluate list, and the synthetic grammars never write one (held-out
+# formula filter version 3, tests). Identifiers start with `i`.
+#
+# Written by the InkCommons project and dedicated to the public domain under
+# CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/).
+
+version = 7
+
+# Part 1: i001 to i050.
+
+[[prompt]]
+id = "i001"
+split = "dev"
+category = "lookalikes"
+step = 5
+vocabulary = "v1"
+topic = "equation"
+latex = "18 + 7 = 25"
+
+[[prompt]]
+id = "i002"
+split = "dev"
+category = "lookalikes"
+step = 5
+vocabulary = "v1"
+topic = "equation"
+latex = "25 \\times 4 = 100"
+
+[[prompt]]
+id = "i003"
+split = "dev"
+category = "lookalikes"
+step = 5
+vocabulary = "v1"
+topic = "equation"
+latex = "6! = 720"
+
+[[prompt]]
+id = "i004"
+split = "dev"
+category = "lookalikes"
+step = 5
+vocabulary = "v1"
+topic = "equation"
+latex = "4b + 6 = 26"
+
+[[prompt]]
+id = "i005"
+split = "dev"
+category = "lookalikes"
+step = 5
+vocabulary = "v1"
+topic = "equation"
+latex = "P = 2(L + l)"
+
+[[prompt]]
+id = "i006"
+split = "dev"
+category = "lookalikes"
+step = 5
+vocabulary = "v1"
+topic = "equation"
+latex = "z_{1} = 2 + 3i"
+
+[[prompt]]
+id = "i007"
+split = "dev"
+category = "lookalikes"
+step = 5
+vocabulary = "v1"
+topic = "equation"
+latex = "AB = 13"
+
+[[prompt]]
+id = "i008"
+split = "dev"
+category = "lookalikes"
+step = 5
+vocabulary = "v1"
+topic = "equation"
+latex = "1001 - 110 = 891"
+
+[[prompt]]
+id = "i009"
+split = "dev"
+category = "exponents"
+step = 5
+vocabulary = "v1"
+topic = "power"
+latex = "a^{2} a^{3} = a^{5}"
+
+[[prompt]]
+id = "i010"
+split = "dev"
+category = "exponents"
+step = 5
+vocabulary = "v1"
+topic = "power"
+latex = "(ab)^{2} = a^{2} b^{2}"
+
+[[prompt]]
+id = "i011"
+split = "dev"
+category = "exponents"
+step = 5
+vocabulary = "v1"
+topic = "power"
+latex = "4x^{2} - 1 = (2x - 1)(2x + 1)"
+
+[[prompt]]
+id = "i012"
+split = "dev"
+category = "exponents"
+step = 5
+vocabulary = "v1"
+topic = "power"
+latex = "y = x^{3} - x"
+
+[[prompt]]
+id = "i013"
+split = "dev"
+category = "exponents"
+step = 5
+vocabulary = "v1"
+topic = "power"
+latex = "9^{0.5} = 3"
+
+[[prompt]]
+id = "i014"
+split = "dev"
+category = "exponents"
+step = 5
+vocabulary = "v1"
+topic = "power"
+latex = "3^{5} = 243"
+
+[[prompt]]
+id = "i015"
+split = "dev"
+category = "relations"
+step = 5
+vocabulary = "v1"
+topic = "equation"
+latex = "x \\leqslant 4"
+
+[[prompt]]
+id = "i016"
+split = "dev"
+category = "relations"
+step = 5
+vocabulary = "v1"
+topic = "power"
+latex = "x^{2} > 0"
+
+[[prompt]]
+id = "i017"
+split = "dev"
+category = "relations"
+step = 5
+vocabulary = "v1"
+topic = "equation"
+latex = "u_{n} \\leqslant u_{n+1}"
+
+[[prompt]]
+id = "i018"
+split = "dev"
+category = "relations"
+step = 5
+vocabulary = "v1"
+topic = "equation"
+latex = "x \\neq 1"
+
+[[prompt]]
+id = "i019"
+split = "dev"
+category = "relations"
+step = 5
+vocabulary = "v1"
+topic = "root"
+latex = "2 < \\sqrt{5} < 3"
+
+[[prompt]]
+id = "i020"
+split = "dev"
+category = "relations"
+step = 5
+vocabulary = "v1"
+topic = "power"
+latex = "0 < e^{-t} \\leqslant 1"
+
+[[prompt]]
+id = "i021"
+split = "dev"
+category = "functions"
+step = 5
+vocabulary = "v1"
+topic = "fraction"
+latex = "f(x) = \\frac{1}{2}x^{2} - 3x + 1"
+
+[[prompt]]
+id = "i022"
+split = "dev"
+category = "functions"
+step = 5
+vocabulary = "v1"
+topic = "function"
+latex = "f(x) = e^{-x}"
+
+[[prompt]]
+id = "i023"
+split = "dev"
+category = "functions"
+step = 5
+vocabulary = "v1"
+topic = "function"
+latex = "\\cos \\pi = -1"
+
+[[prompt]]
+id = "i024"
+split = "dev"
+category = "functions"
+step = 5
+vocabulary = "v1"
+topic = "function"
+latex = "\\ln 1 = 0"
+
+[[prompt]]
+id = "i025"
+split = "dev"
+category = "functions"
+step = 5
+vocabulary = "v1"
+topic = "function"
+latex = "\\log(0.01) = -2"
+
+[[prompt]]
+id = "i026"
+split = "dev"
+category = "functions"
+step = 5
+vocabulary = "v1"
+topic = "function"
+latex = "(\\cos x)' = -\\sin x"
+
+[[prompt]]
+id = "i027"
+split = "dev"
+category = "functions"
+step = 5
+vocabulary = "v1"
+topic = "function"
+latex = "y = f'(a)(x - a) + f(a)"
+
+[[prompt]]
+id = "i028"
+split = "dev"
+category = "functions"
+step = 5
+vocabulary = "v1"
+topic = "function"
+latex = "\\cos x = 0"
+
+[[prompt]]
+id = "i029"
+split = "dev"
+category = "physics"
+step = 5
+vocabulary = "v1"
+topic = "physics"
+latex = "P = R I^{2}"
+
+[[prompt]]
+id = "i030"
+split = "dev"
+category = "physics"
+step = 5
+vocabulary = "v1"
+topic = "physics"
+latex = "p = \\sqrt{2 m E_{c}}"
+
+[[prompt]]
+id = "i031"
+split = "dev"
+category = "physics"
+step = 5
+vocabulary = "v1"
+topic = "physics"
+latex = "\\lambda = 6.33 \\times 10^{-7}\\,\\mathrm{m}"
+
+[[prompt]]
+id = "i032"
+split = "dev"
+category = "physics"
+step = 5
+vocabulary = "v1"
+topic = "physics"
+latex = "t = 0.25\\,\\mathrm{s}"
+
+[[prompt]]
+id = "i033"
+split = "dev"
+category = "physics"
+step = 5
+vocabulary = "v1"
+topic = "physics"
+latex = "n = \\frac{c}{v}"
+
+[[prompt]]
+id = "i034"
+split = "dev"
+category = "fractions-roots"
+step = 6
+vocabulary = "v1"
+topic = "fraction"
+latex = "\\frac{2}{3} + \\frac{1}{4} = \\frac{11}{12}"
+
+[[prompt]]
+id = "i035"
+split = "dev"
+category = "fractions-roots"
+step = 6
+vocabulary = "v1"
+topic = "fraction"
+latex = "1 - \\frac{1}{4} = \\frac{3}{4}"
+
+[[prompt]]
+id = "i036"
+split = "dev"
+category = "fractions-roots"
+step = 6
+vocabulary = "v1"
+topic = "fraction"
+latex = "\\frac{1}{x} + \\frac{1}{y}"
+
+[[prompt]]
+id = "i037"
+split = "dev"
+category = "fractions-roots"
+step = 6
+vocabulary = "v1"
+topic = "root"
+latex = "\\sqrt{50} = 5 \\sqrt{2}"
+
+[[prompt]]
+id = "i038"
+split = "dev"
+category = "fractions-roots"
+step = 6
+vocabulary = "v1"
+topic = "root"
+latex = "\\sqrt{9 + 16} = 5"
+
+[[prompt]]
+id = "i039"
+split = "dev"
+category = "fractions-roots"
+step = 6
+vocabulary = "v1"
+topic = "root"
+latex = "\\sin \\frac{\\pi}{3} = \\frac{\\sqrt{3}}{2}"
+
+[[prompt]]
+id = "i040"
+split = "dev"
+category = "fractions-roots"
+step = 6
+vocabulary = "v1"
+topic = "fraction"
+latex = "\\frac{2}{5} = 0.4"
+
+[[prompt]]
+id = "i041"
+split = "dev"
+category = "fractions-roots"
+step = 6
+vocabulary = "v1"
+topic = "root"
+latex = "\\sqrt{(x_{B} - x_{A})^{2} + (y_{B} - y_{A})^{2}}"
+
+[[prompt]]
+id = "i042"
+split = "dev"
+category = "big-operators"
+step = 6
+vocabulary = "v1"
+topic = "sum"
+latex = "\\sum_{k=1}^{100} k = 5050"
+
+[[prompt]]
+id = "i043"
+split = "dev"
+category = "big-operators"
+step = 6
+vocabulary = "v1"
+topic = "sum"
+latex = "\\sum_{n=1}^{+\\infty} \\frac{1}{n^{2}} = \\frac{\\pi^{2}}{6}"
+
+[[prompt]]
+id = "i044"
+split = "dev"
+category = "big-operators"
+step = 6
+vocabulary = "v1"
+topic = "sum"
+latex = "\\prod_{k=1}^{n} \\frac{k + 1}{k} = n + 1"
+
+[[prompt]]
+id = "i045"
+split = "dev"
+category = "big-operators"
+step = 6
+vocabulary = "v1"
+topic = "integral"
+latex = "\\int_{1}^{e} \\ln x \\, dx = 1"
+
+[[prompt]]
+id = "i046"
+split = "dev"
+category = "big-operators"
+step = 6
+vocabulary = "v1"
+topic = "integral"
+latex = "\\int (3x^{2} + 1) \\, dx = x^{3} + x + C"
+
+[[prompt]]
+id = "i047"
+split = "dev"
+category = "big-operators"
+step = 6
+vocabulary = "v1"
+topic = "limit"
+latex = "\\lim_{x \\to 0^{+}} \\ln x = -\\infty"
+
+[[prompt]]
+id = "i048"
+split = "dev"
+category = "big-operators"
+step = 6
+vocabulary = "v1"
+topic = "limit"
+latex = "\\lim_{x \\to -\\infty} x e^{x} = 0"
+
+[[prompt]]
+id = "i049"
+split = "dev"
+category = "control"
+step = 6
+vocabulary = "v1"
+topic = "fraction"
+latex = "H(p) = \\frac{1}{1 + 2p}"
+
+[[prompt]]
+id = "i050"
+split = "dev"
+category = "control"
+step = 6
+vocabulary = "v1"
+topic = "greek"
+latex = "t_{r} = 3 \\tau"
+
+# Part 2: i051 to i100.
+
+[[prompt]]
+id = "i051"
+split = "dev"
+category = "lookalikes"
+step = 5
+vocabulary = "v1"
+topic = "equation"
+latex = "63 - 27 = 36"
+
+[[prompt]]
+id = "i052"
+split = "dev"
+category = "lookalikes"
+step = 5
+vocabulary = "v1"
+topic = "equation"
+latex = "1.5 + 2.5 = 4"
+
+[[prompt]]
+id = "i053"
+split = "dev"
+category = "lookalikes"
+step = 5
+vocabulary = "v1"
+topic = "equation"
+latex = "0! = 1"
+
+[[prompt]]
+id = "i054"
+split = "dev"
+category = "lookalikes"
+step = 5
+vocabulary = "v1"
+topic = "equation"
+latex = "7q - 4 = 17"
+
+[[prompt]]
+id = "i055"
+split = "dev"
+category = "lookalikes"
+step = 5
+vocabulary = "v1"
+topic = "equation"
+latex = "u_{0} = 5"
+
+[[prompt]]
+id = "i056"
+split = "dev"
+category = "lookalikes"
+step = 5
+vocabulary = "v1"
+topic = "greek"
+latex = "Z = R + j L \\omega"
+
+[[prompt]]
+id = "i057"
+split = "dev"
+category = "lookalikes"
+step = 5
+vocabulary = "v1"
+topic = "equation"
+latex = "x_{0} = -1.5"
+
+[[prompt]]
+id = "i058"
+split = "dev"
+category = "lookalikes"
+step = 5
+vocabulary = "v1"
+topic = "equation"
+latex = "55 + 45 = 100"
+
+[[prompt]]
+id = "i059"
+split = "dev"
+category = "exponents"
+step = 5
+vocabulary = "v1"
+topic = "power"
+latex = "(2^{3})^{2} = 2^{6}"
+
+[[prompt]]
+id = "i060"
+split = "dev"
+category = "exponents"
+step = 5
+vocabulary = "v1"
+topic = "fraction"
+latex = "\\frac{a^{5}}{a^{2}} = a^{3}"
+
+[[prompt]]
+id = "i061"
+split = "dev"
+category = "exponents"
+step = 5
+vocabulary = "v1"
+topic = "power"
+latex = "(a + 2)^{2} = a^{2} + 4a + 4"
+
+[[prompt]]
+id = "i062"
+split = "dev"
+category = "exponents"
+step = 5
+vocabulary = "v1"
+topic = "fraction"
+latex = "4^{\\frac{1}{2}} = 2"
+
+[[prompt]]
+id = "i063"
+split = "dev"
+category = "exponents"
+step = 5
+vocabulary = "v1"
+topic = "power"
+latex = "(-1)^{n}"
+
+[[prompt]]
+id = "i064"
+split = "dev"
+category = "exponents"
+step = 5
+vocabulary = "v1"
+topic = "power"
+latex = "(x + 1)^{3}"
+
+[[prompt]]
+id = "i065"
+split = "dev"
+category = "relations"
+step = 5
+vocabulary = "v1"
+topic = "equation"
+latex = "y > -2"
+
+[[prompt]]
+id = "i066"
+split = "dev"
+category = "relations"
+step = 5
+vocabulary = "v1"
+topic = "equation"
+latex = "|x| \\leqslant 1"
+
+[[prompt]]
+id = "i067"
+split = "dev"
+category = "relations"
+step = 5
+vocabulary = "v1"
+topic = "equation"
+latex = "f(x) \\geqslant 0"
+
+[[prompt]]
+id = "i068"
+split = "dev"
+category = "relations"
+step = 5
+vocabulary = "v1"
+topic = "equation"
+latex = "b \\neq 0"
+
+[[prompt]]
+id = "i069"
+split = "dev"
+category = "relations"
+step = 5
+vocabulary = "v1"
+topic = "equation"
+latex = "0 \\leqslant p \\leqslant 1"
+
+[[prompt]]
+id = "i070"
+split = "dev"
+category = "relations"
+step = 5
+vocabulary = "v1"
+topic = "function"
+latex = "\\ln x < x"
+
+[[prompt]]
+id = "i071"
+split = "dev"
+category = "functions"
+step = 5
+vocabulary = "v1"
+topic = "fraction"
+latex = "f(x) = -\\frac{1}{2}x + 4"
+
+[[prompt]]
+id = "i072"
+split = "dev"
+category = "functions"
+step = 5
+vocabulary = "v1"
+topic = "function"
+latex = "g(x) = \\ln(x + 1)"
+
+[[prompt]]
+id = "i073"
+split = "dev"
+category = "functions"
+step = 5
+vocabulary = "v1"
+topic = "function"
+latex = "\\cos 0 = 1"
+
+[[prompt]]
+id = "i074"
+split = "dev"
+category = "functions"
+step = 5
+vocabulary = "v1"
+topic = "root"
+latex = "\\ln \\sqrt{e} = \\frac{1}{2}"
+
+[[prompt]]
+id = "i075"
+split = "dev"
+category = "functions"
+step = 5
+vocabulary = "v1"
+topic = "function"
+latex = "g(x) = e^{2x} - 1"
+
+[[prompt]]
+id = "i076"
+split = "dev"
+category = "functions"
+step = 5
+vocabulary = "v1"
+topic = "power"
+latex = "(x^{n})' = n x^{n - 1}"
+
+[[prompt]]
+id = "i077"
+split = "dev"
+category = "functions"
+step = 5
+vocabulary = "v1"
+topic = "function"
+latex = "f(x) = |x - 1|"
+
+[[prompt]]
+id = "i078"
+split = "dev"
+category = "functions"
+step = 5
+vocabulary = "v1"
+topic = "fraction"
+latex = "1 + \\tan^{2} x = \\frac{1}{\\cos^{2} x}"
+
+[[prompt]]
+id = "i079"
+split = "dev"
+category = "physics"
+step = 5
+vocabulary = "v1"
+topic = "physics"
+latex = "\\Delta E = \\Delta m c^{2}"
+
+[[prompt]]
+id = "i080"
+split = "dev"
+category = "physics"
+step = 5
+vocabulary = "v1"
+topic = "physics"
+latex = "E_{pp} = m g (z - z_{0})"
+
+[[prompt]]
+id = "i081"
+split = "dev"
+category = "physics"
+step = 5
+vocabulary = "v1"
+topic = "physics"
+latex = "U = 230\\,\\mathrm{V}"
+
+[[prompt]]
+id = "i082"
+split = "dev"
+category = "physics"
+step = 5
+vocabulary = "v1"
+topic = "physics"
+latex = "v = 25\\,\\mathrm{m}/\\mathrm{s}"
+
+[[prompt]]
+id = "i083"
+split = "dev"
+category = "physics"
+step = 5
+vocabulary = "v1"
+topic = "physics"
+latex = "n_{1} \\sin i_{1} = n_{2} \\sin i_{2}"
+
+[[prompt]]
+id = "i084"
+split = "dev"
+category = "fractions-roots"
+step = 6
+vocabulary = "v1"
+topic = "fraction"
+latex = "\\frac{5}{6} - \\frac{1}{3} = \\frac{1}{2}"
+
+[[prompt]]
+id = "i085"
+split = "dev"
+category = "fractions-roots"
+step = 6
+vocabulary = "v1"
+topic = "fraction"
+latex = "\\frac{7}{4} = 1.75"
+
+[[prompt]]
+id = "i086"
+split = "dev"
+category = "fractions-roots"
+step = 6
+vocabulary = "v1"
+topic = "fraction"
+latex = "\\frac{n + 1}{n}"
+
+[[prompt]]
+id = "i087"
+split = "dev"
+category = "fractions-roots"
+step = 6
+vocabulary = "v1"
+topic = "root"
+latex = "\\sqrt{75} = 5 \\sqrt{3}"
+
+[[prompt]]
+id = "i088"
+split = "dev"
+category = "fractions-roots"
+step = 6
+vocabulary = "v1"
+topic = "root"
+latex = "\\sqrt{2x + 1} = 3"
+
+[[prompt]]
+id = "i089"
+split = "dev"
+category = "fractions-roots"
+step = 6
+vocabulary = "v1"
+topic = "root"
+latex = "\\frac{\\sqrt{3}}{3}"
+
+[[prompt]]
+id = "i090"
+split = "dev"
+category = "fractions-roots"
+step = 6
+vocabulary = "v1"
+topic = "fraction"
+latex = "\\frac{100}{8} = 12.5"
+
+[[prompt]]
+id = "i091"
+split = "dev"
+category = "fractions-roots"
+step = 6
+vocabulary = "v1"
+topic = "fraction"
+latex = "\\frac{y_{B} - y_{A}}{x_{B} - x_{A}}"
+
+[[prompt]]
+id = "i092"
+split = "dev"
+category = "big-operators"
+step = 6
+vocabulary = "v1"
+topic = "sum"
+latex = "\\sum_{k=1}^{10} k = 55"
+
+[[prompt]]
+id = "i093"
+split = "dev"
+category = "big-operators"
+step = 6
+vocabulary = "v1"
+topic = "sum"
+latex = "\\sum_{i=1}^{5} x_{i}"
+
+[[prompt]]
+id = "i094"
+split = "dev"
+category = "big-operators"
+step = 6
+vocabulary = "v1"
+topic = "integral"
+latex = "\\int_{0}^{1} x \\, dx = \\frac{1}{2}"
+
+[[prompt]]
+id = "i095"
+split = "dev"
+category = "big-operators"
+step = 6
+vocabulary = "v1"
+topic = "integral"
+latex = "\\int_{a}^{b} c \\, dx = c(b - a)"
+
+[[prompt]]
+id = "i096"
+split = "dev"
+category = "big-operators"
+step = 6
+vocabulary = "v1"
+topic = "integral"
+latex = "\\int \\sin x \\, dx = -\\cos x + C"
+
+[[prompt]]
+id = "i097"
+split = "dev"
+category = "big-operators"
+step = 6
+vocabulary = "v1"
+topic = "limit"
+latex = "\\lim_{x \\to +\\infty} \\frac{e^{x}}{x} = +\\infty"
+
+[[prompt]]
+id = "i098"
+split = "dev"
+category = "big-operators"
+step = 6
+vocabulary = "v1"
+topic = "limit"
+latex = "\\lim_{t \\to +\\infty} (1 - e^{-t}) = 1"
+
+[[prompt]]
+id = "i099"
+split = "dev"
+category = "control"
+step = 6
+vocabulary = "v1"
+topic = "fraction"
+latex = "G(p) = \\frac{10}{p(p + 1)}"
+
+[[prompt]]
+id = "i100"
+split = "dev"
+category = "control"
+step = 6
+vocabulary = "v1"
+topic = "function"
+latex = "G_{dB} = 20 \\log |H|"
+
+# Part 3: i101 to i150.
+
+[[prompt]]
+id = "i101"
+split = "dev"
+category = "lookalikes"
+step = 5
+vocabulary = "v1"
+topic = "equation"
+latex = "6 \\times 19 = 114"
+
+[[prompt]]
+id = "i102"
+split = "dev"
+category = "lookalikes"
+step = 5
+vocabulary = "v1"
+topic = "equation"
+latex = "0.2 \\times 5 = 1"
+
+[[prompt]]
+id = "i103"
+split = "dev"
+category = "lookalikes"
+step = 5
+vocabulary = "v1"
+topic = "equation"
+latex = "7! = 5040"
+
+[[prompt]]
+id = "i104"
+split = "dev"
+category = "lookalikes"
+step = 5
+vocabulary = "v1"
+topic = "greek"
+latex = "l = 2 \\pi r"
+
+[[prompt]]
+id = "i105"
+split = "dev"
+category = "lookalikes"
+step = 5
+vocabulary = "v1"
+topic = "equation"
+latex = "v_{n+1} = v_{n} + 6"
+
+[[prompt]]
+id = "i106"
+split = "dev"
+category = "lookalikes"
+step = 5
+vocabulary = "v1"
+topic = "equation"
+latex = "O(0, 0)"
+
+[[prompt]]
+id = "i107"
+split = "dev"
+category = "lookalikes"
+step = 5
+vocabulary = "v1"
+topic = "equation"
+latex = "y = 0.5x + 1"
+
+[[prompt]]
+id = "i108"
+split = "dev"
+category = "lookalikes"
+step = 5
+vocabulary = "v1"
+topic = "power"
+latex = "b^{2} - 4ac < 0"
+
+[[prompt]]
+id = "i109"
+split = "dev"
+category = "exponents"
+step = 5
+vocabulary = "v1"
+topic = "fraction"
+latex = "3^{-2} = \\frac{1}{9}"
+
+[[prompt]]
+id = "i110"
+split = "dev"
+category = "exponents"
+step = 5
+vocabulary = "v1"
+topic = "power"
+latex = "e^{0} = 1"
+
+[[prompt]]
+id = "i111"
+split = "dev"
+category = "exponents"
+step = 5
+vocabulary = "v1"
+topic = "power"
+latex = "(2x - 3)^{2} = 4x^{2} - 12x + 9"
+
+[[prompt]]
+id = "i112"
+split = "dev"
+category = "exponents"
+step = 5
+vocabulary = "v1"
+topic = "fraction"
+latex = "27^{\\frac{1}{3}} = 3"
+
+[[prompt]]
+id = "i113"
+split = "dev"
+category = "exponents"
+step = 5
+vocabulary = "v1"
+topic = "power"
+latex = "(-2)^{3} = -8"
+
+[[prompt]]
+id = "i114"
+split = "dev"
+category = "exponents"
+step = 5
+vocabulary = "v1"
+topic = "power"
+latex = "n^{2} + n"
+
+[[prompt]]
+id = "i115"
+split = "dev"
+category = "relations"
+step = 5
+vocabulary = "v1"
+topic = "equation"
+latex = "0 < x \\leqslant 1"
+
+[[prompt]]
+id = "i116"
+split = "dev"
+category = "relations"
+step = 5
+vocabulary = "v1"
+topic = "equation"
+latex = "|x + 1| > 2"
+
+[[prompt]]
+id = "i117"
+split = "dev"
+category = "relations"
+step = 5
+vocabulary = "v1"
+topic = "power"
+latex = "\\pi^{2} \\approx 9.87"
+
+[[prompt]]
+id = "i118"
+split = "dev"
+category = "relations"
+step = 5
+vocabulary = "v1"
+topic = "power"
+latex = "x^{2} \\neq -1"
+
+[[prompt]]
+id = "i119"
+split = "dev"
+category = "relations"
+step = 5
+vocabulary = "v1"
+topic = "equation"
+latex = "-2 \\leqslant x - 1 \\leqslant 2"
+
+[[prompt]]
+id = "i120"
+split = "dev"
+category = "relations"
+step = 5
+vocabulary = "v1"
+topic = "power"
+latex = "1 + x \\leqslant e^{x}"
+
+[[prompt]]
+id = "i121"
+split = "dev"
+category = "functions"
+step = 5
+vocabulary = "v1"
+topic = "fraction"
+latex = "g(x) = \\frac{3}{x} - 1"
+
+[[prompt]]
+id = "i122"
+split = "dev"
+category = "functions"
+step = 5
+vocabulary = "v1"
+topic = "fraction"
+latex = "f(x) = \\frac{x}{x^{2} + 1}"
+
+[[prompt]]
+id = "i123"
+split = "dev"
+category = "functions"
+step = 5
+vocabulary = "v1"
+topic = "fraction"
+latex = "\\sin^{2} x = \\frac{1 - \\cos(2x)}{2}"
+
+[[prompt]]
+id = "i124"
+split = "dev"
+category = "functions"
+step = 5
+vocabulary = "v1"
+topic = "fraction"
+latex = "\\ln(\\frac{1}{a}) = -\\ln a"
+
+[[prompt]]
+id = "i125"
+split = "dev"
+category = "functions"
+step = 5
+vocabulary = "v1"
+topic = "fraction"
+latex = "e^{-\\ln 2} = \\frac{1}{2}"
+
+[[prompt]]
+id = "i126"
+split = "dev"
+category = "functions"
+step = 5
+vocabulary = "v1"
+topic = "function"
+latex = "f'(x) = 3x^{2} - 4x"
+
+[[prompt]]
+id = "i127"
+split = "dev"
+category = "functions"
+step = 5
+vocabulary = "v1"
+topic = "function"
+latex = "f(x) = x e^{x}"
+
+[[prompt]]
+id = "i128"
+split = "dev"
+category = "functions"
+step = 5
+vocabulary = "v1"
+topic = "fraction"
+latex = "f(x) = \\frac{1}{1 + e^{-x}}"
+
+[[prompt]]
+id = "i129"
+split = "dev"
+category = "physics"
+step = 5
+vocabulary = "v1"
+topic = "physics"
+latex = "\\Delta p = F \\Delta t"
+
+[[prompt]]
+id = "i130"
+split = "dev"
+category = "physics"
+step = 5
+vocabulary = "v1"
+topic = "physics"
+latex = "F = \\frac{G m_{A} m_{B}}{d^{2}}"
+
+[[prompt]]
+id = "i131"
+split = "dev"
+category = "physics"
+step = 5
+vocabulary = "v1"
+topic = "physics"
+latex = "I = 2.5\\,\\mathrm{A}"
+
+[[prompt]]
+id = "i132"
+split = "dev"
+category = "physics"
+step = 5
+vocabulary = "v1"
+topic = "physics"
+latex = "d = 1200\\,\\mathrm{m}"
+
+[[prompt]]
+id = "i133"
+split = "dev"
+category = "physics"
+step = 5
+vocabulary = "v1"
+topic = "physics"
+latex = "\\frac{1}{R} = \\frac{1}{R_{1}} + \\frac{1}{R_{2}}"
+
+[[prompt]]
+id = "i134"
+split = "dev"
+category = "fractions-roots"
+step = 6
+vocabulary = "v1"
+topic = "fraction"
+latex = "\\frac{3}{5} \\times \\frac{10}{9} = \\frac{2}{3}"
+
+[[prompt]]
+id = "i135"
+split = "dev"
+category = "fractions-roots"
+step = 6
+vocabulary = "v1"
+topic = "fraction"
+latex = "\\frac{a}{b} \\div \\frac{c}{d} = \\frac{ad}{bc}"
+
+[[prompt]]
+id = "i136"
+split = "dev"
+category = "fractions-roots"
+step = 6
+vocabulary = "v1"
+topic = "fraction"
+latex = "\\frac{1}{n(n + 1)} = \\frac{1}{n} - \\frac{1}{n + 1}"
+
+[[prompt]]
+id = "i137"
+split = "dev"
+category = "fractions-roots"
+step = 6
+vocabulary = "v1"
+topic = "root"
+latex = "\\sqrt{\\frac{a}{b}} = \\frac{\\sqrt{a}}{\\sqrt{b}}"
+
+[[prompt]]
+id = "i138"
+split = "dev"
+category = "fractions-roots"
+step = 6
+vocabulary = "v1"
+topic = "root"
+latex = "x = \\frac{-b + \\sqrt{\\Delta}}{2a}"
+
+[[prompt]]
+id = "i139"
+split = "dev"
+category = "fractions-roots"
+step = 6
+vocabulary = "v1"
+topic = "root"
+latex = "\\frac{1 + \\sqrt{5}}{2}"
+
+[[prompt]]
+id = "i140"
+split = "dev"
+category = "fractions-roots"
+step = 6
+vocabulary = "v1"
+topic = "fraction"
+latex = "\\frac{\\frac{1}{2}}{3} = \\frac{1}{6}"
+
+[[prompt]]
+id = "i141"
+split = "dev"
+category = "fractions-roots"
+step = 6
+vocabulary = "v1"
+topic = "fraction"
+latex = "\\frac{u_{n+1}}{u_{n}} = q"
+
+[[prompt]]
+id = "i142"
+split = "dev"
+category = "big-operators"
+step = 6
+vocabulary = "v1"
+topic = "sum"
+latex = "\\sum_{k=1}^{4} \\frac{1}{2^{k}} = \\frac{15}{16}"
+
+[[prompt]]
+id = "i143"
+split = "dev"
+category = "big-operators"
+step = 6
+vocabulary = "v1"
+topic = "sum"
+latex = "\\frac{1}{n} \\sum_{i=1}^{n} x_{i}"
+
+[[prompt]]
+id = "i144"
+split = "dev"
+category = "big-operators"
+step = 6
+vocabulary = "v1"
+topic = "integral"
+latex = "\\int_{0}^{3} x^{2} \\, dx = 9"
+
+[[prompt]]
+id = "i145"
+split = "dev"
+category = "big-operators"
+step = 6
+vocabulary = "v1"
+topic = "integral"
+latex = "\\int_{-1}^{1} |x| \\, dx = 1"
+
+[[prompt]]
+id = "i146"
+split = "dev"
+category = "big-operators"
+step = 6
+vocabulary = "v1"
+topic = "integral"
+latex = "\\int_{0}^{\\frac{\\pi}{2}} \\sin x \\, dx = 1"
+
+[[prompt]]
+id = "i147"
+split = "dev"
+category = "big-operators"
+step = 6
+vocabulary = "v1"
+topic = "limit"
+latex = "\\lim_{n \\to +\\infty} \\frac{n^{2}}{2^{n}} = 0"
+
+[[prompt]]
+id = "i148"
+split = "dev"
+category = "big-operators"
+step = 6
+vocabulary = "v1"
+topic = "limit"
+latex = "\\lim_{x \\to 0} \\frac{\\tan x}{x} = 1"
+
+[[prompt]]
+id = "i149"
+split = "dev"
+category = "control"
+step = 6
+vocabulary = "v1"
+topic = "fraction"
+latex = "H(p) = \\frac{\\omega_{0}^{2}}{p^{2} + 2 m \\omega_{0} p + \\omega_{0}^{2}}"
+
+[[prompt]]
+id = "i150"
+split = "dev"
+category = "control"
+step = 6
+vocabulary = "v1"
+topic = "fraction"
+latex = "\\omega_{c} = \\frac{1}{\\tau}"
+
+# Part 4: i151 to i200.
+
+[[prompt]]
+id = "i151"
+split = "dev"
+category = "lookalikes"
+step = 5
+vocabulary = "v1"
+topic = "equation"
+latex = "13 \\times 17 = 221"
+
+[[prompt]]
+id = "i152"
+split = "dev"
+category = "lookalikes"
+step = 5
+vocabulary = "v1"
+topic = "equation"
+latex = "3.6 \\div 1.2 = 3"
+
+[[prompt]]
+id = "i153"
+split = "dev"
+category = "lookalikes"
+step = 5
+vocabulary = "v1"
+topic = "equation"
+latex = "2x - 7 = 11"
+
+[[prompt]]
+id = "i154"
+split = "dev"
+category = "lookalikes"
+step = 5
+vocabulary = "v1"
+topic = "power"
+latex = "S = 4 \\pi r^{2}"
+
+[[prompt]]
+id = "i155"
+split = "dev"
+category = "lookalikes"
+step = 5
+vocabulary = "v1"
+topic = "equation"
+latex = "u_{n} = 1 + 2n"
+
+[[prompt]]
+id = "i156"
+split = "dev"
+category = "lookalikes"
+step = 5
+vocabulary = "v1"
+topic = "equation"
+latex = "S(5, -1)"
+
+[[prompt]]
+id = "i157"
+split = "dev"
+category = "lookalikes"
+step = 5
+vocabulary = "v1"
+topic = "power"
+latex = "10^{3} = 1000"
+
+[[prompt]]
+id = "i158"
+split = "dev"
+category = "lookalikes"
+step = 5
+vocabulary = "v1"
+topic = "equation"
+latex = "q = 1 - p"
+
+[[prompt]]
+id = "i159"
+split = "dev"
+category = "exponents"
+step = 5
+vocabulary = "v1"
+topic = "power"
+latex = "5^{-1} = 0.2"
+
+[[prompt]]
+id = "i160"
+split = "dev"
+category = "exponents"
+step = 5
+vocabulary = "v1"
+topic = "power"
+latex = "e^{a} e^{b} = e^{a + b}"
+
+[[prompt]]
+id = "i161"
+split = "dev"
+category = "exponents"
+step = 5
+vocabulary = "v1"
+topic = "power"
+latex = "4t^{2} - 4t + 1 = 0"
+
+[[prompt]]
+id = "i162"
+split = "dev"
+category = "exponents"
+step = 5
+vocabulary = "v1"
+topic = "power"
+latex = "1.2 \\times 10^{5}"
+
+[[prompt]]
+id = "i163"
+split = "dev"
+category = "exponents"
+step = 5
+vocabulary = "v1"
+topic = "power"
+latex = "u_{n} = 2^{-n}"
+
+[[prompt]]
+id = "i164"
+split = "dev"
+category = "exponents"
+step = 5
+vocabulary = "v1"
+topic = "power"
+latex = "e^{-2t}"
+
+[[prompt]]
+id = "i165"
+split = "dev"
+category = "relations"
+step = 5
+vocabulary = "v1"
+topic = "function"
+latex = "-1 \\leqslant \\sin x \\leqslant 1"
+
+[[prompt]]
+id = "i166"
+split = "dev"
+category = "relations"
+step = 5
+vocabulary = "v1"
+topic = "equation"
+latex = "a < b"
+
+[[prompt]]
+id = "i167"
+split = "dev"
+category = "relations"
+step = 5
+vocabulary = "v1"
+topic = "fraction"
+latex = "\\frac{1}{e} \\approx 0.368"
+
+[[prompt]]
+id = "i168"
+split = "dev"
+category = "relations"
+step = 5
+vocabulary = "v1"
+topic = "equation"
+latex = "x \\to +\\infty"
+
+[[prompt]]
+id = "i169"
+split = "dev"
+category = "relations"
+step = 5
+vocabulary = "v1"
+topic = "fraction"
+latex = "x \\geqslant -\\frac{1}{2}"
+
+[[prompt]]
+id = "i170"
+split = "dev"
+category = "relations"
+step = 5
+vocabulary = "v1"
+topic = "equation"
+latex = "3x - 1 \\leqslant 2x + 4"
+
+[[prompt]]
+id = "i171"
+split = "dev"
+category = "functions"
+step = 5
+vocabulary = "v1"
+topic = "function"
+latex = "h(t) = -4.9t^{2} + 12t + 1.5"
+
+[[prompt]]
+id = "i172"
+split = "dev"
+category = "functions"
+step = 5
+vocabulary = "v1"
+topic = "function"
+latex = "y = \\cos x"
+
+[[prompt]]
+id = "i173"
+split = "dev"
+category = "functions"
+step = 5
+vocabulary = "v1"
+topic = "function"
+latex = "\\cos(2a) = 2 \\cos^{2} a - 1"
+
+[[prompt]]
+id = "i174"
+split = "dev"
+category = "functions"
+step = 5
+vocabulary = "v1"
+topic = "function"
+latex = "\\ln(a^{n}) = n \\ln a"
+
+[[prompt]]
+id = "i175"
+split = "dev"
+category = "functions"
+step = 5
+vocabulary = "v1"
+topic = "power"
+latex = "(e^{x})' = e^{x}"
+
+[[prompt]]
+id = "i176"
+split = "dev"
+category = "functions"
+step = 5
+vocabulary = "v1"
+topic = "fraction"
+latex = "f(\\frac{1}{2}) = 0"
+
+[[prompt]]
+id = "i177"
+split = "dev"
+category = "functions"
+step = 5
+vocabulary = "v1"
+topic = "function"
+latex = "f(t) = 3 \\cos(2t)"
+
+[[prompt]]
+id = "i178"
+split = "dev"
+category = "functions"
+step = 5
+vocabulary = "v1"
+topic = "function"
+latex = "g(t) = t^{3} - 3t"
+
+[[prompt]]
+id = "i179"
+split = "dev"
+category = "physics"
+step = 5
+vocabulary = "v1"
+topic = "physics"
+latex = "d = v \\Delta t"
+
+[[prompt]]
+id = "i180"
+split = "dev"
+category = "physics"
+step = 5
+vocabulary = "v1"
+topic = "physics"
+latex = "V = \\frac{m}{\\rho}"
+
+[[prompt]]
+id = "i181"
+split = "dev"
+category = "physics"
+step = 5
+vocabulary = "v1"
+topic = "physics"
+latex = "Q = 1500\\,\\mathrm{J}"
+
+[[prompt]]
+id = "i182"
+split = "dev"
+category = "physics"
+step = 5
+vocabulary = "v1"
+topic = "physics"
+latex = "P = 9.81\\,\\mathrm{N}"
+
+[[prompt]]
+id = "i183"
+split = "dev"
+category = "physics"
+step = 5
+vocabulary = "v1"
+topic = "physics"
+latex = "W_{AB} = m g (z_{A} - z_{B})"
+
+[[prompt]]
+id = "i184"
+split = "dev"
+category = "fractions-roots"
+step = 6
+vocabulary = "v1"
+topic = "fraction"
+latex = "\\frac{4}{7} \\div \\frac{2}{7} = 2"
+
+[[prompt]]
+id = "i185"
+split = "dev"
+category = "fractions-roots"
+step = 6
+vocabulary = "v1"
+topic = "fraction"
+latex = "\\frac{a}{b} + \\frac{c}{b} = \\frac{a + c}{b}"
+
+[[prompt]]
+id = "i186"
+split = "dev"
+category = "fractions-roots"
+step = 6
+vocabulary = "v1"
+topic = "fraction"
+latex = "\\frac{x^{2} - 1}{x - 1} = x + 1"
+
+[[prompt]]
+id = "i187"
+split = "dev"
+category = "fractions-roots"
+step = 6
+vocabulary = "v1"
+topic = "root"
+latex = "\\sqrt{x^{2}} = |x|"
+
+[[prompt]]
+id = "i188"
+split = "dev"
+category = "fractions-roots"
+step = 6
+vocabulary = "v1"
+topic = "root"
+latex = "x_{1} = \\frac{-b - \\sqrt{\\Delta}}{2a}"
+
+[[prompt]]
+id = "i189"
+split = "dev"
+category = "fractions-roots"
+step = 6
+vocabulary = "v1"
+topic = "fraction"
+latex = "\\frac{a + b}{2}"
+
+[[prompt]]
+id = "i190"
+split = "dev"
+category = "fractions-roots"
+step = 6
+vocabulary = "v1"
+topic = "fraction"
+latex = "\\frac{1}{1 - x}"
+
+[[prompt]]
+id = "i191"
+split = "dev"
+category = "fractions-roots"
+step = 6
+vocabulary = "v1"
+topic = "fraction"
+latex = "\\frac{1}{2} \\times 6 \\times 4 = 12"
+
+[[prompt]]
+id = "i192"
+split = "dev"
+category = "big-operators"
+step = 6
+vocabulary = "v1"
+topic = "sum"
+latex = "\\sum_{i=1}^{n} (2i - 1) = n^{2}"
+
+[[prompt]]
+id = "i193"
+split = "dev"
+category = "big-operators"
+step = 6
+vocabulary = "v1"
+topic = "sum"
+latex = "\\sum_{k=1}^{3} k^{3} = 36"
+
+[[prompt]]
+id = "i194"
+split = "dev"
+category = "big-operators"
+step = 6
+vocabulary = "v1"
+topic = "integral"
+latex = "\\int_{1}^{4} \\frac{1}{\\sqrt{x}} \\, dx = 2"
+
+[[prompt]]
+id = "i195"
+split = "dev"
+category = "big-operators"
+step = 6
+vocabulary = "v1"
+topic = "integral"
+latex = "\\int_{0}^{2} (2t + 1) \\, dt = 6"
+
+[[prompt]]
+id = "i196"
+split = "dev"
+category = "big-operators"
+step = 6
+vocabulary = "v1"
+topic = "integral"
+latex = "\\int_{0}^{1} \\frac{dx}{1 + x} = \\ln 2"
+
+[[prompt]]
+id = "i197"
+split = "dev"
+category = "big-operators"
+step = 6
+vocabulary = "v1"
+topic = "limit"
+latex = "\\lim_{x \\to 1} \\frac{x^{2} - 1}{x - 1} = 2"
+
+[[prompt]]
+id = "i198"
+split = "dev"
+category = "big-operators"
+step = 6
+vocabulary = "v1"
+topic = "limit"
+latex = "\\lim_{x \\to 0} x \\ln x = 0"
+
+[[prompt]]
+id = "i199"
+split = "dev"
+category = "control"
+step = 6
+vocabulary = "v1"
+topic = "fraction"
+latex = "T(p) = \\frac{G(p)}{1 + G(p)}"
+
+[[prompt]]
+id = "i200"
+split = "dev"
+category = "control"
+step = 6
+vocabulary = "v1"
+topic = "fraction"
+latex = "C(p) = K_{p}(1 + \\frac{1}{T_{i} p})"
+
+# Part 5: i201 to i250.
+
+[[prompt]]
+id = "i201"
+split = "dev"
+category = "lookalikes"
+step = 5
+vocabulary = "v1"
+topic = "equation"
+latex = "91 \\div 7 = 13"
+
+[[prompt]]
+id = "i202"
+split = "dev"
+category = "lookalikes"
+step = 5
+vocabulary = "v1"
+topic = "fraction"
+latex = "0.75 = \\frac{3}{4}"
+
+[[prompt]]
+id = "i203"
+split = "dev"
+category = "lookalikes"
+step = 5
+vocabulary = "v1"
+topic = "equation"
+latex = "5y + 3 = 18"
+
+[[prompt]]
+id = "i204"
+split = "dev"
+category = "lookalikes"
+step = 5
+vocabulary = "v1"
+topic = "fraction"
+latex = "A = \\frac{(B + b) h}{2}"
+
+[[prompt]]
+id = "i205"
+split = "dev"
+category = "lookalikes"
+step = 5
+vocabulary = "v1"
+topic = "power"
+latex = "u_{n} = 3 \\times 2^{n}"
+
+[[prompt]]
+id = "i206"
+split = "dev"
+category = "lookalikes"
+step = 5
+vocabulary = "v1"
+topic = "fraction"
+latex = "G(\\frac{16}{3}, -2)"
+
+[[prompt]]
+id = "i207"
+split = "dev"
+category = "lookalikes"
+step = 5
+vocabulary = "v1"
+topic = "power"
+latex = "7^{3} = 343"
+
+[[prompt]]
+id = "i208"
+split = "dev"
+category = "lookalikes"
+step = 5
+vocabulary = "v1"
+topic = "equation"
+latex = "n(n - 1) = 20"
+
+[[prompt]]
+id = "i209"
+split = "dev"
+category = "exponents"
+step = 5
+vocabulary = "v1"
+topic = "power"
+latex = "2.5 \\times 10^{-3} = 0.0025"
+
+[[prompt]]
+id = "i210"
+split = "dev"
+category = "exponents"
+step = 5
+vocabulary = "v1"
+topic = "power"
+latex = "(e^{x})^{2} = e^{2x}"
+
+[[prompt]]
+id = "i211"
+split = "dev"
+category = "exponents"
+step = 5
+vocabulary = "v1"
+topic = "power"
+latex = "2x^{3} - 16 = 0"
+
+[[prompt]]
+id = "i212"
+split = "dev"
+category = "exponents"
+step = 5
+vocabulary = "v1"
+topic = "power"
+latex = "6.02 \\times 10^{23}"
+
+[[prompt]]
+id = "i213"
+split = "dev"
+category = "exponents"
+step = 5
+vocabulary = "v1"
+topic = "power"
+latex = "x^{4} = 81"
+
+[[prompt]]
+id = "i214"
+split = "dev"
+category = "exponents"
+step = 5
+vocabulary = "v1"
+topic = "power"
+latex = "y = 2^{x}"
+
+[[prompt]]
+id = "i215"
+split = "dev"
+category = "relations"
+step = 5
+vocabulary = "v1"
+topic = "equation"
+latex = "2x + 3 > 7"
+
+[[prompt]]
+id = "i216"
+split = "dev"
+category = "relations"
+step = 5
+vocabulary = "v1"
+topic = "fraction"
+latex = "\\frac{1}{x} > 1"
+
+[[prompt]]
+id = "i217"
+split = "dev"
+category = "relations"
+step = 5
+vocabulary = "v1"
+topic = "root"
+latex = "\\frac{\\sqrt{2}}{2} \\approx 0.707"
+
+[[prompt]]
+id = "i218"
+split = "dev"
+category = "relations"
+step = 5
+vocabulary = "v1"
+topic = "equation"
+latex = "n \\to +\\infty"
+
+[[prompt]]
+id = "i219"
+split = "dev"
+category = "relations"
+step = 5
+vocabulary = "v1"
+topic = "power"
+latex = "a^{2} + b^{2} \\geqslant 2ab"
+
+[[prompt]]
+id = "i220"
+split = "dev"
+category = "relations"
+step = 5
+vocabulary = "v1"
+topic = "fraction"
+latex = "0 < \\theta < \\frac{\\pi}{2}"
+
+[[prompt]]
+id = "i221"
+split = "dev"
+category = "functions"
+step = 5
+vocabulary = "v1"
+topic = "function"
+latex = "f'(x) = 2x + 3"
+
+[[prompt]]
+id = "i222"
+split = "dev"
+category = "functions"
+step = 5
+vocabulary = "v1"
+topic = "function"
+latex = "y = 2 \\sin x"
+
+[[prompt]]
+id = "i223"
+split = "dev"
+category = "functions"
+step = 5
+vocabulary = "v1"
+topic = "function"
+latex = "\\sin(a - b) = \\sin a \\cos b - \\cos a \\sin b"
+
+[[prompt]]
+id = "i224"
+split = "dev"
+category = "functions"
+step = 5
+vocabulary = "v1"
+topic = "function"
+latex = "e^{\\ln x} = x"
+
+[[prompt]]
+id = "i225"
+split = "dev"
+category = "functions"
+step = 5
+vocabulary = "v1"
+topic = "fraction"
+latex = "(\\ln x)' = \\frac{1}{x}"
+
+[[prompt]]
+id = "i226"
+split = "dev"
+category = "functions"
+step = 5
+vocabulary = "v1"
+topic = "function"
+latex = "f(-1) = 0"
+
+[[prompt]]
+id = "i227"
+split = "dev"
+category = "functions"
+step = 5
+vocabulary = "v1"
+topic = "function"
+latex = "u(t) = 5 \\sin(100 \\pi t)"
+
+[[prompt]]
+id = "i228"
+split = "dev"
+category = "functions"
+step = 5
+vocabulary = "v1"
+topic = "function"
+latex = "f(x) = \\ln x - x"
+
+[[prompt]]
+id = "i229"
+split = "dev"
+category = "physics"
+step = 5
+vocabulary = "v1"
+topic = "physics"
+latex = "a_{n} = \\frac{v^{2}}{R}"
+
+[[prompt]]
+id = "i230"
+split = "dev"
+category = "physics"
+step = 5
+vocabulary = "v1"
+topic = "physics"
+latex = "p_{B} - p_{A} = \\rho g (z_{A} - z_{B})"
+
+[[prompt]]
+id = "i231"
+split = "dev"
+category = "physics"
+step = 5
+vocabulary = "v1"
+topic = "physics"
+latex = "P = 60\\,\\mathrm{W}"
+
+[[prompt]]
+id = "i232"
+split = "dev"
+category = "physics"
+step = 5
+vocabulary = "v1"
+topic = "physics"
+latex = "Q = m c \\Delta \\theta"
+
+[[prompt]]
+id = "i233"
+split = "dev"
+category = "physics"
+step = 5
+vocabulary = "v1"
+topic = "physics"
+latex = "T = 2 \\pi \\sqrt{\\frac{l}{g}}"
+
+[[prompt]]
+id = "i234"
+split = "dev"
+category = "fractions-roots"
+step = 6
+vocabulary = "v1"
+topic = "fraction"
+latex = "\\frac{12}{18} = \\frac{2}{3}"
+
+[[prompt]]
+id = "i235"
+split = "dev"
+category = "fractions-roots"
+step = 6
+vocabulary = "v1"
+topic = "fraction"
+latex = "\\frac{x + 1}{2} = 3"
+
+[[prompt]]
+id = "i236"
+split = "dev"
+category = "fractions-roots"
+step = 6
+vocabulary = "v1"
+topic = "root"
+latex = "\\sqrt{0.25} = 0.5"
+
+[[prompt]]
+id = "i237"
+split = "dev"
+category = "fractions-roots"
+step = 6
+vocabulary = "v1"
+topic = "root"
+latex = "(\\sqrt{3})^{2} = 3"
+
+[[prompt]]
+id = "i238"
+split = "dev"
+category = "fractions-roots"
+step = 6
+vocabulary = "v1"
+topic = "fraction"
+latex = "\\frac{\\pi}{3}"
+
+[[prompt]]
+id = "i239"
+split = "dev"
+category = "fractions-roots"
+step = 6
+vocabulary = "v1"
+topic = "fraction"
+latex = "\\frac{5}{x + 1} = \\frac{x}{2}"
+
+[[prompt]]
+id = "i240"
+split = "dev"
+category = "fractions-roots"
+step = 6
+vocabulary = "v1"
+topic = "fraction"
+latex = "\\frac{e^{x} - 1}{x}"
+
+[[prompt]]
+id = "i241"
+split = "dev"
+category = "fractions-roots"
+step = 6
+vocabulary = "v1"
+topic = "fraction"
+latex = "\\frac{4}{3} \\pi r^{3}"
+
+[[prompt]]
+id = "i242"
+split = "dev"
+category = "big-operators"
+step = 6
+vocabulary = "v1"
+topic = "sum"
+latex = "\\sum_{k=1}^{n} \\frac{1}{k}"
+
+[[prompt]]
+id = "i243"
+split = "dev"
+category = "big-operators"
+step = 6
+vocabulary = "v1"
+topic = "sum"
+latex = "\\prod_{k=1}^{4} k = 24"
+
+[[prompt]]
+id = "i244"
+split = "dev"
+category = "big-operators"
+step = 6
+vocabulary = "v1"
+topic = "integral"
+latex = "\\int_{0}^{\\pi} \\cos x \\, dx = 0"
+
+[[prompt]]
+id = "i245"
+split = "dev"
+category = "big-operators"
+step = 6
+vocabulary = "v1"
+topic = "integral"
+latex = "\\int_{0}^{t} v(s) \\, ds"
+
+[[prompt]]
+id = "i246"
+split = "dev"
+category = "big-operators"
+step = 6
+vocabulary = "v1"
+topic = "limit"
+latex = "\\lim_{x \\to 0} \\frac{\\sin(3x)}{x} = 3"
+
+[[prompt]]
+id = "i247"
+split = "dev"
+category = "big-operators"
+step = 6
+vocabulary = "v1"
+topic = "limit"
+latex = "\\lim_{x \\to 3} \\sqrt{x + 6} = 3"
+
+[[prompt]]
+id = "i248"
+split = "dev"
+category = "big-operators"
+step = 6
+vocabulary = "v1"
+topic = "sum"
+latex = "\\sum_{k=1}^{n} (2k + 1) = n^{2} + 2n"
+
+[[prompt]]
+id = "i249"
+split = "dev"
+category = "control"
+step = 6
+vocabulary = "v1"
+topic = "fraction"
+latex = "F(p) = \\frac{K}{(1 + \\tau_{1} p)(1 + \\tau_{2} p)}"
+
+[[prompt]]
+id = "i250"
+split = "dev"
+category = "control"
+step = 6
+vocabulary = "v1"
+topic = "limit"
+latex = "s(+\\infty) = \\lim_{p \\to 0} p S(p)"
+
+# Part 6: i251 to i300.
+
+[[prompt]]
+id = "i251"
+split = "dev"
+category = "lookalikes"
+step = 5
+vocabulary = "v1"
+topic = "equation"
+latex = "100 - 37 = 63"
+
+[[prompt]]
+id = "i252"
+split = "dev"
+category = "lookalikes"
+step = 5
+vocabulary = "v1"
+topic = "equation"
+latex = "4! = 24"
+
+[[prompt]]
+id = "i253"
+split = "dev"
+category = "lookalikes"
+step = 5
+vocabulary = "v1"
+topic = "equation"
+latex = "9 - 2t = 1"
+
+[[prompt]]
+id = "i254"
+split = "dev"
+category = "lookalikes"
+step = 5
+vocabulary = "v1"
+topic = "power"
+latex = "V = \\pi r^{2} h"
+
+[[prompt]]
+id = "i255"
+split = "dev"
+category = "lookalikes"
+step = 5
+vocabulary = "v1"
+topic = "equation"
+latex = "z = 1 - i"
+
+[[prompt]]
+id = "i256"
+split = "dev"
+category = "lookalikes"
+step = 5
+vocabulary = "v1"
+topic = "equation"
+latex = "I(0, 1)"
+
+[[prompt]]
+id = "i257"
+split = "dev"
+category = "lookalikes"
+step = 5
+vocabulary = "v1"
+topic = "power"
+latex = "11^{2} = 121"
+
+[[prompt]]
+id = "i258"
+split = "dev"
+category = "lookalikes"
+step = 5
+vocabulary = "v1"
+topic = "equation"
+latex = "s = 1 + 2 + 3 + 4"
+
+[[prompt]]
+id = "i259"
+split = "dev"
+category = "exponents"
+step = 5
+vocabulary = "v1"
+topic = "power"
+latex = "x^{2} = 16"
+
+[[prompt]]
+id = "i260"
+split = "dev"
+category = "exponents"
+step = 5
+vocabulary = "v1"
+topic = "power"
+latex = "2^{n + 1} = 2 \\times 2^{n}"
+
+[[prompt]]
+id = "i261"
+split = "dev"
+category = "exponents"
+step = 5
+vocabulary = "v1"
+topic = "power"
+latex = "t^{2} = 2t"
+
+[[prompt]]
+id = "i262"
+split = "dev"
+category = "exponents"
+step = 5
+vocabulary = "v1"
+topic = "power"
+latex = "1.6 \\times 10^{-19}"
+
+[[prompt]]
+id = "i263"
+split = "dev"
+category = "exponents"
+step = 5
+vocabulary = "v1"
+topic = "fraction"
+latex = "x^{-2} = \\frac{1}{x^{2}}"
+
+[[prompt]]
+id = "i264"
+split = "dev"
+category = "exponents"
+step = 5
+vocabulary = "v1"
+topic = "power"
+latex = "r^{2} = x^{2} + y^{2}"
+
+[[prompt]]
+id = "i265"
+split = "dev"
+category = "relations"
+step = 5
+vocabulary = "v1"
+topic = "equation"
+latex = "5 - x \\geqslant 0"
+
+[[prompt]]
+id = "i266"
+split = "dev"
+category = "relations"
+step = 5
+vocabulary = "v1"
+topic = "equation"
+latex = "n \\geqslant n_{0}"
+
+[[prompt]]
+id = "i267"
+split = "dev"
+category = "relations"
+step = 5
+vocabulary = "v1"
+topic = "fraction"
+latex = "\\frac{2}{3} \\approx 0.667"
+
+[[prompt]]
+id = "i268"
+split = "dev"
+category = "relations"
+step = 5
+vocabulary = "v1"
+topic = "equation"
+latex = "t \\to 0"
+
+[[prompt]]
+id = "i269"
+split = "dev"
+category = "relations"
+step = 5
+vocabulary = "v1"
+topic = "equation"
+latex = "|x - y| \\leqslant |x| + |y|"
+
+[[prompt]]
+id = "i270"
+split = "dev"
+category = "relations"
+step = 5
+vocabulary = "v1"
+topic = "equation"
+latex = "x < y"
+
+[[prompt]]
+id = "i271"
+split = "dev"
+category = "functions"
+step = 5
+vocabulary = "v1"
+topic = "root"
+latex = "f(x) = \\sqrt{x}"
+
+[[prompt]]
+id = "i272"
+split = "dev"
+category = "functions"
+step = 5
+vocabulary = "v1"
+topic = "fraction"
+latex = "\\sin(\\frac{\\pi}{2}) = 1"
+
+[[prompt]]
+id = "i273"
+split = "dev"
+category = "functions"
+step = 5
+vocabulary = "v1"
+topic = "function"
+latex = "\\cos(2x) = 1 - 2 \\sin^{2} x"
+
+[[prompt]]
+id = "i274"
+split = "dev"
+category = "functions"
+step = 5
+vocabulary = "v1"
+topic = "function"
+latex = "\\log 10 = 1"
+
+[[prompt]]
+id = "i275"
+split = "dev"
+category = "functions"
+step = 5
+vocabulary = "v1"
+topic = "function"
+latex = "(\\sin x)' = \\cos x"
+
+[[prompt]]
+id = "i276"
+split = "dev"
+category = "functions"
+step = 5
+vocabulary = "v1"
+topic = "function"
+latex = "g(x) = f(x) + 3"
+
+[[prompt]]
+id = "i277"
+split = "dev"
+category = "functions"
+step = 5
+vocabulary = "v1"
+topic = "fraction"
+latex = "\\sin x = \\frac{1}{2}"
+
+[[prompt]]
+id = "i278"
+split = "dev"
+category = "functions"
+step = 5
+vocabulary = "v1"
+topic = "root"
+latex = "h(x) = \\sqrt{4 - x^{2}}"
+
+[[prompt]]
+id = "i279"
+split = "dev"
+category = "physics"
+step = 5
+vocabulary = "v1"
+topic = "physics"
+latex = "E = P \\Delta t"
+
+[[prompt]]
+id = "i280"
+split = "dev"
+category = "physics"
+step = 5
+vocabulary = "v1"
+topic = "physics"
+latex = "f = \\frac{\\omega}{2 \\pi}"
+
+[[prompt]]
+id = "i281"
+split = "dev"
+category = "physics"
+step = 5
+vocabulary = "v1"
+topic = "physics"
+latex = "m = 250\\,\\mathrm{g}"
+
+[[prompt]]
+id = "i282"
+split = "dev"
+category = "physics"
+step = 5
+vocabulary = "v1"
+topic = "physics"
+latex = "E = h f"
+
+[[prompt]]
+id = "i283"
+split = "dev"
+category = "physics"
+step = 5
+vocabulary = "v1"
+topic = "physics"
+latex = "T = \\frac{1}{f} = 0.02\\,\\mathrm{s}"
+
+[[prompt]]
+id = "i284"
+split = "dev"
+category = "fractions-roots"
+step = 6
+vocabulary = "v1"
+topic = "fraction"
+latex = "\\frac{1}{4} + \\frac{1}{6} = \\frac{5}{12}"
+
+[[prompt]]
+id = "i285"
+split = "dev"
+category = "fractions-roots"
+step = 6
+vocabulary = "v1"
+topic = "fraction"
+latex = "\\frac{2x - 1}{x + 3}"
+
+[[prompt]]
+id = "i286"
+split = "dev"
+category = "fractions-roots"
+step = 6
+vocabulary = "v1"
+topic = "root"
+latex = "\\sqrt{2} \\times \\sqrt{8} = 4"
+
+[[prompt]]
+id = "i287"
+split = "dev"
+category = "fractions-roots"
+step = 6
+vocabulary = "v1"
+topic = "root"
+latex = "\\frac{1}{\\sqrt{2}} = \\frac{\\sqrt{2}}{2}"
+
+[[prompt]]
+id = "i288"
+split = "dev"
+category = "fractions-roots"
+step = 6
+vocabulary = "v1"
+topic = "root"
+latex = "\\sin \\frac{\\pi}{4} = \\frac{\\sqrt{2}}{2}"
+
+[[prompt]]
+id = "i289"
+split = "dev"
+category = "fractions-roots"
+step = 6
+vocabulary = "v1"
+topic = "fraction"
+latex = "\\frac{x}{3} + \\frac{x}{6} = \\frac{x}{2}"
+
+[[prompt]]
+id = "i290"
+split = "dev"
+category = "fractions-roots"
+step = 6
+vocabulary = "v1"
+topic = "root"
+latex = "\\sqrt{1 - x^{2}}"
+
+[[prompt]]
+id = "i291"
+split = "dev"
+category = "fractions-roots"
+step = 6
+vocabulary = "v1"
+topic = "fraction"
+latex = "\\frac{3}{8} = 0.375"
+
+[[prompt]]
+id = "i292"
+split = "dev"
+category = "big-operators"
+step = 6
+vocabulary = "v1"
+topic = "sum"
+latex = "\\sum_{k=0}^{n - 1} 3^{k} = \\frac{3^{n} - 1}{2}"
+
+[[prompt]]
+id = "i293"
+split = "dev"
+category = "big-operators"
+step = 6
+vocabulary = "v1"
+topic = "sum"
+latex = "\\prod_{i=1}^{n} a_{i}"
+
+[[prompt]]
+id = "i294"
+split = "dev"
+category = "big-operators"
+step = 6
+vocabulary = "v1"
+topic = "integral"
+latex = "\\int_{0}^{1} e^{x} \\, dx = e - 1"
+
+[[prompt]]
+id = "i295"
+split = "dev"
+category = "big-operators"
+step = 6
+vocabulary = "v1"
+topic = "integral"
+latex = "\\int_{a}^{b} f(x) \\, dx = F(b) - F(a)"
+
+[[prompt]]
+id = "i296"
+split = "dev"
+category = "big-operators"
+step = 6
+vocabulary = "v1"
+topic = "limit"
+latex = "\\lim_{x \\to +\\infty} e^{-x} = 0"
+
+[[prompt]]
+id = "i297"
+split = "dev"
+category = "big-operators"
+step = 6
+vocabulary = "v1"
+topic = "limit"
+latex = "\\lim_{n \\to +\\infty} (1 + \\frac{2}{n})^{n} = e^{2}"
+
+[[prompt]]
+id = "i298"
+split = "dev"
+category = "big-operators"
+step = 6
+vocabulary = "v1"
+topic = "integral"
+latex = "\\int_{0}^{1} (x^{2} + x) \\, dx = \\frac{5}{6}"
+
+[[prompt]]
+id = "i299"
+split = "dev"
+category = "control"
+step = 6
+vocabulary = "v1"
+topic = "fraction"
+latex = "\\epsilon_{s} = \\frac{1}{1 + K}"
+
+[[prompt]]
+id = "i300"
+split = "dev"
+category = "control"
+step = 6
+vocabulary = "v1"
+topic = "fraction"
+latex = "H(j \\omega) = \\frac{K}{1 + j \\tau \\omega}"
+

@@ -1565,12 +1565,16 @@ mod tests {
     }
 
     #[test]
-    fn no_grammar_writes_a_formula_of_list_six() {
+    fn no_grammar_writes_a_formula_of_list_six_or_seven() {
         use inkcommons_eval::math_prompts;
-        let six: BTreeSet<String> = math_prompts::list_in(math_prompts::LIST_ID, 6)
-            .expect("known list")
-            .prompts
-            .iter()
+        // List 6 (the M8.17 test list) and list 7 (the M8.18d dev list).
+        let six: BTreeSet<String> = [6, 7]
+            .into_iter()
+            .flat_map(|v| {
+                math_prompts::list_in(math_prompts::LIST_ID, v)
+                    .expect("known list")
+                    .prompts
+            })
             .flat_map(|p| {
                 [
                     inkcommons_eval::heldout::key(&p.canonical),
@@ -1578,7 +1582,7 @@ mod tests {
                 ]
             })
             .collect();
-        assert!(six.len() >= 40);
+        assert!(six.len() >= 340);
         for grammar in [Grammar::One, Grammar::Two, Grammar::Three] {
             for x_as_z in [0., 0.5] {
                 let mut rng = Rng::with_seed(17);

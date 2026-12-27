@@ -1602,6 +1602,32 @@ fn final_test_lists_are_never_analysed_from_the_page() {
     let d = get(&r, &format!("/api/capture?id={}", ids[0])).json();
     assert!(d["analysis"]["blocked"].is_null());
     assert_eq!(d["analysis"]["enabled"], true);
+    assert_eq!(d["analysis"]["read_once_dev"], false);
+    // The M8.18d dev list (math-v7) is dev data, yet read once only, after
+    // training: never analysed from the page either.
+    let zip = common::math_list_zip(7, ["i001", "i002", "i003"]);
+    let (r, ids) = start_filed("srv-dev-once", &[zip], |app| {
+        app.analyse_command = vec!["true".into()];
+    });
+    let id = &ids[0];
+    let origin = format!("http://{}", r.addr);
+    let reply = request(
+        &r,
+        "POST",
+        &format!("/api/analyse?id={id}&confirm_test=1"),
+        &proxied(&[("Origin", &origin), ("X-CSRF-Token", &r.csrf)]),
+        b"",
+    );
+    assert_eq!(reply.status, 403, "{}", reply.body);
+    assert!(reply.body.contains("M8.18d dev list"), "{}", reply.body);
+    let d = get(&r, &format!("/api/capture?id={id}")).json();
+    assert_eq!(d["analysis"]["enabled"], false);
+    assert_eq!(d["analysis"]["read_once_dev"], true);
+    assert!(d["analysis"]["blocked"]
+        .as_str()
+        .unwrap()
+        .contains("read once"));
+    assert!(!r.root.join("captures").join(id).join("analysis").exists());
 }
 
 // ---------------------------------------------------------------------------

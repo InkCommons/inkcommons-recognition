@@ -441,10 +441,26 @@ const TEST_LIST_BLOCKED: &str =
     "final test list (math-v1, math-v3, or math-v4, math-v5 or math-v6 test prompts, or multi-line test prompts): it is read once only, \
      for the final report, by the training agent; it is never analysed from this page";
 
-/// A final test list, never analysed from the page. The diagnostic list is
-/// analysed on its dev samples only.
+/// Why the M8.18d dev list is never analysed from the page.
+const READ_ONCE_DEV_BLOCKED: &str =
+    "M8.18d dev list (math-v7): it is read once only, after training, by the training agent's selection; \
+     it is never analysed from this page";
+
+/// Why a capture is never analysed from the page, if it is not.
+fn blocked_reason(c: &crate::capture::Capture) -> Option<&'static str> {
+    if registry::test_list(c) && !registry::diagnostic(c) {
+        Some(TEST_LIST_BLOCKED)
+    } else if registry::read_once_dev(c) {
+        Some(READ_ONCE_DEV_BLOCKED)
+    } else {
+        None
+    }
+}
+
+/// A final test list or the M8.18d dev list, never analysed from the page.
+/// The diagnostic list is analysed on its dev samples only.
 fn blocked(c: &crate::capture::Capture) -> bool {
-    registry::test_list(c) && !registry::diagnostic(c)
+    blocked_reason(c).is_some()
 }
 
 fn analysis_view(app: &App, l: &Loaded) -> Value {
@@ -456,7 +472,8 @@ fn analysis_view(app: &App, l: &Loaded) -> Value {
         "ready": models_ready.is_ok(),
         "problem": models_ready.err(),
         "enabled": !app.analyse_command.is_empty() && !blocked(&l.capture),
-        "blocked": blocked(&l.capture).then_some(TEST_LIST_BLOCKED),
+        "blocked": blocked_reason(&l.capture),
+        "read_once_dev": registry::read_once_dev(&l.capture),
         "diagnostic": registry::diagnostic(&l.capture),
     });
     if blocked(&l.capture) {
@@ -595,9 +612,10 @@ fn start_analysis(app: &App, url: &str) -> Reply {
         Ok(l) => l,
         Err((s, m)) => return error(s, &m),
     };
-    // A final test list is never analysed from the page, confirmed or not.
-    if blocked(&l.capture) {
-        return error(403, TEST_LIST_BLOCKED);
+    // A final test list (or the M8.18d dev list) is never analysed from the
+    // page, confirmed or not.
+    if let Some(reason) = blocked_reason(&l.capture) {
+        return error(403, reason);
     }
     if app.analyse_command.is_empty() {
         return error(503, "analysis is not set up in this server");

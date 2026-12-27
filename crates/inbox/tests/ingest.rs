@@ -1035,6 +1035,31 @@ fn list_six_captures_are_test_read_once_and_never_on_the_page() {
 }
 
 #[test]
+fn list_seven_captures_are_dev_read_once_and_never_on_the_page() {
+    // Every prompt of list 7 (M8.18d) is a dev prompt; a part of the list
+    // (here prompts of parts 1, 3 and 6) is a capture of its own.
+    let ctx = context("math-v7");
+    let r = ingest_bytes(
+        &ctx,
+        &math_list_zip(7, ["i001", "i123", "i300"]),
+        "set7-part1.zip",
+        "alice",
+    );
+    assert_eq!(r["status"], "accepted", "{r}");
+    assert_eq!(r["list"], "math-v7");
+    assert_eq!(r["split"], "valid");
+    let id = r["destination"]
+        .as_str()
+        .unwrap()
+        .trim_start_matches("captures/");
+    let l = inkcommons_inbox::store::open(&ctx, id).unwrap();
+    assert!(!inkcommons_inbox::registry::test_list(&l.capture));
+    assert!(inkcommons_inbox::registry::read_once_dev(&l.capture));
+    assert_eq!(inkcommons_inbox::registry::eval_splits(&l.capture), ["dev"]);
+    assert!(l.capture.samples.iter().all(|s| s.split == Some("valid")));
+}
+
+#[test]
 fn session_zips_file_each_run_as_its_own_capture_linked_by_the_session() {
     let ctx = context("session");
     let r = ingest_bytes(&ctx, &session_zip(), "inkcommons-session.zip", "alice");

@@ -57,7 +57,7 @@ For each ZIP:
      verifies they are current.
    - **Maths** ([math-capture.md](math-capture.md)): manifest v1, prompt list
      name, version and SHA-256 against this repository's list (`math-v1` and
-     `math-v3` go to the test split, `math-v2` to the dev split, `math-v4`, `math-v5` and `math-v6` samples to the split of their prompt, and the
+     `math-v3` go to the test split, `math-v2` to the dev split, `math-v4` to `math-v7` samples to the split of their prompt, and the
      Evaluate page's `math-eval-v1` to `eval-extra`, never test or dev), the
      licence, uses and input method, each formula's canonical LaTeX against the list
      (the prompt form or its French decimal-comma form, as the optional `lang`
@@ -691,6 +691,12 @@ explanation, `api/analyse` refuses it (403, even with `confirm_test=1`), no
 stored or cached reading is sent to the page, and `inkinbox analyse`
 refuses it unless given `--read-test-once` for that one reading.
 
+**The M8.18d dev list (`math-v7`) is read once too.** Its captures are dev
+data, yet the M8.18d selection reads them once, after training, so that no
+reading of them guides the training: the page and `api/analyse` treat them
+as a final test list (with their own explanation), and `inkinbox analyse`
+needs `--read-test-once` for that one reading.
+
 **The diagnostic list (`math-v5`) is analysed on its dev samples.** Its
 captures hold dev and test prompts; **Analyse** (and `inkinbox analyse`)
 reads the confirmed dev samples only, without the test warning, and adds
@@ -788,7 +794,7 @@ Per capture or per selected samples, the maintainer can:
 
 The page greys out what the contributor did not allow and the server
 refuses it: training needs *training* in `contributor.uses`, evaluation
-needs *evaluation*. Maths captures on a test list (`math-v1`, `math-v3`), on `math-v4`, `math-v5` or `math-v6` (each sample to its prompt's split) or
+needs *evaluation*. Maths captures on a test list (`math-v1`, `math-v3`), on `math-v4` to `math-v7` (each sample to its prompt's split) or
 the dev list (`math-v2`) can only go to that split and never to training;
 captures of the Evaluate page's list (`math-eval-v1`, intake split
 `eval-extra`) are evaluated in `eval-private` only, and may be marked for
