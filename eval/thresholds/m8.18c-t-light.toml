@@ -1,0 +1,80 @@
+# M8.18c (proposal): the letter t in maths rows, with a lighter t supplement.
+#
+# Status: PROPOSED, not accepted. Nothing in this file has started.
+#
+# Context (eval/reports/m8.18b-t-real.md): with the M8.17b real training
+# share, t0 passed every guard, but t1 failed real dev S (a drop of 0.0151
+# against 0.01), while its supplement already kept joined-bar t on the
+# probe's test hand in 0.997 of cases for every seed. M8.18c repeats M8.18b
+# with the t1 supplement halved.
+#
+# Everything not set below is as in eval/thresholds/m8.18b-t-real.toml (at
+# 0b473f9), which itself defers to m8.18-t-forms.toml: [hypothesis],
+# [probe], [real], [init], [guards], [selection], [acceptance],
+# [s_validation_hand] and [test]. In particular: per-seed M8.17b b1
+# checkpoints, the M8.17b real training share (799666ef, 0.05), the same
+# primary measure, guards and limits, and no real test list, so a
+# candidate is at most a preview.
+
+[hypothesis]
+# H1 as in M8.18. H3: a supplement of half the size still keeps joined-bar
+# t on the probe's test hand well above control, and t1 keeps real dev S
+# within 0.01 of control.
+primary_measure = "as m8.18-t-forms.toml"
+decision = "as m8.18-t-forms.toml"
+
+[synthetic]
+# t1h: data/synth/math-m818c-t1h.toml, the M8.18 t1 config with 1,000
+# pages instead of 2,000; seed 8181, parametric = 0.5 and t_joined = 0.5
+# unchanged.
+#
+# Why fewer pages and not t_joined = 0.25 (M8.18b numbers): t1 adds 46,777
+# rows to the 112,176 of z1xc, so t1 makes up 29 % of the extra set. t0, on
+# z1xc alone, kept real dev S (+0.001); t1 lost 0.015. The two arms differ
+# by those rows, which bring the parametric pages as well as the joined t.
+# Halving the pages halves both, so t1h is about 17 % of the extra set
+# (about 23,400 rows out of 135,600). t_joined = 0.25 would keep every
+# parametric page and the same number of rows, and change only the t form
+# on a quarter of them. Joined t is far from the limit of what the probe
+# can show: t1 reached 0.997 on the test hand for every seed, so half as
+# many joined-t pages is expected to stay well above control.
+t1h_config = "data/synth/math-m818c-t1h.toml"
+samples = 1000
+parametric_share = 0.5
+t_joined_share = 0.5
+
+[arms]
+# Context models only, 5 epochs, the M8.18b recipe and real share, both
+# arms retrained on the same host, so that t1h and t0 share one Julia
+# environment (M8.18b t0 was trained in another).
+#   control  M8.17b b1 seeds 7, 8, 9, not retrained.
+#   t0       context on z0, --extra-train z1 and xc, --mix real 0.05 (the
+#            M8.18b t0 recipe: the epochs control).
+#   t1h      context on z0, --extra-train z1, xc and t1h, --mix real 0.05.
+# t1h against t0 isolates the lighter supplement; t1h against control
+# gives the shipped change.
+t0 = { features = ["z0"], extra_train = ["z1", "xc"], pairs = "m8.17 z0", private_training_share = 0.05 }
+t1h = { features = ["z0"], extra_train = ["z1", "xc", "t1h"], pairs = "m8.17 z0", private_training_share = 0.05 }
+
+[environment]
+# The repository commits no ml/Manifest.toml, so the training host resolves
+# its own; it is recorded and the report says so, as in M8.18 and M8.18b.
+julia_manifest = "resolved and recorded"
+
+[compute]
+# Synthetic features: z0, z1xc and the M8.18b checks reused on the
+# maintainer's workstation; t1h and the merged extra set z1xct1h generated
+# there (nice 19, one process, under a minute).
+# Training: the build host under its standing share, which accepts the
+# real training-role features (threads 8 to 15, nice 19, in the
+# InkCommons resource slice, at most 10 GB, files only under the M8.18c
+# work directory, START and DONE to the host's owner, paused while free
+# memory is under 6 GiB). The real training-role features are staged for
+# the training step only and deleted right after the last unit, and the
+# deletion is verified. No raw ink, no dev or test half is
+# staged there.
+# Estimates (M8.18 on the same host, 33 to 64 s per unit with 8 threads):
+# 6 context units, under 10 minutes, plus Julia instantiate (5 to 10
+# minutes); peak under 3 GB. Synthetic readings: the same host (weights
+# only) or the workstation. Real dev readings: the workstation only.
+dry_run = "not run"

@@ -1226,6 +1226,21 @@ mod tests {
         t1.validate().unwrap();
         assert_eq!(t1.formula.t_joined, 0.5);
         assert_eq!(t1.formula.parametric, 0.5);
+        // M8.18c: the light supplement is t1 with half the pages.
+        let t1h_text = include_str!("../../../data/synth/math-m818c-t1h.toml");
+        let t1h: MathConfig = toml::from_str(t1h_text).unwrap();
+        t1h.validate().unwrap();
+        assert_eq!((t1.samples, t1h.samples), (2000, 1000));
+        let body = |text: &str| -> String {
+            text.lines()
+                .filter(|l| !l.starts_with('#') && !l.starts_with("samples"))
+                .collect::<Vec<_>>()
+                .join("\n")
+        };
+        assert_eq!(
+            body(t1h_text),
+            body(include_str!("../../../data/synth/math-m818-t1.toml"))
+        );
         assert_eq!(cfg.formula.parametric, 0.);
         for bad in ["-0.1", "1.5"] {
             let text = base.replace("[formula]", &format!("[formula]\nparametric = {bad}"));
