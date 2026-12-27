@@ -95,10 +95,15 @@ struct SampleOutput
     truth::InkText
     hand::InkText
     language::InkText
+    direction::InkText
     owner::Ptr{Cvoid}
 end
 
-"""Read a labelled v1 profile through Rust. All returned buffers are Julia-owned."""
+"""
+Read a labelled v1 profile through Rust. All returned buffers are Julia-owned.
+`direction` is one of `INKML_DIRECTIONS`, or `nothing` when the sample has no
+`direction` annotation (unspecified, never `ltr`).
+"""
 function read_inkml(xml::AbstractString)
     lib = preprocess_handle()
     parse = Libdl.dlsym(lib, :inkcommons_read_inkml)
@@ -116,7 +121,8 @@ function read_inkml(xml::AbstractString)
         xy = copy(unsafe_wrap(Array, sample.xy, (2, Int(sample.point_count))))
         offsets = copy(unsafe_wrap(Array, sample.offsets, Int(sample.offset_count)))
         return (; xy, offsets, truth = text(sample.truth), hand = text(sample.hand),
-                language = text(sample.language))
+                language = text(sample.language),
+                direction = sample.direction.len == 0 ? nothing : text(sample.direction))
     finally
         ccall(release, Cvoid, (Ptr{Cvoid},), sample.owner)
     end

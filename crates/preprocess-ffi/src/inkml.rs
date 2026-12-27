@@ -12,6 +12,7 @@ struct Sample {
     truth: String,
     hand: String,
     language: String,
+    direction: String,
 }
 
 #[derive(Default)]
@@ -40,6 +41,7 @@ pub struct Output {
     truth: Text,
     hand: Text,
     language: Text,
+    direction: Text,
     owner: *mut c_void,
 }
 
@@ -52,6 +54,10 @@ fn parse(bytes: &[u8]) -> Result<Output, i32> {
         truth: annotations.truth.ok_or(MISSING_TRUTH)?,
         hand: annotations.hand.unwrap_or_default(),
         language: annotations.language.unwrap_or_default(),
+        direction: annotations
+            .direction
+            .map(|d| d.as_str().into())
+            .unwrap_or_default(),
     });
     for stroke in doc.ink.strokes {
         sample.xy.extend(stroke.points.iter().map(|p| [p.x, p.y]));
@@ -67,6 +73,7 @@ fn parse(bytes: &[u8]) -> Result<Output, i32> {
         truth: (&sample.truth).into(),
         hand: (&sample.hand).into(),
         language: (&sample.language).into(),
+        direction: (&sample.direction).into(),
         owner: Box::into_raw(sample).cast(),
     })
 }
@@ -137,6 +144,7 @@ mod tests {
                 std::slice::from_raw_parts(out.truth.bytes, out.truth.len),
                 "été".as_bytes()
             );
+            assert_eq!(out.direction.len, 0);
             inkcommons_sample_free(out.owner);
             for (bytes, code) in [
                 (unlabelled.as_bytes(), MISSING_TRUTH),
@@ -151,6 +159,29 @@ mod tests {
                 assert!(out.owner.is_null());
                 inkcommons_sample_free(out.owner);
             }
+        }
+    }
+
+    #[test]
+    fn read_the_direction_token() {
+        let xml = include_str!("../../../eval/fixtures/connected-ete.inkml");
+        let xml =
+            profile::update(xml, |p| p.direction = Some(profile::Direction::VerticalRl)).unwrap();
+        let mut out = Output::default();
+        // SAFETY: the input stays valid and output is read only until free.
+        unsafe {
+            assert_eq!(inkcommons_read_inkml(xml.as_ptr(), xml.len(), &mut out), OK);
+            assert_eq!(
+                std::slice::from_raw_parts(out.direction.bytes, out.direction.len),
+                b"vertical-rl"
+            );
+            inkcommons_sample_free(out.owner);
+            let bad = xml.replace(">vertical-rl<", ">vertical<");
+            assert_eq!(
+                inkcommons_read_inkml(bad.as_ptr(), bad.len(), &mut out),
+                INVALID_PROFILE
+            );
+            assert!(out.direction.bytes.is_null() && out.owner.is_null());
         }
     }
 }

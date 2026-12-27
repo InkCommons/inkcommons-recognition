@@ -35,6 +35,16 @@ include("math_result.jl")
     @test isnothing(profile.payload.recognition)
     stroke = only(only(payload.truth_spans).ink).stroke
     @test profile.payload.trace_ids[stroke + 1] == "dot"
+    @test isnothing(profile.direction)
+    for token in InkCommonsML.INKML_DIRECTIONS
+        directed = InkCommonsML.InkMLProfile("i", "synthetic", nothing, nothing, "ar", token, payload)
+        @test directed.direction == token
+        @test directed.payload === payload
+    end
+    @test InkCommonsML.INKML_DIRECTIONS == ("ltr", "rtl", "vertical-rl", "vertical-lr")
+    for bad in ("", " ltr", "LTR", "ttb", "vertical")
+        @test_throws ArgumentError InkCommonsML.InkMLProfile("i", nothing, nothing, nothing, "fr", bad, payload)
+    end
 end
 
 @testset "Rust preprocessing via ccall" begin

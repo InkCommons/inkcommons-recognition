@@ -232,3 +232,118 @@ fn updates_keep_the_capture_context_timestamp() {
     assert_eq!(doc.timestamp.as_deref(), Some("2026-12-19T09:00:00.000Z"));
     assert_eq!(profile.truth.as_deref(), Some("a"));
 }
+
+/// ADR 0040: the optional document-level `direction` annotation.
+#[test]
+fn every_direction_token_reads_and_round_trips() {
+    let (_, p) = profile::read(example()).unwrap();
+    assert_eq!(p.direction, Some(profile::Direction::Ltr));
+    let schema: serde_json::Value =
+        serde_json::from_str(include_str!("../../../schema/inkml-profile.v1.json")).unwrap();
+    let tokens: Vec<&str> = profile::Direction::ALL.map(|d| d.as_str()).to_vec();
+    assert_eq!(
+        schema["$defs"]["direction"]["enum"],
+        serde_json::json!(tokens)
+    );
+    assert_eq!(tokens, ["ltr", "rtl", "vertical-rl", "vertical-lr"]);
+    for direction in profile::Direction::ALL {
+        let token = direction.as_str();
+        assert_eq!(profile::Direction::from_token(token), Some(direction));
+        assert_eq!(direction.to_string(), token);
+        let xml = example().replacen(">ltr<", &format!(">{token}<"), 1);
+        let (doc, p) = profile::read(&xml).unwrap();
+        assert_eq!(p.direction, Some(direction));
+        // Truth, spans and ordinals stay in logical order.
+        assert_eq!(p.truth.as_deref(), Some("i"));
+        assert_eq!(p.truth_spans[0].ink[1].stroke, 1);
+        assert_eq!(doc.ink, read(example()).unwrap().ink);
+        let compact = profile::update(&xml, |_| {}).unwrap();
+        assert!(compact.contains(&format!(">{token}</annotation>")));
+        assert_eq!(profile::read(&compact).unwrap().1, p);
+        assert_eq!(profile::update(&compact, |_| {}).unwrap(), compact);
+        let ink = r#"<ink xmlns="http://www.w3.org/2003/InkML"><trace>0 0</trace></ink>"#;
+        let written = profile::update(ink, |p| p.direction = Some(direction)).unwrap();
+        assert!(written.contains(&format!(
+            r#"<annotation type="direction">{token}</annotation>"#
+        )));
+        assert_eq!(
+            profile::read(&written).unwrap().1.direction,
+            Some(direction)
+        );
+    }
+}
+
+#[test]
+fn absent_direction_is_unspecified_and_ignored_by_ink_readers() {
+    let without = example().replacen("  <annotation type=\"direction\">ltr</annotation>\n", "", 1);
+    assert_ne!(without, example());
+    let (doc, p) = profile::read(&without).unwrap();
+    assert_eq!(p.direction, None);
+    let (with_doc, with) = profile::read(example()).unwrap();
+    assert_eq!(doc.ink, with_doc.ink);
+    assert_eq!(doc.trace_ids, with_doc.trace_ids);
+    assert_eq!(
+        profile::Profile {
+            direction: None,
+            ..with.clone()
+        },
+        p
+    );
+    // Generic reading gives the same ink with or without the annotation.
+    assert_eq!(read(&without).unwrap().ink, read(example()).unwrap().ink);
+    // Clearing the direction removes only its annotation.
+    let cleared = profile::update(example(), |p| p.direction = None).unwrap();
+    assert!(!cleared.contains("type=\"direction\""));
+    assert_eq!(profile::read(&cleared).unwrap().1, p);
+}
+
+#[test]
+fn repeated_or_unknown_directions_are_refused_without_overwriting() {
+    let line = "<annotation type=\"direction\">ltr</annotation>";
+    let repeated = example().replacen(line, &format!("{line}\n  {line}"), 1);
+    let conflicting = example().replacen(
+        line,
+        &format!("{line}\n  <annotation type=\"direction\">rtl</annotation>"),
+        1,
+    );
+    let mut bad = vec![repeated, conflicting];
+    for token in [
+        "",
+        " ltr",
+        "ltr ",
+        "LTR",
+        "Rtl",
+        "ttb",
+        "vertical",
+        "vertical_rl",
+        "horizontal-tb",
+        "auto",
+    ] {
+        bad.push(example().replacen(">ltr<", &format!(">{token}<"), 1));
+    }
+    for xml in bad {
+        assert_ne!(xml, example());
+        assert!(read(&xml).is_ok(), "{xml}");
+        assert!(profile::read(&xml).is_err(), "{xml}");
+        assert!(profile::update(&xml, |_| {}).is_err(), "{xml}");
+        assert!(profile::update(&xml, |p| p.direction = None).is_err());
+    }
+    for token in ["", "LTR", "ttb"] {
+        assert_eq!(profile::Direction::from_token(token), None);
+    }
+}
+
+/// A `direction` inside a group is a nested annotation, outside profile v1:
+/// it neither sets nor conflicts with the document value.
+#[test]
+fn nested_direction_stays_outside_profile_v1() {
+    let xml = example().replacen(
+        "<traceGroup xml:id=\"letter\">",
+        "<traceGroup xml:id=\"letter\">\n    <annotation type=\"direction\">rtl</annotation>",
+        1,
+    );
+    assert_ne!(xml, example());
+    let (doc, p) = profile::read(&xml).unwrap();
+    assert_eq!(p.direction, Some(profile::Direction::Ltr));
+    assert_eq!(doc.ink, read(example()).unwrap().ink);
+}

@@ -5,6 +5,9 @@ with at least one physical trace. The profile describes the whole sample.
 Keep the original XML. A recognition update changes only the profile annotation,
 leaving traces, groups, channel data, brushes and other annotations intact.
 [ADR 0006](../adr/0006-inkml-profile-v1.md) records the decision.
+[ADR 0040](../adr/0040-writing-direction-annotation.md) adds the optional
+`direction` annotation and the script subtag advice to v1. The JSON object
+and its version do not change.
 
 ## Example
 
@@ -19,6 +22,7 @@ reading has no alignment.
   <annotation type="hand">example</annotation>
   <annotation type="seed">7</annotation>
   <annotation type="language">fr</annotation>
+  <annotation type="direction">ltr</annotation>
   <annotation type="inkcommons-profile" encoding="application/json">
     {
       "version": 1,
@@ -61,10 +65,33 @@ Other types and foreign namespaces are outside the profile.
 | `source` | Optional provenance, such as a generator or dataset identifier and revision. |
 | `hand` | Optional synthetic hand preset or consented pseudonymous writer key. Avoid personal identifiers. |
 | `seed` | Optional unsigned 64-bit generation seed in ASCII decimal, no sign, spaces or leading zeros except `0`. Preserve as text or BigInt in JavaScript. |
-| `language` | Optional well-formed BCP 47 sample language. Use `und` for explicitly undetermined. Decoding language belongs to the result and can differ. |
+| `language` | Optional well-formed BCP 47 sample language. Use `und` for explicitly undetermined. Decoding language belongs to the result and can differ. Include a script subtag when the script is not implied by the language, or when the sample shows one of several scripts of that language: `zh-Hant-TW`, `ja-Hira`, `ko-Hang`. |
+| `direction` | Optional writing direction of the sample, exactly one of the four tokens below. Absence means unspecified, never `ltr`. |
 | `inkcommons-profile` | Required once, with `encoding="application/json"` and the JSON object below as character data. |
 
-Use plain XML 1.0 character data for the first five values. Preserve whitespace
+The `direction` value is one of these tokens, with no surrounding whitespace
+and in lower case ([ADR 0040](../adr/0040-writing-direction-annotation.md)).
+Any other value, or a second document-level `direction`, makes the profile
+invalid.
+
+| Token | Layout |
+| --- | --- |
+| `ltr` | Horizontal lines, left to right, lines top to bottom. |
+| `rtl` | Horizontal lines, right to left, lines top to bottom. |
+| `vertical-rl` | Upright cells top to bottom, columns right to left. |
+| `vertical-lr` | Cells top to bottom, columns left to right (traditional Mongolian). |
+
+`ltr` and `rtl` follow the HTML `dir` attribute; the vertical names follow
+CSS `writing-mode`. Mixed-direction text keeps its base direction (`rtl` for
+Persian with embedded digits). The direction describes the ink only: `truth`,
+its spans and the recognition result stay in logical order, and stroke
+ordinals do not change. A reader that ignores `direction` reads the same ink
+and the same other annotations. Han characters and kana can be written in
+either orientation, so record the direction rather than infer it from the
+language. A `direction` inside a `traceGroup` remains a nested annotation,
+outside profile v1.
+
+Use plain XML 1.0 character data for the first six values. Preserve whitespace
 and Unicode scalar sequences after XML decoding. Escape `&` and `<`, avoid
 literal `]]>`, and encode an intentional carriage return as `&#13;` to survive
 XML line-end normalisation. Encode JSON first, then escape it for XML.
@@ -188,11 +215,14 @@ on the original XML. The latter creates or updates the profile and checks
 source bounds. The caller handles revision invalidation. Generic `read` exposes
 the ink independently. Generic `write` generates new samples with rounded
 values and zero defaults for missing time and force, so never use it to save
-an imported document.
+an imported document. `Profile::direction` holds the `direction` annotation as
+`profile::Direction`; `inkrec batch` writes extra tables by direction when
+samples carry it ([evaluation](../evaluation.md#scoring-files)).
 
 The Rust reader supports explicit numeric samples with X/Y, optional T/F and
 extra numeric channels, nested groups, inline formats and earlier local
 format/context definitions used by the editor. It rejects difference and
 wildcard encodings and intermittent channels. Full InkML validation is outside
-its scope. See the [Julia types](../../ml/src/inkml.jl) and the
+its scope. See the [Julia types](../../ml/src/inkml.jl) (`INKML_DIRECTIONS`; `read_inkml`
+returns `direction`, `nothing` when absent) and the
 [synthetic fixtures](../../eval/fixtures/) for training data without predictions.
