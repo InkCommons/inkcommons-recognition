@@ -76,10 +76,12 @@ parametric_share = 0.5
 t_joined_share = 0.5
 
 [init]
-# From the M8.17b b1 context checkpoints, seeds 7, 8 and 9 (seed 8 is
-# m8.17b-math-preview). The pair models of m8.17b are reused unchanged
-# (SHA-256 recorded per seed). Seeds are never dropped.
+# Addendum 1: all three seeds start from the public m8.17b-math-preview
+# context weights (SHA-256 7ee3564db9e4b963...); seeds 7, 8 and 9 vary the
+# fine-tuning only. The m8.17b-math-preview pair model is reused
+# unchanged for every seed. Seeds are never dropped.
 seeds = [7, 8, 9]
+init = "m8.17b-math-preview (public), every seed"
 
 [arms]
 # Context models only, 5 epochs, the M8.17b b1 recipe, synthetic data only
@@ -167,3 +169,10 @@ grade_max = "preview"
 # features, train one epoch of t1 seed 8, all under /usr/bin/time; then
 # stop.
 dry_run = "not run"
+
+[addendum1]
+# Addendum 1 (before any training, maintainer decision): [init] above.
+# Only the published seed is used on the synthetic-only build host; the
+# M8.17b checkpoints of seeds 7 and 9 are not published, so the three
+# seeds now start from the same weights and differ by their fine-tuning
+# seed only. No other rule changes.
