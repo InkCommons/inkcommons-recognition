@@ -143,6 +143,28 @@ synthetic grammar writes one (the held-out formula filter
 data (`valid`); it is never analysed from the page, and `inkinbox analyse`
 needs `--read-test-once` for its one reading.
 
+**Required step before adding or changing a test or dev list.** The held-out
+filter seals every filed sample whose text or prompt equals a test or dev
+prompt of any list, after the comparison key (NFC, whitespace runs
+collapsed): the training route of that sample is left out. The tests cannot
+see the private registry, so the maintainer checks it before the list is
+merged. Build `inkinbox` from the branch and compare, with the live
+configuration, its training routes with those of the deployed build:
+
+```sh
+cargo build --locked -p inkcommons-inbox --bin inkinbox
+target/debug/inkinbox registry list --route train | sort > /tmp/train-branch
+~/inkcommons-ingest/rec/target/release/inkinbox registry list --route train \
+  | sort > /tmp/train-deployed
+diff /tmp/train-deployed /tmp/train-branch
+```
+
+The two lists must be equal, and the branch build must not print
+"training route(s) left out" for any new sample. Otherwise replace the new
+prompts whose text equals a filed sample's text, in the same category and
+part, and check again. Delete both files afterwards: they name private
+captures.
+
 **The Evaluate page's list, never test or dev.**
 [`math-eval-v1.toml`](../../data/prompts/math-eval-v1.toml) (CC0) holds 40
 short school and college formulas, `e01` to `e40`, for the **Math formulas**

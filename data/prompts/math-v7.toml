@@ -1528,7 +1528,7 @@ category = "relations"
 step = 5
 vocabulary = "v1"
 topic = "equation"
-latex = "a < b"
+latex = "p > q"
 
 [[prompt]]
 id = "i167"
