@@ -1,0 +1,80 @@
+# M8.18b (proposal): the letter t in maths rows, with the real training share.
+#
+# Status: PROPOSED, not accepted. Nothing in this file has started. The
+# maintainer has decided [init] below.
+#
+# Context (eval/reports/m8.18-t-forms.md): in M8.18, the t1 supplement
+# raised joined-bar t kept on the probe's test hand to about 1.00 for
+# every seed (control: 0.38 to 0.53), but no seed passed the real dev S
+# guard.
+# The same fine-tuning without t1 (t0) failed that guard too. t0 differs
+# from the M8.17b b1 recipe only by having no real training share, so the
+# drop comes from fine-tuning on synthetic data only, not from the joined t.
+# M8.18b repeats M8.18 with the M8.17b real training share, used exactly
+# as in M8.17b.
+#
+# Everything not set below is as in eval/thresholds/m8.18-t-forms.toml
+# (amendment 1 and addendum 1, at b68761b): [hypothesis], [probe],
+# [synthetic], [guards], [selection], [acceptance], [s_validation_hand]
+# and [test]. In particular: same primary measure, same guards and
+# limits, no real test list, so a candidate is at most a preview.
+
+[hypothesis]
+# H1 as in M8.18. H2: with the M8.17b real share, t0 and t1 keep real
+# dev S within 0.01 of control.
+primary_measure = "as m8.18-t-forms.toml"
+decision = "as m8.18-t-forms.toml"
+
+[real]
+# The M8.17b real training share, unchanged: the same train-role
+# features, the same manifest and the same mixing share for both arms.
+# Training role only. It is staged on the training host for the run and
+# deleted after, and its dev and test halves are never staged. No raw ink
+# is staged, only features.
+mix_manifest_sha256_prefix = "799666ef"
+real_share = 0.05
+
+[init]
+# [init]: per-seed M8.17b b1 checkpoints, by maintainer decision.
+# Each seed starts from its own M8.17b b1 checkpoint, the control of the
+# same seed: context e3960930 (seed 7), 7ee3564d (seed 8, the public
+# m8.17b-math-preview) and 6973da41 (seed 9). Each seed keeps its own
+# M8.17 z0 pair model, as its control: 9bee0263, 31b73ab5 and 49050e99.
+# This replaces addendum 1 of M8.18, which was needed only because the
+# synthetic-only host could not hold the seed 7 and 9 checkpoints.
+# Seeds are never dropped.
+seeds = [7, 8, 9]
+init = "M8.17b b1 of the same seed"
+pairs = "M8.17 z0 of the same seed"
+
+[arms]
+# Context models only, 5 epochs, the M8.17b b1 recipe with its real share.
+#   control  M8.17b b1 seeds 7, 8, 9, not retrained.
+#   t0       context on z0, --extra-train z1 and xc, --mix real 0.05:
+#            the b1 recipe, 5 more epochs (the epochs control).
+#   t1       context on z0, --extra-train z1, xc and t1, --mix real 0.05.
+# t1 against t0 isolates the supplement; t1 against control gives the
+# shipped change. Both arms and the control now differ only by data and
+# epochs.
+t0 = { features = ["z0"], extra_train = ["z1", "xc"], pairs = "m8.17 z0", private_training_share = 0.05 }
+t1 = { features = ["z0"], extra_train = ["z1", "xc", "t1"], pairs = "m8.17 z0", private_training_share = 0.05 }
+
+[environment]
+# The Julia environment of M8.17b (Manifest SHA-256 6f330337eca65a45),
+# reused when the training host still has it, so that the comparison with
+# control does not also change package versions. Otherwise the resolved
+# Manifest is recorded and the report says so, as in M8.18.
+julia_manifest = "M8.17b (6f330337eca65a45) if available"
+
+[compute]
+# Synthetic features: z0, z1 and xc as in M8.17b (byte-identical at the
+# engine pin, checked in M8.18), and t1, generated on the maintainer's
+# workstation (nice 19, one process). Training: the maintainer's laptop,
+# at most 4 threads (1 Julia thread, 3 BLAS threads), nice 19 and
+# background priority, at most 6 GB, one job at a time, files only under
+# its M8.18b work directory, no system installs. Estimates, from M8.17b
+# (12 models in about 35 minutes) and M8.18 (t1 adds 42 % of rows to the
+# extra set): 6 context models, about 30 minutes; peak about 2 GB.
+# Readings: the maintainer's workstation, as in M8.18. A dry run on the
+# laptop measures them before training.
+dry_run = "not run"
