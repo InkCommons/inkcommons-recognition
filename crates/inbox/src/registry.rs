@@ -308,8 +308,8 @@ pub fn sealed(s: &crate::capture::Sample) -> Option<&'static str> {
 }
 
 /// Whether a capture's samples carry their prompt's split: multi-line
-/// captures and maths lists 4 to 6 (`math-v4`, `math-v5`: dev and test prompts in one list;
-/// `math-v6`: test prompts only).
+/// captures and maths lists 4 to 7 (`math-v4`, `math-v5`: dev and test prompts in one list;
+/// `math-v6`: test prompts only; `math-v7`: dev prompts only).
 fn per_sample(c: &crate::capture::Capture) -> bool {
     c.kind == Kind::Multiline || c.samples.iter().any(|s| s.split.is_some())
 }
@@ -329,6 +329,13 @@ fn sample_split(s: &crate::capture::Sample) -> Option<&'static str> {
 /// the training agent's final report, never analysed from the page.
 pub fn test_list(c: &crate::capture::Capture) -> bool {
     reserved(c) == Some("test")
+}
+
+/// A capture of the M8.18d dev list (`math-v7`): dev data, read once only,
+/// after training, by the training agent's M8.18d selection; never analysed
+/// from the page, so that no reading of it guides the training.
+pub fn read_once_dev(c: &crate::capture::Capture) -> bool {
+    c.kind == Kind::Math && c.list == "math-v7"
 }
 
 /// A capture of the maths diagnostic list (`math-v5`): its dev samples are

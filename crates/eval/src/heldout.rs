@@ -50,14 +50,15 @@ pub fn texts() -> &'static BTreeMap<String, String> {
 }
 
 /// Name of the formula filter, recorded in synthetic maths manifests: every
-/// grammar leaves out the formulas of [`math_formulas`]. Version 2 adds maths
-/// list 6 (M8.17); version 1 covered lists 1 to 5.
-pub const FORMULA_FILTER: &str = "inkcommons-held-out-formulas-2";
+/// grammar leaves out the formulas of [`math_formulas`]. Version 3 adds maths
+/// list 7 (M8.18d); version 2 added list 6 (M8.17); version 1 covered lists
+/// 1 to 5.
+pub const FORMULA_FILTER: &str = "inkcommons-held-out-formulas-3";
 
 /// Canonical LaTeX token sequences (space-separated tokens, as
 /// `inkcommons_math::latex::canonical` writes them) that no synthetic maths
 /// line may be: every prompt of every maths list of
-/// [`math_prompts::LISTS`] (dev and test halves of lists 1 to 6, and the
+/// [`math_prompts::LISTS`] (dev and test halves of lists 1 to 7, and the
 /// Evaluate page's list), and every held-out line and multi-line text that
 /// reads as LaTeX. Compared after [`key`].
 pub fn math_formulas() -> &'static BTreeSet<String> {

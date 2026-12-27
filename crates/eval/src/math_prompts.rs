@@ -37,6 +37,12 @@ pub const LIST_V5: &str = include_str!("../../../data/prompts/math-v5.toml");
 /// Every prompt is a test prompt, read once; tagged as in version 5.
 pub const LIST_V6: &str = include_str!("../../../data/prompts/math-v6.toml");
 
+/// List version 7, the M8.18d real dev list: 300 general formulas in
+/// vocabulary v1, written in six parts of 50 (`i001` to `i050`, …). None of
+/// them is in versions 1 to 6 or the Evaluate list. Every prompt is a dev
+/// prompt, read once after training; tagged as in version 5.
+pub const LIST_V7: &str = include_str!("../../../data/prompts/math-v7.toml");
+
 /// The Evaluate page's list, version 1: formulas writers see while testing
 /// the maths reader, so never a test or dev list. None of them is in lists 1
 /// to 3.
@@ -58,6 +64,7 @@ pub fn source(version: u32) -> Option<&'static str> {
         4 => Some(LIST_V4),
         5 => Some(LIST_V5),
         6 => Some(LIST_V6),
+        7 => Some(LIST_V7),
         _ => None,
     }
 }
@@ -70,7 +77,8 @@ pub fn source(version: u32) -> Option<&'static str> {
 /// prompt ([`Prompt::split`]); its value here, `test`, is the split of a
 /// capture with any test prompt, as for multi-line captures. Versions 5 and
 /// 6 are split per prompt in the same way (every prompt of version 6 is
-/// `test`).
+/// `test`); so is version 7, whose prompts are all `dev`: its captures go
+/// to `valid`.
 pub fn split(version: u32) -> Option<&'static str> {
     match version {
         1 => Some("test"),
@@ -79,6 +87,7 @@ pub fn split(version: u32) -> Option<&'static str> {
         4 => Some("test"),
         5 => Some("test"),
         6 => Some("test"),
+        7 => Some("valid"),
         _ => None,
     }
 }
@@ -127,23 +136,24 @@ const CC0: &str = "CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/)"
 
 /// The maths vocabulary a list version was written for. Its formulas are
 /// normalised under that version (ADR 0039): the capture lists math-v1 to
-/// math-v4, the M8.17 test list math-v6 and the Evaluate page's list are
-/// vocabulary v1; list 5 is v2.
+/// math-v4, the M8.17 test list math-v6, the M8.18d dev list math-v7 and the
+/// Evaluate page's list are vocabulary v1; list 5 is v2.
 pub fn vocabulary_in(list: &str, version: u32) -> Version {
     match (list, version) {
-        (LIST_ID, 1..=4 | 6) | (EVAL_LIST_ID, 1) => Version::V1,
+        (LIST_ID, 1..=4 | 6 | 7) | (EVAL_LIST_ID, 1) => Version::V1,
         _ => Version::V2,
     }
 }
 
 /// Every list of this repository, as `(identifier, version)`.
-pub const LISTS: [(&str, u32); 7] = [
+pub const LISTS: [(&str, u32); 8] = [
     (LIST_ID, 1),
     (LIST_ID, 2),
     (LIST_ID, 3),
     (LIST_ID, 4),
     (LIST_ID, 5),
     (LIST_ID, 6),
+    (LIST_ID, 7),
     (EVAL_LIST_ID, 1),
 ];
 
@@ -177,13 +187,14 @@ fn prefix(version: u32) -> Option<char> {
         4 => Some('u'),
         5 => Some('g'),
         6 => Some('h'),
+        7 => Some('i'),
         _ => None,
     }
 }
 
 /// The list version of a prompt identifier, from its prefix.
 pub fn version_of(id: &str) -> Option<u32> {
-    (1..=6).find(|&v| prefix(v).is_some_and(|c| id.starts_with(c)))
+    (1..=7).find(|&v| prefix(v).is_some_and(|c| id.starts_with(c)))
 }
 
 /// Identifier of the list in capture manifests.
@@ -503,9 +514,9 @@ mod tests {
                 "{list} {version}"
             );
             // Their canonical forms are the same under v2: none has a prime
-            // superscript, the only canonical change of v2. List 6 has one
-            // (g'(x)) and is read with v1 readers only.
-            if (list, version) == (LIST_ID, 6) {
+            // superscript, the only canonical change of v2. Lists 6 and 7
+            // have some (g'(x), f'(x)) and are read with v1 readers only.
+            if matches!((list, version), (LIST_ID, 6 | 7)) {
                 continue;
             }
             for p in list_in(list, version).unwrap().prompts {
@@ -542,7 +553,8 @@ mod tests {
                 split(4),
                 split(5),
                 split(6),
-                split(7)
+                split(7),
+                split(8)
             ),
             (
                 Some("test"),
@@ -551,6 +563,7 @@ mod tests {
                 Some("test"),
                 Some("test"),
                 Some("test"),
+                Some("valid"),
                 None
             )
         );
@@ -729,6 +742,104 @@ mod tests {
         assert_eq!(version_of("h01"), Some(6));
         let module = site_module(LIST_V6, "abc").unwrap();
         assert!(module.contains(r#""split":"test""#) && !module.contains(r#""split":"dev""#));
+    }
+
+    #[test]
+    fn list_seven_is_the_m8_18d_dev_list_in_six_balanced_parts() {
+        let seven = parse(LIST_V7).unwrap_or_else(|e| panic!("{}", e.join("\n")));
+        assert_eq!((seven.list, seven.version), (LIST_ID, 7));
+        assert_eq!(seven.prompts.len(), 300);
+        assert_eq!(vocabulary_in(LIST_ID, 7), Version::V1);
+        assert_eq!(split(7), Some("valid"));
+        // The categories of the M8.18d pre-registration, each a multiple of
+        // six, so that every part of 50 holds a sixth of each.
+        let shares = [
+            ("lookalikes", 48),
+            ("exponents", 36),
+            ("relations", 36),
+            ("functions", 48),
+            ("physics", 30),
+            ("fractions-roots", 48),
+            ("big-operators", 42),
+            ("control", 12),
+        ];
+        for (i, p) in seven.prompts.iter().enumerate() {
+            assert_eq!(p.id, format!("i{:03}", i + 1));
+            assert_eq!(p.split, "valid", "{}", p.id);
+            let d = p.diagnostic.clone().expect("tagged");
+            assert_eq!(d.vocabulary, "v1", "{}", p.id);
+            assert!(d.step <= 6, "{}", p.id);
+        }
+        for part in seven.prompts.chunks(50) {
+            for (category, n) in shares {
+                let k = part
+                    .iter()
+                    .filter(|p| p.diagnostic.as_ref().unwrap().category == category)
+                    .count();
+                assert_eq!(k * 6, n, "{category} in part from {}", part[0].id);
+            }
+            // Step 5 first, then step 6, within each part.
+            let steps: Vec<u8> = part
+                .iter()
+                .map(|p| p.diagnostic.as_ref().unwrap().step)
+                .collect();
+            assert!(steps.windows(2).all(|w| w[0] <= w[1]), "{}", part[0].id);
+        }
+        // French school writing, one form per symbol: the slanted relations
+        // only (never \leq or \geq), +\infty or -\infty (never a bare
+        // \infty), × and never ·, e^{…} and never \exp, and one-letter units
+        // written upright after a thin space (`\,\mathrm{s}`), never `~`.
+        for p in &seven.prompts {
+            let l = p.latex.as_str();
+            assert!(!l.contains(r"\leq ") && !l.contains(r"\geq "), "{}", p.id);
+            assert!(
+                !l.contains(r"\cdot") && !l.contains(r"\exp") && !l.contains('~'),
+                "{}",
+                p.id
+            );
+            assert_eq!(
+                l.matches(r"\infty").count(),
+                l.matches(r"+\infty").count() + l.matches(r"-\infty").count(),
+                "{}",
+                p.id
+            );
+            for (i, _) in l.match_indices(r"\mathrm{") {
+                let unit = &l[i + 8..];
+                assert!(
+                    unit.chars().nth(1) == Some('}'),
+                    "{}: one-letter unit",
+                    p.id
+                );
+                assert!(
+                    l[..i].ends_with(r"\,") || l[..i].ends_with('/'),
+                    "{}: thin space before a unit",
+                    p.id
+                );
+            }
+        }
+        // No formula of list 7 is in any other list of this repository,
+        // under either vocabulary's canonical form.
+        let mut repeats = Vec::new();
+        for (list, version) in LISTS.into_iter().filter(|&l| l != (LIST_ID, 7)) {
+            let other = list_in(list, version).unwrap();
+            for p in &seven.prompts {
+                let v2 = latex::normalize(&p.latex).unwrap();
+                if let Some(q) = other.prompts.iter().find(|q| {
+                    q.canonical == p.canonical
+                        || q.canonical == v2
+                        || latex::normalize(&q.latex).ok().as_deref() == Some(v2.as_str())
+                }) {
+                    repeats.push(format!("{} = {}", p.id, q.id));
+                }
+            }
+        }
+        assert!(repeats.is_empty(), "repeated formulas: {repeats:?}");
+        assert_eq!(licence_in(LIST_ID, 7), Some(CC0));
+        assert_eq!(name_in(LIST_ID, 7).as_deref(), Some("math-v7"));
+        assert_eq!(list_of("i123"), Some((LIST_ID, 7)));
+        assert_eq!(version_of("i001"), Some(7));
+        let module = site_module(LIST_V7, "abc").unwrap();
+        assert!(module.contains(r#""split":"dev""#) && !module.contains(r#""split":"test""#));
     }
 
     #[test]
