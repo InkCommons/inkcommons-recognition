@@ -1,0 +1,41 @@
+<ink xmlns="http://www.w3.org/2003/InkML">
+  <annotation type="truth">hi سلام ようこそ</annotation>
+  <annotation type="source">synthetic example</annotation>
+  <annotation type="language">und</annotation>
+  <annotation type="direction">ltr</annotation>
+  <annotation type="inkcommons-profile" encoding="application/json">
+    {
+      "version": 2,
+      "traceIds": [],
+      "truthSpans": [
+        {"kind":"word","chars":{"start":0,"end":2},
+         "ink":[{"stroke":0,"start":0,"end":2},{"stroke":1,"start":0,"end":2}]},
+        {"kind":"word","chars":{"start":3,"end":7},
+         "ink":[{"stroke":2,"start":0,"end":2},{"stroke":3,"start":0,"end":2}]}
+      ],
+      "recognition": null
+    }
+  </annotation>
+  <traceGroup xml:id="hi">
+    <trace>0 0, 0 2</trace>
+    <trace>1 1, 1 2</trace>
+  </traceGroup>
+  <traceGroup xml:id="salam">
+    <annotation type="truth">سلام</annotation>
+    <annotation type="language">fa</annotation>
+    <annotation type="direction">rtl</annotation>
+    <trace>9 2, 6 2</trace>
+    <trace>5 2, 4 1</trace>
+  </traceGroup>
+  <traceGroup xml:id="welcome">
+    <annotation type="truth">ようこそ</annotation>
+    <annotation type="language">ja-Hira</annotation>
+    <annotation type="direction">vertical-rl</annotation>
+    <annotation type="source">synthetic example, second hand</annotation>
+    <traceGroup xml:id="ko">
+      <annotation type="truth">こ</annotation>
+      <trace>12 4, 13 4</trace>
+    </traceGroup>
+    <trace>12 6, 13 7</trace>
+  </traceGroup>
+</ink>

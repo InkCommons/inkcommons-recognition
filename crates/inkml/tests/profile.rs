@@ -148,7 +148,8 @@ fn preserve_exact_text_and_maximum_seed() {
 #[test]
 fn reject_invalid_or_stale_profiles_without_overwriting_them() {
     for (from, to) in [
-        (r#""version": 1"#, r#""version": 2"#),
+        (r#""version": 1"#, r#""version": 3"#),
+        (r#""version": 1"#, r#""version": 0"#),
         (r#""version": 1, "partial""#, r#""version": 2, "partial""#),
         ("application/json", "unknown"),
         (

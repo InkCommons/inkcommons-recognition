@@ -1,0 +1,34 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/InkCommons/inkcommons-recognition/main/schema/inkml-profile.v2.json",
+  "title": "InkCommons InkML profile v2",
+  "description": "JSON text of the top-level inkcommons-profile annotation of profile v2 (ADR 0040). The object is the v1 object with version 2. Version 2 means that truth, language, direction and source annotations inside a traceGroup describe that group only; they are XML beside this object, not keys of it. See docs/spec/inkml-profile.md for the accompanying InkML annotations and source checks. $defs/direction lists the tokens of the plain direction annotation, at document or group level.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "traceIds", "truthSpans", "recognition"],
+  "properties": {
+    "version": { "const": 2 },
+    "traceIds": {
+      "description": "Empty or one entry per physical trace in document order. Null means no xml:id.",
+      "type": "array",
+      "items": { "type": ["string", "null"], "minLength": 1 }
+    },
+    "truthSpans": {
+      "description": "Ranges in the exact text of the truth annotation.",
+      "type": "array",
+      "items": { "$ref": "recognition-result.v1.json#/$defs/span" }
+    },
+    "recognition": {
+      "oneOf": [
+        { "type": "null" },
+        { "$ref": "recognition-result.v1.json" }
+      ]
+    }
+  },
+  "$defs": {
+    "direction": {
+      "description": "Text of an optional direction annotation (ADR 0040), at document level or inside a traceGroup. Absence means unspecified at document level, never ltr, and inherited in a group.",
+      "enum": ["ltr", "rtl", "vertical-rl", "vertical-lr"]
+    }
+  }
+}

@@ -67,19 +67,31 @@ typedef struct {
     size_t len;
 } InkText;
 
+/* A profile v2 group with its own annotations (docs/spec/inkml-profile.md).
+ * Absent values have NULL bytes; an empty truth has non-NULL bytes. */
+typedef struct {
+    uint32_t first_stroke, end_stroke; /* zero-based, half-open, never empty */
+    InkText id, truth, language, direction, source;
+} InkGroup;
+
 typedef struct {
     const float (*xy)[2];
     size_t point_count;
     const uint32_t *offsets;
     size_t offset_count;
     InkText truth, hand, language, direction;
+    uint32_t version; /* profile version, 1 or 2 */
+    const InkGroup *groups; /* document order, inner after outer; NULL if none */
+    size_t group_count; /* 0 in v1 */
     void *owner;
 } InkSample;
 
 /* Borrow len immutable UTF-8 bytes for the call. Supply separate writable out.
- * Read a labelled v1 profile. Offsets and points match inkcommons_preprocess.
+ * Read a labelled v1 or v2 profile. Offsets and points match inkcommons_preprocess.
  * Strings are UTF-8 without terminators. Missing hand, language and direction
  * have length 0. Direction is ltr, rtl, vertical-rl or vertical-lr (ADR 0040).
+ * Truth, language and direction are document values. A v2 group value of
+ * the same type replaces them for its strokes, the innermost group first.
  * A valid out is cleared on error. Release all buffers together after reading. */
 int32_t inkcommons_read_inkml(const uint8_t *xml, size_t len, InkSample *out);
 

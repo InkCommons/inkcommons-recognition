@@ -4,7 +4,7 @@
 | --- | --- | --- |
 | [Recognition result contract v1](recognition-result.md) | M0.4 | proposed |
 | [Recognition result contract v2](recognition-result-v2.md) | M7.2 | proposed |
-| [InkML annotation profile v1](inkml-profile.md) | M0.5, ADR 0040 | proposed |
+| [InkML annotation profile v1 and v2](inkml-profile.md) | M0.5, ADR 0040 | proposed |
 | [Maths result v1](math-result.md) | M8.2 | accepted |
 | [BiLSTM-CTC model format v1](model-format.md) | M3.1, M3.2 | proposed |
 

@@ -1,0 +1,5 @@
+<ink xmlns="http://www.w3.org/2003/InkML">
+  <annotation type="truth">.</annotation>
+  <annotation type="inkcommons-profile" encoding="application/json">{"version":2,"traceIds":[],"truthSpans":[],"recognition":null}</annotation>
+  <trace>0 0</trace>
+</ink>

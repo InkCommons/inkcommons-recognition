@@ -333,6 +333,9 @@ pub fn run(weights: &Path, corpus: &Path, split: &str, out: &Path, flags: &[&str
             {
                 return Err(format!("profile/index mismatch for {}", row.path).into());
             }
+            // The effective direction (ADR 0040): of the document, or of the groups
+            // of a v2 profile when they all agree.
+            let direction = annotations.sample_direction(doc.ink.strokes.len());
             let truth = annotations.truth.ok_or("missing truth annotation")?;
             if let Some(kind) = truth_order {
                 let order = kind
@@ -367,14 +370,7 @@ pub fn run(weights: &Path, corpus: &Path, split: &str, out: &Path, flags: &[&str
                 comparison.record(&truth, hyp, alternative);
                 writeln!(adjusted, "{}\t{alternative}", row.id)?;
             }
-            record(
-                row.id,
-                &row.unit,
-                annotations.direction,
-                &truth,
-                hyp,
-                elapsed,
-            )?;
+            record(row.id, &row.unit, direction, &truth, hyp, elapsed)?;
         }
     }
 
@@ -420,9 +416,10 @@ pub fn run(weights: &Path, corpus: &Path, split: &str, out: &Path, flags: &[&str
 }
 
 /// Output tables a sample enters: all samples, its language, its language and
-/// unit and, when the profile has a `direction` annotation (ADR 0040), its
-/// direction under `direction/`. Samples without one stay out of those
-/// tables: absence means unspecified, never `ltr`.
+/// unit and, when all its strokes have the same direction (ADR 0040: the
+/// document `direction`, or a v2 group value), that direction under
+/// `direction/`. Samples without one stay out of those tables: absence means
+/// unspecified, never `ltr`. So do samples whose groups differ.
 fn table_keys(lang: &str, unit: &str, direction: Option<Direction>) -> Vec<String> {
     let mut keys = vec![String::new(), lang.into(), format!("{lang}/{unit}")];
     if let Some(d) = direction {
