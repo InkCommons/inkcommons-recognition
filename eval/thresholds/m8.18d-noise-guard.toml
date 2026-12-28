@@ -1,0 +1,154 @@
+# M8.18d (proposal): the t supplement under a noise-aware real dev guard.
+#
+# Status: PROPOSED, not accepted. Pre-registered: nothing in this file has
+# started. No new dev formula has been written or read, and no model of
+# this milestone has been trained.
+#
+# Context (eval/reports/m8.18c-t-light.md): in M8.18b and M8.18c the t
+# supplement closed the joined-bar t gap on the probe, but real dev S fell
+# by 0.015 and 0.014 against a limit of 0.01, on the 41 formulas of the dev
+# halves of lists 4 and 5. With 41 formulas, the 95 % interval of a paired
+# dev S difference, averaged over three seeds, is about +/- 0.02 to 0.025
+# wide. That is wider than the limit, so the guard can neither show a drop
+# of 0.01 nor rule it out.
+#
+# This milestone does not change M8.18, M8.18b or M8.18c, or their
+# outcomes: those runs stay "no candidate". It sets a new guard, a new dev
+# set and new training seeds before any new run.
+#
+# List 7 (data/prompts/math-v7.toml, #436 and #437) has 300 dev formulas
+# in six parts of 50. Only part 1 is captured, and no further part will be
+# captured for this milestone. The dev set is therefore frozen at part 1,
+# and the guard pools it with the old dev halves (see [dev] and [guards]).
+#
+# Everything not set below is as in eval/thresholds/m8.18c-t-light.toml (at
+# 2f6b9b2) and the files it defers to: [probe], [real], [init], the t1h
+# supplement, the other guards, [selection], [acceptance],
+# [s_validation_hand] and [test]. In particular: per-seed M8.17b b1
+# checkpoints, the M8.17b real training share (799666ef, 0.05), the same
+# primary measure, and no real test list, so a candidate is at most a
+# preview.
+
+[hypothesis]
+# H1 as in M8.18. H4: with the t1h supplement, real dev S on the pooled
+# dev set below does not drop by 0.01 or more with an interval entirely
+# below 0.
+primary_measure = "as m8.18-t-forms.toml"
+decision = "guards (with the noise-aware real dev guard below), then selection as m8.18-t-forms.toml"
+
+[dev]
+# The real dev set of this milestone: maths prompt list version 7, frozen
+# at the parts captured when this file is accepted, which is part 1 only.
+# - List 7: 300 prompts, every one with split dev, in vocabulary v1 (the
+#   reader's vocabulary), in six parts of 50; each part holds a sixth of
+#   every category (part 1: lookalikes 8, exponents 6, relations 6,
+#   functions 8, physics 5, fractions and roots 8, big operators 7,
+#   control 2).
+# - Every formula is checked to be mathematically correct, to differ in
+#   canonical form from every formula of lists 1 to 6 and of the Evaluate
+#   list, and to be absent, in canonical form, from every training corpus
+#   of the control and of the arms (z0, z1, xc, t1h and the formulas of the
+#   M8.17b real training share; compared by symbol sequence and by symbol
+#   multiset) and from the text of the LaTeX prior (M8.11c). The held-out
+#   filter version inkcommons-held-out-formulas-3 keeps the synthetic
+#   grammars from writing them. The existing corpora hold none of them, so
+#   regenerating them under version 3 draws the same pages: the feature
+#   files stay byte-identical, and only the filter name in their manifests
+#   changes. One formula that matched training samples was replaced before
+#   capture (#437).
+# - Part 1 (i001 to i050) is captured: one capture of 50 samples, filed by
+#   inkinbox in the private dev split, never analysed from its page and not
+#   read by any model. It is frozen by the hash of its archive below.
+# - Parts 2 to 6 (i051 to i300) are not captured for this milestone. They
+#   stay reserved: held out from every synthetic grammar (filter version 3)
+#   and unread, for a later milestone that registers its own use of them.
+# - The old dev halves of lists 4 and 5 (41 formulas) join part 1 in the
+#   pooled guard. They were already read and analysed in M8.18b and M8.18c
+#   (control and the earlier arms), so the pooled set is not fresh: it is
+#   clean only for the models of this milestone, which no real dev set has
+#   read. The report says so next to every pooled result.
+# - Nothing reads part 1 before the arms below are trained. It is then
+#   read once by control, t0 and t1h, for this milestone's guards.
+# Size (from the per-formula variance of the M8.18b and M8.18c dev
+# readings, paired over formulas, mean over three seeds): the 95 %
+# half-width is about 0.019 to 0.026 with 41 formulas, about 0.017 to
+# 0.024 with the 50 of part 1, and about 0.013 to 0.017 with the 91 of the
+# pooled set, if the new formulas vary like the old ones. With 91
+# formulas, the pooled guard fails for a true drop of 0.02 with a
+# probability of about 0.75 to 0.85, and for a true drop of exactly 0.01
+# about a quarter to a third of the time. Part 1 alone cannot resolve 0.01
+# and only informs.
+list = "math-v7"
+frozen_parts = [1]
+part1 = { prompts = "i001 to i050", formulas = 50, captures = 1, archive_sha256_prefix = "6188ad352f1154d3" }
+reserved_parts = "2 to 6 (i051 to i300): not captured, held out, unread"
+old_dev_halves = { lists = [4, 5], formulas = 41, status = "already read and analysed in M8.18b and M8.18c" }
+pooled_formulas = 91
+
+[guards]
+# Replaces dev_s_max_drop and dev_within2_max_drop of M8.18 for this
+# milestone only; every other guard is unchanged.
+# Deciding guard: real dev S on the pooled set (list 7 part 1 and the old
+# dev halves of lists 4 and 5, 91 formulas), per arm, mean over the three
+# seeds, against control: a paired bootstrap over formulas (10,000 draws,
+# seed 818, the same formulas for both readings of a pair). The guard fails
+# only when the mean drop reaches the limit AND the whole 95 % interval of
+# the difference lies below 0 (the M2.14 rule). Within 2 is handled the
+# same way.
+pooled_s_max_drop = 0.01
+pooled_within2_max_drop = 0.02   # share of formulas, same rule
+draws = 10000
+seed = 818
+# Informative only, never deciding: the same paired bootstrap on list 7
+# part 1 alone (50 formulas), and the M8.18 rule on the old dev halves
+# alone, both reported next to the pooled result.
+informative = ["list 7 part 1, paired bootstrap", "lists 4 and 5 dev halves, M8.18 rule"]
+
+[arms]
+# The M8.18b t1 and M8.18c t1h checkpoints were already read on the old
+# dev halves and are not judged again. Fresh training seeds, from the same
+# per-seed b1 checkpoints, together with the new dev set, keep the read
+# clean. No model of this milestone has been read on any real dev set
+# before the guard. Reading the old checkpoints on the new list would be
+# clean for the data, but it would choose which models to test after
+# seeing their results.
+#   control  M8.17b b1 seeds 7, 8, 9, not retrained (read on list 7 once).
+#   t0       context on z0, --extra-train z1 and xc, --mix real 0.05.
+#   t1h      context on z0, --extra-train z1, xc and t1h, --mix real 0.05.
+# Training seeds 17, 18 and 19, from the b1 checkpoints of seeds 7, 8 and
+# 9 respectively, each with that seed's M8.17 z0 pair model.
+t0 = { features = ["z0"], extra_train = ["z1", "xc"], pairs = "m8.17 z0", private_training_share = 0.05 }
+t1h = { features = ["z0"], extra_train = ["z1", "xc", "t1h"], pairs = "m8.17 z0", private_training_share = 0.05 }
+training_seeds = { 7 = 17, 8 = 18, 9 = 19 }
+
+[environment]
+# The repository commits no ml/Manifest.toml, so the training host resolves
+# its own; it is recorded and the report says so, as in M8.18 to M8.18c.
+julia_manifest = "resolved and recorded"
+
+[compute]
+# Training: the build host under its standing share, which accepts the
+# real training-role features (threads 8 to 15, nice 19, in the InkCommons
+# resource slice, at most 10 GB, files only under the M8.18d work
+# directory, START and DONE to the host's owner, paused while free memory
+# is under 6 GiB). The synthetic features are regenerated there and
+# checked against M8.17b and M8.18c (feature files byte-identical; the
+# manifests name filter version 3). The real training-role features are staged for
+# the training step only and deleted right after the last unit, and the
+# deletion is verified. No raw ink and no dev or test half is staged
+# there. As M8.18c: 6 context units of about 30 s each, plus Julia
+# instantiate.
+# Readings: synthetic readings on the build host (weights only); real dev
+# readings, lists 4 and 5 and list 7 part 1, on the maintainer's
+# workstation only.
+dry_run = "not run"
+
+[order]
+# 1. List 7 added (#436, #437, held-out filter version 3, tests): done.
+# 2. The maintainer writes list 7: part 1 captured and ingested to the
+# private dev split, unread; parts 2 to 6 not captured. 3. Freeze the dev
+# set at part 1 (the archive hash above), then accept this file, before
+# any training. 4. Train the arms. 5. Read: probe, synthetic guards, the
+# pooled dev set (the guard), with part 1 alone and lists 4 and 5 alone
+# reported. 6. Freeze the selection, then report.
+steps = ["list 7 (done)", "capture part 1 (done)", "freeze at part 1", "accept", "train", "read", "select"]
