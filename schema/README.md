@@ -8,6 +8,8 @@ for semantic checks and source ink bounds.
 `inkcommons-profile` annotation. Resolve its references with the result schema
 above. The [profile specification](../docs/spec/inkml-profile.md) defines the
 surrounding XML, including plain-text metadata, and shows a complete example.
+Its `$defs/direction` lists the four tokens of the plain `direction`
+annotation (ADR 0040), which sits beside the JSON object, not in it.
 
 [Recognition result v2](recognition-result.v2.json) covers standalone ink,
 image and mixed results. See the [v2 specification](../docs/spec/recognition-result-v2.md)

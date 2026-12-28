@@ -108,7 +108,13 @@ with greedy CTC. Supply a new output directory. It writes `refs.tsv` and
 `hyps.tsv` in French then English index order and a `run.json` with input
 hashes. Each language also has its own pair under `fr/` or `en/`, with
 subdirectories for each observed unit (`word/` or `line/`). An abstention
-produces an explicitly empty field. Use the combined output for comparison
+produces an explicitly empty field. Samples whose profile has a `direction`
+annotation ([ADR 0040](adr/0040-writing-direction-annotation.md)) also
+enter `direction/ltr/`, `direction/rtl/`, `direction/vertical-rl/` or
+`direction/vertical-lr/`, and `run.json` then counts them under
+`directions`. Samples without the annotation enter no direction table, since
+absence means unspecified. Score each pair with `inkrec score` to report
+error rates by direction. Use the combined output for comparison
 with Julia and the individual tables for reporting. See the
 [M2.2 report](../eval/reports/m2.2-synthetic-baseline.md).
 

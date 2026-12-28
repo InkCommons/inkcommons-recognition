@@ -2,7 +2,7 @@
 
 - Status: accepted (2026-12-25, maintainer decision)
 - Date: 2026-12-19
-- Implementation: [#378](https://github.com/InkCommons/inkcommons-recognition/issues/378) (not started on main)
+- Implementation: [#378](https://github.com/InkCommons/inkcommons-recognition/issues/378). Points 1, 2 and 4 are in [profile v1](../spec/inkml-profile.md); point 3 (profile v2) is not started.
 
 ## Context
 

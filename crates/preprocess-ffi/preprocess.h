@@ -72,13 +72,14 @@ typedef struct {
     size_t point_count;
     const uint32_t *offsets;
     size_t offset_count;
-    InkText truth, hand, language;
+    InkText truth, hand, language, direction;
     void *owner;
 } InkSample;
 
 /* Borrow len immutable UTF-8 bytes for the call. Supply separate writable out.
  * Read a labelled v1 profile. Offsets and points match inkcommons_preprocess.
- * Strings are UTF-8 without terminators. Missing hand/language have length 0.
+ * Strings are UTF-8 without terminators. Missing hand, language and direction
+ * have length 0. Direction is ltr, rtl, vertical-rl or vertical-lr (ADR 0040).
  * A valid out is cleared on error. Release all buffers together after reading. */
 int32_t inkcommons_read_inkml(const uint8_t *xml, size_t len, InkSample *out);
 

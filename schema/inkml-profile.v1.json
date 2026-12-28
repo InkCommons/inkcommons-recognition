@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://raw.githubusercontent.com/InkCommons/inkcommons-recognition/main/schema/inkml-profile.v1.json",
   "title": "InkCommons InkML profile v1",
-  "description": "JSON text of the top-level inkcommons-profile annotation. See docs/spec/inkml-profile.md for the accompanying InkML annotations and source checks.",
+  "description": "JSON text of the top-level inkcommons-profile annotation. See docs/spec/inkml-profile.md for the accompanying InkML annotations and source checks. $defs/direction lists the tokens of the plain direction annotation, which is XML text beside this object and not one of its keys.",
   "type": "object",
   "additionalProperties": false,
   "required": ["version", "traceIds", "truthSpans", "recognition"],
@@ -23,6 +23,12 @@
         { "type": "null" },
         { "$ref": "recognition-result.v1.json" }
       ]
+    }
+  },
+  "$defs": {
+    "direction": {
+      "description": "Text of the optional top-level direction annotation (ADR 0040). Absence means unspecified, never ltr.",
+      "enum": ["ltr", "rtl", "vertical-rl", "vertical-lr"]
     }
   }
 }

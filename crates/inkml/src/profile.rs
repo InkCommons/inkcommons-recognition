@@ -7,6 +7,46 @@ use serde::{Deserialize, Serialize};
 pub const VERSION: u32 = 1;
 const TYPE: &str = "inkcommons-profile";
 
+/// Writing direction of the whole sample, the text of the optional
+/// document-level `direction` annotation (ADR 0040). Truth and spans stay in
+/// logical order whatever the direction.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum Direction {
+    /// `ltr`: horizontal lines, left to right, lines top to bottom.
+    Ltr,
+    /// `rtl`: horizontal lines, right to left, lines top to bottom.
+    Rtl,
+    /// `vertical-rl`: upright cells top to bottom, columns right to left.
+    VerticalRl,
+    /// `vertical-lr`: cells top to bottom, columns left to right.
+    VerticalLr,
+}
+
+impl Direction {
+    pub const ALL: [Self; 4] = [Self::Ltr, Self::Rtl, Self::VerticalRl, Self::VerticalLr];
+
+    /// The exact annotation token.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Ltr => "ltr",
+            Self::Rtl => "rtl",
+            Self::VerticalRl => "vertical-rl",
+            Self::VerticalLr => "vertical-lr",
+        }
+    }
+
+    /// One of the four exact tokens. No trimming, no case folding.
+    pub fn from_token(token: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|d| d.as_str() == token)
+    }
+}
+
+impl std::fmt::Display for Direction {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
 /// Annotations for the entire ink sample. Stroke ordinals always address
 /// the original document. The writer derives the ID table from that document.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -16,6 +56,8 @@ pub struct Profile {
     pub hand: Option<String>,
     pub seed: Option<u64>,
     pub language: Option<String>,
+    /// `None` means unspecified, never `ltr`.
+    pub direction: Option<Direction>,
     pub truth_spans: Vec<Span>,
     pub recognition: Option<Recognition>,
 }
@@ -113,12 +155,16 @@ fn decode(root: Node<'_, '_>, doc: &Document) -> Result<Profile, Error> {
             Ok(n)
         })
         .transpose()?;
+    let direction = field(doc, "direction")?
+        .map(|s| Direction::from_token(s).ok_or_else(|| invalid("unknown direction token")))
+        .transpose()?;
     let mut profile = Profile {
         truth: field(doc, "truth")?.map(String::from),
         source: field(doc, "source")?.map(String::from),
         hand: field(doc, "hand")?.map(String::from),
         seed,
         language: field(doc, "language")?.map(String::from),
+        direction,
         ..Profile::default()
     };
     if let Some(json) = field(doc, TYPE)? {
@@ -190,6 +236,7 @@ pub fn update(source: &str, edit: impl FnOnce(&mut Profile)) -> Result<String, E
         ("hand", profile.hand),
         ("seed", profile.seed.map(|s| s.to_string())),
         ("language", profile.language),
+        ("direction", profile.direction.map(|d| d.as_str().into())),
         (TYPE, Some(json)),
     ];
 

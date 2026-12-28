@@ -113,10 +113,24 @@ function smoke(dir)
     xml = read(groups["train"][1].path, String)
     doc = read_inkml(xml)
     @test doc.truth == "é" && doc.hand == "a" && doc.language == "fr"
+    @test isnothing(doc.direction)
     @test doc.xy == Float32[0 1 0; 0 1 1]
     @test doc.offsets == [0, 2, 3]
     @test_throws ArgumentError read_inkml("<ink/>")
     @test_throws ArgumentError read_inkml(replace(xml, "truth\"" => "other\""))
+    # ADR 0040: each token reads back, the ink does not change, and a repeated
+    # or unknown document-level direction is refused.
+    language = "<annotation type=\"language\">"
+    directed(tokens...) = replace(xml, language => join(("<annotation type=\"direction\">$t</annotation>" for t in tokens)) * language)
+    for token in InkCommonsML.INKML_DIRECTIONS
+        other = read_inkml(directed(token))
+        @test other.direction == token
+        @test other.xy == doc.xy && other.offsets == doc.offsets && other.truth == doc.truth
+    end
+    @test_throws ArgumentError read_inkml(directed("rtl", "rtl"))
+    @test_throws ArgumentError read_inkml(directed("ltr", "rtl"))
+    @test_throws ArgumentError read_inkml(directed("vertical"))
+    @test_throws ArgumentError read_inkml(directed("RTL"))
 
     chars = ['é', 'a']
     config = FeatureConfig(step = 0.5)

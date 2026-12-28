@@ -2,7 +2,7 @@
 use crate::truth_order::TruthOrder;
 use crate::{images, lm, sha256, CliResult as Result};
 use inkcommons_eval::bowl_comparison::BowlComparison;
-use inkcommons_inkml::profile;
+use inkcommons_inkml::profile::{self, Direction};
 use inkcommons_recognizer::decode::{
     BeamOptions, LanguageModel, Lexicon, OutputType, SymbolLm, NUMERIC_LOG_PROB,
 };
@@ -189,6 +189,7 @@ pub fn run(weights: &Path, corpus: &Path, split: &str, out: &Path, flags: &[&str
     let mut tables = BTreeMap::<String, Tables>::new();
     let mut hashes = BTreeMap::new();
     let mut decoder_languages = BTreeMap::new();
+    let mut directions = BTreeMap::new();
     for &lang in languages {
         // The Dutch view tests the same English system out of domain.
         let decoder_lang = if nluk { "en" } else { lang };
@@ -272,16 +273,24 @@ pub fn run(weights: &Path, corpus: &Path, split: &str, out: &Path, flags: &[&str
         if manifest["counts"][&group] != index.lines().count() || index.is_empty() {
             return Err(format!("incomplete index for {group}").into());
         }
-        let mut record =
-            |id: u64, unit: &str, truth: &str, hyp: &str, elapsed: u128| -> Result<()> {
-                writeln!(timings, "{id}\t{lang}\t{unit}\t{elapsed}")?;
-                for key in [String::new(), lang.into(), format!("{lang}/{unit}")] {
-                    let t = tables.entry(key).or_default();
-                    writeln!(t.refs, "{id}\t{truth}")?;
-                    writeln!(t.hyps, "{id}\t{hyp}")?;
-                }
-                Ok(())
-            };
+        let mut record = |id: u64,
+                          unit: &str,
+                          direction: Option<Direction>,
+                          truth: &str,
+                          hyp: &str,
+                          elapsed: u128|
+         -> Result<()> {
+            writeln!(timings, "{id}\t{lang}\t{unit}\t{elapsed}")?;
+            if let Some(d) = direction {
+                *directions.entry(d.as_str()).or_insert(0usize) += 1;
+            }
+            for key in table_keys(lang, unit, direction) {
+                let t = tables.entry(key).or_default();
+                writeln!(t.refs, "{id}\t{truth}")?;
+                writeln!(t.hyps, "{id}\t{hyp}")?;
+            }
+            Ok(())
+        };
         let model = match &reader {
             Reader::Ink(model) => model,
             Reader::Images(model, images) => {
@@ -300,7 +309,7 @@ pub fn run(weights: &Path, corpus: &Path, split: &str, out: &Path, flags: &[&str
                     let result = model.recognize(&rgb, &image, decoder_lang, beam)?;
                     let elapsed = start.elapsed().as_nanos();
                     let hyp = result.candidates.first().map_or("", |c| c.text.as_str());
-                    record(line.id, "line", &line.text, hyp, elapsed)?;
+                    record(line.id, "line", None, &line.text, hyp, elapsed)?;
                 }
                 continue;
             }
@@ -358,7 +367,14 @@ pub fn run(weights: &Path, corpus: &Path, split: &str, out: &Path, flags: &[&str
                 comparison.record(&truth, hyp, alternative);
                 writeln!(adjusted, "{}\t{alternative}", row.id)?;
             }
-            record(row.id, &row.unit, &truth, hyp, elapsed)?;
+            record(
+                row.id,
+                &row.unit,
+                annotations.direction,
+                &truth,
+                hyp,
+                elapsed,
+            )?;
         }
     }
 
@@ -395,8 +411,24 @@ pub fn run(weights: &Path, corpus: &Path, split: &str, out: &Path, flags: &[&str
         run["open_lexicon_penalty"] = json!(penalty);
         run["open_lexicon_sha256"] = json!(open_resources);
     }
+    // Samples per writing direction (ADR 0040), only when some carry one.
+    if !directions.is_empty() {
+        run["directions"] = json!(directions);
+    }
     fs::write(out.join("run.json"), serde_json::to_vec_pretty(&run)?)?;
     Ok(())
+}
+
+/// Output tables a sample enters: all samples, its language, its language and
+/// unit and, when the profile has a `direction` annotation (ADR 0040), its
+/// direction under `direction/`. Samples without one stay out of those
+/// tables: absence means unspecified, never `ltr`.
+fn table_keys(lang: &str, unit: &str, direction: Option<Direction>) -> Vec<String> {
+    let mut keys = vec![String::new(), lang.into(), format!("{lang}/{unit}")];
+    if let Some(d) = direction {
+        keys.push(format!("direction/{d}"));
+    }
+    keys
 }
 
 /// Languages of a PluColl corpus written by inkcorpus: NLUK v1 (English, and
@@ -429,6 +461,22 @@ mod tests {
 
     fn manifest(protocol: &str) -> Value {
         json!({"sources": [{"id": "plucoll", "protocol": {"id": protocol}}], "config": {"y_axis": "up"}})
+    }
+
+    #[test]
+    fn direction_tables_only_for_annotated_samples() {
+        assert_eq!(table_keys("fr", "word", None), ["", "fr", "fr/word"]);
+        for (direction, key) in Direction::ALL.into_iter().zip([
+            "direction/ltr",
+            "direction/rtl",
+            "direction/vertical-rl",
+            "direction/vertical-lr",
+        ]) {
+            assert_eq!(
+                table_keys("en", "line", Some(direction)),
+                ["", "en", "en/line", key]
+            );
+        }
     }
 
     #[test]
