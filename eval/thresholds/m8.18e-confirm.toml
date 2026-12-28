@@ -1,0 +1,90 @@
+# M8.18e (proposal): a confirmation reading of the M8.18d candidate.
+#
+# Status: PROPOSED, not accepted. Pre-registered: nothing in this file has
+# started. No formula of the dev parts named below has been read.
+#
+# Context (eval/reports/m8.18d-noise-guard.md): t1h seed 18 is the M8.18d
+# candidate, at most a preview. Its real dev guard was decided on a pooled
+# set of 91 formulas, 41 of which had already been read and analysed in
+# M8.18b and M8.18c. Before any publication, this milestone reads the
+# candidate once on new real formulas, against the deployed model, with no
+# training at all.
+#
+# This milestone does not change M8.18d or its outcome.
+
+[hypothesis]
+# H5: on real dev formulas never read by any model, t1h seed 18 does not
+# drop real dev S, against m8.17b-math-preview, by 0.01 or more with an
+# interval entirely below 0.
+primary_measure = "real dev S, paired over formulas"
+
+[models]
+# No training. Both readers use the M8.17 z0 pair model of seed 8
+# (31b73ab5), the M8.11c prior (8ef33c4a) at 0.25 and 5 candidates.
+candidate = { name = "M8.18d t1h seed 18", context_sha256_prefix = "26de47702a24dfd1" }
+control = { name = "m8.17b-math-preview (M8.17b b1 seed 8)", context_sha256_prefix = "7ee3564db9e4b963" }
+training = "none"
+
+[dev]
+# The real dev set of this milestone: list 7 (data/prompts/math-v7.toml)
+# parts 2 to 6 (i051 to i300), frozen at the parts captured when this file
+# is accepted.
+# - Part 1 and the dev halves of lists 4 and 5 are not used: they were
+#   read in M8.18d (and earlier).
+# - Parts 2 to 6 are reserved by M8.18d: held out from every synthetic
+#   grammar (filter version 3) and unread. inkinbox files them in the
+#   private dev split and never analyses them from its page.
+# - Freeze: before any reading, an addendum to this file, reviewed and
+#   merged, lists the frozen parts and the hash of each capture archive.
+#   Parts captured after the freeze are not read for this milestone.
+# - Each frozen part is read once, by the candidate and the control, for
+#   this milestone only.
+# Size (from the per-formula variance of the M8.18d readings, one pair of
+# readers, paired over formulas): the 95 % half-width is about 0.022 with
+# 50 formulas (one part), 0.015 with 100, 0.012 with 150, 0.011 with 200
+# and 0.010 with 250. One part alone cannot resolve 0.01: with 50
+# formulas, a true drop of 0.02 fails the guard less than half the time.
+list = "math-v7"
+eligible_parts = [2, 3, 4, 5, 6]
+min_parts = 2
+frozen_parts = "set by the freeze addendum, before any reading"
+
+[guards]
+# Deciding, on the frozen parts: real dev S of the candidate against the
+# control, a paired bootstrap over formulas (10,000 draws, seed 818, the
+# same formulas for both readings of a pair). The guard fails only when
+# the drop reaches the limit AND the whole 95 % interval of the difference
+# lies below 0 (the M2.14 rule). Within 2 is handled the same way.
+s_max_drop = 0.01
+within2_max_drop = 0.02   # share of formulas, same rule
+draws = 10000
+seed = 818
+# Reported, never deciding: the same comparison per part and per category
+# (aggregates only).
+informative = ["per part", "per category"]
+
+[publication]
+# If both guards hold, t1h seed 18 meets the criterion for a preview
+# publication. Publishing stays a separate maintainer decision, with its
+# own reviewed texts (model card, release notes). If a guard fails, the
+# candidate is not published and m8.17b-math-preview stays. Either way the
+# grade is at most preview: there is no real test list for this line.
+grade_max = "preview"
+criterion = "both guards hold"
+
+[compute]
+# No training. Readings on the maintainer's workstation only, since the
+# dev parts never leave it: 2 readers on at most 250 formulas, one
+# process, nice 19, while free memory is at least 6 GiB and memory
+# pressure is low. The M8.18d dev reading (9 readers, 91 formulas) took
+# 25 s.
+dry_run = "not run"
+
+[order]
+# 1. The maintainer writes parts of list 7 (2 to 6); inkinbox files them,
+# unread. 2. Accept this file. 3. Freeze: the addendum lists the parts
+# captured (at least min_parts) and their archive hashes; reviewed and
+# merged before any reading. 4. Read the frozen parts once, candidate and
+# control. 5. Apply the guards, then report. 6. Publication only on a
+# separate maintainer decision.
+steps = ["capture", "accept", "freeze", "read", "guards", "report"]
