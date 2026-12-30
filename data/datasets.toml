@@ -562,7 +562,12 @@ Training is conditional (maintainer decision, 2026-12-30, recording the go of
 2026-12-19, eval/reports/m8.11d-real.md): only eval-extra sessions, those of the
 Evaluate page list (prompts.list "inkcommons-math-eval-prompts", version 1,
 math-eval-v1), whose contributor record ticks training, may train, and only as a
-small share of the fine-tuning steps (5 % so far, as features of aligned formulas).
+share of the fine-tuning steps mixed with synthetic ink, never alone (as features
+of aligned formulas). Shares used so far: 5 % in the published previews (M8.11d arm
+r05, M8.16, M8.17b) and in M8.12, M8.17 and M8.18b to M8.18d; the M8.11d research
+arms r15 and r30 also tried 15 % and 30 %, and the M8.11e arm n15 15 %
+(eval/thresholds/m8.11d-real.toml, m8.11e.toml), none published. The record of
+the 2026-12-19 go states no ceiling on the share.
 Sessions of the test and dev lists 1 to 7 (prompts.list
 "inkcommons-math-prompts") never train or tune, whatever the contributor ticked, and
 neither does any formula of those lists written elsewhere. A whole converted corpus
