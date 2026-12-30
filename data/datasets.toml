@@ -276,6 +276,41 @@ generated corpora and models. Prompt sources are the MIT lists of this repositor
 public-domain books registered in data/texts.toml (authors died more than 70 years ago).
 """
 
+[[dataset]]
+id = "inkcommons-synthetic-documents"
+name = "InkCommons synthetic handwritten documents (documents-v1, Hub dataset)"
+url = "https://huggingface.co/datasets/InkCommons/synthetic-documents"
+mode = "both"
+languages = ["fr", "en"]
+status = "approved"
+reviewer = "Sébastien Celles"
+licence = "CC-BY-4.0"
+licence_url = "https://creativecommons.org/licenses/by/4.0/legalcode.en"
+checked = "2026-12-30"
+access = "Hugging Face dataset InkCommons/synthetic-documents (Hub commit caf48b42), or regenerated locally from its manifest with inksynth documents (eval/reports/documents-v1.md)"
+writers = "No human writers: InkCommons Cursive engine hands and population writers drawn from statistics pooled over PluColl training writers"
+samples = "documents-v1: train 3,600 documents (21,197 text lines, 47 dropped by the phase 2 filter), valid 60 (450 lines), test 200 (1,524 lines, frozen benchmark, index SHA-256 f6458ed0...6901)"
+uses = { training = "allowed", evaluation = "allowed", commercial = "allowed" }
+notes = """
+Published by the InkCommons project on 2026-12-25 with the maintainer's go (#388,
+ADR 0054); entry added 2026-12-30. inkcommons-synthetic covers the MIT engine and
+locally generated corpora, not this CC BY 4.0 release. Every stroke is synthetic: the
+ink is drawn by the MIT InkCommons Cursive engine, the text lines come from the MIT
+inkcommons-fr and inkcommons-en sources compiled from public-domain books, and no real
+handwriting, capture or held-out prompt text is included. Its training use is synthetic
+ink plus writer styles derived from PluColl (group-pooled statistics of the PluColl
+training writers, no writer's own values; plucoll entry, CC BY 4.0, commercial use
+allowed). Credit "PluColl, L. Schomaker et al., NICI/HP 1994, Zenodo 7894283", link the
+licence and indicate changes, as the dataset card does. Train only on the train split,
+without the lines of dropped-train.txt (ADR 0051 filter). Valid is a secondary
+selection signal. The test split is published as a frozen benchmark, "do not train on
+it": InkCommons training excludes it by its index SHA-256
+(f6458ed0fc8205ac8f37d80c8309627429579111d94f3f3e063a146acf276901) and the held-out text
+filters, and reads it at most once per milestone through
+eval/readings/synthetic-documents.tsv. A new version (documents-v2, ...) needs its own
+entry or a dated note here.
+"""
+
 # Additional online sources for French and English.
 
 [[dataset]]
@@ -284,7 +319,7 @@ name = "IBM_UB_1 (v1)"
 url = "https://www.buffalo.edu/cubs/research/datasets.html"
 mode = "both"
 languages = ["en"]
-status = "candidate"
+status = "rejected"
 licence = "unknown"
 checked = "2026-12-17"
 access = "Request by email to setlur@buffalo.edu, naming the dataset (CUBS dataset page, checked 2026-12-17)"
@@ -292,11 +327,13 @@ writers = "43 online, 41 offline"
 samples = "6,654 online pages and 5,934 offline pages"
 uses = { training = "unknown", evaluation = "unknown", commercial = "unknown" }
 notes = """
+Not pursued (maintainer decision, 2026-12-17; status rejected 2026-12-30): the CUBS page
+offers the data to the research community, which is unlikely to allow commercial use or
+publishing model weights (docs/data-policy.md rule 4). No request sent. It can be reopened
+if Buffalo grants written terms that allow commercial use, including commercial training.
 Cursive InkML with word labels for queries and page labels for summaries. Use the
 current CUBS v1 counts. Check free-form text for personal information. Request written
 dataset terms from Buffalo. The announced open-source licence concerns a recognizer.
-Not pursued for now (maintainer decision, 2026-12-17): the CUBS page offers the data to the research
-community, which is unlikely to allow publishing model weights. No request sent.
 """
 
 [[dataset]]
@@ -305,7 +342,7 @@ name = "IBM_UB_2"
 url = "https://www.buffalo.edu/cubs/research/datasets.html"
 mode = "both"
 languages = ["fr"]
-status = "candidate"
+status = "rejected"
 licence = "unknown"
 checked = "2026-12-17"
 access = "Request by email to setlur@buffalo.edu, naming the dataset (CUBS dataset page, checked 2026-12-17)"
@@ -313,11 +350,13 @@ writers = "200"
 samples = "Booklets of copied lines, page and line counts unspecified"
 uses = { training = "unknown", evaluation = "unknown", commercial = "unknown" }
 notes = """
+Not pursued (maintainer decision, 2026-12-17; status rejected 2026-12-30): the CUBS page
+offers the data to the research community, which is unlikely to allow commercial use or
+publishing model weights (docs/data-policy.md rule 4). No request sent. It can be reopened
+if Buffalo grants written terms that allow commercial use, including commercial training.
 Line-level labels for French sentences, symbols, digits and individual characters.
 Protect paired scans and trajectories together. Ask Buffalo for release size, permitted
 uses and publication rights. The research contact page gives no dataset licence.
-Not pursued for now (maintainer decision, 2026-12-17): the CUBS page offers the data to the research
-community, which is unlikely to allow publishing model weights. No request sent.
 """
 
 [[dataset]]
@@ -514,21 +553,42 @@ licence_url = "https://creativecommons.org/licenses/by/4.0/legalcode.en"
 checked = "2026-12-19"
 access = "Capture ZIPs exported locally from the website's maths capture mode, kept under data/raw/"
 writers = "1 in the first set (the maintainer)"
-samples = "Test: 40 formulas, one per prompt of list v1 (M8.11), and list v3 (M8.11b). Dev: list v2, up to 40 per session. eval-extra: the Evaluate page list math-eval-v1, never test or dev"
-uses = { training = "prohibited", evaluation = "allowed", commercial = "allowed" }
+samples = "One formula per prompt and session. Test: lists 1 (40, M8.11), 3 (40, M8.11b) and 6 (40, M8.17), the 40 test prompts of list 4 (u21-u60) and the 38 of list 5. Dev (valid): list 2 (40), the 20 dev prompts of list 4 (u01-u20), the 21 of list 5 and list 7 (300, M8.18d). eval-extra: the Evaluate page list math-eval-v1 (40), never test or dev"
+uses = { training = "conditional", evaluation = "allowed", commercial = "allowed" }
 notes = """
-Approved by the maintainer on 2026-12-19 for evaluation as a test set, commercial use
-included. Not for training. Publication of the ink needs a separate go.
+Approved by the maintainer on 2026-12-19 for evaluation as test and dev sets, commercial
+use included. Publication of the ink needs a separate go.
+Training is conditional (maintainer decision, 2026-12-30, recording the go of
+2026-12-19, eval/reports/m8.11d-real.md): only eval-extra sessions, those of the
+Evaluate page list (prompts.list "inkcommons-math-eval-prompts", version 1,
+math-eval-v1), whose contributor record ticks training, may train, and only as a
+share of the fine-tuning steps mixed with synthetic ink, never alone (as features
+of aligned formulas). Shares used so far: 5 % in the published previews (M8.11d arm
+r05, M8.16, M8.17b) and in M8.12, M8.17 and M8.18b to M8.18d; the M8.11d research
+arms r15 and r30 also tried 15 % and 30 %, and the M8.11e arm n15 15 %
+(eval/thresholds/m8.11d-real.toml, m8.11e.toml), none published. The record of
+the 2026-12-19 go states no ceiling on the share.
+Sessions of the test and dev lists 1 to 7 (prompts.list
+"inkcommons-math-prompts") never train or tune, whatever the contributor ticked, and
+neither does any formula of those lists written elsewhere. A whole converted corpus
+never passes the corpus-level gate (ml/scripts/corpus.jl): the condition is checked
+per session and per formula. Models trained with this share: the published previews
+M8.11d (one session), M8.16 and M8.17b (two sessions, docs/models/), and research runs
+that reused such a share (M8.11e, M8.12, M8.17, M8.18b to M8.18d, #440), none published.
 Each writer ticks CC BY 4.0, which allows commercial use, and evaluation on export.
 Sessions without both are personal exports and the loader drops them. The writer
 confirms each formula as written ("I wrote this formula as shown"), not each symbol:
 references are layout-only label graphs, scored by layout (symLG), so segmentation
-is not measured. The prompt list in each session manifest decides the split:
-list v1 sessions are the held-out test split, list v2 sessions (data/prompts/math-v2.toml)
-the dev split (valid) for M8.11. List v3 sessions (data/prompts/math-v3.toml) also go to
-the test split, as the M8.11b test, and are read apart with --list 3; list v1 is not read
-again after M8.11. Nothing is ever trained or tuned on the test split.
-Prompts are the MIT list data/prompts/math-v1.toml. Handwriting is personal data
+is not measured. The prompt list in each session manifest decides the split
+(crates/eval/src/math_prompts.rs): list 1 (data/prompts/math-v1.toml) and list 3
+sessions are held-out test sets, read apart with --list; list 1 is not read again after
+M8.11. List 2 sessions are the dev split (valid). Lists 4 and 5 carry a split per
+prompt: dev prompts go to valid, test prompts to test. Every prompt of list 6 is test,
+every prompt of list 7 dev (valid, read once after training). Evaluate page sessions go
+to eval-extra, never used for model selection or testing. Nothing is ever trained or
+tuned on a test or dev split.
+Prompts are the MIT lists data/prompts/math-v1.toml to math-v3.toml and the CC0 lists
+math-v4.toml to math-v7.toml and math-eval-v1.toml. Handwriting is personal data
 (docs/data/contribution-protocol.md): keep inputs and outputs private. Publication
 of the ink needs the maintainer's explicit go. Never include ink captured outside
 this flow, such as earlier private captures.

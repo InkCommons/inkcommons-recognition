@@ -39,7 +39,23 @@ end
     @test_throws ErrorException indexes(mktempdir(), words)
     corpus(ids...) = Dict("converter" => "inkcorpus", "sources" => [Dict("id" => id) for id in ids])
     @test isnothing(require_training_sources(corpus("plucoll")))
-    @test_throws ErrorException require_training_sources(corpus("plucoll", "inkcommons-volunteer-math"))
+    # One refused source (rejected, or prohibited by decision) refuses the corpus.
+    @test_throws ErrorException require_training_sources(corpus("plucoll", "iam-ondb"))
+    @test_throws ErrorException require_training_sources(corpus("plucoll", WORDS_DATASET))
+    # Volunteer maths trains under a per-session condition (eval-extra sessions
+    # with training ticked, decided 2026-12-30): the id passes the register, but
+    # a whole corpus never does.
+    @test isnothing(training_refusal(MATH_DATASET))
+    math = only(filter(e -> e["id"] == MATH_DATASET, TOML.parsefile(REGISTER)["dataset"]))
+    @test math["uses"]["training"] == "conditional"
+    @test occursin("eval-extra", math["notes"]) && occursin("2026-12-30", math["notes"])
+    @test_throws ErrorException require_training_sources(corpus(MATH_DATASET))
+    @test_throws ErrorException require_training_sources(corpus("plucoll", MATH_DATASET))
+    @test_throws ErrorException indexes(mktempdir(), Dict("version" => 1, "converter" => "inkcorpus",
+                                                         "sources" => [Dict("id" => MATH_DATASET)]))
+    # Rejected entries stay refused.
+    @test occursin("rejected", something(training_refusal("ibm-ub-1"), ""))
+    @test occursin("rejected", something(training_refusal("ibm-ub-2"), ""))
     # inksynth manifests list prompt sources, not datasets.
     synth = Dict("version" => 1, "sources" => [Dict("id" => "inkcommons-fr")])
     @test isnothing(require_training_sources(synth))

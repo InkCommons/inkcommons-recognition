@@ -60,6 +60,12 @@ function require_training(id; register = REGISTER)
     return nothing
 end
 
+# Volunteer maths ink trains only under a per-session condition (its register
+# entry): eval-extra sessions whose contributor ticked training, never a test or
+# dev list. A corpus manifest cannot show that, so a whole corpus listing it as
+# a source is refused here even though training_refusal passes the id.
+const MATH_DATASET = "inkcommons-volunteer-math"
+
 # Every registered source of a corpus converted by inkcorpus (its "sources").
 # inksynth corpora list their prompt sources, not datasets; bundled converter
 # fixtures are synthetic.
@@ -68,6 +74,9 @@ function require_training_sources(manifest; register = REGISTER)
     for source in get(manifest, "sources", [])
         get(source, "synthetic", false) === true && startswith(source["id"], "fixture-") && continue
         require_training(source["id"]; register)
+        source["id"] == MATH_DATASET &&
+            error("$MATH_DATASET trains per session only (eval-extra with training ticked, " *
+                  "never test or dev lists): a whole corpus is not a training source")
     end
     return nothing
 end

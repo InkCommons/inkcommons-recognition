@@ -1017,6 +1017,43 @@ fn the_evaluate_maths_list_goes_to_eval_private_only() {
 }
 
 #[test]
+fn no_maths_test_or_dev_list_goes_to_training_even_with_consent() {
+    // inkcommons-volunteer-math trains only from eval-extra sessions
+    // (data/datasets.toml, 2026-12-30): every session of lists 1 to 7,
+    // dev or test, stays barred from training whatever the contributor ticked.
+    for (version, prompts) in [
+        (1, ["m01", "m02", "m03"]),
+        (2, ["d01", "d02", "d03"]),
+        (3, ["t01", "t02", "t03"]),
+        (4, ["u01", "u02", "u21"]),
+        (5, ["g01", "g02", "g04"]),
+        (6, ["h01", "h02", "h03"]),
+        (7, ["i001", "i002", "i003"]),
+    ] {
+        let zip = allow_training(&common::math_list_zip(version, prompts));
+        let (r, ids) = start_filed(&format!("srv-math-v{version}-no-train"), &[zip], |_| {});
+        assert!(!ids[0].is_empty(), "math-v{version}: not filed");
+        let detail = get(&r, &format!("/api/capture?id={}", ids[0])).json();
+        assert_eq!(detail["meta"]["uses"]["training"], true, "math-v{version}");
+        assert_eq!(
+            detail["allowed"]["train"], false,
+            "math-v{version}: {detail}"
+        );
+        assert_eq!(
+            detail["allowed"]["train_reason"], "reserved test or dev prompt list",
+            "math-v{version}"
+        );
+        let train = route_post(&r, &serde_json::json!({"id": ids[0], "route": "train"}));
+        assert_eq!(train.status, 403, "math-v{version}: {}", train.body);
+        assert!(
+            train.body.contains("reserved"),
+            "math-v{version}: {}",
+            train.body
+        );
+    }
+}
+
+#[test]
 fn the_evaluate_maths_list_may_go_to_training_with_consent() {
     // Without the contributor's training consent: refused.
     let (r, ids) = start_filed("srv-route-math-eval-noconsent", &[math_eval_zip()], |_| {});

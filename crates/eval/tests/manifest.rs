@@ -104,6 +104,48 @@ fn the_volunteer_words_collection_is_never_a_training_input() {
 }
 
 #[test]
+fn the_register_records_the_maintainer_decisions_of_2026_12_30() {
+    let register = repository_register();
+    let datasets = check(&register).unwrap().dataset;
+    let entry = |id: &str| datasets.iter().find(|d| d.id == id).unwrap();
+    // Volunteer maths: training only under the per-session condition of its
+    // notes (eval-extra sessions with training ticked), which the inbox and
+    // the Julia corpus gate enforce; the id itself is not refused.
+    let math = entry("inkcommons-volunteer-math");
+    let uses = math.uses.as_ref().unwrap();
+    assert!(matches!(uses.training, Permission::Conditional));
+    assert!(matches!(uses.evaluation, Permission::Allowed));
+    assert!(matches!(uses.commercial, Permission::Allowed));
+    for needle in [
+        "eval-extra",
+        "inkcommons-math-eval-prompts",
+        "2026-12-19",
+        "2026-12-30",
+    ] {
+        assert!(
+            math.notes.contains(needle),
+            "volunteer-math notes lack {needle}"
+        );
+    }
+    assert_eq!(
+        training_refusal(&register, "inkcommons-volunteer-math"),
+        None
+    );
+    // IBM_UB_1 and IBM_UB_2 are not pursued: rejected, so never training.
+    for id in ["ibm-ub-1", "ibm-ub-2"] {
+        assert_eq!(entry(id).status, "rejected", "{id}");
+        assert!(entry(id).notes.contains("2026-12-17"), "{id}");
+        let refusal = training_refusal(&register, id).unwrap();
+        assert!(refusal.contains("rejected"), "{refusal}");
+    }
+    // The published synthetic documents corpus has its own CC BY 4.0 entry.
+    let documents = entry("inkcommons-synthetic-documents");
+    assert_eq!(documents.status, "approved");
+    assert_eq!(documents.licence, "CC-BY-4.0");
+    assert!(documents.notes.contains("PluColl") && documents.notes.contains("do not train on"));
+}
+
+#[test]
 fn training_refusal_follows_the_entry() {
     let reviewed = CANDIDATE
         .replace("candidate", "reviewing")
