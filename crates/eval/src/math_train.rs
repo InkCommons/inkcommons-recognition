@@ -86,16 +86,38 @@ pub fn dataset_sources(m: &Value, split: &str) -> Value {
     }
 }
 
+/// Whether the index row `row` of the maths corpus with manifest `m` may be
+/// aligned for training. A math-capture corpus records the writer's
+/// training consent on every row (`training`), and only rows with
+/// `training: true` pass; a row of any corpus with `training: false` is
+/// left out too.
+fn training_allowed(m: &Value, row: &Value) -> bool {
+    if m["format"] == "math-capture" {
+        row["training"] == true
+    } else {
+        row["training"] != false
+    }
+}
+
 /// Align every formula of `root/split` (one region per file, reference in
-/// the index row's `latex`) and write the accepted ones, with their truth,
+/// the index row's `latex`) whose writer allowed training
+/// ([`training_allowed`]) and write the accepted ones, with their truth,
 /// to the `train` split of the new corpus `out`. Prints counts only. Its
 /// manifest records the [`dataset_sources`] of `root/split` as those of its
-/// `train` split, so the source split follows the ink to training.
+/// `train` split, so the source split follows the ink to training, and
+/// counts the rows left out for want of training consent.
 pub fn align(pairs: &Path, context: &Path, root: &Path, split: &str, out: &Path) -> Result<()> {
     let model = StrokeModel::new(load(pairs, "pairs")?, load(context, "context")?)?;
     let source = fs::read(root.join("manifest.json"))?;
-    let sources = dataset_sources(&serde_json::from_slice(&source)?, split);
-    let rows = rows(root, split)?;
+    let source_manifest: Value = serde_json::from_slice(&source)?;
+    let sources = dataset_sources(&source_manifest, split);
+    let all = rows(root, split)?;
+    let rows: Vec<Value> = all
+        .iter()
+        .filter(|row| training_allowed(&source_manifest, row))
+        .cloned()
+        .collect();
+    let without_consent = all.len() - rows.len();
     fs::create_dir(out)?;
     fs::create_dir(out.join("train"))?;
     let mut index = String::new();
@@ -159,7 +181,8 @@ pub fn align(pairs: &Path, context: &Path, root: &Path, split: &str, out: &Path)
     fs::write(out.join("train").join("index.jsonl"), &index)?;
     fs::write(out.join("align.tsv"), log)?;
     let summary = json!({
-        "formulas": rows.len(), "aligned": kept, "rejected": rejected, "symbols": symbols,
+        "formulas": rows.len(), "without_training_consent": without_consent,
+        "aligned": kept, "rejected": rejected, "symbols": symbols,
         "mean_label_probability": if symbols > 0 { probability / symbols as f64 } else { 0. },
         "unlikely_labels": unlikely,
     });
@@ -442,6 +465,33 @@ mod tests {
         ] {
             assert_eq!(dataset_sources(&unknown, "train"), Value::Null, "{unknown}");
         }
+    }
+
+    #[test]
+    fn alignment_keeps_only_rows_with_training_consent() {
+        let capture = json!({"format": "math-capture",
+                             "dataset": {"id": "inkcommons-volunteer-math"}});
+        // A capture row needs an explicit `training: true`.
+        assert!(training_allowed(
+            &capture,
+            &json!({"id": 1, "training": true})
+        ));
+        for row in [
+            json!({"id": 2, "training": false}),
+            json!({"id": 3}),
+            json!({"id": 4, "training": null}),
+            json!({"id": 5, "training": "true"}),
+        ] {
+            assert!(!training_allowed(&capture, &row), "{row}");
+        }
+        // Other corpora (inksynth, aligned) carry no flag; an explicit
+        // refusal still counts.
+        let synth = json!({"generator": "0.1.0", "grammar": "inksynth-math-2"});
+        assert!(training_allowed(&synth, &json!({"id": 1})));
+        assert!(!training_allowed(
+            &synth,
+            &json!({"id": 2, "training": false})
+        ));
     }
 
     #[test]

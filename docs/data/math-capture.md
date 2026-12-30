@@ -490,6 +490,12 @@ the id and split of the registered corpus the ink was taken from.
 - `math-align` records the entries of the split it aligned as those of its
   `train` split, so the source split follows the ink. `math-augment` keeps
   them.
+- `math-align` aligns only the rows whose writer allowed training: on this
+  corpus, index rows with `training: true` (from `contributor.uses.training`
+  of the capture). It leaves the others out and counts them as
+  `without_training_consent` in `alignment` of its manifest. The training
+  check below reads the manifests, not the rows, so this filter is what
+  keeps samples without training consent out of training.
 
 Before it reads any data, `stroke_model.jl` checks `dataset_sources.train`
 of every `--mix`, `--replay` and `--extra-train` directory:
@@ -497,8 +503,10 @@ of every `--mix`, `--replay` and `--extra-train` directory:
 - every dataset there passes the dataset register (`require_training` in
   `ml/scripts/corpus.jl`, the mirror of `manifest::training_refusal`);
 - no entry comes from a `valid` or `test` split (held out, for any dataset).
-  The Evaluate page's `eval-extra` split, with the writer's training consent
-  ([registry.md](registry.md)), is the only training source of this corpus;
+  The Evaluate page's `eval-extra` split is the only split of this corpus
+  the check lets through. It does not check consent itself: it relies on
+  `math-align` having kept only rows with training consent
+  ([registry.md](registry.md) routes the others to `eval-private`);
 - a manifest without `dataset_sources`, or with `null` for `train`, is
   refused (fail closed).
 
