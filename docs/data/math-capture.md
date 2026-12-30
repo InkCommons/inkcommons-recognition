@@ -521,6 +521,14 @@ inkrec math-augment PRIVATE/aligned PRIVATE/augmented 50 811
 inkrec math-pairs PRIVATE/augmented PRIVATE/features
 ```
 
+A rebuilt manifest has a new hash. Pipelines that pin the hash of a
+feature manifest therefore stop working either way: the old directory is
+refused by the check and a rebuilt one by the pin. This is the case of
+[`scripts/m812/stage.sh`](../../scripts/m812/stage.sh), which pins the
+M8.11d replay features (`9c5867ad...`) that `scripts/m812/run.sh` passes
+as `--replay`. Its pin must be updated to the rebuilt manifest before the
+M8.12 runs can be repeated.
+
 While `uses.training` of `inkcommons-volunteer-math` is `"prohibited"` in
 `data/datasets.toml`, the check refuses every real maths feature
 directory.
