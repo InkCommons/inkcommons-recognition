@@ -14,6 +14,68 @@ include("../scripts/stroke_model.jl")
     @test isnothing(merge_scores(logits, y, ["a", "b", "c"]))
     @test_throws ErrorException stroke_main(["edges", "--features", "f", "--out", "o"])
 end
+
+# A temporary register, so the tests do not depend on data/datasets.toml.
+const TEST_REGISTER = """
+[[dataset]]
+id = "open-math"
+status = "approved"
+uses = { training = "conditional", evaluation = "allowed", commercial = "allowed" }
+
+[[dataset]]
+id = "closed-math"
+status = "approved"
+uses = { training = "prohibited", evaluation = "allowed", commercial = "allowed" }
+training_decision = { decided = "2026-12-30", reason = "test only" }
+"""
+
+@testset "Second feature directories pass the dataset register" begin
+    mktempdir() do dir
+        register = joinpath(dir, "datasets.toml")
+        write(register, TEST_REGISTER)
+        features(name, m) = (d = mkpath(joinpath(dir, name));
+                             write(joinpath(d, "manifest.json"), JSON.json(m)); d)
+        with(train) = Dict("features" => "inkcommons-stroke-graph", "features_version" => 1,
+                           "dataset_sources" => Dict("train" => train, "valid" => []))
+        source(id, split) = Dict("id" => id, "split" => split)
+        check(d) = require_feature_sources(d, "--mix"; register)
+        # Synthetic ink (inksynth), a bundled fixture and real ink outside the
+        # held-out splits are accepted.
+        @test isnothing(check(features("synthetic", with([]))))
+        fixture = Dict("id" => "fixture-math-capture", "split" => "valid", "synthetic" => true)
+        @test isnothing(check(features("fixture", with([fixture]))))
+        @test isnothing(check(features("real", with([source("open-math", "eval-extra")]))))
+        @test isnothing(check(features("chain", with([source("open-math", "train")]))))
+        # Refused: a training ban, an unregistered id, held-out splits.
+        @test_throws "training is prohibited" check(features("closed", with([source("closed-math", "eval-extra")])))
+        @test_throws "not in the dataset register" check(features("unknown", with([source("no-such-math", "train")])))
+        for split in ("valid", "test")
+            @test_throws "held out" check(features("held-$split", with([source("open-math", split)])))
+        end
+        @test_throws "held out" check(features("mixed", with([[]; source("open-math", "eval-extra");
+                                                               source("open-math", "test")])))
+        # A fixture id is synthetic only when marked so.
+        @test_throws "not in the dataset register" check(features("fake", with([source("fixture-x", "train")])))
+        # Fail closed: no field, an unknown provenance, an incomplete entry.
+        legacy = features("legacy", Dict("features" => "inkcommons-stroke-graph", "features_version" => 1))
+        @test_throws "records no dataset_sources" check(legacy)
+        @test_throws "math-pairs" check(legacy)
+        @test_throws "unknown" check(features("null", with(nothing)))
+        @test_throws "unknown" check(features("no-train", Dict("dataset_sources" => Dict("valid" => []))))
+        @test_throws "no id or split" check(features("no-split", with([Dict("id" => "open-math")])))
+        # The trainer refuses before it writes anything.
+        main = features("main", Dict("features" => "inkcommons-stroke-graph", "features_version" => 1,
+                                     "classes" => ["x"], "context_values" => 1,
+                                     "pair_labels" => ["none"], "pair_values" => 1))
+        out = joinpath(dir, "out")
+        for flag in ("--mix", "--replay", "--extra-train")
+            share = flag == "--extra-train" ? [] : [flag * "-share", "0.1"]
+            @test_throws "$flag $legacy: the features manifest records no dataset_sources" stroke_main(
+                ["context", "--features", main, "--out", out, flag, legacy, share...])
+        end
+        @test !ispath(out)
+    end
+end
 end
 
 # Generated only in the joint checks: a symbol-mlp-v1 file with non-zero

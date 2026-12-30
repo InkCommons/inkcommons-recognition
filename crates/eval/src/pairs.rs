@@ -79,7 +79,9 @@ impl Out {
 /// Write, for each split, `<split>.pairs.f32` and `.tsv`
 /// (`label<TAB>page<TAB>line<TAB>a<TAB>b`) and `<split>.context.f32` and
 /// `.tsv` (`label<TAB>page<TAB>line<TAB>symbol`), and a manifest, into the
-/// new directory `out`.
+/// new directory `out`. The manifest's `dataset_sources` gives, per split,
+/// the registered datasets behind its ink
+/// ([`crate::math_train::dataset_sources`]), which training checks.
 pub fn prepare(root: &Path, out: &Path) -> Result<()> {
     let source = fs::read(root.join("manifest.json"))?;
     let manifest: Value = serde_json::from_slice(&source)?;
@@ -99,11 +101,13 @@ pub fn prepare(root: &Path, out: &Path) -> Result<()> {
     let mut indexes = BTreeMap::new();
     let mut pair_counts: BTreeMap<&str, [usize; 3]> = BTreeMap::new();
     let mut coverage = BTreeMap::new();
+    let mut sources = BTreeMap::new();
     for (s, split) in SPLITS.iter().enumerate() {
         let Ok(index) = fs::read_to_string(root.join(split).join("index.jsonl")) else {
             continue;
         };
         indexes.insert(*split, sha256(index.as_bytes()));
+        sources.insert(*split, crate::math_train::dataset_sources(&manifest, split));
         let mut pairs_out = Out::new(out, &format!("{split}.pairs"))?;
         let mut context_out = Out::new(out, &format!("{split}.context"))?;
         let (mut n_pairs, mut n_symbols) = (0usize, 0usize);
@@ -217,7 +221,7 @@ pub fn prepare(root: &Path, out: &Path) -> Result<()> {
         "pair_labels": labels, "classes": version.symbols().map(Symbol::latex).collect::<Vec<_>>(),
         "corpus": root, "manifest_sha256": sha256(&source),
         "engine_commit": manifest["engine_commit"], "grammar": manifest["grammar"],
-        "indexes": indexes, "counts": counts, "pair_counts": pair_counts,
+        "indexes": indexes, "dataset_sources": sources, "counts": counts, "pair_counts": pair_counts,
         "coverage": coverage, "sha256": hashes,
     });
     fs::write(out.join("manifest.json"), serde_json::to_vec_pretty(&run)?)?;

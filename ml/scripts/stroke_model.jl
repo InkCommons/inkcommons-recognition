@@ -6,6 +6,7 @@
 # (none, merge or a relation in either direction) and symbols in context.
 # Same MLP and training loop as the M8.7 symbol classifier.
 include("symbols.jl")
+include("corpus.jl")
 
 const STROKE_USAGE = """
 stroke_model.jl pairs|context --features DIR --out NEW_DIR [symbols.jl training options]
@@ -21,7 +22,50 @@ copied, the new classes start fresh; a --mix of v1 features is accepted.
 --init model learnt, against forgetting (M8.12). evaluate scores a context
 model on the context rows of one split of DIR, over every class and over the
 classes present in the split only.
+The train rows of --mix, --replay and --extra-train must pass the dataset
+register, as named by dataset_sources in their manifest; held-out splits and
+manifests without the field are refused (docs/data/math-capture.md).
 """
+
+# Splits of a registered corpus that never feed training (held-out rule).
+const HELD_OUT_SPLITS = ("valid", "test")
+const REGENERATE = "rebuild it with the current inkrec: math-pairs on the corpus, " *
+                   "and for real ink math-align and math-augment first " *
+                   "(docs/data/math-capture.md#training-on-real-formulas)"
+
+"""
+    require_feature_sources(dir, flag; register = REGISTER)
+
+Refuse the train rows of the feature directory `dir` (given with `flag`)
+unless the `dataset_sources.train` field of its manifest, written by
+`inkrec math-pairs`, names their source: every registered dataset there must
+pass the dataset register (`require_training`, the mirror of
+manifest::training_refusal) and come from a split other than `valid` or
+`test`. An empty list is synthetic ink only (inksynth: prompt sources, not
+datasets); bundled converter fixtures are synthetic too. A manifest without
+the field, or with an unknown provenance (`null`), is refused.
+"""
+function require_feature_sources(dir, flag; register = REGISTER)
+    m = JSON.parsefile(joinpath(dir, "manifest.json"))
+    sources = get(m, "dataset_sources", nothing)
+    sources isa AbstractDict ||
+        error("$flag $dir: the features manifest records no dataset_sources; $REGENERATE")
+    train = get(sources, "train", nothing)
+    train isa AbstractVector ||
+        error("$flag $dir: the source of the train rows is unknown (dataset_sources.train " *
+              "is $(something(train, "null"))); $REGENERATE")
+    for s in train
+        id, split = get(s, "id", nothing), get(s, "split", nothing)
+        id isa AbstractString && split isa AbstractString ||
+            error("$flag $dir: a dataset_sources.train entry has no id or split; $REGENERATE")
+        get(s, "synthetic", false) === true && startswith(id, "fixture-") && continue
+        why = training_refusal(id; register)
+        isnothing(why) || error("$flag $dir: $why")
+        split in HELD_OUT_SPLITS &&
+            error("$flag $dir: its train rows come from the $split split of $id, which is held out")
+    end
+    return nothing
+end
 
 """
 Per class `[predicted, correct]`: precision is `correct / predicted`.
@@ -90,11 +134,15 @@ function stroke_main(args)
         error("expected inkcommons-stroke-graph v1 features")
     classes = String.(manifest[kind == "pairs" ? "pair_labels" : "classes"])
     values = manifest[kind == "pairs" ? "pair_values" : "context_values"]
+    kind == "pairs" && !isnothing(o.extra_train) && error("--extra-train applies to context only")
+    # Every second source of training rows passes the register first.
+    for (flag, dir) in (("--mix", o.mix), ("--replay", o.replay), ("--extra-train", o.extra_train))
+        isnothing(dir) || require_feature_sources(dir, flag)
+    end
     mkdir(o.out)
     data = Dict(s => load_split(o.features, "$s.$kind", classes, values)
                 for s in ("train", "valid", "test"))
     kind == "context" && (data["train"] = with_extra(data["train"], o, "train.context", classes, values))
-    kind == "pairs" && !isnothing(o.extra_train) && error("--extra-train applies to context only")
     # A mix or replay may name an earlier vocabulary (v1 formulas for a v2
     # model, M8.12): its classes must then be the first ones.
     function second(dir, flag)

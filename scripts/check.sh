@@ -141,6 +141,9 @@ cargo run --quiet --locked -p inkcommons-eval -- held-out-check --math "$synth_d
 test -s "$synth_dir/math-symbols/train.f32"
 cargo run --quiet --locked -p inkcommons-eval -- math-pairs "$synth_dir/math" "$synth_dir/math-pairs"
 test -s "$synth_dir/math-pairs/train.pairs.f32"
+# Synthetic ink only: no registered dataset behind the features (training gate).
+[[ $(tr -d ' \n' < "$synth_dir/math-pairs/manifest.json") == \
+  *'"dataset_sources":{"test":[],"train":[],"valid":[]}'* ]]
 cargo run --quiet --locked -p inkcommons-synth -- math-capture --out "$synth_dir/math-capture" \
   --prompts m04,m24,m36 --seed 7
 diff -r "$synth_dir/math-capture" crates/corpora/tests/data/math-capture/licensed
