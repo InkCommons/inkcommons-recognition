@@ -286,7 +286,10 @@ pub const WORDS_DATASET: &str = "inkcommons-volunteer-words-v1";
 /// Only volunteer words captures map to an entry here: the maintainer's own
 /// ink (`own_captures`) is outside the volunteer collections, and maths,
 /// multi-line and held-out line captures are barred from training by their
-/// reserved prompt lists ([`reserved`]).
+/// reserved prompt lists ([`reserved`]). The one maths list that may train,
+/// the Evaluate page's (`eval-extra`), is the condition of the
+/// `inkcommons-volunteer-math` entry (`uses.training = "conditional"`), checked
+/// per capture in [`check`] with the contributor's training consent.
 pub fn dataset(l: &Loaded) -> Option<&'static str> {
     (l.capture.kind == Kind::Words && !l.own).then_some(WORDS_DATASET)
 }
