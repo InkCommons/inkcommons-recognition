@@ -2,6 +2,7 @@ use super::{input, INVALID_INPUT, OK, PANIC, TOO_LARGE};
 use inkcommons_inkml::profile;
 use std::ffi::c_void;
 use std::panic::catch_unwind;
+use std::ptr::null;
 
 const INVALID_PROFILE: i32 = 7;
 const MISSING_TRUTH: i32 = 8;
@@ -13,6 +14,8 @@ struct Sample {
     hand: String,
     language: String,
     direction: String,
+    groups: Vec<profile::Group>,
+    group_out: Vec<GroupOutput>,
 }
 
 #[derive(Default)]
@@ -31,6 +34,26 @@ impl From<&String> for Text {
     }
 }
 
+/// Null bytes for an absent value, so that an empty text stays distinct.
+fn optional(value: Option<&str>) -> Text {
+    value.map_or_else(Text::default, |s| Text {
+        bytes: s.as_ptr(),
+        len: s.len(),
+    })
+}
+
+/// One annotated group of a v2 profile (docs/spec/inkml-profile.md).
+#[repr(C)]
+pub struct GroupOutput {
+    first_stroke: u32,
+    end_stroke: u32,
+    id: Text,
+    truth: Text,
+    language: Text,
+    direction: Text,
+    source: Text,
+}
+
 #[derive(Default)]
 #[repr(C)]
 pub struct Output {
@@ -42,6 +65,9 @@ pub struct Output {
     hand: Text,
     language: Text,
     direction: Text,
+    version: u32,
+    groups: *const GroupOutput,
+    group_count: usize,
     owner: *mut c_void,
 }
 
@@ -58,7 +84,22 @@ fn parse(bytes: &[u8]) -> Result<Output, i32> {
             .direction
             .map(|d| d.as_str().into())
             .unwrap_or_default(),
+        groups: annotations.groups,
+        group_out: Vec::new(),
     });
+    sample.group_out = sample
+        .groups
+        .iter()
+        .map(|g| GroupOutput {
+            first_stroke: g.strokes.start,
+            end_stroke: g.strokes.end,
+            id: optional(g.id.as_deref()),
+            truth: optional(g.truth.as_deref()),
+            language: optional(g.language.as_deref()),
+            direction: optional(g.direction.map(|d| d.as_str())),
+            source: optional(g.source.as_deref()),
+        })
+        .collect();
     for stroke in doc.ink.strokes {
         sample.xy.extend(stroke.points.iter().map(|p| [p.x, p.y]));
         sample
@@ -74,6 +115,13 @@ fn parse(bytes: &[u8]) -> Result<Output, i32> {
         hand: (&sample.hand).into(),
         language: (&sample.language).into(),
         direction: (&sample.direction).into(),
+        version: annotations.version,
+        groups: if sample.group_out.is_empty() {
+            null()
+        } else {
+            sample.group_out.as_ptr()
+        },
+        group_count: sample.group_out.len(),
         owner: Box::into_raw(sample).cast(),
     })
 }
@@ -182,6 +230,60 @@ mod tests {
                 INVALID_PROFILE
             );
             assert!(out.direction.bytes.is_null() && out.owner.is_null());
+        }
+    }
+
+    #[test]
+    fn read_the_v2_group_annotations() {
+        let xml = include_str!("../../../schema/examples/inkml-profile.v2/valid/groups.inkml");
+        let mut out = Output::default();
+        // SAFETY: the input stays valid and output is read only until free.
+        unsafe {
+            assert_eq!(inkcommons_read_inkml(xml.as_ptr(), xml.len(), &mut out), OK);
+            let text = |t: &Text| {
+                (!t.bytes.is_null()).then(|| {
+                    std::str::from_utf8(std::slice::from_raw_parts(t.bytes, t.len)).unwrap()
+                })
+            };
+            assert_eq!(out.version, 2);
+            assert_eq!(text(&out.direction), Some("ltr"));
+            let groups = std::slice::from_raw_parts(out.groups, out.group_count);
+            let read: Vec<_> = groups
+                .iter()
+                .map(|g| {
+                    let values = [&g.id, &g.truth, &g.language, &g.direction, &g.source];
+                    (g.first_stroke, g.end_stroke, values.map(text))
+                })
+                .collect();
+            assert_eq!(
+                read,
+                [
+                    (
+                        2,
+                        4,
+                        [Some("salam"), Some("سلام"), Some("fa"), Some("rtl"), None]
+                    ),
+                    (
+                        4,
+                        6,
+                        [
+                            Some("welcome"),
+                            Some("ようこそ"),
+                            Some("ja-Hira"),
+                            Some("vertical-rl"),
+                            Some("synthetic example, second hand"),
+                        ]
+                    ),
+                    (4, 5, [Some("ko"), Some("こ"), None, None, None]),
+                ]
+            );
+            inkcommons_sample_free(out.owner);
+            // v1: no groups, whatever the nested annotations.
+            let v1 = xml.replacen("\"version\": 2", "\"version\": 1", 1);
+            assert_eq!(inkcommons_read_inkml(v1.as_ptr(), v1.len(), &mut out), OK);
+            assert_eq!((out.version, out.group_count), (1, 0));
+            assert!(out.groups.is_null());
+            inkcommons_sample_free(out.owner);
         }
     }
 }

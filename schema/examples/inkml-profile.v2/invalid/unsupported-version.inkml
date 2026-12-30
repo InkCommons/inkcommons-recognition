@@ -1,0 +1,11 @@
+<ink xmlns="http://www.w3.org/2003/InkML">
+  <annotation type="truth">ab</annotation>
+  <annotation type="language">en</annotation>
+  <annotation type="direction">ltr</annotation>
+  <annotation type="inkcommons-profile" encoding="application/json">{"version":3,"traceIds":[],"truthSpans":[],"recognition":null}</annotation>
+  <trace>0 0, 1 1</trace>
+  <traceGroup xml:id="b">
+    <annotation type="truth">b</annotation>
+    <trace>2 0, 3 1</trace>
+  </traceGroup>
+</ink>

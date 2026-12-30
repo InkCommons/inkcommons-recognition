@@ -1,15 +1,22 @@
-//! InkCommons annotation profile v1. See docs/spec/inkml-profile.md.
+//! InkCommons annotation profile v1 and v2. See docs/spec/inkml-profile.md.
 
 use super::{attr, escape, parse_xml, read_root, Document, Error, Node, NS};
 use inkcommons_recognizer::{Recognition, Span};
 use serde::{Deserialize, Serialize};
+use std::ops::Range;
 
+/// Version of a new profile, which v1 readers read.
 pub const VERSION: u32 = 1;
+/// Profile v2 (ADR 0040): `truth`, `language`, `direction` and `source`
+/// inside a `traceGroup` describe that group only.
+pub const GROUP_VERSION: u32 = 2;
+/// Annotation types that describe their group in profile v2.
+pub const GROUP_TYPES: [&str; 4] = ["truth", "language", "direction", "source"];
 const TYPE: &str = "inkcommons-profile";
 
-/// Writing direction of the whole sample, the text of the optional
-/// document-level `direction` annotation (ADR 0040). Truth and spans stay in
-/// logical order whatever the direction.
+/// Writing direction, the text of a `direction` annotation (ADR 0040): of
+/// the whole sample at document level, of one group in profile v2. Truth and
+/// spans stay in logical order whatever the direction.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Direction {
     /// `ltr`: horizontal lines, left to right, lines top to bottom.
@@ -49,8 +56,11 @@ impl std::fmt::Display for Direction {
 
 /// Annotations for the entire ink sample. Stroke ordinals always address
 /// the original document. The writer derives the ID table from that document.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Profile {
+    /// [`VERSION`] or [`GROUP_VERSION`]. A new profile is v1 unless the
+    /// caller asks for v2.
+    pub version: u32,
     pub truth: Option<String>,
     pub source: Option<String>,
     pub hand: Option<String>,
@@ -60,6 +70,98 @@ pub struct Profile {
     pub direction: Option<Direction>,
     pub truth_spans: Vec<Span>,
     pub recognition: Option<Recognition>,
+    /// Profile v2 only: groups with their own annotations, in document order,
+    /// so an inner group follows the group that encloses it. Empty in v1,
+    /// where nested annotations stay outside the profile. Read only:
+    /// [`update`] refuses to change them.
+    pub groups: Vec<Group>,
+}
+
+impl Default for Profile {
+    fn default() -> Self {
+        Self {
+            version: VERSION,
+            truth: None,
+            source: None,
+            hand: None,
+            seed: None,
+            language: None,
+            direction: None,
+            truth_spans: Vec::new(),
+            recognition: None,
+            groups: Vec::new(),
+        }
+    }
+}
+
+/// A `traceGroup` of a v2 profile with at least one of [`GROUP_TYPES`]. Each
+/// value describes the group's traces only and replaces the document value
+/// for them, or the value of an enclosing group. `None` inherits it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Group {
+    /// The group's `xml:id`. It never identifies a stroke.
+    pub id: Option<String>,
+    /// Ordinals of the physical traces inside the group, nested groups
+    /// included. Never empty. Groups do not change ordinals.
+    pub strokes: Range<u32>,
+    pub truth: Option<String>,
+    pub language: Option<String>,
+    pub direction: Option<Direction>,
+    pub source: Option<String>,
+}
+
+impl Profile {
+    /// The value of the innermost group with one that holds `stroke`, else
+    /// the document value.
+    fn effective<'a, T>(
+        &'a self,
+        stroke: u32,
+        document: Option<T>,
+        value: impl Fn(&'a Group) -> Option<T>,
+    ) -> Option<T> {
+        // Groups holding a stroke enclose each other, and document order puts
+        // the inner one last.
+        self.groups
+            .iter()
+            .rev()
+            .filter(|g| g.strokes.contains(&stroke))
+            .find_map(value)
+            .or(document)
+    }
+
+    /// Reference text of the innermost group with a `truth` that holds this
+    /// stroke, else the document `truth`. Truth spans index the document
+    /// `truth` only.
+    pub fn truth_of(&self, stroke: u32) -> Option<&str> {
+        self.effective(stroke, self.truth.as_deref(), |g| g.truth.as_deref())
+    }
+
+    /// Sample language of this stroke, from its group or the document.
+    pub fn language_of(&self, stroke: u32) -> Option<&str> {
+        self.effective(stroke, self.language.as_deref(), |g| g.language.as_deref())
+    }
+
+    /// Writing direction of this stroke, from its group or the document.
+    pub fn direction_of(&self, stroke: u32) -> Option<Direction> {
+        self.effective(stroke, self.direction, |g| g.direction)
+    }
+
+    /// Provenance of this stroke, from its group or the document.
+    pub fn source_of(&self, stroke: u32) -> Option<&str> {
+        self.effective(stroke, self.source.as_deref(), |g| g.source.as_deref())
+    }
+
+    /// The direction of every one of `strokes` strokes when they all have the
+    /// same one. `None` when one is unspecified or they differ.
+    pub fn sample_direction(&self, strokes: usize) -> Option<Direction> {
+        if strokes == 0 {
+            return None;
+        }
+        let first = self.direction_of(0)?;
+        (1..u32::try_from(strokes).ok()?)
+            .all(|s| self.direction_of(s) == Some(first))
+            .then_some(first)
+    }
 }
 
 #[derive(Serialize, Deserialize)]
@@ -110,20 +212,37 @@ fn field<'a>(doc: &'a Document, kind: &str) -> Result<Option<&'a str>, Error> {
     Ok(first.map(|(_, value)| value.as_str()))
 }
 
+fn check_text(value: &str) -> Result<(), Error> {
+    if value
+        .chars()
+        .any(|c| !matches!(c, '\t' | '\n' | '\r' | ' '..='\u{fffd}' | '\u{10000}'..))
+    {
+        return Err(invalid("character outside XML 1.0"));
+    }
+    Ok(())
+}
+
+fn check_language(tag: &str) -> Result<(), Error> {
+    oxilangtag::LanguageTag::parse(tag).map_err(invalid)?;
+    Ok(())
+}
+
+fn direction(token: &str) -> Result<Direction, Error> {
+    Direction::from_token(token).ok_or_else(|| invalid("unknown direction token"))
+}
+
 fn validate(profile: &Profile, doc: &Document) -> Result<(), Error> {
+    if !matches!(profile.version, VERSION | GROUP_VERSION) {
+        return Err(invalid("unsupported profile version"));
+    }
     for value in [&profile.truth, &profile.source, &profile.hand]
         .into_iter()
         .flatten()
     {
-        if value
-            .chars()
-            .any(|c| !matches!(c, '\t' | '\n' | '\r' | ' '..='\u{fffd}' | '\u{10000}'..))
-        {
-            return Err(invalid("character outside XML 1.0"));
-        }
+        check_text(value)?;
     }
     if let Some(tag) = &profile.language {
-        oxilangtag::LanguageTag::parse(tag.as_str()).map_err(invalid)?;
+        check_language(tag)?;
     }
     Span::validate_all(
         &profile.truth_spans,
@@ -142,6 +261,78 @@ fn annotation<'a, 'input>(root: Node<'a, 'input>, kind: &str) -> Option<Node<'a,
         .find(|n| n.has_tag_name((NS, "annotation")) && attr(*n, "type") == Some(kind))
 }
 
+/// The v2 annotations of one group, without its strokes. `None` when it has
+/// none of [`GROUP_TYPES`]. Each type occurs at most once per group.
+fn group_annotations(group: Node<'_, '_>) -> Result<Option<Group>, Error> {
+    let mut values: [Option<String>; 4] = Default::default();
+    for node in group
+        .children()
+        .filter(|n| n.has_tag_name((NS, "annotation")))
+    {
+        let kind = attr(node, "type").unwrap_or_default();
+        let Some(i) = GROUP_TYPES.iter().position(|t| *t == kind) else {
+            continue;
+        };
+        if values[i].replace(super::content(node)?).is_some() {
+            return Err(invalid(format!("duplicate {kind} annotation in a group")));
+        }
+    }
+    if values.iter().all(Option::is_none) {
+        return Ok(None);
+    }
+    let [truth, language, direction_token, source] = values;
+    for text in [&truth, &source].into_iter().flatten() {
+        check_text(text)?;
+    }
+    if let Some(tag) = &language {
+        check_language(tag)?;
+    }
+    Ok(Some(Group {
+        id: super::xml_id(group).map(String::from),
+        strokes: 0..0,
+        truth,
+        language,
+        direction: direction_token.as_deref().map(direction).transpose()?,
+        source,
+    }))
+}
+
+/// Annotated groups of a v2 profile, counting physical traces in document
+/// order exactly as [`read_root`] does.
+fn groups(root: Node<'_, '_>) -> Result<Vec<Group>, Error> {
+    enum Step<'a, 'input> {
+        Enter(Node<'a, 'input>),
+        /// Close the group at this index, which started at this ordinal.
+        Exit(usize, u32),
+    }
+    let ink = |n: &Node<'_, '_>| {
+        n.tag_name().namespace() == Some(NS)
+            && matches!(n.tag_name().name(), "trace" | "traceGroup")
+    };
+    let mut found: Vec<Group> = Vec::new();
+    let mut next = 0u32;
+    let mut pending: Vec<_> = root.children().rev().filter(ink).map(Step::Enter).collect();
+    while let Some(step) = pending.pop() {
+        match step {
+            Step::Exit(index, start) => {
+                if start == next {
+                    return Err(invalid("annotated group without traces"));
+                }
+                found[index].strokes = start..next;
+            }
+            Step::Enter(node) if node.has_tag_name((NS, "trace")) => next += 1,
+            Step::Enter(group) => {
+                if let Some(annotated) = group_annotations(group)? {
+                    pending.push(Step::Exit(found.len(), next));
+                    found.push(annotated);
+                }
+                pending.extend(group.children().rev().filter(ink).map(Step::Enter));
+            }
+        }
+    }
+    Ok(found)
+}
+
 fn decode(root: Node<'_, '_>, doc: &Document) -> Result<Profile, Error> {
     if root.tag_name().namespace() != Some(NS) || doc.ink.strokes.is_empty() {
         return Err(invalid("expected a namespaced InkML sample with traces"));
@@ -155,9 +346,7 @@ fn decode(root: Node<'_, '_>, doc: &Document) -> Result<Profile, Error> {
             Ok(n)
         })
         .transpose()?;
-    let direction = field(doc, "direction")?
-        .map(|s| Direction::from_token(s).ok_or_else(|| invalid("unknown direction token")))
-        .transpose()?;
+    let direction = field(doc, "direction")?.map(direction).transpose()?;
     let mut profile = Profile {
         truth: field(doc, "truth")?.map(String::from),
         source: field(doc, "source")?.map(String::from),
@@ -173,14 +362,18 @@ fn decode(root: Node<'_, '_>, doc: &Document) -> Result<Profile, Error> {
         }
         check_shape(&serde_json::from_str(json).map_err(invalid)?)?;
         let payload: Payload = serde_json::from_str(json).map_err(invalid)?;
-        if payload.version != VERSION {
+        if !matches!(payload.version, VERSION | GROUP_VERSION) {
             return Err(invalid("unsupported profile version"));
         }
         if !payload.trace_ids.is_empty() && payload.trace_ids != doc.trace_ids {
             return Err(invalid("trace IDs do not match document order"));
         }
+        profile.version = payload.version;
         profile.truth_spans = payload.truth_spans;
         profile.recognition = payload.recognition;
+        if payload.version == GROUP_VERSION {
+            profile.groups = groups(root)?;
+        }
     }
     validate(&profile, doc)?;
     Ok(profile)
@@ -203,6 +396,12 @@ pub fn read(source: &str) -> Result<(Document, Profile), Error> {
 /// Existing plain metadata is retained unless explicitly changed.
 /// Refuse to overwrite an invalid or unknown profile.
 ///
+/// The version is kept, and a new profile is v1. Setting
+/// [`Profile::version`] to [`GROUP_VERSION`] upgrades explicitly: the
+/// nested annotations of [`GROUP_TYPES`] then join the profile and must be
+/// valid. Group annotations are never written here: changing
+/// [`Profile::groups`], or going back to v1 while groups exist, is refused.
+///
 /// ```
 /// use inkcommons_inkml::profile;
 /// let ink = r#"<ink xmlns="http://www.w3.org/2003/InkML"><trace>0 0</trace></ink>"#;
@@ -214,10 +413,21 @@ pub fn update(source: &str, edit: impl FnOnce(&mut Profile)) -> Result<String, E
     let root = xml.root_element();
     let doc = read_root(root)?;
     let mut profile = decode(root, &doc)?;
+    let before = profile.groups.clone();
     edit(&mut profile);
     validate(&profile, &doc)?;
+    if profile.groups != before {
+        return Err(invalid("group annotations are read only"));
+    }
+    if profile.version == VERSION && !before.is_empty() {
+        return Err(invalid("a v1 profile cannot keep group annotations"));
+    }
+    if profile.version == GROUP_VERSION && before.is_empty() {
+        // An upgrade adopts the nested annotations: check them.
+        groups(root)?;
+    }
     let payload = Payload {
-        version: VERSION,
+        version: profile.version,
         trace_ids: if doc.trace_ids.iter().any(Option::is_some) {
             doc.trace_ids
         } else {

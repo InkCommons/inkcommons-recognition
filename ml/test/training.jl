@@ -131,6 +131,27 @@ function smoke(dir)
     @test_throws ArgumentError read_inkml(directed("ltr", "rtl"))
     @test_throws ArgumentError read_inkml(directed("vertical"))
     @test_throws ArgumentError read_inkml(directed("RTL"))
+    @test doc.version == 1 && isempty(doc.groups)
+    # Profile v2 (ADR 0040): group values for their strokes, same ordinals.
+    examples = joinpath(@__DIR__, "../../schema/examples/inkml-profile.v2")
+    v2 = read(joinpath(examples, "valid/groups.inkml"), String)
+    grouped = read_inkml(v2)
+    @test grouped.version == 2
+    @test grouped.truth == "hi سلام ようこそ" && grouped.direction == "ltr"
+    @test [(g.id, g.strokes.start, g.strokes.stop) for g in grouped.groups] ==
+          [("salam", 2, 4), ("welcome", 4, 6), ("ko", 4, 5)]
+    stroke_value(key, s) = InkCommonsML.inkml_group_value(grouped.groups, key, s, getfield(grouped, key))
+    @test [stroke_value(:direction, s) for s in 0:5] ==
+          ["ltr", "ltr", "rtl", "rtl", "vertical-rl", "vertical-rl"]
+    @test [stroke_value(:truth, s) for s in (0, 2, 4, 5)] == [grouped.truth, "سلام", "こ", "ようこそ"]
+    @test isnothing(grouped.groups[3].language) && grouped.groups[2].source == "synthetic example, second hand"
+    @test length(grouped.offsets) == 7
+    flat = read_inkml(replace(v2, "\"version\": 2" => "\"version\": 1"))
+    @test flat.version == 1 && isempty(flat.groups)
+    @test flat.xy == grouped.xy && flat.offsets == grouped.offsets
+    for name in readdir(joinpath(examples, "invalid"))
+        @test_throws ArgumentError read_inkml(read(joinpath(examples, "invalid", name), String))
+    end
 
     chars = ['é', 'a']
     config = FeatureConfig(step = 0.5)

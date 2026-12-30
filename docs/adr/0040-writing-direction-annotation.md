@@ -2,7 +2,7 @@
 
 - Status: accepted (2026-12-25, maintainer decision)
 - Date: 2026-12-19
-- Implementation: [#378](https://github.com/InkCommons/inkcommons-recognition/issues/378). Points 1, 2 and 4 are in [profile v1](../spec/inkml-profile.md); point 3 (profile v2) is not started.
+- Implementation: [#378](https://github.com/InkCommons/inkcommons-recognition/issues/378). Points 1, 2 and 4 are in [profile v1](../spec/inkml-profile.md); point 3 is [profile v2](../spec/inkml-profile.md#profile-v2-group-annotations), with `schema/inkml-profile.v2.json`. Readers and the editor in `inkcommons-core` still read v1 only.
 
 ## Context
 

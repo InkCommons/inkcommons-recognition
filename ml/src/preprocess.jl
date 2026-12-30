@@ -96,13 +96,29 @@ struct SampleOutput
     hand::InkText
     language::InkText
     direction::InkText
+    version::UInt32
+    groups::Ptr{Cvoid}
+    group_count::Csize_t
     owner::Ptr{Cvoid}
 end
 
+struct GroupOutput
+    first_stroke::UInt32
+    end_stroke::UInt32
+    id::InkText
+    truth::InkText
+    language::InkText
+    direction::InkText
+    source::InkText
+end
+
 """
-Read a labelled v1 profile through Rust. All returned buffers are Julia-owned.
+Read a labelled v1 or v2 profile through Rust. All returned buffers are
+Julia-owned. `truth`, `hand`, `language` and `direction` are document values.
 `direction` is one of `INKML_DIRECTIONS`, or `nothing` when the sample has no
-`direction` annotation (unspecified, never `ltr`).
+`direction` annotation (unspecified, never `ltr`). `version` is the profile
+version and `groups` the v2 [`InkMLGroup`](@ref)s, empty in v1. Use
+[`inkml_group_value`](@ref) for the value of one stroke.
 """
 function read_inkml(xml::AbstractString)
     lib = preprocess_handle()
@@ -117,12 +133,21 @@ function read_inkml(xml::AbstractString)
     check_status(status)
     sample = out[]
     text(s) = unsafe_string(s.bytes, Int(s.len))
+    optional(s) = s.bytes == C_NULL ? nothing : text(s)
     try
         xy = copy(unsafe_wrap(Array, sample.xy, (2, Int(sample.point_count))))
         offsets = copy(unsafe_wrap(Array, sample.offsets, Int(sample.offset_count)))
+        groups = InkMLGroup[]
+        for i in 1:Int(sample.group_count)
+            g = unsafe_load(Ptr{GroupOutput}(sample.groups), i)
+            push!(groups, InkMLGroup(optional(g.id), (start = g.first_stroke, stop = g.end_stroke),
+                                     optional(g.truth), optional(g.language),
+                                     optional(g.direction), optional(g.source)))
+        end
         return (; xy, offsets, truth = text(sample.truth), hand = text(sample.hand),
                 language = text(sample.language),
-                direction = sample.direction.len == 0 ? nothing : text(sample.direction))
+                direction = sample.direction.len == 0 ? nothing : text(sample.direction),
+                version = sample.version, groups)
     finally
         ccall(release, Cvoid, (Ptr{Cvoid},), sample.owner)
     end

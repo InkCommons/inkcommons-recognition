@@ -45,6 +45,35 @@ include("math_result.jl")
     for bad in ("", " ltr", "LTR", "ttb", "vertical")
         @test_throws ArgumentError InkCommonsML.InkMLProfile("i", nothing, nothing, nothing, "fr", bad, payload)
     end
+    @test profile.groups == InkCommonsML.InkMLGroup[]
+end
+
+@testset "InkML annotation profile v2 groups" begin
+    Group = InkCommonsML.InkMLGroup
+    value = InkCommonsML.inkml_group_value
+    v1 = InkCommonsML.InkMLPayload(InkCommonsML.INKML_PROFILE_VERSION, [], [], nothing)
+    v2 = InkCommonsML.InkMLPayload(InkCommonsML.INKML_GROUP_VERSION, [], [], nothing)
+    @test InkCommonsML.INKML_PROFILE_VERSIONS == (1, 2)
+    outer = Group("outer", (start = 1, stop = 4), "bc", "fa", "rtl", nothing)
+    inner = Group(nothing, (start = 2, stop = 3), nothing, nothing, "vertical-lr", "second")
+    groups = [outer, inner]
+    profile = InkCommonsML.InkMLProfile("abcd", "first", nothing, nothing, "en", "ltr", v2, groups)
+    @test profile.groups == groups
+    effective(s) = (value(groups, :truth, s, profile.truth), value(groups, :language, s, profile.language),
+                    value(groups, :direction, s, profile.direction), value(groups, :source, s, profile.source))
+    @test effective(0) == ("abcd", "en", "ltr", "first")
+    @test effective(1) == ("bc", "fa", "rtl", "first")
+    @test effective(2) == ("bc", "fa", "vertical-lr", "second")
+    @test effective(3) == effective(1)
+    @test effective(4) == effective(0)
+    @test_throws ArgumentError value(groups, :hand, 0, nothing)
+    # Groups need v2, a trace, a value and valid tokens.
+    @test_throws ArgumentError InkCommonsML.InkMLProfile("a", nothing, nothing, nothing, "en", nothing, v1, groups)
+    bad_version = InkCommonsML.InkMLPayload(UInt32(3), [], [], nothing)
+    @test_throws ArgumentError InkCommonsML.InkMLProfile("a", nothing, nothing, nothing, "en", nothing, bad_version)
+    @test_throws ArgumentError Group(nothing, (start = 2, stop = 2), "a", nothing, nothing, nothing)
+    @test_throws ArgumentError Group("g", (start = 0, stop = 1), nothing, nothing, nothing, nothing)
+    @test_throws ArgumentError Group(nothing, (start = 0, stop = 1), nothing, nothing, "RTL", nothing)
 end
 
 @testset "Rust preprocessing via ccall" begin

@@ -10,6 +10,11 @@ above. The [profile specification](../docs/spec/inkml-profile.md) defines the
 surrounding XML, including plain-text metadata, and shows a complete example.
 Its `$defs/direction` lists the four tokens of the plain `direction`
 annotation (ADR 0040), which sits beside the JSON object, not in it.
+[InkML profile v2](inkml-profile.v2.json) is the same object with version 2:
+inside a `traceGroup`, `truth`, `language`, `direction` and `source` then
+describe that group only (ADR 0040). Its [valid and invalid
+examples](examples/inkml-profile.v2/) are whole InkML files, since the rules
+are on the XML around the object.
 
 [Recognition result v2](recognition-result.v2.json) covers standalone ink,
 image and mixed results. See the [v2 specification](../docs/spec/recognition-result-v2.md)
