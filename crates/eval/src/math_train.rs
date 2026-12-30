@@ -44,11 +44,57 @@ fn manifest(out: &Path, body: Value) -> Result<()> {
     Ok(())
 }
 
+/// The registered datasets behind the ink of `split` of the maths corpus
+/// with manifest `m`, for its `dataset_sources` field: a list of
+/// `{"id", "split"}`, the dataset id and the split of the registered corpus
+/// the ink was taken from (with `"synthetic": true` for a bundled converter
+/// fixture). The training scripts check every entry against the dataset
+/// register and refuse held-out splits (docs/data/math-capture.md). An empty
+/// list is synthetic ink only: an inksynth corpus, whose sources are prompt
+/// sources, not datasets. `null` when the manifest does not say, which
+/// training refuses.
+pub fn dataset_sources(m: &Value, split: &str) -> Value {
+    if let Some(by_split) = m.get("dataset_sources") {
+        return by_split.get(split).cloned().unwrap_or(Value::Null);
+    }
+    let entry = |source: &Value| {
+        let mut e = json!({"id": source["id"], "split": split});
+        if source["synthetic"] == true {
+            e["synthetic"] = json!(true);
+        }
+        e
+    };
+    let registered = |s: &Value| s["id"].as_str().is_some_and(|id| !id.is_empty());
+    if m["format"] == "math-capture" && registered(&m["dataset"]) {
+        return json!([entry(&m["dataset"])]);
+    }
+    if m["converter"] == "inkcorpus" {
+        return match m["sources"].as_array() {
+            Some(s) if !s.is_empty() && s.iter().all(registered) => s.iter().map(entry).collect(),
+            _ => Value::Null,
+        };
+    }
+    let inksynth = m["generator"].is_string()
+        && m["grammar"].is_string()
+        && ["format", "dataset", "converter"]
+            .iter()
+            .all(|k| m.get(*k).is_none());
+    if inksynth {
+        json!([])
+    } else {
+        Value::Null
+    }
+}
+
 /// Align every formula of `root/split` (one region per file, reference in
 /// the index row's `latex`) and write the accepted ones, with their truth,
-/// to the `train` split of the new corpus `out`. Prints counts only.
+/// to the `train` split of the new corpus `out`. Prints counts only. Its
+/// manifest records the [`dataset_sources`] of `root/split` as those of its
+/// `train` split, so the source split follows the ink to training.
 pub fn align(pairs: &Path, context: &Path, root: &Path, split: &str, out: &Path) -> Result<()> {
     let model = StrokeModel::new(load(pairs, "pairs")?, load(context, "context")?)?;
+    let source = fs::read(root.join("manifest.json"))?;
+    let sources = dataset_sources(&serde_json::from_slice(&source)?, split);
     let rows = rows(root, split)?;
     fs::create_dir(out)?;
     fs::create_dir(out.join("train"))?;
@@ -119,8 +165,8 @@ pub fn align(pairs: &Path, context: &Path, root: &Path, split: &str, out: &Path)
     });
     manifest(
         out,
-        json!({"format": "m8.11d-aligned", "source_manifest_sha256": sha256(&fs::read(root.join("manifest.json"))?),
-               "source_split": split, "pairs_sha256": sha256(&fs::read(pairs.join("pairs.safetensors"))?),
+        json!({"format": "m8.11d-aligned", "source_manifest_sha256": sha256(&source),
+               "source_split": split, "dataset_sources": {"train": sources}, "pairs_sha256": sha256(&fs::read(pairs.join("pairs.safetensors"))?),
                "context_sha256": sha256(&fs::read(context.join("context.safetensors"))?),
                "alignment": summary}),
     )?;
@@ -270,11 +316,14 @@ fn distort(ink: &Ink, rng: &mut Rng) -> Result<Ink> {
 
 /// Write `copies` versions of every formula of the `train` split of `root`
 /// (the first unchanged, the others distorted with seed `seed`) to the
-/// `train` split of the new corpus `out`.
+/// `train` split of the new corpus `out`, with the [`dataset_sources`] of
+/// that split.
 pub fn augment(root: &Path, out: &Path, copies: usize, seed: u64) -> Result<()> {
     if copies == 0 {
         return Err("expected at least one copy".into());
     }
+    let source = fs::read(root.join("manifest.json"))?;
+    let sources = dataset_sources(&serde_json::from_slice(&source)?, "train");
     let rows = rows(root, "train")?;
     fs::create_dir(out)?;
     fs::create_dir(out.join("train"))?;
@@ -325,8 +374,8 @@ pub fn augment(root: &Path, out: &Path, copies: usize, seed: u64) -> Result<()> 
     fs::write(out.join("train").join("index.jsonl"), index)?;
     manifest(
         out,
-        json!({"format": "m8.11d-augmented", "source_manifest_sha256": sha256(&fs::read(root.join("manifest.json"))?),
-               "copies": copies, "seed": seed, "formulas": rows.len(), "samples": n}),
+        json!({"format": "m8.11d-augmented", "source_manifest_sha256": sha256(&source),
+               "dataset_sources": {"train": sources}, "copies": copies, "seed": seed, "formulas": rows.len(), "samples": n}),
     )?;
     println!("{n} samples from {} formulas", rows.len());
     Ok(())
@@ -349,6 +398,87 @@ mod tests {
                 })
                 .collect(),
         }
+    }
+
+    #[test]
+    fn dataset_sources_follow_the_corpus_manifest() {
+        let capture = json!({"version": 1, "kind": "math", "format": "math-capture",
+                             "dataset": {"id": "inkcommons-volunteer-math", "licence": "CC-BY-4.0"}});
+        assert_eq!(
+            dataset_sources(&capture, "eval-extra"),
+            json!([{"id": "inkcommons-volunteer-math", "split": "eval-extra"}])
+        );
+        let fixture = json!({"format": "math-capture",
+                             "dataset": {"id": "fixture-math-capture", "synthetic": true}});
+        assert_eq!(
+            dataset_sources(&fixture, "valid"),
+            json!([{"id": "fixture-math-capture", "split": "valid", "synthetic": true}])
+        );
+        let detexify = json!({"converter": "inkcorpus", "format": "detexify",
+                              "generator": "0.1.0", "sources": [{"id": "detexify-data"}]});
+        assert_eq!(
+            dataset_sources(&detexify, "train"),
+            json!([{"id": "detexify-data", "split": "train"}])
+        );
+        // inksynth: prompt sources, no dataset.
+        let synth = json!({"version": 1, "kind": "math", "generator": "0.1.0",
+                           "grammar": "inksynth-math-2", "sources": [{"id": "inksynth-math-grammar"}]});
+        assert_eq!(dataset_sources(&synth, "train"), json!([]));
+        // Aligned or augmented corpora carry their own field, split by split.
+        let aligned = json!({"format": "m8.11d-aligned", "grammar": null,
+                             "dataset_sources": {"train": dataset_sources(&capture, "eval-extra")}});
+        assert_eq!(
+            dataset_sources(&aligned, "train"),
+            dataset_sources(&capture, "eval-extra")
+        );
+        assert_eq!(dataset_sources(&aligned, "valid"), Value::Null);
+        // Unknown provenance stays null: training refuses it.
+        for unknown in [
+            json!({"format": "m8.11d-aligned", "grammar": null, "source_split": "eval-extra"}),
+            json!({"version": 1, "kind": "math", "engine_commit": "e", "grammar": "g"}),
+            json!({"converter": "inkcorpus", "sources": []}),
+            json!({"format": "math-capture", "dataset": {}}),
+            json!({"generator": "0.1.0", "grammar": "g", "dataset": {"id": "x"}}),
+        ] {
+            assert_eq!(dataset_sources(&unknown, "train"), Value::Null, "{unknown}");
+        }
+    }
+
+    #[test]
+    fn augmented_copies_keep_the_dataset_sources() {
+        let dir = std::env::temp_dir().join(format!("inkrec-augment-{}", std::process::id()));
+        let (root, out) = (dir.join("aligned"), dir.join("augmented"));
+        fs::create_dir_all(root.join("train")).unwrap();
+        let sources = json!([{"id": "inkcommons-volunteer-math", "split": "eval-extra"}]);
+        manifest(
+            &root,
+            json!({"format": "m8.11d-aligned", "dataset_sources": {"train": sources}}),
+        )
+        .unwrap();
+        let ink = Ink {
+            strokes: vec![stroke(&[(0., 0.), (5., 10.), (10., 0.)])],
+        };
+        let annotation = MathAnnotation {
+            regions: vec![MathRegion {
+                strokes: vec![0],
+                truth: None,
+                result: None,
+            }],
+        };
+        let xml = inkcommons_inkml::math::write(&ink, &annotation, &[]).unwrap();
+        fs::write(root.join("train/00000001.inkml"), xml).unwrap();
+        fs::write(
+            root.join("train/index.jsonl"),
+            "{\"id\": 1, \"path\": \"train/00000001.inkml\"}\n",
+        )
+        .unwrap();
+        let result = augment(&root, &out, 2, 1);
+        let written = fs::read(out.join("manifest.json"));
+        fs::remove_dir_all(&dir).unwrap();
+        result.unwrap();
+        let m: Value = serde_json::from_slice(&written.unwrap()).unwrap();
+        assert_eq!(m["dataset_sources"], json!({"train": sources}));
+        assert_eq!(m["samples"], 2);
     }
 
     #[test]

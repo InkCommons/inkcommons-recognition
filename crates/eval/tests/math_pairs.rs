@@ -151,4 +151,7 @@ fn pairs_and_symbols_are_labelled_from_the_truth() {
                            "missed": {}})
     );
     assert_eq!(m["pair_labels"].as_array().unwrap().len(), 14);
+    // The corpus manifest names neither a dataset nor inksynth: the
+    // provenance of its split is unknown, which training refuses.
+    assert_eq!(m["dataset_sources"], serde_json::json!({"test": null}));
 }

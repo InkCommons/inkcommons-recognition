@@ -466,6 +466,57 @@ row of the split records `model_shown`, `--score` adds a column
 `model_shown_false` next to `value`, with the same metrics over the
 formulas written without the handwritten model, and `run.json` counts the
 lines by `model_shown` (`true`, `false`, `absent`).
+
+## Training on real formulas
+
+Captured formulas reach the stroke model only as features of a second
+directory of `ml/scripts/stroke_model.jl`: `--mix`, `--replay` or
+`--extra-train` (M8.11d, [`scripts/m811d/`](../../scripts/m811d/README.md)).
+The chain is `inkrec math-align` (a split of this corpus), `inkrec
+math-augment` and `inkrec math-pairs`. Each manifest along it records
+`dataset_sources`: per split, the registered datasets behind its ink, as
+the id and split of the registered corpus the ink was taken from.
+
+```json
+"dataset_sources": {"train": [{"id": "inkcommons-volunteer-math", "split": "eval-extra"}]}
+```
+
+- `math-pairs` writes one entry per split it reads. From this corpus it
+  takes `dataset.id` and the split itself, from an `inkcorpus` corpus
+  (Detexify) its `sources`, from an aligned or augmented corpus its own
+  `dataset_sources`. An inksynth corpus gives `[]`: synthetic ink only,
+  its sources are prompt sources, not datasets. Bundled converter fixtures
+  are marked `"synthetic": true`. Any other corpus gives `null`.
+- `math-align` records the entries of the split it aligned as those of its
+  `train` split, so the source split follows the ink. `math-augment` keeps
+  them.
+
+Before it reads any data, `stroke_model.jl` checks `dataset_sources.train`
+of every `--mix`, `--replay` and `--extra-train` directory:
+
+- every dataset there passes the dataset register (`require_training` in
+  `ml/scripts/corpus.jl`, the mirror of `manifest::training_refusal`);
+- no entry comes from a `valid` or `test` split (held out, for any dataset).
+  The Evaluate page's `eval-extra` split, with the writer's training consent
+  ([registry.md](registry.md)), is the only training source of this corpus;
+- a manifest without `dataset_sources`, or with `null` for `train`, is
+  refused (fail closed).
+
+Features made before this field existed are refused, synthetic ones
+included. Rebuild them with the current `inkrec`: `math-pairs` on the
+synthetic corpus, and for real ink the whole chain from this corpus,
+because an older aligned manifest has no field either:
+
+```sh
+inkrec math-align PAIRS CONTEXT PRIVATE/corpus eval-extra PRIVATE/aligned
+inkrec math-augment PRIVATE/aligned PRIVATE/augmented 50 811
+inkrec math-pairs PRIVATE/augmented PRIVATE/features
+```
+
+While `uses.training` of `inkcommons-volunteer-math` is `"prohibited"` in
+`data/datasets.toml`, the check refuses every real maths feature
+directory.
+
 ## Maintainer steps
 
 1. Approve `inkcommons-volunteer-math` in `data/datasets.toml` (reviewer,
