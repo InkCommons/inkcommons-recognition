@@ -221,9 +221,12 @@ per document:
 
 Only `truth` and `result` may be `null`. Truth
 and result never replace each other. Synthetic corpora (M8.5b) write
-`truth`. Editors write `result` and discard it when a stroke of the region
-changes. Readers that do not know this annotation preserve it, as profile
-v1 already requires for unknown annotations.
+`truth`. Editors write `result`. When a stroke of the region changes or is
+deleted, they discard both `result` and `truth`, which describe the old ink.
+When strokes outside the region are added, removed or reordered, they
+remap `strokes` so that it names the same traces. Readers that do not know
+this annotation preserve it, as profile v1 already requires for unknown
+annotations.
 
 ## Evolution
 
